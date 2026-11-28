@@ -7,14 +7,10 @@ import {
 import {
   getInvitationsResponseSchema,
   getMembersResponseSchema,
-  getOrganizationOrdersResponseSchema,
-  getOrganizationSubscriptionsResponseSchema,
   getOrganizationResponseSchema,
   getUserAccountsResponseSchema,
   getUserInvitationsResponseSchema,
   getUserMembershipsResponseSchema,
-  getUserOrdersResponseSchema,
-  getUserSubscriptionsResponseSchema,
 } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 
@@ -54,30 +50,6 @@ const queries = {
             id,
           },
         }),
-    }),
-    getSubscriptions: ({
-      id,
-      ...query
-    }: InferRequestType<
-      (typeof api.admin.users)[":id"]["subscriptions"]["$get"]
-    >["query"] & { id: string }) => ({
-      queryKey: [KEY, "users", id, "subscriptions", query],
-      queryFn: () =>
-        handle(api.admin.users[":id"].subscriptions.$get, {
-          schema: getUserSubscriptionsResponseSchema,
-        })({ query, param: { id } }),
-    }),
-    getOrders: ({
-      id,
-      ...query
-    }: InferRequestType<
-      (typeof api.admin.users)[":id"]["orders"]["$get"]
-    >["query"] & { id: string }) => ({
-      queryKey: [KEY, "users", id, "orders", query],
-      queryFn: () =>
-        handle(api.admin.users[":id"].orders.$get, {
-          schema: getUserOrdersResponseSchema,
-        })({ query, param: { id } }),
     }),
     getMemberships: ({
       id,
@@ -165,38 +137,6 @@ const queries = {
             schema: getInvitationsResponseSchema,
           })({ query, param: { id } }),
       }),
-    getSubscriptions: ({
-      id,
-      ...query
-    }: InferRequestType<
-      (typeof api.admin.organizations)[":id"]["subscriptions"]["$get"]
-    >["query"] & { id: string }) => ({
-      queryKey: [
-        ...queries.organizations.get({ id }).queryKey,
-        "subscriptions",
-        query,
-      ],
-      queryFn: () =>
-        handle(api.admin.organizations[":id"].subscriptions.$get, {
-          schema: getOrganizationSubscriptionsResponseSchema,
-        })({ query, param: { id } }),
-    }),
-    getOrders: ({
-      id,
-      ...query
-    }: InferRequestType<
-      (typeof api.admin.organizations)[":id"]["orders"]["$get"]
-    >["query"] & { id: string }) => ({
-      queryKey: [
-        ...queries.organizations.get({ id }).queryKey,
-        "orders",
-        query,
-      ],
-      queryFn: () =>
-        handle(api.admin.organizations[":id"].orders.$get, {
-          schema: getOrganizationOrdersResponseSchema,
-        })({ query, param: { id } }),
-    }),
   },
   audit: {
     list: () =>

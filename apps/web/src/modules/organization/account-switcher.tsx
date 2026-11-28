@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { memo, useState } from "react";
 
-import { getActivePlan } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import {
@@ -27,11 +26,9 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@workspace/ui-web/sidebar";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
-import { billing } from "~/modules/billing/lib/api";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { CreateOrganizationModal } from "~/modules/organization/create-organization";
 import { organization as organizationApi } from "~/modules/organization/lib/api";
@@ -45,7 +42,7 @@ interface AccountSwitcherProps {
 }
 
 export const AccountSwitcher = memo<AccountSwitcherProps>(({ user }) => {
-  const { t } = useTranslation(["common", "auth", "billing", "organization"]);
+  const { t } = useTranslation(["common", "auth", "organization"]);
   const { isMobile } = useSidebar();
   const router = useRouter();
 
@@ -67,10 +64,6 @@ export const AccountSwitcher = memo<AccountSwitcherProps>(({ user }) => {
   const personalHref = personal
     ? pathsConfig.dashboard.organization(personal.slug).index
     : pathsConfig.dashboard.user.index;
-
-  const referenceId = activeAccount?.id ?? user.id;
-  const summary = useQuery(billing.queries.summary.get(referenceId));
-  const activePlan = getActivePlan(summary.data);
 
   return (
     <SidebarMenu>
@@ -114,13 +107,6 @@ export const AccountSwitcher = memo<AccountSwitcherProps>(({ user }) => {
                       ? activeOrganization.name
                       : t("account.personal")}
                   </span>
-                  {summary.isPending ? (
-                    <Skeleton className="mt-1 h-3 w-20" />
-                  ) : (
-                    <span className="text-muted-foreground truncate text-xs capitalize">
-                      {t(`plan.${activePlan}.name`)}
-                    </span>
-                  )}
                 </div>
 
                 <Icons.ChevronsUpDown className="ml-auto" />

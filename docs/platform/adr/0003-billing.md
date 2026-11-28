@@ -42,5 +42,5 @@ Option 1.
 ## Consequences
 
 - No postpaid exposure.
-- The existing subscription and metered code stays untouched and unused by the gateway.
+- The existing subscription and metered code stays untouched and unused by the gateway. (Update 2026-11-28: removed, SPEC BILL-11.)
 - Revenue recognition: top-ups are a liability until spent. Reports must read the ledger (`usage` entries), not payments.

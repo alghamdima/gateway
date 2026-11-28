@@ -419,7 +419,8 @@ describe.skipIf(!adminUrl)("credit lots, refunds and expiry", () => {
     );
 
   const deliver = async (payload: string) => {
-    const { webhookHandler } = await import("@workspace/billing-web/server");
+    const { webhookHandler } = (await import("@workspace/billing-web/server"))
+      .providers.stripe;
     return webhookHandler(
       new Request("http://localhost/api/billing/webhook/stripe", {
         method: "POST",

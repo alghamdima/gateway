@@ -96,14 +96,12 @@ const pathsConfig = {
       settings: {
         index: `${DASHBOARD_PREFIX}/settings`,
         security: `${DASHBOARD_PREFIX}/settings/security`,
-        billing: `${DASHBOARD_PREFIX}/settings/billing`,
       },
     },
     organization: (slug: string) => ({
       index: `${DASHBOARD_PREFIX}/${slug}`,
       settings: {
         index: `${DASHBOARD_PREFIX}/${slug}/settings`,
-        billing: `${DASHBOARD_PREFIX}/${slug}/settings/billing`,
       },
       members: `${DASHBOARD_PREFIX}/${slug}/members`,
       keys: `${DASHBOARD_PREFIX}/${slug}/keys`,

@@ -7,8 +7,6 @@ import {
   adjustOrganizationCreditsSchema,
   getInvitationsInputSchema,
   getMembersInputSchema,
-  getOrganizationOrdersInputSchema,
-  getOrganizationSubscriptionsInputSchema,
   getOrganizationsInputSchema,
   setOrganizationRateLimitSchema,
   setOrganizationTopupFeeSchema,
@@ -31,12 +29,7 @@ import {
   updateOrganizationMember,
 } from "./mutations";
 import { updateOrganization } from "./mutations";
-import {
-  getOrganizationOrders,
-  getOrganizations,
-  getOrganization,
-  getOrganizationSubscriptions,
-} from "./queries";
+import { getOrganizations, getOrganization } from "./queries";
 import {
   getOrganizationRateLimit,
   setOrganizationRateLimit,
@@ -53,28 +46,6 @@ export const organizationsRouter = new Hono<{
   )
   .get("/:id", async (c) =>
     c.json(await getOrganization({ id: c.req.param("id") })),
-  )
-  .get(
-    "/:id/subscriptions",
-    validate("query", getOrganizationSubscriptionsInputSchema),
-    async (c) =>
-      c.json(
-        await getOrganizationSubscriptions({
-          organizationId: c.req.param("id"),
-          ...c.req.valid("query"),
-        }),
-      ),
-  )
-  .get(
-    "/:id/orders",
-    validate("query", getOrganizationOrdersInputSchema),
-    async (c) =>
-      c.json(
-        await getOrganizationOrders({
-          organizationId: c.req.param("id"),
-          ...c.req.valid("query"),
-        }),
-      ),
   )
   .get("/:id/credits", async (c) => c.json(await getBalance(c.req.param("id"))))
   .post(

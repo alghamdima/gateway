@@ -2,10 +2,8 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
-import { checkoutStatusChangeHandler } from "../checkout";
 import { webhookSecretFor } from "../config";
-import { subscriptionStatusChangeHandler } from "../subscription";
-import { isTopUpSession, modeOfEvent, toTopUpEvents } from "../top-up";
+import { modeOfEvent, toTopUpEvents } from "../top-up";
 import { STRIPE_SIGNATURE_HEADER } from "./constants";
 import { constructEvent } from "./event";
 
@@ -58,37 +56,6 @@ export const webhookHandler = async (
 
   for (const topUpEvent of await toTopUpEvents(event)) {
     await callbacks?.onTopUpEvent?.(topUpEvent);
-  }
-
-  switch (event.type) {
-    case "customer.subscription.created":
-      await callbacks?.onSubscriptionCreated?.(event.data.object.id);
-      await subscriptionStatusChangeHandler({
-        id: event.data.object.id,
-        customerId: event.data.object.customer as string,
-      });
-      break;
-    case "customer.subscription.updated":
-      await callbacks?.onSubscriptionUpdated?.(event.data.object.id);
-      await subscriptionStatusChangeHandler({
-        id: event.data.object.id,
-        customerId: event.data.object.customer as string,
-      });
-      break;
-    case "customer.subscription.deleted":
-      await callbacks?.onSubscriptionDeleted?.(event.data.object.id);
-      await subscriptionStatusChangeHandler({
-        id: event.data.object.id,
-        customerId: event.data.object.customer as string,
-      });
-      break;
-    case "checkout.session.completed":
-      await callbacks?.onCheckoutSessionCompleted?.(event.data.object.id);
-      // a top-up is credited by onEvent; it is not an order of a plan
-      if (!isTopUpSession(event.data.object)) {
-        await checkoutStatusChangeHandler(event.data.object);
-      }
-      break;
   }
 
   return new Response(JSON.stringify({ received: true }), {

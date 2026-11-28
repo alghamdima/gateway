@@ -337,6 +337,13 @@
       "when": 1795885579455,
       "tag": "0047_site_and_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795893770403,
+      "tag": "0048_remove_subscriptions",
+      "breakpoints": true
     }
   ]
 }

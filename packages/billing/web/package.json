@@ -5,8 +5,7 @@
   "type": "module",
   "exports": {
     "./env": "./src/env.ts",
-    "./server": "./src/server.ts",
-    "./schema": "./src/schema/index.ts"
+    "./server": "./src/server.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",

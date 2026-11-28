@@ -83,7 +83,7 @@ The mobile app and the browser extension of the template were removed on 2026-11
 
 The one order of work is at the top of `SPEC.md` section 5 ("The order now"). The owner set its shape on 2026-11-28: cleanup first, then the foundations in the order they depend on each other, then the features. The target is OpenRouter's product, its plan table included (`SPEC.md`, PLANS).
 
-- **Part A, cleanup.** A1 is done (the admin UI's leftovers in the engine, SQLite refused, the waitlist page). **A2** is done (2026-11-28): business units, the project tag and roles are out of the engine, with the request log's columns and summary views rebuilt once on staging; access profiles are out entirely, their config-loader and handler hooks included. The access engine's scoping slot went last. Team and user stay, for workspaces and members. Then **A3**, the template's subscriptions (BILL-11), and **A4**, smaller leftovers.
+- **Part A, cleanup.** A1 is done (the admin UI's leftovers in the engine, SQLite refused, the waitlist page). **A2** is done (2026-11-28): business units, the project tag and roles are out of the engine, with the request log's columns and summary views rebuilt once on staging; access profiles are out entirely, their config-loader and handler hooks included. The access engine's scoping slot went last. Team and user stay, for workspaces and members. **A3** is done (2026-11-28): the template's subscriptions, orders, checkout, portal and billing pages are gone; the Stripe customer that top-ups use stays. Next is **A4**, smaller leftovers.
 - **Part B, foundations.** B1 the catalog (a staff-edited record per model, a model mapped to its endpoints); B2 organizations (workspaces on the engine's teams, member roles); B3 plans (the plan an account is on, and the one check a feature makes against it).
 - **Part C, features.** The model page and catalog list; budgets per workspace and member; plans to the customer with the pricing page; the playground with Try and Compare; routing between providers and regions (waits on a second provider account); management keys and notifications; BYOK and SSO; request types one by one; blog management, Arabic, the Saudi payment gateway, the rename.
 
@@ -130,7 +130,6 @@ House rules that have caught real bugs here:
 - The gateway accepts a loopback address as a provider's base URL (it refuses link-local ones). Only an admin can add a provider.
 - A request cut off before its first chunk is charged nothing.
 - On staging the edge strips the client's `x-request-id` and `x-bf-*` headers (Caddy, 2026-11-28; `DEPLOY.md`). The production edge must do the same (PLAN 8.1): the gateway itself still accepts them.
-- Subscription plans from the template still exist in `packages/billing` and the dashboard billing pages; the product sells credits only.
 - No browser test runs in CI.
 - Credit expiry is on by default (365 days) for credit bought from now on, while the published terms (template text) do not yet say credit expires: set "never" in `/admin/pricing` until they do (SPEC BILL-17 said "off until the terms say so").
 - Working out lot remainders reads an organization's whole ledger (usage summed per gap) on the credits page, a refund, the expiry job and reconciliation; a checkpoint is the next step for very large organizations (ADR 0019).

@@ -221,7 +221,7 @@ const setPayments = async (input: {
 describe.skipIf(!adminUrl)("credit top-ups", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
-  let webhookHandler: typeof import("@workspace/billing-web/server").webhookHandler;
+  let webhookHandler: import("@workspace/billing-web/server").BillingProviderStrategy["webhookHandler"];
   let topUp: typeof import("../top-up");
   let seq = 0;
 
@@ -263,7 +263,9 @@ describe.skipIf(!adminUrl)("credit top-ups", () => {
     process.env.DATABASE_URL = database.url;
 
     sql = (await import("postgres")).default(database.url, { max: 4 });
-    ({ webhookHandler } = await import("@workspace/billing-web/server"));
+    ({ webhookHandler } = (
+      await import("@workspace/billing-web/server")
+    ).providers.stripe);
     topUp = await import("../top-up");
   });
 

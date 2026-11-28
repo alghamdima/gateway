@@ -1,17 +1,9 @@
-import { GetUsagePayload } from "../schema/usage";
-
-import type { CheckoutPayload, GetBillingPortalPayload } from "../schema";
-
 export interface BillingUser {
   id: string;
   email: string;
 }
 
 export interface WebhookCallbacks {
-  onCheckoutSessionCompleted?: (sessionId: string) => Promise<void> | void;
-  onSubscriptionCreated?: (subscriptionId: string) => Promise<void> | void;
-  onSubscriptionUpdated?: (subscriptionId: string) => Promise<void> | void;
-  onSubscriptionDeleted?: (subscriptionId: string) => Promise<void> | void;
   onEvent?: (event: unknown) => Promise<void> | void;
   /** A top-up was paid or refunded. Throwing makes the provider deliver the event again. */
   onTopUpEvent?: (event: TopUpEvent) => Promise<void> | void;
@@ -158,27 +150,6 @@ export interface BillingProviderStrategy {
     req: Request,
     callbacks?: WebhookCallbacks,
   ) => Promise<Response>;
-  checkout: (
-    input: CheckoutPayload & { user: BillingUser },
-  ) => Promise<{ url: string | null }>;
-  getBillingPortal: (
-    input: GetBillingPortalPayload & { user: BillingUser },
-  ) => Promise<{ url: string }>;
-  updateSubscription: (
-    id: string,
-    data: Partial<{
-      quantity: number;
-    }>,
-  ) => Promise<void>;
-  recordUsage: (input: {
-    externalId: string;
-    quantity: number;
-    event?: string;
-    timestamp?: Date;
-  }) => Promise<{ recorded: boolean }>;
-  getUsage: (
-    input: Omit<GetUsagePayload, "referenceId"> & { externalId: string },
-  ) => Promise<{ usage: number; start: Date; end: Date }>;
   /** Only providers that support credit top-ups. */
   topUp?: {
     checkout: (input: TopUpCheckoutInput) => Promise<{ url: string | null }>;

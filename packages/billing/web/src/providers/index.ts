@@ -13,9 +13,6 @@ export const providers = {
   [BillingProvider.STRIPE]: stripe,
 } as const satisfies Record<BillingProvider, BillingProviderStrategy>;
 
-/** The template's subscription code still has one provider. */
-export const strategy: BillingProviderStrategy = stripe;
-
 /** The provider by its name, or null when the product has none of that name. */
 export const getBillingProvider = (
   name: string,

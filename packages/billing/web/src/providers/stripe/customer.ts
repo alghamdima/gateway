@@ -3,21 +3,25 @@ import {
   updateCustomer,
   getCustomersByReferenceId,
 } from "@workspace/billing/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
-import { HttpException } from "@workspace/shared/utils";
 
-import { GetBillingPortalPayload } from "../../schema";
-import { BillingProvider, BillingUser, PaymentMode } from "../types";
+import { BillingProvider, PaymentMode } from "../types";
 import { stripe } from "./sdk";
 
+import type { SelectCustomer } from "@workspace/db/schema";
 import type { Stripe } from "stripe";
+
+/** The customer row and its Stripe customer, created when either is missing. */
+export interface RetrievedCustomer {
+  customer: SelectCustomer | undefined;
+  stripeCustomer: Stripe.Customer | Stripe.DeletedCustomer;
+}
 
 /**
  * Test and live mode have separate customers, so each mode keeps its own row
  * in `customer`. Live keeps the provider name rows already use.
  */
-const customerProvider = (mode?: PaymentMode) =>
+const customerProvider = (mode: PaymentMode) =>
   mode === PaymentMode.TEST
     ? `${BillingProvider.STRIPE}_test`
     : BillingProvider.STRIPE;
@@ -28,7 +32,7 @@ const isMissingResource = (error: unknown) =>
   "code" in error &&
   error.code === "resource_missing";
 
-const getStripeCustomerById = async (id: string, mode?: PaymentMode) => {
+const getStripeCustomerById = async (id: string, mode: PaymentMode) => {
   try {
     return await stripe(mode).customers.retrieve(id);
   } catch (error) {
@@ -43,7 +47,7 @@ const getStripeCustomerById = async (id: string, mode?: PaymentMode) => {
 const createStripeCustomer = async (
   referenceId: string,
   email: string,
-  mode?: PaymentMode,
+  mode: PaymentMode,
 ) => {
   const customerData = { metadata: { referenceId }, email };
   const newCustomer = await stripe(mode).customers.create(customerData);
@@ -58,9 +62,9 @@ export const createOrRetrieveCustomer = async ({
 }: {
   referenceId: string;
   email: string;
-  /** Top-ups name the mode staff chose; the template's plan code does not. */
-  mode?: PaymentMode;
-}) => {
+  /** The mode staff chose for top-ups. */
+  mode: PaymentMode;
+}): Promise<RetrievedCustomer> => {
   const provider = customerProvider(mode);
   const [existingCustomer] = await getCustomersByReferenceId(referenceId, {
     provider,
@@ -99,40 +103,4 @@ export const createOrRetrieveCustomer = async ({
     customer: newCustomer,
     stripeCustomer: stripeCustomerToProcess,
   };
-};
-
-export const createBillingPortalSession = async (
-  params: Stripe.BillingPortal.SessionCreateParams,
-) => {
-  try {
-    return await stripe().billingPortal.sessions.create(params);
-  } catch (e) {
-    logger.error(e);
-    throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR, {
-      code: "billing:error.portal",
-    });
-  }
-};
-
-export const getBillingPortal = async ({
-  redirectUrl,
-  referenceId,
-  user,
-}: GetBillingPortalPayload & { user: BillingUser }) => {
-  try {
-    const { stripeCustomer } = await createOrRetrieveCustomer({
-      referenceId,
-      email: user.email,
-    });
-
-    const { url } = await createBillingPortalSession({
-      customer: stripeCustomer.id,
-      return_url: redirectUrl,
-    });
-
-    return { url };
-  } catch (e) {
-    logger.error(e);
-    throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR);
-  }
 };

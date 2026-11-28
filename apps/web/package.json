@@ -21,8 +21,6 @@
     "@workspace/analytics-web": "workspace:*",
     "@workspace/api": "workspace:*",
     "@workspace/auth": "workspace:*",
-    "@workspace/billing": "workspace:*",
-    "@workspace/billing-web": "workspace:*",
     "@workspace/cms": "workspace:*",
     "@workspace/email": "workspace:*",
     "@workspace/flags": "workspace:*",

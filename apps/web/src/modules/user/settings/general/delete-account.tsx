@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { handle } from "@workspace/api/utils";
-import { isSubscriptionActive } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertTitle, AlertDescription } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
@@ -26,7 +25,6 @@ import { toast } from "@workspace/ui-web/toast";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
-import { billing } from "~/modules/billing/lib/api";
 import {
   SettingsCard,
   SettingsCardHeader,
@@ -63,32 +61,14 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
   });
   const creditLeft = credit.data?.balance ?? 0;
 
-  const summary = useQuery(billing.queries.summary.get(user.id));
   const organizations = useQuery({
     ...organization.queries.getBlockingAccountDeletion(user.id),
     enabled: !!user.id,
   });
 
-  const activeSubscriptions = useMemo(
-    () =>
-      summary.data?.flatMap((customer) =>
-        customer.subscriptions.filter(isSubscriptionActive),
-      ),
-    [summary.data],
-  );
-
   const canDelete = useMemo(
-    () =>
-      !summary.isLoading &&
-      !activeSubscriptions?.length &&
-      !organizations.isLoading &&
-      !organizations.data?.length,
-    [
-      summary.isLoading,
-      activeSubscriptions,
-      organizations.isLoading,
-      organizations.data?.length,
-    ],
+    () => !organizations.isLoading && !organizations.data?.length,
+    [organizations.isLoading, organizations.data?.length],
   );
 
   return (
@@ -102,30 +82,6 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
 
       {!canDelete && (
         <SettingsCardContent className="flex flex-col gap-2">
-          {activeSubscriptions && activeSubscriptions.length > 0 && (
-            <TurboLink
-              href={pathsConfig.dashboard.user.settings.billing}
-              className="group"
-            >
-              <Alert
-                variant="destructive"
-                className="group-hover:bg-destructive/10 transition-colors"
-              >
-                <Icons.AlertTriangle />
-                <AlertTitle>
-                  {t("account.delete.blocker.subscriptions.title", {
-                    count: activeSubscriptions?.length ?? 0,
-                  })}
-                </AlertTitle>
-                <AlertDescription>
-                  {t("account.delete.blocker.subscriptions.description", {
-                    count: activeSubscriptions?.length ?? 0,
-                  })}
-                </AlertDescription>
-              </Alert>
-            </TurboLink>
-          )}
-
           {organizations.data && organizations.data.length > 0 && (
             <TurboLink
               href={pathsConfig.dashboard.user.index}

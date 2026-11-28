@@ -33,7 +33,7 @@ describe("refuseImpersonatedWrites", () => {
     ["PATCH", "/api/keys/org_1/key_1"],
     ["DELETE", "/api/keys/org_1/key_1"],
     ["PUT", "/api/credits/org_1/low-balance-alert"],
-    ["POST", "/api/billing/checkout"],
+    ["POST", "/api/credits/org_1/lots/lot_1/refund"],
     ["POST", "/api/auth/passkey/generate-register-options"],
     ["POST", "/api/auth/organization/invite-member"],
     ["POST", "/api/auth/change-password"],

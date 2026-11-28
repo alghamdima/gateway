@@ -116,7 +116,7 @@ describe.skipIf(!adminUrl)("using promo codes (BILL-08)", () => {
   let codes: typeof import("../codes");
   let redeem: typeof import("../redeem");
   let topUp: typeof import("../../credits/top-up");
-  let webhookHandler: typeof import("@workspace/billing-web/server").webhookHandler;
+  let webhookHandler: import("@workspace/billing-web/server").BillingProviderStrategy["webhookHandler"];
   let seq = 0;
 
   const createOrganization = async () => {
@@ -215,7 +215,9 @@ describe.skipIf(!adminUrl)("using promo codes (BILL-08)", () => {
     database = await createTestDatabase(adminUrl ?? "");
     process.env.DATABASE_URL = database.url;
     sql = (await import("postgres")).default(database.url, { max: 4 });
-    ({ webhookHandler } = await import("@workspace/billing-web/server"));
+    ({ webhookHandler } = (
+      await import("@workspace/billing-web/server")
+    ).providers.stripe);
     codes = await import("../codes");
     redeem = await import("../redeem");
     topUp = await import("../../credits/top-up");

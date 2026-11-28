@@ -1,20 +1,14 @@
 import { APIError } from "better-auth/api";
 
-import { isSubscriptionActive } from "@workspace/billing";
-import { getCustomersWithPurchasesByReferenceId } from "@workspace/billing/server";
 import { eq } from "@workspace/db";
-import { member, organization } from "@workspace/db/schema";
+import { organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { removeOrganizationFromGateway } from "@workspace/gateway-client/server";
 
 import { getPersonalOrganizationId } from "../../lib/personal";
-import {
-  getOrganizationsBlockingAccountDeletion,
-  syncSubscriptionSeats,
-} from "../../lib/server";
+import { getOrganizationsBlockingAccountDeletion } from "../../lib/server";
 import { DatabaseHooks } from "../types";
 
-const organizationIdsByDeletedUser = new WeakMap<object, string[]>();
 const personalOrganizationIdByDeletedUser = new WeakMap<object, string>();
 
 /**
@@ -35,17 +29,6 @@ export const prepareAccountDeletion = async (userId: string) => {
     });
   }
 
-  const customers = await getCustomersWithPurchasesByReferenceId(userId);
-  const activeSubscriptions = customers.flatMap((customer) =>
-    customer.subscriptions.filter(isSubscriptionActive),
-  );
-  if (activeSubscriptions.length > 0) {
-    throw new APIError("FORBIDDEN", {
-      message:
-        "You cannot delete your account because you have active subscriptions.",
-    });
-  }
-
   // the personal account goes with its user: its keys and customer leave the
   // gateway first, and a gateway failure stops the deletion, as it does for
   // an organization
@@ -63,24 +46,8 @@ export const deleteUser = {
     if (personalOrganizationId) {
       personalOrganizationIdByDeletedUser.set(user, personalOrganizationId);
     }
-
-    const memberships = await db
-      .select({ organizationId: member.organizationId })
-      .from(member)
-      .where(eq(member.userId, user.id));
-
-    organizationIdsByDeletedUser.set(user, [
-      ...new Set(
-        memberships
-          .map((membership) => membership.organizationId)
-          .filter((id) => id !== personalOrganizationId),
-      ),
-    ]);
   },
   after: async (user) => {
-    const organizationIds = organizationIdsByDeletedUser.get(user);
-    organizationIdsByDeletedUser.delete(user);
-
     const personalOrganizationId =
       personalOrganizationIdByDeletedUser.get(user);
     personalOrganizationIdByDeletedUser.delete(user);
@@ -89,11 +56,5 @@ export const deleteUser = {
         .delete(organization)
         .where(eq(organization.id, personalOrganizationId));
     }
-
-    await Promise.all(
-      organizationIds?.map((organizationId) =>
-        syncSubscriptionSeats(organizationId),
-      ) ?? [],
-    );
   },
 } satisfies NonNullable<DatabaseHooks["user"]>["delete"];

@@ -6,7 +6,6 @@ import {
   SocialProvider,
   UserRole,
 } from "@workspace/auth";
-import { PaymentStatus, SubscriptionStatus } from "@workspace/billing";
 import {
   MAX_CREDIT_EXPIRY_DAYS,
   MAX_REFUND_WINDOW_HOURS,
@@ -23,8 +22,6 @@ import {
   PROVIDER_AGREEMENTS,
   PROVIDER_REGIONS,
   selectCustomerSchema,
-  selectOrderSchema,
-  selectSubscriptionSchema,
 } from "@workspace/db/schema";
 import { offsetPaginationSchema } from "@workspace/shared/schema";
 
@@ -79,39 +76,6 @@ export const getUserAccountsInputSchema = offsetPaginationSchema.extend({
 });
 
 export type GetUserAccountsInput = z.infer<typeof getUserAccountsInputSchema>;
-
-export const getUserSubscriptionsInputSchema = offsetPaginationSchema.extend({
-  sort: sortQuerySchema.optional(),
-  status: multiValueQuerySchema(z.enum(SubscriptionStatus)).optional(),
-  createdAt: rangeQuerySchema.optional(),
-});
-
-export type GetUserSubscriptionsInput = z.infer<
-  typeof getUserSubscriptionsInputSchema
->;
-
-export const getUserSubscriptionsResponseSchema = z.object({
-  data: z.array(selectSubscriptionSchema),
-  total: z.number(),
-});
-
-export type GetUserSubscriptionsResponse = z.infer<
-  typeof getUserSubscriptionsResponseSchema
->;
-
-export const getUserOrdersInputSchema = offsetPaginationSchema.extend({
-  sort: sortQuerySchema.optional(),
-  status: multiValueQuerySchema(z.enum(PaymentStatus)).optional(),
-  store: multiValueQuerySchema(z.string()).optional(),
-  createdAt: rangeQuerySchema.optional(),
-});
-export type GetUserOrdersInput = z.infer<typeof getUserOrdersInputSchema>;
-
-export const getUserOrdersResponseSchema = z.object({
-  data: z.array(selectOrderSchema),
-  total: z.number(),
-});
-export type GetUserOrdersResponse = z.infer<typeof getUserOrdersResponseSchema>;
 
 export const getUserAccountsResponseSchema = z.object({
   data: z.array(
@@ -252,52 +216,10 @@ export type GetOrganizationResponse = z.infer<
   typeof getOrganizationResponseSchema
 >;
 
-export const getOrganizationSubscriptionsInputSchema =
-  offsetPaginationSchema.extend({
-    sort: sortQuerySchema.optional(),
-    status: multiValueQuerySchema(z.enum(SubscriptionStatus)).optional(),
-    createdAt: rangeQuerySchema.optional(),
-  });
-
-export type GetOrganizationSubscriptionsInput = z.infer<
-  typeof getOrganizationSubscriptionsInputSchema
->;
-
-export const getOrganizationSubscriptionsResponseSchema = z.object({
-  data: z.array(selectSubscriptionSchema),
-  total: z.number(),
-});
-
-export type GetOrganizationSubscriptionsResponse = z.infer<
-  typeof getOrganizationSubscriptionsResponseSchema
->;
-
-export const getOrganizationOrdersInputSchema = offsetPaginationSchema.extend({
-  sort: sortQuerySchema.optional(),
-  status: multiValueQuerySchema(z.enum(PaymentStatus)).optional(),
-  store: multiValueQuerySchema(z.string()).optional(),
-  createdAt: rangeQuerySchema.optional(),
-});
-
-export type GetOrganizationOrdersInput = z.infer<
-  typeof getOrganizationOrdersInputSchema
->;
-
-export const getOrganizationOrdersResponseSchema = z.object({
-  data: z.array(selectOrderSchema),
-  total: z.number(),
-});
-
-export type GetOrganizationOrdersResponse = z.infer<
-  typeof getOrganizationOrdersResponseSchema
->;
-
 export const getCustomersInputSchema = offsetPaginationSchema.extend({
   sort: sortQuerySchema.optional(),
   q: z.string().optional(),
   provider: multiValueQuerySchema(z.string()).optional(),
-  subscriptions: rangeQuerySchema.optional(),
-  orders: rangeQuerySchema.optional(),
   createdAt: rangeQuerySchema.optional(),
 });
 
@@ -318,15 +240,9 @@ export const getCustomersResponseSchema = z.object({
           logo: z.string().nullish(),
         })
         .nullable(),
-      subscriptions: z.number(),
-      orders: z.number(),
     }),
   ),
   total: z.number(),
-  max: z.object({
-    subscriptions: z.number(),
-    orders: z.number(),
-  }),
   options: z.object({
     provider: z.array(z.string()),
   }),

@@ -33,7 +33,6 @@ import { env } from "./env";
 import { hooks } from "./hooks";
 import { prepareAccountDeletion } from "./hooks/user/delete";
 import { AUTH_ADMIN_ACTIONS, clientIp, recordStaffAction } from "./lib/audit";
-import { syncSubscriptionSeats } from "./lib/server";
 import { getUrl, trustedOrigins } from "./lib/utils";
 import {
   ac,
@@ -228,15 +227,6 @@ export const auth = betterAuth({
     after: createAuthMiddleware(async (ctx) => {
       await refuseStaffSessionsWithoutSecondFactor(ctx);
       await recordAuthAdminAction(ctx);
-
-      if (ctx.path !== "/organization/leave") {
-        return;
-      }
-
-      const organizationId = ctx.body?.organizationId;
-      if (typeof organizationId === "string") {
-        await syncSubscriptionSeats(organizationId);
-      }
     }),
   },
   plugins: [

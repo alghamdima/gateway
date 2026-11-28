@@ -1,44 +1,8 @@
-import {
-  isSubscriptionActive,
-  BillingType,
-  findVariantById,
-} from "@workspace/billing";
-import * as web from "@workspace/billing-web/server";
-import {
-  getCustomersWithPurchasesByReferenceId,
-  getOrganizationBillableSeatsCount,
-} from "@workspace/billing/server";
 import { and, eq, sql } from "@workspace/db";
 import { member, organization, personalAccount } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { MemberRole } from "../types";
-
-export const syncSubscriptionSeats = async (organizationId: string) => {
-  const summary = await getCustomersWithPurchasesByReferenceId(organizationId);
-
-  const activePerSeatSubscriptions = summary
-    .flatMap((customer) => customer.subscriptions)
-    .filter(
-      (subscription) =>
-        isSubscriptionActive(subscription) &&
-        findVariantById(subscription.variantId)?.type === BillingType.PER_SEAT,
-    );
-
-  if (!activePerSeatSubscriptions.length) {
-    return;
-  }
-
-  const seats = await getOrganizationBillableSeatsCount(organizationId);
-
-  await Promise.all(
-    activePerSeatSubscriptions.map(async (subscription) =>
-      web.updateSubscription(subscription.externalId, {
-        quantity: seats,
-      }),
-    ),
-  );
-};
 
 export const getOrganizationsBlockingAccountDeletion = ({
   userId,

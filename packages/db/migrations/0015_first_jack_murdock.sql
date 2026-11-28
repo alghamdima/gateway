@@ -1,5 +1,3 @@
-CREATE INDEX "order_customerId_idx" ON "order" USING btree ("customer_id");--> statement-breakpoint
-CREATE INDEX "subscription_customerId_idx" ON "subscription" USING btree ("customer_id");--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "public"."delete_customers_on_organization_delete"()
 RETURNS TRIGGER AS $$
 BEGIN

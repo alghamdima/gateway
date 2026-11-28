@@ -13,11 +13,6 @@ const removeOrganizationFromGateway = vi.fn<(id: string) => Promise<void>>();
 vi.mock("@workspace/gateway-client/server", () => ({
   removeOrganizationFromGateway,
 }));
-vi.mock("@workspace/billing/server", () => ({
-  getCustomersWithPurchasesByReferenceId: () => Promise.resolve([]),
-  getOrganizationBillableSeatsCount: () => Promise.resolve(0),
-}));
-vi.mock("@workspace/billing-web/server", () => ({}));
 
 // the hooks read only the ids; the rest of Better Auth's objects is not needed
 const hookArgs = (organizationId: string) =>

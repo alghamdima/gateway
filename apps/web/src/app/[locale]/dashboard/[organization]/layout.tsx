@@ -2,14 +2,11 @@ import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
-import { handle } from "@workspace/api/utils";
 import { Member, toMemberRole } from "@workspace/auth";
 import { Icons } from "@workspace/ui-web/icons";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
 
 import { pathsConfig } from "~/config/paths";
-import { api } from "~/lib/api/server";
 import { authClient } from "~/lib/auth/client";
 import {
   getMemberByUserId,
@@ -18,7 +15,6 @@ import {
   getSession,
 } from "~/lib/auth/server";
 import { getQueryClient } from "~/lib/query/server";
-import { billing } from "~/modules/billing/lib/api";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
@@ -76,7 +72,7 @@ const menu = ({
         : []),
     ],
   },
-  isPersonal ? accountGroup : organizationGroup({ slug, member }),
+  isPersonal ? accountGroup : organizationGroup({ slug }),
 ];
 
 // in a personal account the settings are the user's own
@@ -91,13 +87,7 @@ const accountGroup: Menu[number] = {
   ],
 };
 
-const organizationGroup = ({
-  slug,
-  member,
-}: {
-  slug: string;
-  member: Member | null;
-}): Menu[number] => ({
+const organizationGroup = ({ slug }: { slug: string }): Menu[number] => ({
   label: "organization",
   items: [
     {
@@ -112,21 +102,6 @@ const organizationGroup = ({
               href: pathsConfig.dashboard.organization(slug).settings.index,
               icon: <Icons.Settings />,
             },
-            ...(authClient.organization.checkRolePermission({
-              permissions: {
-                billing: ["read"],
-              },
-              role: toMemberRole(member?.role),
-            })
-              ? [
-                  {
-                    title: "billing",
-                    href: pathsConfig.dashboard.organization(slug).settings
-                      .billing,
-                    icon: <Icons.CreditCard />,
-                  },
-                ]
-              : []),
           ],
         },
       ],
@@ -254,15 +229,6 @@ async function sidebarQueries(
     organization.queries.get({ id: activeOrganization.id }).queryKey,
     activeOrganization,
   );
-  await queryClient.query({
-    ...billing.queries.summary.get(activeOrganization.id),
-    queryFn: () =>
-      handle(api.billing.summary.$get, {
-        schema: getBillingSummaryResponseSchema,
-      })({
-        query: { referenceId: activeOrganization.id },
-      }),
-  });
 
   return dehydrate(queryClient);
 }
