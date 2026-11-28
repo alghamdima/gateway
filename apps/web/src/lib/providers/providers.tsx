@@ -7,7 +7,6 @@ import { QueryClientProvider } from "~/lib/query/client";
 
 import { AnalyticsProvider } from "./analytics";
 import { ConsentProvider } from "./consent";
-import { FlagsProvider } from "./flags";
 import { MonitoringProvider } from "./monitoring";
 import { MotionProvider } from "./motion";
 import { ThemeProvider } from "./theme";
@@ -31,11 +30,9 @@ export const Providers = async ({ children, locale }: ProvidersProps) => {
           <NuqsAdapter>
             <AnalyticsProvider>
               <MonitoringProvider>
-                <FlagsProvider>
-                  <ThemeProvider>
-                    <MotionProvider>{children}</MotionProvider>
-                  </ThemeProvider>
-                </FlagsProvider>
+                <ThemeProvider>
+                  <MotionProvider>{children}</MotionProvider>
+                </ThemeProvider>
               </MonitoringProvider>
             </AnalyticsProvider>
           </NuqsAdapter>

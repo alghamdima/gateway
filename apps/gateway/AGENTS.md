@@ -2,6 +2,8 @@
 
 > Context for AI agents (Claude Code, Copilot, Cursor, etc.) working on this codebase. Read this fully before making changes.
 
+> This is Lemru's engine. It started from Bifrost and is now edited directly (root `AGENTS.md`, "Our own product"). Every change to an upstream file is listed in `MODIFICATIONS.md`, including the features taken out (the admin UI, enterprise hooks, business units, projects, access profiles, roles); what this guide says about the code describes what is here now.
+
 ## What is Bifrost?
 
 Bifrost is a high-performance AI gateway that unifies 20+ LLM providers behind a single OpenAI-compatible API with ~11µs overhead at 5,000 RPS.
@@ -15,8 +17,7 @@ GitHub: `maximhq/bifrost`
 ```
 bifrost/
 ├── core/                           # Go core library — the engine
-│   ├── bifrost.go                  # Main struct, request queuing, provider lifecycle (~3.4K lines)
-│   ├── inference.go                # Inference routing, fallbacks, streaming dispatch (~1.9K lines)
+│   ├── bifrost.go                  # Main struct, request queuing, provider lifecycle, fallbacks
 │   ├── schemas/                   # ALL shared Go types — 41 files
 │   │   ├── bifrost.go             # BifrostConfig, ModelProvider enum, RequestType enum, context keys
 │   │   ├── provider.go            # Provider interface (30+ methods), NetworkConfig, ProviderConfig
@@ -37,15 +38,14 @@ bifrost/
 │   │   ├── gemini/                # Google-specific API shape
 │   │   ├── groq/                  # OpenAI-compatible (minimal, delegates to openai/)
 │   │   └── utils/                 # Shared: HTTP client, SSE parsing, error handling, scanner pool
-│   ├── pool/                      # Generic Pool[T] — dual-mode (prod: sync.Pool, debug: full tracking)
-│   │   ├── pool_prod.go           # Zero-overhead sync.Pool wrapper (default build)
-│   │   └── pool_debug.go          # Double-release/use-after-release/leak detection (-tags pooldebug)
 │   └── internal/
 │       ├── llmtests/              # LLM integration test infra (48 files, scenario-based)
 │
 ├── framework/                     # Data persistence, streaming, ecosystem utilities
-│   ├── configstore/               # Config storage backends (file, postgres)
-│   ├── logstore/                  # Log storage backends (file, postgres)
+│   ├── configstore/               # Config storage (Postgres; SQLite only with -allow-sqlite, for tests)
+│   ├── logstore/                  # Request log storage (Postgres)
+│   ├── grant/                     # Who a request is (identity), what it may reach (access), its limits
+│   ├── jobaccounting/             # Settling batch and other delayed jobs
 │   ├── vectorstore/               # Vector storage (Weaviate, Qdrant, Redis, Pinecone)
 │   ├── streaming/                 # Streaming accumulator, delta copying, response marshaling
 │   │   ├── accumulator.go         # Chunk accumulation into full response (~24KB)
@@ -67,7 +67,6 @@ bifrost/
 │       │   ├── config.go          # System configuration
 │       │   ├── plugins.go         # Plugin CRUD
 │       │   ├── cache.go           # Cache management
-│       │   ├── session.go         # Auth/session management
 │       │   ├── health.go          # Health checks
 │       │   ├── websocket.go       # WebSocket handler
 │       │   ├── devpprof.go        # Pool debug profiler endpoint (~23KB)
@@ -83,31 +82,20 @@ bifrost/
 │           └── pydanticai.go      # PydanticAI compatibility
 │
 ├── plugins/                       # Go plugins — each has own go.mod
-│   ├── governance/                # Budget, rate limiting, virtual keys, routing, RBAC
+│   ├── governance/                # Budgets, rate limits, virtual keys, access
+│   ├── credits/                   # Prepaid credit: holds and charges every request (SAR ledger)
+│   ├── routing/                   # Routing rules and complexity-based model routing
+│   ├── modelcatalogresolver/      # Resolves model names through the model catalog
 │   ├── telemetry/                 # Prometheus metrics, push gateway
 │   ├── logging/                   # Request/response audit logging
 │   ├── semanticcache/             # Semantic response caching via vector store
 │   ├── otel/                      # OpenTelemetry tracing
 │   └── compat/                    # LiteLLM SDK compatibility (HTTP transport)
 │
-├── ui/                            # React + vite web interface
-│   ├── app/workspace/             # Feature pages (20+ workspace sections)
-│   ├── components/                # Shared React components
-│   └── lib/                       # Constants, utilities, types
-│
-├── tests/e2e/                     # Playwright E2E tests
-│   ├── core/                      # Fixtures, page objects, helpers, API actions
-│   └── features/                  # Per-feature test suites
-│
-├── docs/                          # Mintlify MDX documentation
-│   ├── docs.json                  # Navigation config
-│   ├── media/                     # Screenshots (ui-*.png naming convention)
-│   └── (architecture|features|providers|plugins|enterprise|...)
-│
-├── .claude/skills/                # Claude Code skill definitions (4 skills)
+├── compose/ and tests/docker-compose.yml   # Backing services for local runs and framework tests
+├── scripts/                       # test.sh (tests against the recorded baseline), dev.sh, verify.sh
 ├── go.work                        # Go workspace — requires Go 1.27.4
-├── Makefile                       # Build, test, dev commands (1300+ lines)
-└── terraform/                     # Infrastructure as Code
+└── Makefile                       # build only; tests and dev run through scripts/
 ```
 
 ---
@@ -134,37 +122,23 @@ go.work
 ## Build, Test & Dev Commands
 
 ```bash
-# Development
-make dev                                 # Full local dev (UI + API with hot reload via air)
-make build                               # Build bifrost-http binary
+# From the repository root (see the root AGENTS.md, "Before you push")
+pnpm gateway:dev                         # Run the engine from source (scripts/dev.sh)
+pnpm gateway:build                       # Build the Docker image
+make build                               # Build the bifrost-http binary (from apps/gateway)
 
-# Core tests (provider integration tests — hit live APIs)
-make test-core                           # All providers
-make test-core PROVIDER=openai           # Specific provider
-make test-core PROVIDER=openai TESTCASE=TestSimpleChat  # Specific test
-make test-core PATTERN=TestStreaming      # Tests matching pattern
-make test-core DEBUG=1                   # With Delve debugger on :2345
+# Unit tests of a module, compared with the recorded baseline (docs/platform/gateway-baseline/results.tsv)
+bash scripts/test.sh transports          # one module; no argument runs every module in go.work
+bash scripts/test.sh plugins/credits
 
+# Framework tests need backing services first
+docker compose -f tests/docker-compose.yml up -d   # postgres, weaviate, qdrant, pinecone, and the redis variants
 
-# Framework tests (require local backing services — bring them up FIRST)
-docker compose -f tests/docker-compose.yml up -d   # postgres, weaviate, qdrant, pinecone, and the 4 redis variants
-make test-framework                                # All framework packages
-
-# Plugin tests
-make test-plugins                        # All plugins
-make test-governance                     # Governance plugin specifically
-
-# Integration tests (SDK compatibility)
-make test-integrations-py                # Python SDK tests
-make test-integrations-ts                # TypeScript SDK tests
-
-# E2E tests (Playwright, requires running dev server)
-make run-e2e                             # All E2E tests
-make run-e2e FLOW=providers              # Specific feature
+# Live provider scenarios (core/internal/llmtests) run only when the provider's key is set
+OPENAI_API_KEY=... go test ./core/providers/openai/ -run TestOpenAI
 
 # Code quality
-make lint                                # Linting
-make fmt                                 # Format code
+gofmt -l . && go vet ./...               # per module; staticcheck -checks U1000 and deadcode ./bifrost-http when removing code
 ```
 
 ---
@@ -351,21 +325,9 @@ Four plugin interfaces exist:
 - `BifrostError.AllowFallbacks` controls whether fallback providers are tried: `nil` or `&true` = allow, `&false` = block
 - `HTTPTransportStreamChunkHook` is called **per-chunk** during streaming — can modify, skip, or abort the stream
 
-### Pool System
+### Pooled objects
 
-`core/pool/` provides `Pool[T]` with two build modes:
-
-```go
-// Production (default): zero-overhead sync.Pool wrapper
-// Debug (-tags pooldebug): tracks double-release, use-after-release, leaks with stack traces
-p := pool.New[MyType]("descriptive-name", func() *MyType { return &MyType{} })
-obj := p.Get()
-// ... use obj ...
-// MUST reset ALL fields before Put — pool does not auto-reset
-p.Put(obj)
-```
-
-**Acquire/Release pattern** for types with complex reset logic (used in `schemas/plugin.go`):
+Hot-path types are pooled with `sync.Pool`. Types with complex reset logic use the Acquire/Release pattern (`schemas/plugin.go`):
 ```go
 req := schemas.AcquireHTTPRequest()    // Get from pool, pre-allocated maps
 defer schemas.ReleaseHTTPRequest(req)  // Clears all maps and fields, returns to pool
@@ -392,7 +354,7 @@ type CompletionHandler struct {
 
 ### 1. Always Reset Pooled Objects Before Put
 
-Every pooled object must have **all** fields zeroed before `pool.Put()`. Stale data leaks between requests. The debug build catches double-release and use-after-release but **not** missing resets.
+Every pooled object must have **all** fields zeroed before `Put()`. Stale data leaks between requests.
 
 ```go
 // WRONG — stale data from previous request leaks to next user
@@ -440,7 +402,7 @@ Adding a new operation type requires changes across the entire codebase:
 
 ### 6. OpenAI Provider Changes Cascade to 9+ Providers
 
-Groq, Cerebras, Ollama, Perplexity, OpenRouter, Parasail, Nebius, xAI, and SGL all delegate to `openai.HandleOpenAI*` functions. **Any change to OpenAI converter logic affects all of them.** Always test broadly: `make test-core` (all providers).
+Groq, Cerebras, Ollama, Perplexity, OpenRouter, Parasail, Nebius, xAI, and SGL all delegate to `openai.HandleOpenAI*` functions. **Any change to OpenAI converter logic affects all of them.** Always test broadly: `bash scripts/test.sh core`, and hand the owner the live scenario command of each provider it reaches.
 
 ### 7. Scanner Buffer Pool Has a Capacity Cap
 
@@ -484,17 +446,9 @@ For reading or writing a **single field** (or a handful) inside a larger raw JSO
 
 `transports/config.schema.json` (~2700 lines) is the authoritative definition for all `config.json` fields. Documentation examples must match. When adding config fields: update schema first → handlers → docs.
 
-### 16. UI `data-testid` Attributes Are Load-Bearing
+### 16. Framework Tests Need `tests/docker-compose.yml`, Not `framework/docker-compose.yml`
 
-E2E tests depend on `data-testid` attributes. Convention: `data-testid="<entity>-<element>-<qualifier>"`. If you rename or remove one, search `tests/e2e/` for references. If you add new interactive elements, add `data-testid`.
-
-### 17. E2E Tests — Never Marshal Payloads to Maps
-
-In `tests/e2e/core/`, **never marshal API payloads to a `Record`/`Map`/plain-object and then re-serialize**. Field ordering matters for backend validation and snapshot comparisons. Construct payloads as object literals with fields in the intended order and pass directly to Playwright's `request.post({ data })`. Avoid `Object.fromEntries()`, `JSON.parse(JSON.stringify(...))` round-trips, or destructuring into an intermediate `Record<string, unknown>` — these can silently reorder fields.
-
-### 18. Framework Tests Need `tests/docker-compose.yml`, Not `framework/docker-compose.yml`
-
-`make test-framework` fails ~30 tests in `framework/vectorstore` with no services running. Bring the stack up first:
+`bash scripts/test.sh framework` fails ~30 tests in `framework/vectorstore` with no services running. Bring the stack up first:
 
 ```bash
 docker compose -f tests/docker-compose.yml up -d
@@ -517,18 +471,16 @@ Note that `qdrant` and `pinecone` report `(unhealthy)` in `docker compose ps` un
 
 Only `framework/vectorstore` needs any of this. Every other framework package passes with nothing running.
 
-### 19. Every URL Bifrost Emits About Itself Carries `server.base_path`
+### 17. Every URL Bifrost Emits About Itself Carries `server.base_path`
 
-Bifrost can be mounted under a URL prefix (`server.base_path`, e.g. `/bifrost` for `https://host/bifrost`). Routing, the UI shell, assets, API calls and WebSockets already handle it; the recurring regression is a **self-referencing URL or path built by hand** that assumes the domain root. Any place that prints, returns, redirects to, copies, or navigates to a Bifrost URL must go through the helpers, never string-concatenate from `/`:
+Bifrost can be mounted under a URL prefix (`server.base_path`, e.g. `/bifrost` for `https://host/bifrost`). Routing, API calls and WebSockets already handle it; the recurring regression is a **self-referencing URL or path built by hand** that assumes the domain root. Any place that prints, returns, redirects to, copies, or navigates to a Bifrost URL must go through the helpers, never string-concatenate from `/`:
 
 | Layer | Use | Never |
 |---|---|---|
 | Go, absolute URL | `lib.BuildBaseURL(ctx, override)` (scheme + host + prefix; a valid explicit override is used instead, trimmed of surrounding whitespace and a trailing `/`, and never gets `BasePath()` appended; an invalid one falls back to the inferred URL) | `"https://" + host + "/..."` |
 | Go, root-relative path in a response body, `Location`, or `Link` header | `lib.WithBasePath("/api/...")` | `fmt.Sprintf("/api/...")` |
 | Go, scheme decisions (HSTS, cookie `Secure`, trace attributes) | `lib.RequestIsHTTPS(ctx)` | reading `X-Forwarded-Proto` yourself |
-| UI, copyable or displayed URL | `getExampleBaseUrl()` / `getEndpointUrl()` (`ui/lib/utils/port.ts`) | `window.location.origin + "/..."` |
-| UI, path label, `window.open`, `router.history.push` | `withBasePath()` (`ui/lib/utils/basePath.ts`), or `router.navigate({ href })` which applies the router basepath | a literal `/workspace/...` outside the router |
-| Docs, Terraform, Makefile | state the prefix form next to every self URL a client or browser reaches through the proxy (`https://host/<prefix>/login`); probes and health checks that hit the service directly, bypassing the ingress, may stay on `/health` because requests are accepted without the prefix | a root-only example for a proxied URL |
+| Docs and examples | state the prefix form next to every self URL a client or browser reaches through the proxy (`https://host/<prefix>/login`); probes and health checks that hit the service directly, bypassing the ingress, may stay on `/health` because requests are accepted without the prefix | a root-only example for a proxied URL |
 
 Rules that follow from the implementation:
 
@@ -536,7 +488,7 @@ Rules that follow from the implementation:
 - **Admin-supplied public URLs are used verbatim.** They must already include the prefix; the code never appends it. Say so in any help text or doc that introduces such a setting.
 - **Redirects keep the prefix.** On a prefixed request, `prefixLocation` re-prefixes a root-relative `Location` and an absolute one whose authority is the request host; protocol-relative (`//host/...`) and other-host URLs are left as they are.
 
-Tests to extend, never duplicate: Go sets the prefix with `lib.SetBasePath("/bifrost")` plus `t.Cleanup(func() { lib.SetBasePath("") })` (`lib/basepath_test.go`, `handlers/middlewares_test.go`); UI vitest stubs `window.__BIFROST_BASE_PATH__` (`ui/lib/utils/basePath.test.ts`, `port.test.ts`); E2E has its own worker started with `--base-path` under `tests/e2e/features/base-path/`, where every self URL the dashboard shows is asserted against `basePathOf(testInfo)`. A new self URL ships with a case in each layer it touches.
+Tests to extend, never duplicate: Go sets the prefix with `lib.SetBasePath("/bifrost")` plus `t.Cleanup(func() { lib.SetBasePath("") })` (`lib/basepath_test.go`, `handlers/middlewares_test.go`). A new self URL ships with a case there.
 
 ---
 
@@ -546,15 +498,9 @@ Tests to extend, never duplicate: Go sets the prefix with `lib.SetBasePath("/bif
 2. Add `ModelProvider` constant in `core/schemas/bifrost.go`
 3. Add to `StandardProviders` list in `core/schemas/bifrost.go`
 4. Register in `core/bifrost.go` — add import + case in provider init switch
-5. **UI integration** (all required):
-   - `ui/lib/constants/config.ts` — model placeholder + key requirement
-   - `ui/lib/constants/icons.tsx` — provider icon
-   - `ui/lib/constants/logs.ts` — provider display name (2 places)
-   - `docs/openapi/openapi.json` — OpenAPI spec update
-   - `transports/config.schema.json` — config schema (2 locations)
-6. **CI/CD**: Add env vars to `.github/workflows/pr-tests.yml` and `release-pipeline.yml` (4 jobs)
-7. **Docs**: Create `docs/providers/supported-providers/<name>.mdx`
-8. **Test**: `make test-core PROVIDER=<name>`
+5. `transports/config.schema.json` — config schema (2 locations)
+6. **The control plane** in the same piece of work (one product, root `AGENTS.md`): the admin's provider accounts and keys (`packages/api/src/modules/admin/providers`) and the model catalog
+7. **Test**: unit tests in the provider's package; the live scenarios with its key set (`<NAME>_API_KEY=... go test ./core/providers/<name>/`)
 
 ---
 
@@ -565,37 +511,18 @@ Tests to extend, never duplicate: Go sets the prefix with `lib.SetBasePath("/bif
 Any issue fix or code change lands together with regression tests that pin the new behavior. This applies to every issue type (bug, feature, refactor) and every layer, not only bug fixes in `core/`:
 
 - **Unit tests wherever possible**, added to the existing test file per the convention below.
-- **A provider-harness case for every wire-visible change** (next sections).
-- **E2E coverage for `ui/` changes** (`tests/e2e/`) - the harness cannot see the UI.
+- **A wire-visible change is tested at the route a client uses**: the HTTP handler or integration test that drives the request in and reads the bytes out, not only the function underneath.
+- **The control plane's end-to-end tests** (`packages/api`, run with the engine binary, root `AGENTS.md`) when the change reaches the dashboard, keys, credits or the public API.
 
-The only exemptions: no wire-visible effect AND no testable behavior change (comments, internal renames, log lines). An exempt change must say so explicitly in the PR.
+The only exemptions: no wire-visible effect AND no testable behavior change (comments, internal renames, log lines). An exempt change must say so explicitly.
 
 ### Bug fixes: red before green
 
-Before writing a fix, add (or extend) a test that reproduces the bug and confirm it fails for the expected reason — a wrong assertion, not a compile error or an unrelated panic. Only then implement the fix, and confirm the same test now passes. For bugs reachable through `make run-provider-harness-test`, add the harness regression case (see `.claude/skills/harness-test-writer/SKILL.md`) alongside Go-level tests: Go tests give a fast, free red/green loop while coding; the harness case is the live end-to-end pin, expected red pre-fix and green post-fix, validated structurally (`augment-provider-harness.mjs` / `filter-collection.mjs`) without needing a live paid run during development.
+Before writing a fix, add (or extend) a test that reproduces the bug and confirm it fails for the expected reason — a wrong assertion, not a compile error or an unrelated panic. Only then implement the fix, and confirm the same test now passes.
 
 ### Add tests to existing test files, never new ones
 
 Do not create a new `_test.go` file for a package that already has one. Put the test in the existing file that covers the same code: `<name>_test.go` next to `<name>.go`, or the topical file that already exists (`chat_test.go`, `counttokens_test.go`). One test file per bug or feature scatters a package's tests across many small files and makes it hard to find what already covers a source file. Create a new test file only for a source file that has no test file yet, and name it after that source file.
-
-### Every wire-visible change ships with a provider-harness case
-
-Any change under `core/`, `framework/`, `transports/bifrost-http/`, or `plugins/` that a client can observe on the wire must land together with a case in `tests/e2e/api/collections/provider-harness.json` (see `.claude/skills/harness-test-writer/SKILL.md`). This covers new features and refactors, not only bug fixes - the rule in the previous section is the narrower instance of this one.
-
-These layers all sit on the request path, so any of them can change the bytes a client sees - and that end-to-end behaviour is what the harness exists to pin. A Go unit test proves the function does what you meant; only the harness proves the bytes a real client sends still come back correct through the whole stack. The gap between those two is where regressions live: a fail-soft that fires on one request shape and silently skips a sibling shape passes every unit test it has.
-
-**Never skip any error status code in a harness test script.** Do not open a test with an early-return guard like `if ([401, 403, 429, 500, 502, 503, 504].indexOf(pm.response.code) !== -1) { return; }` — every unexpected status, including auth failures, rate limits, and 5xx, must fail the assertion loudly rather than silently passing the case. Assert the exact status (or bound) the case expects and include `pm.response.text()` in the failure message.
-
-Write the case so it is **red before the change and green after**, and validate it structurally while developing — no live paid run needed:
-
-```bash
-node tests/e2e/api/runners/augment-provider-harness.mjs --source tests/e2e/api/collections/provider-harness.json --out tmp/harness-augmented.json
-node tests/e2e/api/runners/filter-collection.mjs --source tmp/harness-augmented.json --out tmp/filtered.json --feature "<keyword>"
-```
-
-Insert into the collection surgically (a script that splices the new object in, never a whole-file reserialize) — the file is ~50k lines and a reformat buries the actual change.
-
-The narrow exemptions: changes with no wire-visible effect (comments, internal renames, log lines) and behaviour no HTTP request can reach. If a change is exempt, say so explicitly in the PR rather than leaving the omission unexplained.
 
 ### Provider-native features are tested on every route that reaches the provider
 
@@ -606,67 +533,11 @@ A provider is reachable through more than its own SDK endpoint, and a fix that o
 - **The Go SDK**, which enters at the same neutral types as `/v1/responses`.
 - **Other hosts of the same model family** that reuse the provider's converters: Bedrock, Bedrock Mantle, Vertex, Azure, OpenRouter. Find them with `grep -rl "providers/<provider>\"" core/providers transports/bifrost-http` and check the per-host gates (`ProviderFeatures`, placement gates like `DefaultSupportsMidConversationSystem`) rather than assuming the converter change reaches them.
 
-For each route the change reaches: a unit test that drives that route's ingress type into the provider egress, and a provider-harness case in the same folder with the route in the case name, using the shape and headers a real client on that route would send (so a `/v1/responses` case must not carry `anthropic-beta`). Routes the change does not reach are not silently skipped: the PR states each one and why (no equivalent construct on that wire, gated off by the feature table, dropped by a placement fallback), so the gap is a recorded decision and not an omission. If the fix leaves a host with the beta header on but the body construct dropped, say so explicitly; that mismatch is itself a bug to track.
+For each route the change reaches: a unit test that drives that route's ingress type into the provider egress, using the shape and headers a real client on that route would send (so a `/v1/responses` case must not carry `anthropic-beta`). Routes the change does not reach are not silently skipped: the change states each one and why (no equivalent construct on that wire, gated off by the feature table, dropped by a placement fallback), so the gap is a recorded decision and not an omission. If the fix leaves a host with the beta header on but the body construct dropped, say so explicitly; that mismatch is itself a bug to track.
 
-### Every non-exempt wire-visible fix ends with unit tests, then a harness command handed to the user
+### Live provider scenarios
 
-Unit tests and `make test-core` are the finish line for the agent. Run the Go-level red/green loop and the regression reruns, and report what passed and what failed.
-
-The live provider harness is the user's to run, not the agent's. Do not launch it. Instead, end the report with both final commands in a plain code block, ready to paste: the `make dev` line that starts Bifrost from the code under test, and the single-line `make run-provider-harness-test` line that runs against it. No box drawing around them, since border characters make the commands impossible to select. Naming the scope is the agent's job; spending the money is the user's call.
-
-**RUN THE PROVIDER HARNESS.** Unit tests are green. The live run is yours to trigger.
-
-```bash
-# 1. backing services: start Weaviate (idempotent)
-docker compose -f tests/docker-compose.yml up -d weaviate
-
-# 2. wait until Weaviate HTTP is ready (-f fails on 503) AND gRPC answers (the client does not check it at startup)
-until curl -sf http://localhost:9000/v1/.well-known/ready >/dev/null && nc -z localhost 50051; do sleep 2; done
-
-# 3. pick a free port (worktrees run side by side, so never assume 8080)
-lsof -nP -iTCP:<port> -sTCP:LISTEN
-
-# 4. start Bifrost from the code under test on that port, then wait for /health
-make dev PORT=<port> APP_DIR=$(pwd)/tests/integrations/python
-
-# 5. run the harness against that server
-make run-provider-harness-test PROVIDER=<provider> FEATURE="<keyword>" BASE_URL=http://localhost:<port>
-```
-
-Do not pass `APP_DIR` or `CI=1` to `run-provider-harness-test`. `APP_DIR` already defaults to `tests/integrations/python` (Makefile:2255), the same profile `make dev` is pointed at, and `CI=1` suppresses the interactive HTML viewer that makes a live run readable. `make dev` is the one that needs `APP_DIR` spelled out, because it is what decides which code and config the server runs. Always pass `PORT` to `make dev` and the matching `BASE_URL` to the harness: several worktrees may be running at once, and the harness viewer itself listens on 8090, so pick a port that is neither 8080 nor 8090 unless `lsof` shows both free.
-
-Never print that block with a placeholder still in it. `<provider>`, `<keyword>`, and `<port>` belong to the template; substitute the real values for the change so every line pastes straight into a shell. The keyword is descriptive text from the case or folder names (for example `"sdk fidelity"`), never an issue or PR number.
-
-The exemptions are the ones in the previous section: a change with no wire-visible effect (comments, internal renames, log lines, test-only or guidance-only edits) or behaviour no HTTP request can reach is exempt. For an exempt change, say so explicitly instead of printing the block.
-
-```bash
-# Scoped to the change (preferred): the provider and a keyword from the affected cases
-make run-provider-harness-test PROVIDER=<provider> FEATURE="<keyword>"
-
-# Curated ~100-request smoke set across all providers, when the change is cross-cutting
-make run-provider-harness-test SMOKE=1
-```
-
-The profile is the shared provider config at `tests/integrations/python/config.json` that every live check uses. Pass it to `make dev` as `APP_DIR=$(pwd)/tests/integrations/python` so a stale server or another config never answers for the code under test; the harness target already defaults to it and does not need it repeated.
-
-`HARNESS_MAX_REQUESTS=<n>` is an optional enforced spend bound: the recipe checks every newman launch against its exact filtered request count before it starts and refuses any launch that would cross the cap (exit 3), so the live total never exceeds the approved number. Add it when a run is broad enough that the cost is worth capping; a `PROVIDER=` + `FEATURE=` scoped run is usually small enough not to need it. The preflight count from `filter-collection.mjs` is only an estimate because shared producers repeat per provider fork. Stream-cancellation probes are never sent under a cap.
-
-The gateway port is a blocking precondition worth restating in the block: the recipe reuses any server whose `/health` answers at `BASE_URL` and never starts the `APP_DIR` one, so a stale listener silently tests old code. `lsof -nP -iTCP:<port> -sTCP:LISTEN` must come back empty, or show only a Bifrost started from the code under test. Starting it first with `make dev PORT=<port> APP_DIR=$(pwd)/tests/integrations/python` and waiting for `/health` is the reliable pattern, since a cold start can outlast the recipe's 60s health wait. Weaviate must be up before that `make dev`: the profile enables a `weaviate` vector store on `localhost:9000`, so bring it up with `docker compose -f tests/docker-compose.yml up -d weaviate` first or the server fails to bootstrap. `up -d` returns before Weaviate is ready, so retry until `curl -sf http://localhost:9000/v1/.well-known/ready` passes (`-f` makes a 503 fail) and `nc -z localhost 50051` succeeds: the profile sets `grpc_config` to `localhost:50051`, and the client does not check gRPC reachability at startup, so a missing gRPC port only fails on the first gRPC-backed call.
-
-### Always prefer `make test-core` over raw `go test` for provider-level tests
-
-The `make test-core` target is the canonical harness for provider tests — it wires up env vars from `.env` (provider API keys), invokes the per-provider `{provider}_test.go` entrypoint in `core/providers/<provider>/`, and routes through the shared `core/internal/llmtests/` scenario suite that validates end-to-end behavior (including streaming).
-
-Running bare `go test ./core/providers/<provider>/...` only executes unit tests and skips the llmtests scenarios — so it won't catch regressions in streaming, tool-calling, or provider-specific response shapes.
-
-```bash
-make test-core PROVIDER=anthropic TESTCASE=TestChatCompletionStream   # exact test
-make test-core PROVIDER=openai PATTERN=Stream                          # substring match
-make test-core PROVIDER=bedrock                                        # all scenarios for one provider
-make test-core DEBUG=1 PROVIDER=gemini TESTCASE=TestResponsesStream    # attach Delve on :2345
-```
-
-`PATTERN` and `TESTCASE` are mutually exclusive. Provider name must match a directory under `core/providers/` (e.g. `anthropic`, `openai`, `bedrock`, `vertex`, `azure`, `gemini`, `cohere`, `mistral`, `groq`, etc.).
+`core/internal/llmtests/` holds the scenario suite each provider's `{provider}_test.go` entrypoint runs against the live API (chat and Responses, streaming, tools). Bare unit tests do not run it: it runs only when the provider's key is in the environment, and it costs money, so it is the owner's to run. End a provider change with the exact command, for example `OPENAI_API_KEY=... go test ./core/providers/openai/ -run TestOpenAI`.
 
 ### LLM Tests (`core/internal/llmtests/`)
 
@@ -681,49 +552,7 @@ func RunMyScenarioTest(t *testing.T, client *bifrost.Bifrost, ctx context.Contex
 
 - Register in `tests.go` `testScenarios` slice
 - Add `Scenarios.MyScenario` flag to `ComprehensiveTestConfig`
-- Run: `make test-core PROVIDER=<name> TESTCASE=<TestName>`
-
-### E2E Tests (`tests/e2e/`)
-
-Playwright tests with page objects, data factories, fixtures:
-
-- Page objects extend `BasePage`, use `getByTestId()` as primary selector strategy
-- Data factories use `Date.now()` for unique names (prevents collision in parallel runs)
-- Track created resources in arrays, clean up in `afterEach`
-- Import `test`/`expect` from `../../core/fixtures/base.fixture` (never from `@playwright/test`)
-- **Never marshal API payloads to a `Record`/`Map`/plain-object and then re-serialize.** Field ordering matters for snapshot comparisons and some backend validations. Construct payloads as object literals with fields in the intended order and pass directly to Playwright's `request.post({ data })`. Do NOT destructure into an intermediate `Record<string, unknown>` or use `Object.fromEntries()` / `JSON.parse(JSON.stringify(...))` round-trips, as these can reorder fields.
-
-Run: `make run-e2e FLOW=<feature>`
-
----
-
-## Claude Code Skills
-
-Skills are available via `/skill-name`:
-
-### `/docs-writer <feature-name>`
-Write, update, or review Mintlify MDX documentation. Researches UI code, Go handlers, and config schema. Validates `config.json` examples against `transports/config.schema.json`. Outputs docs with Web UI / API / config.json tabs.
-
-Variants: `/docs-writer update <doc-path>`, `/docs-writer review <doc-path>`
-
-### `/e2e-test <feature-name>`
-Create, run, debug, audit, or auto-update Playwright E2E tests.
-
-Variants:
-- `/e2e-test fix <spec>` — Debug and fix a failing test
-- `/e2e-test sync` — Detect UI changes, update affected tests automatically
-- `/e2e-test audit` — Scan specs for incorrect/weak assertions (P0-P6 severity scale)
-
-### `/harness-test-writer <PR# | issue# | URL>`
-Add regression test cases to the provider harness (`tests/e2e/api/collections/provider-harness.json`) from a merged PR or GitHub issue. Traces the affected wire path, checks existing coverage, designs cases per harness conventions, inserts them surgically without reformatting the file, and validates via the augment and filter scripts. This is the skill the Testing section's harness-case rule points at.
-
-### `/investigate-issue <issue-id>`
-Investigate a GitHub issue from `maximhq/bifrost`. Fetches issue details, classifies by type/area, searches codebase, traces dependencies, analyzes side effects, plans the required regression tests (unit/harness/LLM/E2E), and presents an implementation plan with per-change approval gates.
-
-### `/resolve-pr-comments <pr-number>`
-Systematically address unresolved PR review comments. Uses GraphQL to get unresolved threads, presents each with FIX/REPLY/SKIP options, collects fixes locally, and only posts replies **after code is pushed** to remote.
-
----
+- Run: `<NAME>_API_KEY=... go test ./core/providers/<name>/ -run <TestName>`
 
 ## Common Workflows
 
@@ -731,8 +560,8 @@ Systematically address unresolved PR review comments. Uses GraphQL to get unreso
 1. Change types in `core/schemas/chatcompletions.go`
 2. Update converter functions in each provider's `chat.go`
 3. If streaming affected, update `framework/streaming/` (accumulator, delta copy)
-4. Run `make test-core` (all providers)
-5. Add/extend unit tests and a provider-harness regression case (see Testing section)
+4. Run the unit tests of every provider touched (`bash scripts/test.sh core`)
+5. Add/extend unit tests on every route the change reaches (see Testing section)
 
 ### Add a new field to API responses
 1. Add to schema type in `core/schemas/`
@@ -740,404 +569,47 @@ Systematically address unresolved PR review comments. Uses GraphQL to get unreso
 3. Handle in streaming accumulator if applicable
 4. Update HTTP handler if field needs special serialization
 5. Update `transports/config.schema.json` if configurable
-6. Add/extend unit tests and a provider-harness regression case (see Testing section)
+6. Add/extend unit tests (see Testing section)
 
 ### Add a new plugin
 1. Create `plugins/<name>/` with its own `go.mod`
 2. Implement `LLMPlugin` or `HTTPTransportPlugin` interface
 3. Add to `go.work`
 4. Register in transport layer or Bifrost config
-5. Add test targets to `Makefile`
-6. Add unit tests; add a provider-harness regression case if the plugin's behavior is wire-visible
-
-### Modify a UI feature
-1. Find workspace page: `ui/app/workspace/<feature>/`
-2. Check existing `data-testid` attributes — E2E tests depend on them
-3. Add `data-testid` to new interactive elements
-4. Put every user-visible string through i18n (see [UI i18n](#ui-i18n)) and run `cd ui && npm run i18n:check`
-5. Run `make run-e2e FLOW=<feature>` to verify
-6. If E2E tests break, use `/e2e-test sync` to update them
-
----
+5. Add unit tests; `scripts/test.sh` finds the module through `go.work`
+6. List it in `MODIFICATIONS.md` if it changes how upstream code behaves
 
 ## Key Files Quick Reference
 
 | What | Where |
 |------|-------|
 | Main Bifrost struct & queuing | `core/bifrost.go` |
-| Inference routing & fallbacks | `core/inference.go` |
 | Provider interface (30+ methods) | `core/schemas/provider.go` |
 | ModelProvider enum & context keys | `core/schemas/bifrost.go` |
 | Plugin interfaces & pooled HTTP types | `core/schemas/plugin.go` |
 | BifrostContext (mutable context) | `core/schemas/context.go` |
 | Chat completion types | `core/schemas/chatcompletions.go` |
 | Responses API types | `core/schemas/responses.go` |
-| Object pool (prod + debug) | `core/pool/pool_prod.go`, `pool_debug.go` |
+| Pooled HTTP request types | `core/schemas/plugin.go` |
 | Shared provider utils & SSE parsing | `core/providers/utils/utils.go` |
 | Streaming accumulator | `framework/streaming/accumulator.go` |
 | HTTP inference handler | `transports/bifrost-http/handlers/inference.go` |
 | Governance handler | `transports/bifrost-http/handlers/governance.go` |
 | Config schema (source of truth) | `transports/config.schema.json` |
-| Pool debug profiler | `transports/bifrost-http/handlers/devpprof.go` |
+| Debug profiler (dev builds) | `transports/bifrost-http/handlers/devpprof.go` |
 | LLM test infrastructure | `core/internal/llmtests/` |
-| E2E test infrastructure | `tests/e2e/core/` |
-| Docs navigation config | `docs/docs.json` |
-| CI/CD workflows | `.github/workflows/` |
+| Test baseline and runner | `scripts/test.sh`, `docs/platform/gateway-baseline/results.tsv` |
+| CI | `.github/workflows/gateway.yml` (repository root) |
 
 ---
 
 ## Code Style
 
 - **Go**: `gofmt`/`goimports`. No custom linter config.
-- **TypeScript/React**: Oxfmt. TanStack Router.
 - **JSON tags**: `snake_case` matching provider API conventions.
 - **Error strings**: Lowercase, no trailing punctuation (Go convention).
 - **Provider types**: Prefixed with provider name in PascalCase (`AnthropicChatRequest`, `GeminiEmbeddingResponse`).
 - **Converter functions**: Pure — no side effects, no logging, no HTTP.
-- **Pool names**: Descriptive string passed to `pool.New()` (e.g., `"channel-message"`, `"response-stream"`).
 - **Context keys**: Use `BifrostContextKey` type. Custom plugins should define their own key types to avoid collisions.
 - **Struct comments**: Keep struct field comments to a short trailing one-liner (or none). Long multi-line explanations do not belong inside struct definitions; put the rationale in the doc comment of the function that uses the field, or in the package doc.
 - **Go filenames**: No underscores. The only permitted underscore is the `_test.go` suffix. Examples: `pluginpipeline.go`, `pluginpipeline_test.go` — never `plugin_pipeline.go` or `plugin_pipeline_race_test.go`. Concatenate words (lowercase, no separators) for multi-word filenames.
-
-# Frontend Code Guidelines & Patterns
-
-This document defines the standards, structure, and best practices for writing frontend code in this project.
-
----
-
-## Tech Stack
-
-- **React** (with Vite)
-- **TypeScript**
-- **@tanstack/react-router** (type-safe routing)
-- **Tailwind CSS v4**
-- **Radix UI** (primitives)
-- **Local UI component library** (`ui/components/ui/`) built on Radix primitives
-
----
-
-## Folder Structure
-
-```text
-
-/ui
-├── app                # Routes & pages
-├── components        # Shared components
-│   └── ui            # Core design system components
-├── hooks             # Custom React hooks
-├── lib               # Utilities, helpers, shared logic
-└── app/enterprise    # Enterprise-specific code (via symlink)
-
-```
-
-### Rules
-
-- All frontend code must live inside `/ui`
-- Routes and pages → `ui/app`
-- Shared/reusable components → `ui/components`
-- Core UI primitives → `ui/components/ui`
-- Utilities and libraries → `ui/lib`
-- Custom hooks → `ui/hooks`
-
----
-
-## Libraries & Usage
-
-### Core Libraries
-
-- `react` → UI library
-- `typescript` → Type safety
-- `tailwindcss` → Styling
-- `@tanstack/react-router` → Routing
-
-### UI & Visualization
-
-- `@radix-ui/react-*` → UI primitives
-- `ui/components/ui/*` → Project's Radix-based component system
-- `recharts` → Charts
-- `monaco-editor` → Code editor
-
-### Utilities
-
-- `date-fns` → Date/time formatting
-- `nuqs` → Query param state management
-
-### Tooling
-
-- `Oxfmt` → Code formatting
-- `vitest` → Testing
-
----
-
-## Routing Convention
-
-For every new route:
-
-```text
-
-ui/app/<route-name>/
-├── layout.tsx   # Route definition using createFileRoute
-├── page.tsx     # Page content
-└── views/       # Optional: route-specific components
-
-```
-
-### Rules
-
-- Folder name must match route name
-- Always use `createFileRoute` in `layout.tsx`
-- `page.tsx` should only handle composition (not heavy logic)
-- Route-specific components go inside `views/`
-
----
-
-## Component Guidelines
-
-### Reusability First
-
-- Always check if similar components/functions already exist
-- Prefer extending or refactoring existing code over duplication
-- Only create new components if reuse is not feasible
-
----
-
-### Component Placement
-
-- Shared → `ui/components`
-- Route-specific → `views/` inside route folder
-
----
-
-### Entity Selectors — never hand-roll an entity picker
-
-Any UI that lets a user pick an existing entity (virtual key, team, customer, user, business unit, …) **must** go through `ui/components/entitySelectors/`. Do not build a new `Select`/`Combobox` + `useState` + debounce + fetch stack for this — that pattern was already duplicated across surfaces and consolidated here.
-
-**Use an existing selector** — import it and pass one of the three modes:
-
-```tsx
-import { VirtualKeySelector } from "@/components/entitySelectors/virtualKeySelector";
-
-<VirtualKeySelector value={id} onChange={setId} fallbackOption={{ value: row.id, label: row.name }} />   // single
-<VirtualKeySelector multiple value={ids} onChange={setIds} />                                            // multi (chips inside the control)
-<VirtualKeySelector mode="add" onSelect={(o) => appendRow(o)} />                                         // fire-and-forget add
-```
-
-Available today: `virtualKeySelector`, `teamSelector`, `customerSelector` (OSS); `userSelector`, `businessUnitSelector` (enterprise — reached via registry, see below).
-
-**Always pass `fallbackOption` / `fallbackOptions`** when editing an existing row. Selectors fetch nothing until the popover opens, so a preselected id renders as a raw UUID otherwise.
-
-**Adding a selector for a new entity** — write a thin wrapper, never a new picker. Copy `customerSelector.tsx` (the simplest one) and change only what genuinely differs: the list query, the by-id label resolver, and the label/description fields. The wrapper must:
-
-1. Call `useEntitySelectorSearch()` for open/search/debounce state, and pass `skip` to the RTK Query hook — nothing is fetched until the picker opens.
-2. `useMemo` the `options` array. Multi mode feeds it to react-select as `defaultOptions`, which re-syncs on identity change and will loop if the identity churns.
-3. Ship a `LabelResolver` component (`EntityLabelResolverProps`) that fetches one entity by id and calls `onResolved` — this is what keeps selected-but-unfetched ids from rendering as UUIDs.
-4. Type its props as `OwnProps & EntitySelectorModeProps` and extend `EntitySelectorCommonProps`, so all three modes and the shared prop surface come for free.
-5. Default `limit` to `ENTITY_SELECTOR_PAGE_SIZE`; expose a `filters` prop only if the endpoint supports server-side scoping.
-6. Search is **server-side** — never fetch a page and filter it client-side.
-
-Do not edit `entitySelector.tsx` to accommodate one surface. It only carries behaviour identical across every entity; per-entity differences belong in the wrapper, per-surface differences in props (`trigger`, `triggerClassName`, `excludeIds`, `noPortal`, `className`).
-
-**OSS ↔ enterprise placement.** `entitySelector.tsx` and any selector whose API is OSS live in `ui/components/entitySelectors/`. A selector for an enterprise-only API lives in `bifrost-enterprise/enterprise-ui/app/components/entitySelectors/` and OSS must never import it directly — OSS reaches it through a runtime registry (`ui/lib/registries/userPicker.tsx`, `ui/lib/registries/modelLimitScopes.tsx`), with an empty fallback under `ui/app/_fallbacks/enterprise/` so OSS-only builds simply hide the option. Keep single mode prop-compatible with the registry contract (`{ value, onChange, disabled, fallbackOption }`) so the selector can be registered as-is.
-
----
-
-### Provider and model pickers — always `ProviderSelector` / `ModelSelector`
-
-Every provider or model picker goes through `ui/components/ui/providerSelector.tsx` or `modelSelector.tsx`. Never hand-roll a `Select` over `VisibleProviderNames`, a `Combobox` over `useGetProvidersQuery`, or a search box over `useGetModelsQuery`: these already carry provider icons and labels, server-side model search with paging, deprecated demotion, a pinned "Selected" row for a value no longer in the list, and multi-mode chips.
-
-```tsx
-<ProviderSelector value={p} onChange={setP} />                              // single
-<ProviderSelector multiple value={ps} onChange={setPs} />                   // multi
-<ProviderSelector mode="add" onSelect={add} trigger={<Button>Add</Button>} /> // fire-and-forget
-<ModelSelector provider={p} value={m} onChange={setM} allowCustomModel />
-```
-
-- `source` on `ProviderSelector`: `"configured"` (default, what the user set up), `"catalog"` (everything Bifrost supports, for add flows), `"values"` (a list from elsewhere, e.g. analytics labels that may name a deleted provider).
-- Scope models with `provider` / `keys` / `vks`; `baseModelsWithoutProvider` collapses duplicates when no provider is picked, `allowCustomModel` accepts a name off-catalog, `unfiltered` bypasses the provider's model pool.
-- Rows outside the source list go in `extraOptions` (above), `footerOptions` (below), or `allOption` for an "All Providers" sentinel. `ALL_MODELS_OPTION` is exported for the `*` row. Never merge them into the fetched array yourself.
-- They own fetch, search, paging and reset. No parent `useState` mirror, debounce, or refetch-on-open.
-- Per-surface differences are props, not forks: `size="sm"`, `contentWidth`, `noPortal` (inside a sheet), `className`, `inputId` / `ariaDescribedBy` / `ariaInvalid`, `data-testid`, `optionTestId`, `contentTestId`. For selectability use `getOptionState` (model) or `disabled` + `disabledReason` on an option (provider). Anything new is a prop defaulting to today's behaviour.
-- Pure helpers live in `providerSelector.utils.ts` with a case in `providerSelector.test.ts`, since the components pull in the store.
-
----
-
-### JSX & Rendering
-
-- Avoid deeply nested conditional rendering
-- Break complex UI into smaller components
-- Keep components readable and maintainable
-
----
-
-### Lists & Keys
-
-- Always use **stable, unique keys**
-- Never use array index as key (unless unavoidable)
-
----
-
-## React Best Practices
-
-- Avoid unnecessary or unstable dependencies in hooks
-- Prevent infinite loops in `useEffect`
-- Keep dependency arrays accurate and minimal
-- Prefer derived state over duplicated state
-
----
-
-## State Management
-
-### Priority Order
-
-1. Query Params (`nuqs`) → for persistent/shareable state
-2. Local State → for UI-only state
-3. Redux → only when truly necessary
-
----
-
-### Query Params (`nuqs`)
-
-- Use for state that should persist across refresh/navigation
-- Use proper parsers like `parseAsString` or `parseAsInteger`
-- Do NOT mix query param state with local/redux state
-- Follow a single consistent pattern across the codebase
-
----
-
-### Redux
-
-- Use only when global/shared state is required
-- Avoid unnecessary slices
-- Prefer simpler alternatives when possible
-
----
-
-### RTK Query (`@reduxjs/toolkit/query`)
-
-- Use for API calls and caching
-- Use **granular tags** for cache invalidation
-- Avoid invalidating entire datasets unnecessarily
-- Implement **optimistic updates** where applicable
-
----
-
-## Forms
-
-We use:
-
-- `react-hook-form`
-- `zod v4` (for schema validation)
-
-### Rules
-
-- Always define a Zod schema
-- Include meaningful validation messages
-- Prefer **inline field errors** (not toast notifications)
-- Use `refine` / `superRefine` for complex validation
-- Store schemas in: `ui/lib/types/schemas.ts`
-
----
-
-## Tables
-
-- Use `@tanstack/react-table` **only for large/complex datasets**
-- For simple tables → build custom lightweight components
-- Prioritize performance over abstraction
-
----
-
-## ⚡ Performance Guidelines
-
-- Lazy load heavy or rarely-used libraries
-- Avoid unnecessary re-renders
-- Split large components into smaller ones
-- Keep bundle size minimal
-
----
-
-## Dependency Rules
-
-- Do NOT add new dependencies unless absolutely necessary
-- Always pin exact versions (no `^` or `~`)
-- Prefer existing libraries in the codebase
-
----
-
-## UI i18n
-
-Every user-visible string in `ui/` goes through i18next. That covers JSX text, text props (`label`, `placeholder`, `title`, `description`, `tooltip`, `aria-label`, `alt`), toasts, zod validation messages, and `label`/`title`/`description` fields in option, tab and column arrays.
-
-- In components: `const { t } = useTranslation("<ns>")`. Outside React: `i18n.t("key", { ns: "<ns>" })` from `@/lib/i18n`. Never write `"ns:key"`; `nsSeparator` is off.
-- Keys are typed against `ui/locales/en`, so an unknown key fails `npm run typecheck`. Do not cast `t` to get around it.
-- Namespaces: `common` (shared verbs, entity names, `validation.*`, `apiErrors.*`), `shell` (nav and layout), `login`, `observability` (logs, metrics, traces), `models` (providers, routing, pricing), `governance` (virtual keys, budgets, teams), `config` (settings). Reuse an existing `common` key before adding a new one.
-- Adding a key: add it to `locales/en/<ns>.json` and to every other locale directory (de, es, fr, it, ja, ko, pt, ru, zh-CN, zh-TW) with a real translation, not the English text. Keep the same `{{placeholders}}`, the same `<Trans>` tags (`<b0>`, `<code1>`) and the same array lengths. Edit catalogs surgically; never re-serialize a whole file by hand.
-- One whole sentence per key. Interpolate values (`t("deleted", { name })`); never concatenate translated fragments or build sentences with `+`.
-- Plurals: `key` plus `key_other` in English, and pass `count`. Russian also needs `_few` and `_many`.
-- Inline markup goes through `<Trans>` with indexed components rather than splitting a sentence into several keys.
-- Static config arrays store a `labelKey` and translate at render time. Template keys (`` t(`x.${v}`) ``) are fine only when `v` is a typed union.
-- Zod messages must stay lazy so they follow a language switch: `.min(1, msg("validation.nameIsRequired"))` with `msg` from `@/lib/i18n/validationMessage`, and `message: i18n.t("validation.…")` inside `superRefine`/`addIssue`. A string literal is resolved once, in English.
-- Dates and numbers follow the UI language: pass `getLocale()` to `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `Intl.*`, and `dateFnsLocale(getLocale())` to date-fns calls that print words or AM/PM. Never hardcode `"en-US"`.
-- Do not translate provider or model names, API field names, code samples, log payloads, or the dev-only pages (`app/pprof`, `components/devProfiler.tsx`). Mark an intentional literal with `// i18n-ignore` (or `{/* i18n-ignore */}`) on the same line or the line above, with a short reason.
-- New namespace: create the JSON file in every locale directory, then import the English file and add the name to `NAMESPACES` in `ui/lib/i18n/resources.ts`. Other languages load lazily through `import.meta.glob`, so they need no registration.
-- New language: add the folder under `ui/locales/` (and `enterprise-ui/app/locales/` in the enterprise repo), an entry in `SUPPORTED_LOCALES` in `ui/lib/i18n/index.ts`, and a date-fns locale in `ui/lib/i18n/dateLocale.ts`.
-
-Before finishing UI work, run from `ui/`:
-
-```bash
-npm run i18n:check                 # hardcoded strings, validation messages, catalog parity; CI runs this
-npm run i18n:check -- app/workspace/logs   # limit the literal scan to the paths you touched
-npm run i18n:check -- --unused     # optional: English keys nothing references
-```
-
-It must exit 0. The `ui-i18n` workflow fails a pull request otherwise.
-
----
-
-## TypeScript Guidelines
-
-- Avoid using `any` unless absolutely unavoidable
-- Prefer strict typing and inference
-- Define reusable types in shared locations
-
----
-
-## Code Quality & Formatting
-
-After writing code, format only the files you changed:
-
-```bash
-cd ui && npm run format:changed          # oxfmt on files changed against HEAD, plus untracked ones
-cd ui && npm run format:changed:check    # same set, check only
-```
-
-Do not run `npm run format` or `npm run format:check` across the tree. The committed files were not all formatted with the same oxfmt version, so a repo-wide run rewrites unrelated files that then have to be reverted. If a formatter run touched files outside your change, restore them with `git checkout -- <file>` before committing.
-
-Then verify the build and the i18n check:
-
-```bash
-cd ui && npm run build
-cd ui && npm run i18n:check
-```
-
-* Code must pass formatting, build and i18n checks
-* Follow consistent naming and structure conventions
-
----
-
-## Anti-Patterns to Avoid
-
-* Duplicate components without considering reuse
-* Mixing multiple state management approaches unnecessarily
-* Overusing Redux
-* Using unstable hook dependencies
-* Adding heavy libraries for simple use cases
-* Poorly structured or deeply nested JSX
-
----
-
-## Summary
-
-* Prioritize **reusability, performance, and consistency**
-* Follow **strict folder structure and routing conventions**
-* Use **the right tool for the right problem**
-* Keep code **simple, predictable, and maintainable**

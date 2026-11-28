@@ -6,7 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server/index.ts",
-    "./with-i18n": "./src/server/with-i18n.tsx",
     "./env": "./src/env.ts"
   },
   "scripts": {

@@ -9,13 +9,8 @@
     "description": "Lemru puts many AI models behind one OpenAI-compatible API. Pay with prepaid credits, and decide where your data may go: which regions, how long it may be kept, and whether it may be used for training."
   },
   "cta": {
-    "question": "Ready to start?",
     "button": "Start for free",
     "models": "Browse models"
-  },
-  "workInProgress": {
-    "title": "We're working on it!",
-    "description": "{{feature}} is currently not available. We're working on it and it will be available soon."
   },
   "features": {
     "label": "What you get",
@@ -162,40 +157,6 @@
       "development": "development",
       "prototype": "prototype",
       "launch": "launch"
-    }
-  },
-  "setup": {
-    "steps": {
-      "step": {
-        "start": {
-          "title": "This is a simple step",
-          "description": "You need to press Continue button to proceed to the next step"
-        },
-        "required": {
-          "title": "This is a required step",
-          "description": "You have to complete all the required fields to proceed to the next step",
-          "fields": {
-            "data": "I understand that my data is private and encrypted",
-            "privacy": "I've read and agree to the <a>Privacy Policy</a>"
-          }
-        },
-        "paywall": {
-          "title": "This is a paywall step",
-          "description": "You can encourage users to purchase the product here or allow them to skip for free",
-          "cta": "Present paywall",
-          "state": {
-            "title": "Paywall state",
-            "description": "Live status updates from the paywall flow, including loading, completion, and errors.",
-            "status": {
-              "opening": "Opening paywall…",
-              "dismissed": "Paywall dismissed",
-              "skipped": "Paywall skipped",
-              "error": "Paywall error",
-              "idle": "Paywall idle"
-            }
-          }
-        }
-      }
     }
   },
   "update": {

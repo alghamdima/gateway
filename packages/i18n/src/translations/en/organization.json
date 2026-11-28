@@ -12,7 +12,6 @@
   "settings": {
     "title": "Settings",
     "header": {
-      "title": "Organization settings",
       "description": "Manage your organization settings and preferences."
     }
   },
@@ -71,7 +70,6 @@
   "members": {
     "title": "Members",
     "header": {
-      "title": "Organization members",
       "description": "Manage your organization members, invitations and roles."
     },
     "invite": {
@@ -168,7 +166,6 @@
       "invalidId": "The team ID is invalid.",
       "maximumNumberOfTeams": "You have reached the maximum number of teams.",
       "unableToRemoveLastTeam": "You cannot remove the last team.",
-      "cannotCreate": "You cannot create a team in this organization.",
       "cannotDelete": "You cannot delete a team in this organization.",
       "cannotUpdate": "You cannot update a team in this organization.",
       "cannotAccessMembers": "You cannot access the members of this team.",
@@ -176,8 +173,7 @@
       "userNotMember": "You are not a member of this team.",
       "noActive": "No active team found.",
       "cannotCreateNewMember": "You cannot create a new member.",
-      "cannotRemoveMember": "You cannot remove this member.",
-      "cannotAccess": "You cannot access this organization."
+      "cannotRemoveMember": "You cannot remove this member."
     },
     "invitation": {
       "cannotInviteUsers": "You cannot invite users to this organization.",
@@ -406,7 +402,6 @@
         "apply": "Apply",
         "remove": "Remove",
         "applied": "Code {{code}} applied.",
-        "baseFee": "Payment processing fee",
         "discount": "Discount ({{code}})",
         "bonus": "Bonus credit ({{code}})",
         "received": "Credits you receive"

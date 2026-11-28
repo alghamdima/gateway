@@ -23,8 +23,6 @@
     "@workspace/auth": "workspace:*",
     "@workspace/cms": "workspace:*",
     "@workspace/email": "workspace:*",
-    "@workspace/flags": "workspace:*",
-    "@workspace/flags-web": "workspace:*",
     "@workspace/i18n": "workspace:*",
     "@workspace/monitoring-web": "workspace:*",
     "@workspace/oxlint": "workspace:*",

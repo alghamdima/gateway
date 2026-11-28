@@ -98,7 +98,6 @@ packages/
   shared/      @workspace/shared    Constants, schema, logger, hooks, utils
   storage/     @workspace/storage   S3 storage providers
   cms/         @workspace/cms       MDX content (legal)
-  flags/       @workspace/flags     OpenFeature helpers + flags-web
   analytics/   @workspace/analytics[-web]   PostHog only
   monitoring/  @workspace/monitoring[-web]
   ui/          @workspace/ui[-web]

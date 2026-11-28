@@ -158,11 +158,6 @@
     "header": {
       "title": "Customers",
       "description": "Each account's customer record at the payment provider, made by its first top-up."
-    },
-    "customer": {
-      "delete": {
-        "success": "Customer deleted successfully!"
-      }
     }
   },
   "error": {
@@ -622,7 +617,6 @@
       "creditGranted": "Credit granted",
       "creditClawedBack": "Clawed back on refunds",
       "feeWaived": "Fee waived",
-      "redemptions": "Latest uses",
       "empty": "Not used yet.",
       "when": "When",
       "organization": "Organization",
@@ -956,8 +950,6 @@
     "detail": {
       "back": "All messages",
       "message": "Message",
-      "sender": "Sender",
-      "name": "Name",
       "email": "Email",
       "company": "Company",
       "account": "Account",

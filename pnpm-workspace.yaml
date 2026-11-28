@@ -45,13 +45,7 @@ overrides:
   sharp: 0.35.5
 
 allowBuilds:
-  "@sentry/cli": true
   core-js: true
   esbuild: true
   lefthook: true
-  msgpackr-extract: true
-  node-datachannel: true
-  protobufjs: true
   sharp: true
-  spawn-sync: true
-  workerd: true

@@ -13,7 +13,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@sentry/nextjs": "10.75.2",
     "@workspace/monitoring": "workspace:*",
     "@workspace/shared": "workspace:*",
     "envin": "catalog:",
@@ -21,6 +20,7 @@
     "posthog-node": "5.48.1"
   },
   "devDependencies": {
+    "@types/node": "catalog:node24",
     "@workspace/tsconfig": "workspace:*",
     "typescript": "catalog:"
   }
