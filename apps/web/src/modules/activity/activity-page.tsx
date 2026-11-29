@@ -216,7 +216,17 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
                     dayLabel.format(new Date(value))
                   }
                 />
-                <YAxis tickLine={false} axisLine={false} width={56} />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  width={64}
+                  // small amounts keep two significant digits instead of being cut off
+                  tickFormatter={(value: number) =>
+                    new Intl.NumberFormat(i18n.language, {
+                      maximumSignificantDigits: 2,
+                    }).format(value)
+                  }
+                />
                 <ChartTooltip
                   content={
                     <ChartTooltipContent

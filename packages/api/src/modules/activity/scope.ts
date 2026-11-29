@@ -27,6 +27,33 @@ const keysMadeBy = (organizationId: string, userId: string) =>
     );
 
 /**
+ * The gateway keys a member's requests went through: the keys they made, and
+ * keys since deleted that their charges recorded (SPEC C2), so the log's
+ * requests of a deleted key stay theirs while the log keeps them.
+ */
+const memberKeyIds = async (organizationId: string, userId: string) => {
+  const [made, charged] = await Promise.all([
+    keysMadeBy(organizationId, userId),
+    db
+      .selectDistinct({ virtualKeyId: creditLedgerEntry.virtualKeyId })
+      .from(creditLedgerEntry)
+      .where(
+        and(
+          eq(creditLedgerEntry.organizationId, organizationId),
+          eq(creditLedgerEntry.memberUserId, userId),
+        ),
+      ),
+  ]);
+  return [
+    ...new Set(
+      [...made, ...charged].flatMap((key) =>
+        key.virtualKeyId ? [key.virtualKeyId] : [],
+      ),
+    ),
+  ];
+};
+
+/**
  * A member's charges: each records its member since migration 0056 (SPEC C2),
  * so it stays theirs after the key is deleted; an older charge, which records
  * none, is theirs when its key still exists and they made it.
@@ -62,9 +89,7 @@ export const logScope = async (
 ): Promise<{ virtualKeyIds?: string[]; teamId?: string }> => {
   const narrow: { virtualKeyIds?: string[]; teamId?: string } = {};
   if (scope.createdBy) {
-    narrow.virtualKeyIds = (
-      await keysMadeBy(organizationId, scope.createdBy)
-    ).map((key) => key.virtualKeyId);
+    narrow.virtualKeyIds = await memberKeyIds(organizationId, scope.createdBy);
   }
   if (scope.workspaceId) {
     const [row] = await db
@@ -106,9 +131,28 @@ export const keyInScope = async (
         eq(apiKey.virtualKeyId, virtualKeyId),
       ),
     );
-  return (
-    key !== undefined &&
-    (!scope.createdBy || key.createdBy === scope.createdBy) &&
-    (!scope.workspaceId || key.workspaceId === scope.workspaceId)
-  );
+  if (key) {
+    return (
+      (!scope.createdBy || key.createdBy === scope.createdBy) &&
+      (!scope.workspaceId || key.workspaceId === scope.workspaceId)
+    );
+  }
+  // a key since deleted: in scope when a charge it made recorded this member and workspace
+  const [charged] = await db
+    .select({ id: creditLedgerEntry.id })
+    .from(creditLedgerEntry)
+    .where(
+      and(
+        eq(creditLedgerEntry.organizationId, organizationId),
+        eq(creditLedgerEntry.virtualKeyId, virtualKeyId),
+        scope.createdBy
+          ? eq(creditLedgerEntry.memberUserId, scope.createdBy)
+          : undefined,
+        scope.workspaceId
+          ? eq(creditLedgerEntry.workspaceId, scope.workspaceId)
+          : undefined,
+      ),
+    )
+    .limit(1);
+  return charged !== undefined;
 };

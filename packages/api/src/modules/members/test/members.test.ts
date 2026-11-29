@@ -149,6 +149,20 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
       gateway: fakeGateway().client,
     });
     expect(theirs.totals.spend).toBe(6 * SAR);
+    // the log's requests of the deleted key stay theirs while the log keeps them
+    const { logScope, keyInScope } = await import("../../activity/scope");
+    const narrowed = await logScope(org.id, { createdBy: org.member.userId });
+    expect(narrowed.virtualKeyIds?.sort()).toEqual([
+      "vk_m_1",
+      "vk_m_2",
+      "vk_m_gone",
+    ]);
+    expect(
+      await keyInScope(org.id, { createdBy: org.member.userId }, "vk_m_gone"),
+    ).toBe(true);
+    expect(
+      await keyInScope(org.id, { createdBy: org.admin.userId }, "vk_m_gone"),
+    ).toBe(false);
   });
 
   it("shows a profile to the owner and admins, and to the member themselves only", async () => {

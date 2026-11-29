@@ -154,7 +154,7 @@ export const MemberProfile = ({
         data={data}
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 2xl:grid-cols-2">
         <Card className="w-full min-w-0">
           <CardHeader>
             <CardTitle>
@@ -405,7 +405,17 @@ const UsageCard = ({
                 dayLabel.format(new Date(value))
               }
             />
-            <YAxis tickLine={false} axisLine={false} width={56} />
+            <YAxis
+              tickLine={false}
+              axisLine={false}
+              width={64}
+              // small amounts keep two significant digits instead of being cut off
+              tickFormatter={(value: number) =>
+                new Intl.NumberFormat(i18n.language, {
+                  maximumSignificantDigits: 2,
+                }).format(value)
+              }
+            />
             <ChartTooltip
               content={
                 <ChartTooltipContent
