@@ -622,6 +622,22 @@ describe.skipIf(!adminUrl || !binary)(
           ...json,
           messages: [{ role: "user", content: "json-ok" }],
         }),
+        // valid JSON, but the schema asks for a field the reply lacks
+        schemaBad: await chat(key, {
+          model: "openai/gpt-4o",
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "answer",
+              schema: {
+                type: "object",
+                properties: { answer: { type: "string" } },
+                required: ["answer"],
+              },
+            },
+          },
+          messages: [{ role: "user", content: "json-ok" }],
+        }),
         // streamed, and the mock streams "hello": not JSON
         jsonBad: await chat(key, {
           model: "openai/gpt-4o",
@@ -630,14 +646,14 @@ describe.skipIf(!adminUrl || !binary)(
         }),
       };
       expect(Object.values(outcome).map((r) => r.status)).toEqual([
-        200, 200, 200, 200,
+        200, 200, 200, 200, 200,
       ]);
       await settled();
 
       const { getGateway } = await import("@workspace/gateway-client/server");
       const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
       const sum = { tc: 0, ti: 0, sc: 0, si: 0 };
-      // the log is written after the answer: wait for the four calls
+      // the log is written after the answer: wait for the five calls
       for (let i = 0; i < 100; i++) {
         const { hours } = await getGateway().getEndpointStats(
           hour,
@@ -648,11 +664,11 @@ describe.skipIf(!adminUrl || !binary)(
         sum.ti = mine.reduce((n, h) => n + (h.tool_calls_invalid ?? 0), 0);
         sum.sc = mine.reduce((n, h) => n + (h.structured_checked ?? 0), 0);
         sum.si = mine.reduce((n, h) => n + (h.structured_invalid ?? 0), 0);
-        if (sum.tc + sum.sc >= 4) break;
+        if (sum.tc + sum.sc >= 5) break;
         await new Promise((r) => setTimeout(r, 200));
       }
       // the fallback earlier also answered on gpt-4o, with no tools and no JSON: not counted
-      expect(sum).toEqual({ tc: 2, ti: 1, sc: 2, si: 1 });
+      expect(sum).toEqual({ tc: 2, ti: 1, sc: 3, si: 2 });
     }, 60_000);
 
     it("names the app from HTTP-Referer's origin and X-Title, and shows it on the model page only once staff approve it (model page stage 8)", async () => {

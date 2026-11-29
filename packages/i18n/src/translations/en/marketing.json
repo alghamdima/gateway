@@ -155,7 +155,8 @@
         "step1Description": "Create a key in your dashboard and keep it as an environment variable.",
         "getKey": "Get an API key",
         "step2": "2. Make your first request",
-        "step2Description": "Use {{id}} as the model:"
+        "step2Description": "Use {{id}} as the model:",
+        "appHeaders": "HTTP-Referer and X-Title are optional. They name your app: once we have reviewed it, it can be listed by its address under a name we check, on the pages of the models it uses. Send only a public address, and leave them out to stay unlisted."
       },
       "apps": {
         "title": "Apps",

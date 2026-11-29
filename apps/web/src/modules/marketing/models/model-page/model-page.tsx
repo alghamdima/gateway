@@ -135,6 +135,11 @@ export const ModelPage = async ({ data }: { readonly data: ModelPageData }) => {
 client = OpenAI(
     base_url="${apiUrl}",
     api_key="<LEMRU_API_KEY>",
+    # optional: your app's address and name, to be listed on model pages once we review it
+    default_headers={
+        "HTTP-Referer": "<YOUR_SITE_URL>",
+        "X-Title": "<YOUR_APP_NAME>",
+    },
 )
 
 completion = client.chat.completions.create(
@@ -151,6 +156,11 @@ print(completion.choices[0].message.content)`,
 const client = new OpenAI({
   baseURL: "${apiUrl}",
   apiKey: process.env.LEMRU_API_KEY,
+  // optional: your app's address and name, to be listed on model pages once we review it
+  defaultHeaders: {
+    "HTTP-Referer": "<YOUR_SITE_URL>",
+    "X-Title": "<YOUR_APP_NAME>",
+  },
 });
 
 const completion = await client.chat.completions.create({
@@ -165,6 +175,8 @@ console.log(completion.choices[0].message.content);`,
       code: `curl ${apiUrl}/chat/completions \\
   -H "Authorization: Bearer $LEMRU_API_KEY" \\
   -H "Content-Type: application/json" \\
+  -H "HTTP-Referer: <YOUR_SITE_URL>" \\
+  -H "X-Title: <YOUR_APP_NAME>" \\
   -d '{
     "model": "${model.id}",
     "messages": [{ "role": "user", "content": "Hello" }]
@@ -470,6 +482,9 @@ console.log(completion.choices[0].message.content);`,
               {t("models.page.api.step2Description", { id: model.id })}
             </p>
             <CodeTabs snippets={snippets} />
+            <p className="text-muted-foreground text-sm">
+              {t("models.page.api.appHeaders")}
+            </p>
           </li>
         </ol>
       </section>

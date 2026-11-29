@@ -1,6 +1,9 @@
 package logging
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -117,4 +120,71 @@ func TestApplyOutcomes_LeavesOutARepliesCutShort(t *testing.T) {
 		require.Nil(t, entry.ToolCallInvalid, reason)
 		require.Nil(t, entry.StructuredOutputInvalid, reason)
 	}
+}
+
+func TestStructuredOutputInvalid_ChecksTheReplyAgainstTheRequestsSchema(t *testing.T) {
+	schema := []byte(`{"type":"object","properties":{"city":{"type":"string"},"temp":{"type":"number"}},
+		"required":["city","temp"],"additionalProperties":false}`)
+	asked := requestShape{WantsJSON: true, JSONSchema: schema}
+
+	require.False(t, *structuredOutputInvalid(asked, `{"city":"Riyadh","temp":41.5}`))
+	// parses, but does not match: a missing field, a wrong type, an extra field
+	require.True(t, *structuredOutputInvalid(asked, `{"city":"Riyadh"}`))
+	require.True(t, *structuredOutputInvalid(asked, `{"city":"Riyadh","temp":"hot"}`))
+	require.True(t, *structuredOutputInvalid(asked, `{"city":"Riyadh","temp":41,"x":1}`))
+	// text after the value is not JSON
+	require.True(t, *structuredOutputInvalid(asked, `{"city":"Riyadh","temp":41} thanks`))
+
+	// a schema that does not compile is the caller's mistake: only parsing counts
+	broken := requestShape{WantsJSON: true, JSONSchema: []byte(`{"type": 12}`)}
+	require.False(t, *structuredOutputInvalid(broken, `{"anything": true}`))
+	require.True(t, *structuredOutputInvalid(broken, `{"anything":`))
+}
+
+func TestCompileResponseSchema_NeverReadsAFileOrTheNetwork(t *testing.T) {
+	// a file the schema points at: were it read, the reply below would be checked against it
+	dir := t.TempDir()
+	path := filepath.Join(dir, "evil.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"type":"string"}`), 0o600))
+	for _, ref := range []string{"file://" + path, "https://example.com/schema.json", "http://127.0.0.1:1/x.json"} {
+		_, err := compileResponseSchema([]byte(`{"$ref":"` + ref + `"}`))
+		require.Error(t, err, ref)
+	}
+	// so such a request is checked for parsing only
+	shape := requestShape{WantsJSON: true, JSONSchema: []byte(`{"$ref":"file://` + path + `"}`)}
+	require.False(t, *structuredOutputInvalid(shape, `{"not":"a string"}`))
+	// a local reference inside the schema still works
+	local := requestShape{WantsJSON: true, JSONSchema: []byte(`{"$defs":{"n":{"type":"number"}},"$ref":"#/$defs/n"}`)}
+	require.False(t, *structuredOutputInvalid(local, `3`))
+	require.True(t, *structuredOutputInvalid(local, `"three"`))
+}
+
+func TestShapeOf_KeepsTheSchemaOfBothRequestFormats(t *testing.T) {
+	var format interface{} = map[string]interface{}{"type": "json_schema", "json_schema": map[string]interface{}{
+		"name": "weather", "strict": true, "schema": map[string]interface{}{"type": "object"},
+	}}
+	chat := &schemas.BifrostRequest{
+		RequestType: schemas.ChatCompletionRequest,
+		ChatRequest: &schemas.BifrostChatRequest{Params: &schemas.ChatParameters{ResponseFormat: &format}},
+	}
+	require.JSONEq(t, `{"type":"object"}`, string(shapeOf(chat).JSONSchema))
+
+	responses := &schemas.BifrostRequest{
+		RequestType: schemas.ResponsesRequest,
+		ResponsesRequest: &schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{
+			Text: &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{
+				Type: "json_schema", Name: schemas.Ptr("weather"),
+				JSONSchema: &schemas.ResponsesTextConfigFormatJSONSchema{Type: schemas.Ptr("object"), Required: []string{"city"}},
+			}},
+		}},
+	}
+	got := shapeOf(responses)
+	require.True(t, got.WantsJSON)
+	require.JSONEq(t, `{"type":"object","required":["city"]}`, string(got.JSONSchema))
+
+	// json_object carries no schema; a schema past the bound is not compiled
+	var object interface{} = map[string]interface{}{"type": "json_object"}
+	chat.ChatRequest.Params.ResponseFormat = &object
+	require.Nil(t, shapeOf(chat).JSONSchema)
+	require.Nil(t, boundedSchema([]byte(`"`+strings.Repeat("a", maxResponseSchemaBytes)+`"`)))
 }

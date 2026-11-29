@@ -8211,6 +8211,7 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestClientIPCaptureOf
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestClientIPFromContextClampsToColumns	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestCollectToolCallsFlattensChatCustomCalls	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestCollectToolCallsPrefersChatMessage	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestCompileResponseSchema_NeverReadsAFileOrTheNetwork	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestConcurrentEvictionAndCompletionKeepsEveryLog	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestContentLoggingEnabledHelper	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestContentLoggingEnabledHelperNilCtx	pass
@@ -8382,6 +8383,7 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestRunCostRecalcJob_
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestRunCostRecalcJob_SkipCountNotInflatedOnRetry	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSanitizeErrorForLoggingNilError	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSanitizedErrorDetailsSurviveSerializeFields	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestShapeOf_KeepsTheSchemaOfBothRequestFormats	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestShapeOf_ReadsTheOfferedToolsAndTheAskedFormat	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSplitTraceLatency_BreakdownClippedToRowWindow	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSplitTraceLatency_BreakdownFollowsRowWindows	pass
@@ -8402,6 +8404,7 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializab
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializablePayloadsNilAndClean	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializablePayloadsSliceElement	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializablePayloadsStructField	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStructuredOutputInvalid_ChecksTheReplyAgainstTheRequestsSchema	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStructuredOutputInvalid_CountsOnlyRequestsThatAskedForJSON	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestTagPassthroughEntry	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestToolCallInvalid_CountsOnlyAttemptsThatCalledATool	pass
