@@ -384,7 +384,8 @@
       "open": "Open",
       "count_one": "{{count}} key",
       "count_other": "{{count}} keys",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "prefixAndWorkspace": "{{prefix}}… · {{workspace}}"
     },
     "page": {
       "back": "API keys",

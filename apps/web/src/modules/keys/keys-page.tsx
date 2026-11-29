@@ -199,127 +199,180 @@ export const KeysPage = ({
         )}
         {!isLoading && rows.length > 0 && (
           <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("organization:keys.list.key")}</TableHead>
-                  <TableHead>{t("organization:keys.list.workspace")}</TableHead>
-                  <TableHead>{t("organization:keys.list.lastUsed")}</TableHead>
-                  <TableHead className="text-right">
-                    {t("organization:keys.list.total")}
-                  </TableHead>
-                  <TableHead>{t("organization:keys.list.limit")}</TableHead>
-                  <TableHead>{t("organization:keys.list.status")}</TableHead>
-                  <TableHead className="w-0" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell>
-                      <TurboLink
-                        href={paths.key(row.id)}
-                        className="font-medium hover:underline"
-                      >
-                        {row.name}
-                      </TurboLink>
-                      <div className="text-muted-foreground font-mono text-xs">
-                        {row.prefix}…
+            {/* a phone gets a card per key: name and status, then spend, limit and when it was used */}
+            <ul className="flex flex-col gap-2 sm:hidden">
+              {rows.map((row) => (
+                <li key={row.id}>
+                  <TurboLink
+                    href={paths.key(row.id)}
+                    className="bg-card hover:border-primary/40 flex flex-col gap-3 rounded-lg border p-3 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-medium [overflow-wrap:anywhere]">
+                          {row.name}
+                        </div>
+                        <div className="text-muted-foreground font-mono text-xs">
+                          {t("organization:keys.list.prefixAndWorkspace", {
+                            prefix: row.prefix,
+                            workspace: workspaceName(row.workspaceId),
+                          })}
+                        </div>
                       </div>
-                    </TableCell>
-                    <TableCell>
-                      <TurboLink
-                        href={paths.workspace(row.workspaceId)}
-                        className="hover:underline"
-                      >
-                        {workspaceName(row.workspaceId)}
-                      </TurboLink>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <div>
-                        {row.usage.lastUsedAt
-                          ? date(row.usage.lastUsedAt)
-                          : t("organization:keys.list.never")}
-                      </div>
-                      <div
-                        className={
-                          expiresSoon(row.expiresAt, now)
-                            ? "flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"
-                            : "text-muted-foreground text-xs"
-                        }
-                      >
-                        {expiresSoon(row.expiresAt, now) && (
-                          <Icons.ClockFading className="size-3" />
-                        )}
-                        {row.expiresAt
-                          ? t("organization:keys.list.expires", {
-                              date: formatExpiry(
-                                new Date(row.expiresAt),
-                                i18n.language,
-                              ),
-                            })
-                          : t("organization:keys.list.neverExpires")}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatUsage(row.usage.total, i18n.language)}
-                    </TableCell>
-                    <TableCell className="min-w-40">
-                      <LimitCell row={row} />
-                    </TableCell>
-                    <TableCell>
                       <KeyStatusBadge status={row.status} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div className="bg-muted/60 rounded-md px-3 py-2">
+                        <div className="text-muted-foreground text-xs">
+                          {t("organization:keys.list.total")}
+                        </div>
+                        <div className="font-semibold tabular-nums">
+                          {formatUsage(row.usage.total, i18n.language)}
+                        </div>
+                      </div>
+                      <div className="bg-muted/60 rounded-md px-3 py-2">
+                        <div className="text-muted-foreground text-xs">
+                          {t("organization:keys.list.lastUsed")}
+                        </div>
+                        <div className="font-medium">
+                          {row.usage.lastUsedAt
+                            ? date(row.usage.lastUsedAt)
+                            : t("organization:keys.list.never")}
+                        </div>
+                      </div>
+                    </div>
+                    <LimitCell row={row} />
+                  </TurboLink>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden sm:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("organization:keys.list.key")}</TableHead>
+                    <TableHead>
+                      {t("organization:keys.list.workspace")}
+                    </TableHead>
+                    <TableHead>
+                      {t("organization:keys.list.lastUsed")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("organization:keys.list.total")}
+                    </TableHead>
+                    <TableHead>{t("organization:keys.list.limit")}</TableHead>
+                    <TableHead>{t("organization:keys.list.status")}</TableHead>
+                    <TableHead className="w-0" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell>
                         <TurboLink
                           href={paths.key(row.id)}
-                          className={buttonVariants({
-                            variant: "ghost",
-                            size: "sm",
-                          })}
+                          className="font-medium hover:underline"
                         >
-                          {t("organization:keys.list.open")}
+                          {row.name}
                         </TurboLink>
-                        {canManage && row.status === "enabled" && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              setConfirming({ action: "disable", row })
-                            }
+                        <div className="text-muted-foreground font-mono text-xs">
+                          {row.prefix}…
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <TurboLink
+                          href={paths.workspace(row.workspaceId)}
+                          className="hover:underline"
+                        >
+                          {workspaceName(row.workspaceId)}
+                        </TurboLink>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <div>
+                          {row.usage.lastUsedAt
+                            ? date(row.usage.lastUsedAt)
+                            : t("organization:keys.list.never")}
+                        </div>
+                        <div
+                          className={
+                            expiresSoon(row.expiresAt, now)
+                              ? "flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"
+                              : "text-muted-foreground text-xs"
+                          }
+                        >
+                          {expiresSoon(row.expiresAt, now) && (
+                            <Icons.ClockFading className="size-3" />
+                          )}
+                          {row.expiresAt
+                            ? t("organization:keys.list.expires", {
+                                date: formatExpiry(
+                                  new Date(row.expiresAt),
+                                  i18n.language,
+                                ),
+                              })
+                            : t("organization:keys.list.neverExpires")}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatUsage(row.usage.total, i18n.language)}
+                      </TableCell>
+                      <TableCell className="min-w-40">
+                        <LimitCell row={row} />
+                      </TableCell>
+                      <TableCell>
+                        <KeyStatusBadge status={row.status} />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          <TurboLink
+                            href={paths.key(row.id)}
+                            className={buttonVariants({
+                              variant: "ghost",
+                              size: "sm",
+                            })}
                           >
-                            {t("organization:keys.disable.cta")}
-                          </Button>
-                        )}
-                        {canManage && row.status === "disabled" && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={update.isPending}
-                            onClick={() => void handleEnable(row)}
-                          >
-                            {t("organization:keys.enable.cta")}
-                          </Button>
-                        )}
-                        {canManage && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("organization:keys.delete.cta")}
-                            onClick={() =>
-                              setConfirming({ action: "delete", row })
-                            }
-                          >
-                            <Icons.Trash className="size-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                            {t("organization:keys.list.open")}
+                          </TurboLink>
+                          {canManage && row.status === "enabled" && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setConfirming({ action: "disable", row })
+                              }
+                            >
+                              {t("organization:keys.disable.cta")}
+                            </Button>
+                          )}
+                          {canManage && row.status === "disabled" && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={update.isPending}
+                              onClick={() => void handleEnable(row)}
+                            >
+                              {t("organization:keys.enable.cta")}
+                            </Button>
+                          )}
+                          {canManage && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={t("organization:keys.delete.cta")}
+                              onClick={() =>
+                                setConfirming({ action: "delete", row })
+                              }
+                            >
+                              <Icons.Trash className="size-4" />
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
             <p className="text-muted-foreground text-sm">
               {t("organization:keys.list.count", { count: rows.length })}
             </p>

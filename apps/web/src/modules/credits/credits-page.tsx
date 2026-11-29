@@ -133,13 +133,27 @@ export const CreditsPage = ({ organizationId }: CreditsPageProps) => {
           {balance.isPending ? (
             <Skeleton className="h-16 w-full" />
           ) : (
-            <dl className="grid gap-4 sm:grid-cols-3">
-              {figures.map((figure) => (
-                <div key={figure.label}>
+            // what can be spent now, large; the balance and the held amount beside it (lemru-design)
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {figures.map((figure, index) => (
+                <div
+                  key={figure.label}
+                  className={
+                    index === 0
+                      ? "col-span-2 sm:col-span-1"
+                      : "bg-muted/60 rounded-lg px-3 py-2"
+                  }
+                >
                   <dt className="text-muted-foreground text-sm">
                     {figure.label}
                   </dt>
-                  <dd className="text-2xl font-semibold tabular-nums">
+                  <dd
+                    className={
+                      index === 0
+                        ? "text-4xl font-semibold tracking-tight tabular-nums"
+                        : "text-lg font-semibold tabular-nums"
+                    }
+                  >
                     {money(figure.value)}
                   </dd>
                 </div>

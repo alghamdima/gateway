@@ -377,7 +377,7 @@ const UsageCard = ({
         </Select>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {cards.map((card) => (
             <div key={card.label} className="rounded-lg border p-4">
               <div className="text-muted-foreground text-sm">{card.label}</div>
