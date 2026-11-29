@@ -28,6 +28,8 @@ import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 import { ProviderAccounts } from "~/modules/admin/providers/accounts";
 import { TermsForm } from "~/modules/admin/providers/terms-form";
 
+import { ProviderProfiles } from "./profiles";
+
 import type { CatalogEntry } from "~/modules/admin/providers/terms-form";
 
 export const Providers = () => {
@@ -39,6 +41,8 @@ export const Providers = () => {
   return (
     <div className="@container flex w-full flex-col gap-6">
       <ProviderAccounts />
+
+      <ProviderProfiles />
 
       <Card>
         <CardHeader>

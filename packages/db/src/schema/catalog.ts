@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   doublePrecision,
   index,
@@ -526,5 +527,107 @@ export const modelAppStatHourly = pgTable(
       "model_app_stat_hourly_counts",
       sql`${t.requests} >= 0 and ${t.tokens} >= 0`,
     ),
+  ],
+);
+
+/**
+ * A provider as the catalog shows it (SPEC C10, docs/platform/plans/providers.md):
+ * what staff say about the provider itself, keyed by the gateway's provider
+ * name. Its data terms are not here: they are per key, in `provider_endpoint`.
+ * A provider with no row is shown under its gateway name; staff's first save
+ * makes the row.
+ */
+export const MAX_CATALOG_PROVIDER_ID_LENGTH = 64;
+export const MAX_CATALOG_PROVIDER_NAME_LENGTH = 80;
+export const MAX_CATALOG_PROVIDER_DESCRIPTION_LENGTH = 1000;
+export const MAX_CATALOG_PROVIDER_URL_LENGTH = 500;
+/** A logo's ceiling: a logo is small, and the bytes are served from the database. */
+export const MAX_CATALOG_PROVIDER_LOGO_BYTES = 200 * 1024;
+export const CATALOG_PROVIDER_LOGO_TYPES = [
+  "image/png",
+  "image/webp",
+  "image/svg+xml",
+] as const;
+export type CatalogProviderLogoType =
+  (typeof CATALOG_PROVIDER_LOGO_TYPES)[number];
+
+export const catalogProvider = pgTable(
+  "catalog_provider",
+  {
+    /** The gateway's provider name (`openai`). */
+    id: text().primaryKey(),
+    displayName: text().notNull(),
+    description: text().notNull().default(""),
+    /** Where the provider is based: an ISO 3166-1 alpha-2 code; null: not known. */
+    headquarters: text(),
+    termsUrl: text(),
+    privacyUrl: text(),
+    /** Customers may bring their own key for it (C7); not shown before BYOK ships. */
+    acceptsByok: boolean().notNull().default(false),
+    /** The current logo's SHA-256 (hex), in its URL so a new logo is never served from a cache; null: none. */
+    logoHash: text(),
+    updatedAt: at().notNull().defaultNow(),
+    updatedBy: text().notNull(),
+  },
+  (t) => [
+    check(
+      "catalog_provider_id",
+      sql`char_length(${t.id}) between 1 and ${sql.raw(String(MAX_CATALOG_PROVIDER_ID_LENGTH))} and ${t.id} !~ '[/[:space:]]'`,
+    ),
+    check(
+      "catalog_provider_fields",
+      sql`char_length(${t.displayName}) between 1 and ${sql.raw(String(MAX_CATALOG_PROVIDER_NAME_LENGTH))}
+        and char_length(${t.description}) <= ${sql.raw(String(MAX_CATALOG_PROVIDER_DESCRIPTION_LENGTH))}
+        and (${t.headquarters} is null or ${t.headquarters} ~ '^[A-Z]{2}$')
+        and (${t.termsUrl} is null or (${t.termsUrl} ~ '^https://' and char_length(${t.termsUrl}) <= ${sql.raw(String(MAX_CATALOG_PROVIDER_URL_LENGTH))}))
+        and (${t.privacyUrl} is null or (${t.privacyUrl} ~ '^https://' and char_length(${t.privacyUrl}) <= ${sql.raw(String(MAX_CATALOG_PROVIDER_URL_LENGTH))}))
+        and (${t.logoHash} is null or ${t.logoHash} ~ '^[0-9a-f]{64}$')`,
+    ),
+  ],
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
+
+/** A provider's logo, apart from its profile so lists never read the bytes. */
+export const catalogProviderLogo = pgTable(
+  "catalog_provider_logo",
+  {
+    providerId: text()
+      .primaryKey()
+      .references(() => catalogProvider.id, { onDelete: "cascade" }),
+    /** Taken from the bytes, never from what the uploader said. */
+    contentType: text().$type<CatalogProviderLogoType>().notNull(),
+    bytes: bytea().notNull(),
+    hash: text().notNull(),
+    updatedAt: at().notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "catalog_provider_logo_fields",
+      sql`${t.contentType} in (${sql.raw(CATALOG_PROVIDER_LOGO_TYPES.map((type) => `'${type}'`).join(", "))})
+        and octet_length(${t.bytes}) between 1 and ${sql.raw(String(MAX_CATALOG_PROVIDER_LOGO_BYTES))}
+        and ${t.hash} ~ '^[0-9a-f]{64}$'`,
+    ),
+  ],
+);
+
+/**
+ * What changed in a provider's profile, by whom (a logo as its hash, never its
+ * bytes). Append-only: a trigger rejects UPDATE and DELETE, as for catalog_model_change.
+ */
+export const catalogProviderChange = pgTable(
+  "catalog_provider_change",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    providerId: text().notNull(),
+    before: jsonb().$type<Record<string, unknown>>(),
+    after: jsonb().$type<Record<string, unknown>>().notNull(),
+    changedBy: text().notNull(),
+    changedAt: at().notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_provider_change_provider_idx").on(t.providerId, t.changedAt),
   ],
 );

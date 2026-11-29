@@ -456,6 +456,13 @@
       "when": 1795966076019,
       "tag": "0064_free_input_ceiling",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795972138952,
+      "tag": "0065_catalog_provider",
+      "breakpoints": true
     }
   ]
 }

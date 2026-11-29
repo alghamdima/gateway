@@ -31,6 +31,10 @@ const allLinks = [
     href: pathsConfig.marketing.models.index,
   },
   {
+    label: "marketing:providers.label",
+    href: pathsConfig.marketing.providers.index,
+  },
+  {
     label: "billing:pricing.label",
     href: pathsConfig.marketing.pricing,
   },

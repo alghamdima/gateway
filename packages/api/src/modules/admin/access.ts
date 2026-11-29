@@ -190,6 +190,13 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     needs: { pricing: ["update"] },
     audit: { action: "catalog.model-status", target: "catalog-model" },
   },
+  // one model served by several providers (SPEC C10)
+  {
+    method: "POST",
+    path: /^\/catalog\/models\/endpoints\/(attach|detach)$/,
+    needs: { pricing: ["update"] },
+    audit: { action: "catalog.model-endpoint", target: "catalog-model" },
+  },
   // several at once, from the admin's list (owner, 2026-11-29)
   {
     method: "POST",
@@ -377,6 +384,35 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     needs: { providers: ["update"] },
     audit: { action: "provider.price-sync", target: "provider" },
   },
+  // a provider's profile and logo in the catalog (SPEC C10); the logo's bytes stay out of the log
+  {
+    method: "GET",
+    path: /^\/providers\/profiles$/,
+    needs: { providers: ["read"] },
+  },
+  {
+    method: "GET",
+    path: new RegExp(`^/providers/profiles/${ID}$`),
+    needs: { providers: ["read"] },
+  },
+  {
+    method: "PUT",
+    path: new RegExp(`^/providers/profiles/${ID}$`),
+    needs: { providers: ["update"] },
+    audit: { action: "provider.profile", target: "provider" },
+  },
+  {
+    method: "PUT",
+    path: new RegExp(`^/providers/profiles/${ID}/logo$`),
+    needs: { providers: ["update"] },
+    audit: { action: "provider.logo", target: "provider", secrets: ["data"] },
+  },
+  {
+    method: "DELETE",
+    path: new RegExp(`^/providers/profiles/${ID}/logo$`),
+    needs: { providers: ["update"] },
+    audit: { action: "provider.logo", target: "provider" },
+  },
   // the providers and their keys in the gateway; a key's value is a secret
   {
     method: "GET",
@@ -505,8 +541,9 @@ export const auditTarget = (path: string) => {
       ? segments[2]
       : segments.at(-1);
   }
-  // /providers/accounts/openai/keys/k1 is about provider openai
-  return segments[0] === "providers" && segments[1] === "accounts"
+  // /providers/accounts/openai/keys/k1 and /providers/profiles/openai/logo are about provider openai
+  return segments[0] === "providers" &&
+    (segments[1] === "accounts" || segments[1] === "profiles")
     ? segments[2]
     : segments[1];
 };

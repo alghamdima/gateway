@@ -388,6 +388,38 @@
       "syncPrices": "Sync prices now",
       "pricesSynced": "Prices synced.",
       "syncPricesHint": "The gateway reads provider prices on a schedule. Use this after a provider changes its prices and you do not want to wait."
+    },
+    "profile": {
+      "title": "How providers appear in the catalog",
+      "description": "The name, logo, headquarters and links the public providers page shows. A provider is listed there once it has a published model. Its data terms come from its keys, in the card below.",
+      "provider": "Provider",
+      "headquarters": "Headquarters",
+      "links": "Links",
+      "terms": "Terms",
+      "privacy": "Privacy",
+      "editing": "Edit {{provider}}",
+      "fields": {
+        "displayName": "Display name",
+        "headquarters": "Headquarters (country code)",
+        "termsUrl": "Terms of service link",
+        "privacyUrl": "Privacy policy link",
+        "description": "Description",
+        "acceptsByok": "Customers may bring their own key for this provider",
+        "logo": "Logo"
+      },
+      "headquartersHelp": "Two letters, as SA, US or FR. Leave empty when not known.",
+      "logoHelp": "PNG, WebP or SVG, up to 200 KB. Square logos look best.",
+      "byokHelp": "Not shown to customers until bring-your-own-key ships.",
+      "removeLogo": "Remove logo",
+      "saved": "Provider saved.",
+      "logoSaved": "Logo saved.",
+      "logoRemoved": "Logo removed.",
+      "history_one": "{{count}} change",
+      "history_other": "{{count}} changes",
+      "error": {
+        "logoSize": "The logo is larger than 200 KB.",
+        "logoType": "The logo must be a PNG, WebP or SVG image. An SVG may not contain scripts."
+      }
     }
   },
   "reconciliation": {
@@ -1040,7 +1072,12 @@
       },
       "error": {
         "notFound": "This model is not in the catalog.",
-        "providerCharges": "Its provider charges for this model, so it cannot be offered free. A model is free only when the provider itself offers it free."
+        "providerCharges": "Its provider charges for this model, so it cannot be offered free. A model is free only when the provider itself offers it free.",
+        "endpointNotFound": "That provider's model is not in the catalog. The gateway lists a provider's models once the provider has a key.",
+        "alreadyAttached": "This provider's model already serves this model.",
+        "providerAlreadyServes": "This provider already serves this model. A model has one endpoint per provider.",
+        "onlyEndpoint": "This is the model's only provider. Attach another one before detaching it.",
+        "ownEndpoint": "This provider's model is the model itself. Detach the other providers instead."
       },
       "detail": {
         "back": "All models",
@@ -1085,6 +1122,14 @@
             "priceUnit": "Price unit",
             "isFree": "Offered free"
           }
+        },
+        "endpoints": {
+          "choose": "Another provider's model…",
+          "attach": "Attach",
+          "detach": "Detach",
+          "attached": "Provider attached.",
+          "detached": "Provider detached: it is a draft of its own again.",
+          "help": "Attach the same model as another provider serves it, so the model and provider pages show both. Its price there must be set. A request names its provider (provider/model) until routing between providers ships. A record left with no provider goes if it was a draft, and is hidden otherwise."
         }
       },
       "bulk": {

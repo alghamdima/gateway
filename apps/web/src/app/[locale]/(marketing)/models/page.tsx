@@ -34,6 +34,7 @@ const QUERY_KEYS = [
   "region",
   "zeroRetention",
   "noTraining",
+  "free",
   "pinned",
 ] as const;
 

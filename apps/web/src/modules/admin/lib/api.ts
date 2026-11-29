@@ -295,6 +295,19 @@ const queries = {
         queryKey: [KEY, "providers", "accounts"],
         queryFn: () => handle(api.admin.providers.accounts.$get)(),
       }),
+    getProfiles: () =>
+      queryOptions({
+        queryKey: [KEY, "providers", "profiles"],
+        queryFn: () => handle(api.admin.providers.profiles.$get)(),
+      }),
+    getProfile: (provider: string) =>
+      queryOptions({
+        queryKey: [KEY, "providers", "profiles", provider],
+        queryFn: () =>
+          handle(api.admin.providers.profiles[":provider"].$get)({
+            param: { provider },
+          }),
+      }),
   },
 };
 
@@ -484,6 +497,22 @@ const mutations = {
         >["json"],
       ) => handle(api.admin.catalog.models.$patch)({ json }),
     }),
+    attachEndpoint: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "endpoints", "attach"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin.catalog.models.endpoints)["attach"]["$post"]
+        >["json"],
+      ) => handle(api.admin.catalog.models.endpoints.attach.$post)({ json }),
+    }),
+    detachEndpoint: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "endpoints", "detach"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin.catalog.models.endpoints)["detach"]["$post"]
+        >["json"],
+      ) => handle(api.admin.catalog.models.endpoints.detach.$post)({ json }),
+    }),
     setStatusBulk: mutationOptions({
       mutationKey: [KEY, "catalog-models", "status-bulk"],
       mutationFn: (
@@ -575,6 +604,34 @@ const mutations = {
     }),
   },
   providers: {
+    saveProfile: mutationOptions({
+      mutationKey: [KEY, "providers", "profiles", "save"],
+      mutationFn: ({
+        provider,
+        ...json
+      }: { provider: string } & InferRequestType<
+        (typeof api.admin.providers.profiles)[":provider"]["$put"]
+      >["json"]) =>
+        handle(api.admin.providers.profiles[":provider"].$put)({
+          param: { provider },
+          json,
+        }),
+    }),
+    setLogo: mutationOptions({
+      mutationKey: [KEY, "providers", "profiles", "logo"],
+      mutationFn: ({ provider, data }: { provider: string; data: string }) =>
+        handle(api.admin.providers.profiles[":provider"].logo.$put)({
+          param: { provider },
+          json: { data },
+        }),
+    }),
+    removeLogo: mutationOptions({
+      mutationKey: [KEY, "providers", "profiles", "logo", "remove"],
+      mutationFn: ({ provider }: { provider: string }) =>
+        handle(api.admin.providers.profiles[":provider"].logo.$delete)({
+          param: { provider },
+        }),
+    }),
     syncPrices: mutationOptions({
       mutationKey: [KEY, "providers", "price-sync"],
       mutationFn: () => handle(api.admin.providers["price-sync"].$post)(),

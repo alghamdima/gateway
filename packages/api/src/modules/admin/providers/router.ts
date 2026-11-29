@@ -10,9 +10,18 @@ import {
   createProviderKeySchema,
   providerKeyIdSchema,
   providerNameSchema,
+  saveProviderProfileSchema,
+  setProviderLogoSchema,
   setProviderTermsSchema,
   updateProviderKeySchema,
 } from "../../../schema";
+import {
+  getProviderProfile,
+  listProviderProfiles,
+  removeProviderLogo,
+  saveProviderProfile,
+  setProviderLogo,
+} from "../../catalog/providers";
 import { applyPendingPolicies } from "../../data-policy/policy";
 import {
   createProviderAccount,
@@ -30,6 +39,7 @@ import {
   setProviderTerms,
 } from "./providers";
 
+import type { AuditChange } from "../access-middleware";
 import type { User } from "@workspace/auth";
 
 const keyParamSchema = z.object({ keyId: providerKeyIdSchema });
@@ -48,8 +58,58 @@ const pushPolicies = async () => ({
 });
 
 /** Mounted under /api/admin, behind enforceAdmin. */
-export const providersRouter = new Hono<{ Variables: { user: User } }>()
+export const providersRouter = new Hono<{
+  Variables: { user: User; auditChange?: AuditChange };
+}>()
   .get("/", async (c) => c.json(await getProviderCatalog()))
+  // a provider's profile and logo as the catalog shows them (SPEC C10)
+  .get("/profiles", async (c) => c.json(await listProviderProfiles()))
+  .get(
+    "/profiles/:provider",
+    validate("param", accountParamSchema),
+    async (c) =>
+      c.json(await getProviderProfile(c.req.valid("param").provider)),
+  )
+  .put(
+    "/profiles/:provider",
+    validate("param", accountParamSchema),
+    validate("json", saveProviderProfileSchema),
+    async (c) => {
+      const change = await saveProviderProfile({
+        id: c.req.valid("param").provider,
+        staffId: c.var.user.id,
+        ...c.req.valid("json"),
+      });
+      c.set("auditChange", change);
+      return c.json(change.after);
+    },
+  )
+  .put(
+    "/profiles/:provider/logo",
+    validate("param", accountParamSchema),
+    validate("json", setProviderLogoSchema),
+    async (c) => {
+      const change = await setProviderLogo({
+        id: c.req.valid("param").provider,
+        staffId: c.var.user.id,
+        data: c.req.valid("json").data,
+      });
+      c.set("auditChange", change);
+      return c.json(change.after);
+    },
+  )
+  .delete(
+    "/profiles/:provider/logo",
+    validate("param", accountParamSchema),
+    async (c) => {
+      const change = await removeProviderLogo({
+        id: c.req.valid("param").provider,
+        staffId: c.var.user.id,
+      });
+      c.set("auditChange", change);
+      return c.json(change.after);
+    },
+  )
   .post("/price-sync", async (c) => {
     await syncProviderPrices();
     return c.json({ isSynced: true });

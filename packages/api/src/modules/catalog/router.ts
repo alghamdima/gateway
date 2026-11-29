@@ -10,9 +10,10 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { enforceAuth, validate } from "../../middleware";
-import { catalogQuerySchema } from "../../schema";
+import { catalogProviderIdSchema, catalogQuerySchema } from "../../schema";
 import { listCatalog, listPins, pinModel, unpinModel } from "./list";
 import { getModelPage } from "./model-page";
+import { getProviderLogo, getProviderPage, listProviders } from "./providers";
 import { queryCatalog } from "./query";
 
 import type { User } from "@workspace/auth";
@@ -71,6 +72,47 @@ export const catalogRouter = new Hono<{ Variables: { user: User } }>()
     await unpinModel(c.var.user.id, c.req.valid("json").modelId);
     return c.json({ isPinned: false });
   })
+  // the providers (SPEC C10): those with a model on offer, and a page each
+  .get("/providers", async (c) =>
+    c.json(await listProviders().catch(unavailable)),
+  )
+  .get(
+    "/providers/:id",
+    validate("param", z.object({ id: catalogProviderIdSchema })),
+    async (c) => {
+      const page = await getProviderPage(c.req.valid("param").id).catch(
+        unavailable,
+      );
+      if (!page) {
+        throw new HttpException(HttpStatusCode.NOT_FOUND, {
+          code: "error.notFound",
+        });
+      }
+      return c.json(page);
+    },
+  )
+  // a logo is served as the bytes staff uploaded, with its type read from them, sandboxed so an
+  // SVG opened on its own runs nothing; its URL carries its hash, so it may be cached for long
+  .get(
+    "/providers/:id/logo",
+    validate("param", z.object({ id: catalogProviderIdSchema })),
+    async (c) => {
+      const logo = await getProviderLogo(c.req.valid("param").id);
+      if (!logo) {
+        throw new HttpException(HttpStatusCode.NOT_FOUND, {
+          code: "error.notFound",
+        });
+      }
+      return c.body(new Uint8Array(logo.bytes), 200, {
+        "Content-Type": logo.contentType,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy":
+          "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        "Cache-Control": "public, max-age=86400",
+        ETag: `"${logo.hash}"`,
+      });
+    },
+  )
   .get("/models/:author/:slug", async (c) => {
     const id = `${c.req.param("author")}/${c.req.param("slug")}`;
     const page = await getModelPage(id).catch(unavailable);

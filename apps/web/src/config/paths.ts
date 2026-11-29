@@ -86,6 +86,10 @@ const pathsConfig = {
       model: (id: string) =>
         `/models/${id.split("/").map(encodeURIComponent).join("/")}`,
     },
+    providers: {
+      index: "/providers",
+      provider: (id: string) => `/providers/${encodeURIComponent(id)}`,
+    },
     blog: {
       index: BLOG_PREFIX,
       post: (slug: string) => `${BLOG_PREFIX}/${slug}`,

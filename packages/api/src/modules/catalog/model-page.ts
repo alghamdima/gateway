@@ -1,7 +1,8 @@
-import { and, asc, eq, gte, isNull, lt, or, sql } from "@workspace/db";
+import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "@workspace/db";
 import {
   catalogModel,
   catalogModelEndpoint,
+  catalogProvider,
   catalogSettings,
   endpointStatState,
   modelEndpointStatHourly,
@@ -12,6 +13,7 @@ import { db } from "@workspace/db/server";
 import { toVersion } from "../model-prices/prices";
 import { listPublicModels } from "../v1/models";
 import { topAppsForModel } from "./apps";
+import { providerLogoUrl } from "./providers";
 import { quantile } from "./quantile";
 
 import type { PublicModel } from "../v1/models";
@@ -416,8 +418,27 @@ export const getModelPage = async (
       })
     : null;
 
+  // each provider's name and logo as staff set them (SPEC C10), to link its page
+  const providerIds = [...new Set(endpoints.map((e) => e.provider))];
+  const profiles = providerIds.length
+    ? await db
+        .select({
+          id: catalogProvider.id,
+          name: catalogProvider.displayName,
+          logoHash: catalogProvider.logoHash,
+        })
+        .from(catalogProvider)
+        .where(inArray(catalogProvider.id, providerIds))
+    : [];
+  const profileOf = new Map(profiles.map((p) => [p.id, p]));
+
   return {
     model: offered,
+    providers: providerIds.map((id) => ({
+      id,
+      name: profileOf.get(id)?.name ?? id,
+      logoUrl: providerLogoUrl(id, profileOf.get(id)?.logoHash ?? null),
+    })),
     releasedOn: record?.releasedOn ?? null,
     priceUnit: record?.priceUnit ?? "tokens",
     minCalls: context.minCalls,

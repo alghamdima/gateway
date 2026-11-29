@@ -32,6 +32,16 @@ const costsNothing = (upstream: Record<string, unknown> | null | undefined) => {
   );
 };
 
+/** A row that lists a cost above zero for anything. */
+const chargesSomething = (
+  upstream: Record<string, unknown> | null | undefined,
+) =>
+  !!upstream &&
+  Object.entries(upstream).some(
+    ([field, value]) =>
+      /cost|price/.test(field) && typeof value === "number" && value > 0,
+  );
+
 /** Each provider's datasheet rows, read once per provider. */
 const datasheetReader = (gateway: GatewayClient) => {
   const byProvider = new Map<string, Promise<GatewayDatasheetEntry[]>>();
@@ -45,12 +55,15 @@ const datasheetReader = (gateway: GatewayClient) => {
   };
 };
 
-/** Whether every provider that serves the model lists it at no cost. */
-export const isFreeAtProvider = async (
+/**
+ * What the providers that serve the model list it at: "free" when every one
+ * lists it at no cost, "charged" when one lists a cost, "unknown" when one has
+ * no row for it (a datasheet not synced yet, a model not listed).
+ */
+const providerPriceOf = async (
   modelId: string,
-  gateway: GatewayClient,
-  read = datasheetReader(gateway),
-) => {
+  read: (provider: string) => Promise<GatewayDatasheetEntry[]>,
+): Promise<"free" | "charged" | "unknown"> => {
   const endpoints = await db
     .select({
       provider: catalogModelEndpoint.provider,
@@ -58,7 +71,8 @@ export const isFreeAtProvider = async (
     })
     .from(catalogModelEndpoint)
     .where(eq(catalogModelEndpoint.modelId, modelId));
-  if (endpoints.length === 0) return false;
+  if (endpoints.length === 0) return "unknown";
+  let isKnown = true;
   for (const endpoint of endpoints) {
     const rows = await read(endpoint.provider);
     const row = rows.find(
@@ -69,10 +83,18 @@ export const isFreeAtProvider = async (
           entry.mode === "completion" ||
           entry.mode === "embedding"),
     );
-    if (!costsNothing(row?.upstream)) return false;
+    if (chargesSomething(row?.upstream)) return "charged";
+    if (!costsNothing(row?.upstream)) isKnown = false;
   }
-  return true;
+  return isKnown ? "free" : "unknown";
 };
+
+/** Whether every provider that serves the model lists it at no cost (a mark is given only then). */
+export const isFreeAtProvider = async (
+  modelId: string,
+  gateway: GatewayClient,
+  read = datasheetReader(gateway),
+) => (await providerPriceOf(modelId, read)) === "free";
 
 /**
  * Takes the free mark off every model whose provider now charges for it,
@@ -87,7 +109,8 @@ export const unmarkModelsNoLongerFree = async (gateway: GatewayClient) => {
   const read = datasheetReader(gateway);
   const unmarked: string[] = [];
   for (const { id } of marked) {
-    if (await isFreeAtProvider(id, gateway, read)) continue;
+    // only a listed cost takes the mark off: a row missing for a while is not a price
+    if ((await providerPriceOf(id, read)) !== "charged") continue;
     await db.transaction(async (tx) => {
       const [changed] = await tx
         .update(catalogModel)

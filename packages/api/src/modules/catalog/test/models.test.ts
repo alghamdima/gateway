@@ -312,6 +312,11 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
 
     const { unmarkModelsNoLongerFree } = await import("../free");
     expect(await unmarkModelsNoLongerFree(gateway)).toEqual({ unmarked: [] });
+    // a datasheet without the model's row (not synced yet) is not a price: the mark stays
+    const empty = {
+      listDatasheetEntries: async () => [],
+    } as unknown as typeof gateway;
+    expect(await unmarkModelsNoLongerFree(empty)).toEqual({ unmarked: [] });
     giftCost = 0.0000001;
     expect(await unmarkModelsNoLongerFree(gateway)).toEqual({
       unmarked: ["acme/gift"],

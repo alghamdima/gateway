@@ -207,13 +207,11 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
             <span className="text-muted-foreground">
               {t("admin:catalog.models.detail.servedBy")}
             </span>
-            <ul className="font-mono text-xs">
-              {data.endpoints.map((endpoint) => (
-                <li key={`${endpoint.provider}/${endpoint.providerModel}`}>
-                  {endpoint.provider}/{endpoint.providerModel}
-                </li>
-              ))}
-            </ul>
+            <ModelEndpoints
+              modelId={data.id}
+              endpoints={data.endpoints}
+              canEdit={canEdit}
+            />
           </div>
         </CardContent>
       </Card>
@@ -423,6 +421,119 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
           </ul>
         </CardContent>
       </Card>
+    </div>
+  );
+};
+
+/**
+ * The providers that serve a model (SPEC C10): staff attach another
+ * provider's model to it, or detach one back to a draft of its own.
+ */
+const ModelEndpoints = ({
+  modelId,
+  endpoints,
+  canEdit,
+}: {
+  readonly modelId: string;
+  readonly endpoints: readonly { provider: string; providerModel: string }[];
+  readonly canEdit: boolean;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const queryClient = useQueryClient();
+  const all = useQuery({
+    ...admin.queries.catalogModels.list({}),
+    enabled: canEdit,
+  });
+  const [choice, setChoice] = useState("");
+  const refresh = async (title: string) => {
+    await queryClient.invalidateQueries({
+      queryKey: ["admin", "catalog-models"],
+    });
+    toast.add({ title, type: "success" });
+  };
+  const attach = useMutation({
+    ...admin.mutations.catalogModels.attachEndpoint,
+    onSuccess: async () => {
+      setChoice("");
+      await refresh(t("admin:catalog.models.detail.endpoints.attached"));
+    },
+  });
+  const detach = useMutation({
+    ...admin.mutations.catalogModels.detachEndpoint,
+    onSuccess: () =>
+      refresh(t("admin:catalog.models.detail.endpoints.detached")),
+  });
+  const providers = new Set(endpoints.map((e) => e.provider));
+  // another provider's model, from any other catalog record
+  const candidates = (all.data ?? [])
+    .filter((model) => model.id !== modelId)
+    .flatMap((model) =>
+      model.endpoints
+        .filter((e) => !providers.has(e.provider))
+        .map((e) => ({
+          value: `${e.provider}\u0000${e.providerModel}`,
+          label: `${e.provider}/${e.providerModel} (${model.name}, ${t(`admin:catalog.models.status.${model.status}`)})`,
+        })),
+    );
+
+  return (
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1">
+        {endpoints.map((endpoint) => {
+          const id = `${endpoint.provider}/${endpoint.providerModel}`;
+          return (
+            <li key={id} className="flex items-center gap-2">
+              <span className="font-mono text-xs">{id}</span>
+              {canEdit && endpoints.length > 1 && id !== modelId && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={detach.isPending}
+                  onClick={() => detach.mutate(endpoint)}
+                >
+                  {t("admin:catalog.models.detail.endpoints.detach")}
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {canEdit && candidates.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label={t("admin:catalog.models.detail.endpoints.choose")}
+            className="border-input bg-background h-8 max-w-full rounded-md border px-2 text-xs"
+            value={choice}
+            onChange={(event) => setChoice(event.target.value)}
+          >
+            <option value="">
+              {t("admin:catalog.models.detail.endpoints.choose")}
+            </option>
+            {candidates.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!choice || attach.isPending}
+            onClick={() => {
+              const [provider = "", providerModel = ""] =
+                choice.split("\u0000");
+              attach.mutate({ modelId, provider, providerModel });
+            }}
+          >
+            {t("admin:catalog.models.detail.endpoints.attach")}
+          </Button>
+        </div>
+      )}
+      {canEdit && (
+        <p className="text-muted-foreground text-xs">
+          {t("admin:catalog.models.detail.endpoints.help")}
+        </p>
+      )}
     </div>
   );
 };

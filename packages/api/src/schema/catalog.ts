@@ -11,6 +11,11 @@ import {
   MAX_CATALOG_MODEL_DESCRIPTION_LENGTH,
   MAX_CATALOG_MODEL_ID_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
+  MAX_CATALOG_PROVIDER_DESCRIPTION_LENGTH,
+  MAX_CATALOG_PROVIDER_ID_LENGTH,
+  MAX_CATALOG_PROVIDER_LOGO_BYTES,
+  MAX_CATALOG_PROVIDER_NAME_LENGTH,
+  MAX_CATALOG_PROVIDER_URL_LENGTH,
   MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR,
   MAX_FREE_DAILY_REQUESTS,
   MAX_FREE_OUTPUT_TOKENS,
@@ -119,6 +124,50 @@ export const changeCatalogAppSchema = z
   });
 
 export type ChangeCatalogAppInput = z.infer<typeof changeCatalogAppSchema>;
+
+/** A provider as the gateway names it (`openai`). */
+export const catalogProviderIdSchema = z
+  .string()
+  .min(1)
+  .max(MAX_CATALOG_PROVIDER_ID_LENGTH)
+  .regex(/^[^/\s]+$/);
+
+const httpsUrl = z
+  .url({ protocol: /^https$/ })
+  .max(MAX_CATALOG_PROVIDER_URL_LENGTH)
+  .nullable();
+
+/** What staff say about a provider (SPEC C10). */
+export const saveProviderProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(MAX_CATALOG_PROVIDER_NAME_LENGTH),
+  description: z.string().trim().max(MAX_CATALOG_PROVIDER_DESCRIPTION_LENGTH),
+  /** ISO 3166-1 alpha-2, as `SA` or `US`. */
+  headquarters: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable(),
+  termsUrl: httpsUrl,
+  privacyUrl: httpsUrl,
+  acceptsByok: z.boolean(),
+});
+
+/** A provider's logo, base64-encoded: PNG, WebP or SVG, its type read from the bytes. */
+export const setProviderLogoSchema = z.object({
+  data: z
+    .string()
+    .min(1)
+    .max(Math.ceil(MAX_CATALOG_PROVIDER_LOGO_BYTES / 3) * 4)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
+
+/** Attaching another provider's model to a catalog model, or detaching it (SPEC C10). */
+export const catalogEndpointSchema = z.object({
+  provider: catalogProviderIdSchema,
+  providerModel: z.string().min(1).max(MAX_CATALOG_MODEL_ID_LENGTH),
+});
+export const attachCatalogEndpointSchema = catalogEndpointSchema.extend({
+  modelId: catalogModelIdSchema,
+});
 
 /** Several models' status at once (from the admin's list). */
 export const setCatalogModelsStatusSchema = z.object({

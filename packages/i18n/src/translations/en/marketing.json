@@ -424,5 +424,82 @@
       }
     },
     "feeLine": "{{percent}}% of each top-up, at least {{minimum}}"
+  },
+  "providers": {
+    "label": "Providers",
+    "title": "Providers",
+    "description": "The providers that serve our models, with how each treats your data. Every model is served through the same API and key.",
+    "search": "Search providers…",
+    "count": "{{shown}} of {{count}} providers",
+    "empty": "No provider is listed yet.",
+    "models_one": "{{count}} model",
+    "models_other": "{{count}} models",
+    "daily": "Today",
+    "monthly": "30 days",
+    "terms": "Terms of service",
+    "privacy": "Privacy policy",
+    "back": "← All providers",
+    "view": {
+      "list": "List view",
+      "table": "Table view"
+    },
+    "training": {
+      "no": "No training",
+      "yes": "Trains on prompts",
+      "unknown": "Training not known"
+    },
+    "trainsShort": {
+      "no": "No",
+      "yes": "Yes",
+      "unknown": "Not known"
+    },
+    "retention": {
+      "zero": "Zero retention",
+      "limited_one": "{{count}} day retention",
+      "limited_other": "{{count}} days retention",
+      "unknown": "Retention not known"
+    },
+    "columns": {
+      "provider": "Provider",
+      "trains": "Trains",
+      "retention": "Retention",
+      "headquarters": "Headquarters",
+      "terms": "Terms of service",
+      "privacy": "Privacy policy",
+      "models": "Models"
+    },
+    "filters": {
+      "training": {
+        "label": "Training",
+        "all": "Any training",
+        "no": "Does not train",
+        "yes": "Trains on prompts",
+        "unknown": "Not known"
+      },
+      "retention": {
+        "label": "Retention",
+        "all": "Any retention",
+        "zero": "Zero retention",
+        "limited": "Limited retention",
+        "unknown": "Not known"
+      },
+      "hq": {
+        "label": "Headquarters",
+        "all": "Any headquarters"
+      },
+      "terms": "Has terms of service",
+      "privacy": "Has privacy policy"
+    },
+    "page": {
+      "intro": "Every model below is served by {{name}} through the same API and key.",
+      "tokens": "Tokens processed",
+      "tokensLabel": "Tokens",
+      "models": "Models served by {{name}}",
+      "by": "by {{author}}",
+      "context": "{{tokens}} context",
+      "input": "{{price}}/M input tokens",
+      "output": "{{price}}/M output tokens",
+      "free": "Free"
+    }
   }
 }

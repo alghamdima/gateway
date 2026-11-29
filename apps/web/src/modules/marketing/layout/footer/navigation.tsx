@@ -23,6 +23,10 @@ const links = [
         title: "marketing:models.label",
         href: pathsConfig.marketing.models.index,
       },
+      {
+        title: "marketing:providers.label",
+        href: pathsConfig.marketing.providers.index,
+      },
     ],
   },
   {

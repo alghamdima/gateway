@@ -7,6 +7,8 @@ import {
   listCatalogModelsQuerySchema,
   setCatalogModelStatusSchema,
   setCatalogModelsStatusSchema,
+  attachCatalogEndpointSchema,
+  catalogEndpointSchema,
   updateCatalogModelSchema,
   updateCatalogSettingsSchema,
 } from "../../schema";
@@ -16,6 +18,8 @@ import {
   listCatalogModels,
   setCatalogModelStatus,
   setCatalogModelsStatus,
+  attachCatalogEndpoint,
+  detachCatalogEndpoint,
   updateCatalogModel,
 } from "./models";
 import {
@@ -70,6 +74,29 @@ export const catalogModelsAdminRouter = new Hono<{
     c.set("auditChange", { before, after });
     return c.json(model);
   })
+  // one model served by several providers (SPEC C10)
+  .post(
+    "/endpoints/attach",
+    validate("json", attachCatalogEndpointSchema),
+    async (c) =>
+      c.json(
+        await attachCatalogEndpoint({
+          ...c.req.valid("json"),
+          staffId: c.var.user.id,
+        }),
+      ),
+  )
+  .post(
+    "/endpoints/detach",
+    validate("json", catalogEndpointSchema),
+    async (c) =>
+      c.json(
+        await detachCatalogEndpoint({
+          ...c.req.valid("json"),
+          staffId: c.var.user.id,
+        }),
+      ),
+  )
   .post(
     "/status-bulk",
     validate("json", setCatalogModelsStatusSchema),

@@ -4,6 +4,7 @@ import { buttonVariants } from "@workspace/ui-web/button";
 import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
 import { getTranslation } from "~/lib/i18n";
+import { ProviderLogo } from "~/modules/common/provider-logo";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import { formatValue } from "./format";
@@ -85,6 +86,7 @@ export const ModelPage = async ({ data }: { readonly data: ModelPageData }) => {
         }).format(new Date(model.created * 1000))
       : "—";
 
+  const providerOf = new Map(data.providers.map((p) => [p.id, p]));
   const sections = [
     { id: "providers", label: t("models.page.providers.title") },
     { id: "pricing", label: t("models.page.pricing.title") },
@@ -263,7 +265,18 @@ console.log(completion.choices[0].message.content);`,
           {data.endpoints.map((endpoint, index) => (
             <li key={keyOf(endpoint, index)} className="space-y-3 p-4">
               <div className="flex items-center gap-2 font-medium">
-                {endpoint.provider}
+                <TurboLink
+                  href={pathsConfig.marketing.providers.provider(
+                    endpoint.provider,
+                  )}
+                  className="flex items-center gap-2 underline-offset-4 hover:underline"
+                >
+                  <ProviderLogo
+                    url={providerOf.get(endpoint.provider)?.logoUrl ?? null}
+                    size={20}
+                  />
+                  {providerOf.get(endpoint.provider)?.name ?? endpoint.provider}
+                </TurboLink>
                 {endpoint.serviceTier && (
                   <Badge variant="outline">{endpoint.serviceTier}</Badge>
                 )}

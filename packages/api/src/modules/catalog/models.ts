@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, sql } from "@workspace/db";
+import { and, asc, desc, eq, inArray, sql } from "@workspace/db";
 import {
   CATALOG_INPUT_MODALITIES,
   CATALOG_OUTPUT_MODALITIES,
@@ -237,6 +237,201 @@ export const setCatalogModelStatus = ({
   status: CatalogModelStatus;
   staffId: string;
 }) => changeModel(id, staffId, { status });
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+const endpointError = (
+  code: string,
+  status: HttpStatusCode = HttpStatusCode.CONFLICT,
+) => new HttpException(status, { code: `admin:catalog.models.error.${code}` });
+
+const endpointsOf = async (tx: Tx, modelId: string) =>
+  (
+    await tx
+      .select({
+        provider: catalogModelEndpoint.provider,
+        providerModel: catalogModelEndpoint.providerModel,
+      })
+      .from(catalogModelEndpoint)
+      .where(eq(catalogModelEndpoint.modelId, modelId))
+      .orderBy(asc(catalogModelEndpoint.provider))
+  ).map((e) => `${e.provider}/${e.providerModel}`);
+
+/**
+ * Moves one provider's model (an endpoint) from the model that has it to
+ * another, recording the change in both histories. A model left with no
+ * endpoint cannot be served: a draft goes (its history stays), any other is
+ * hidden.
+ */
+const moveEndpoint = async (
+  tx: Tx,
+  endpoint: { provider: string; providerModel: string; modelId: string },
+  toId: string,
+  staffId: string,
+) => {
+  const fromId = endpoint.modelId;
+  const [beforeFrom, beforeTo] = await Promise.all([
+    endpointsOf(tx, fromId),
+    endpointsOf(tx, toId),
+  ]);
+  await tx
+    .update(catalogModelEndpoint)
+    .set({ modelId: toId })
+    .where(
+      and(
+        eq(catalogModelEndpoint.provider, endpoint.provider),
+        eq(catalogModelEndpoint.providerModel, endpoint.providerModel),
+      ),
+    );
+  const [afterFrom, afterTo] = await Promise.all([
+    endpointsOf(tx, fromId),
+    endpointsOf(tx, toId),
+  ]);
+  await tx.insert(catalogModelChange).values([
+    {
+      modelId: toId,
+      before: { endpoints: beforeTo },
+      after: { endpoints: afterTo },
+      changedBy: staffId,
+    },
+    {
+      modelId: fromId,
+      before: { endpoints: beforeFrom },
+      after: { endpoints: afterFrom, movedTo: toId },
+      changedBy: staffId,
+    },
+  ]);
+  if (afterFrom.length > 0) return;
+  const [from] = await tx
+    .select({ status: catalogModel.status })
+    .from(catalogModel)
+    .where(eq(catalogModel.id, fromId));
+  if (from?.status === "draft") {
+    await tx.delete(catalogModel).where(eq(catalogModel.id, fromId));
+  } else if (from && from.status !== "hidden") {
+    await tx
+      .update(catalogModel)
+      .set({ status: "hidden", updatedAt: new Date(), updatedBy: staffId })
+      .where(eq(catalogModel.id, fromId));
+    await tx.insert(catalogModelChange).values({
+      modelId: fromId,
+      before: { status: from.status },
+      after: { status: "hidden", reason: "no endpoint left" },
+      changedBy: staffId,
+    });
+  }
+};
+
+const lockEndpoint = async (
+  tx: Tx,
+  provider: string,
+  providerModel: string,
+) => {
+  const [endpoint] = await tx
+    .select({
+      provider: catalogModelEndpoint.provider,
+      providerModel: catalogModelEndpoint.providerModel,
+      modelId: catalogModelEndpoint.modelId,
+    })
+    .from(catalogModelEndpoint)
+    .where(
+      and(
+        eq(catalogModelEndpoint.provider, provider),
+        eq(catalogModelEndpoint.providerModel, providerModel),
+      ),
+    )
+    .for("update");
+  if (!endpoint) {
+    throw endpointError("endpointNotFound", HttpStatusCode.NOT_FOUND);
+  }
+  return endpoint;
+};
+
+/**
+ * Serves a model through one more provider (SPEC C10): another provider's
+ * model, as the gateway lists it, becomes an endpoint of this one. One
+ * endpoint per provider; routing between them is C5.
+ */
+export const attachCatalogEndpoint = ({
+  modelId,
+  provider,
+  providerModel,
+  staffId,
+}: {
+  modelId: string;
+  provider: string;
+  providerModel: string;
+  staffId: string;
+}) =>
+  db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ id: catalogModel.id })
+      .from(catalogModel)
+      .where(eq(catalogModel.id, modelId))
+      .for("update");
+    if (!target) {
+      throw notFound();
+    }
+    const endpoint = await lockEndpoint(tx, provider, providerModel);
+    if (endpoint.modelId === modelId) {
+      throw endpointError("alreadyAttached");
+    }
+    const served = await endpointsOf(tx, modelId);
+    if (served.some((e) => e.startsWith(`${provider}/`))) {
+      throw endpointError("providerAlreadyServes");
+    }
+    await moveEndpoint(tx, endpoint, modelId, staffId);
+    return { modelId, endpoints: await endpointsOf(tx, modelId) };
+  });
+
+/**
+ * Takes one provider's model off the model it serves, back to a draft of its
+ * own (`provider/providerModel`) for staff to describe and publish again.
+ */
+export const detachCatalogEndpoint = ({
+  provider,
+  providerModel,
+  staffId,
+}: {
+  provider: string;
+  providerModel: string;
+  staffId: string;
+}) =>
+  db.transaction(async (tx) => {
+    const endpoint = await lockEndpoint(tx, provider, providerModel);
+    const [current] = await tx
+      .select(columns)
+      .from(catalogModel)
+      .where(eq(catalogModel.id, endpoint.modelId))
+      .for("update");
+    if (!current) {
+      throw notFound();
+    }
+    if ((await endpointsOf(tx, current.id)).length < 2) {
+      throw endpointError("onlyEndpoint");
+    }
+    const ownId = `${provider}/${providerModel}`;
+    if (ownId === current.id) {
+      throw endpointError("ownEndpoint");
+    }
+    const [own] = await tx
+      .select({ id: catalogModel.id })
+      .from(catalogModel)
+      .where(eq(catalogModel.id, ownId))
+      .for("update");
+    if (!own) {
+      await tx.insert(catalogModel).values({
+        id: ownId,
+        name: providerModel,
+        inputModalities: current.inputModalities,
+        outputModalities: current.outputModalities,
+        status: "draft",
+        updatedBy: staffId,
+      });
+    }
+    await moveEndpoint(tx, endpoint, ownId, staffId);
+    return { modelId: ownId, from: current.id };
+  });
 
 /**
  * Publishes, hides or drafts several models at once (owner, 2026-11-29: from

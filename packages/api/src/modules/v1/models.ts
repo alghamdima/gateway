@@ -68,9 +68,7 @@ type PublishedModel = NonNullable<
 >;
 
 const CACHE_MS = 60_000;
-let cached:
-  | { at: number; models: PublicModel[]; keysById: Map<string, string[]> }
-  | undefined;
+let cached: { at: number; catalog: OfferedCatalog } | undefined;
 
 /**
  * The models on offer. With an `access` that names provider keys (an
@@ -101,15 +99,15 @@ const listOffered = async (
   gateway: GatewayClient,
   now: number,
   access: VirtualKeyAccess,
-): Promise<{ models: PublicModel[]; keysById: Map<string, string[]> }> => {
+): Promise<OfferedCatalog> => {
   if (access.allowAll && cached && now - cached.at < CACHE_MS) {
-    return { models: cached.models, keysById: cached.keysById };
+    return cached.catalog;
   }
   const allowedKeys = access.allowAll
     ? undefined
     : new Set(access.providers.flatMap((provider) => provider.keyIds));
   if (allowedKeys?.size === 0) {
-    return { models: [], keysById: new Map() };
+    return { models: [], keysById: new Map(), endpointsById: new Map() };
   }
   // the gateway says which keys serve each model only when asked about named keys
   // (`accessible_by_keys`); with no restriction, every key it holds is named, so our own pages
@@ -141,40 +139,70 @@ const listOffered = async (
         model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId)),
       )
     : listed;
-  // the keys that serve each offered model, by its catalog id, for our own pages only
+  // each offered model's endpoints (SPEC C10: one model may be served by several providers),
+  // with the keys that serve them, for our own pages only
+  const endpointsById = new Map<string, OfferedEndpoint[]>();
+  for (const model of models) {
+    const price = prices.get(model.provider, model.name);
+    // only what staff published (docs/platform/plans/catalog-foundation.md): the gateway
+    // refuses the rest
+    const record = published.get(model.provider, model.name);
+    if (
+      model.is_deprecated ||
+      !record ||
+      !price ||
+      !offeredAtThisPrice(record, price)
+    ) {
+      continue;
+    }
+    endpointsById.set(record.id, [
+      ...(endpointsById.get(record.id) ?? []),
+      {
+        provider: model.provider,
+        providerModel: model.name,
+        model: toPublicModel(
+          model,
+          record,
+          price,
+          settings.effectiveUsdToSarRateE6,
+        ),
+        keyIds: model.accessible_by_keys ?? [],
+      },
+    ]);
+  }
+  // one public model per catalog id: the endpoint its id names (a request for `openai/gpt-4o`
+  // goes to openai until routing between providers, C5), else the first
   const keysById = new Map<string, string[]>();
-  const publicModels = models
-    .flatMap((model) => {
-      const price = prices.get(model.provider, model.name);
-      // only what staff published (docs/platform/plans/catalog-foundation.md): the gateway
-      // refuses the rest
-      const record = published.get(model.provider, model.name);
-      const isOffered =
-        !model.is_deprecated && offeredAtThisPrice(record, price);
-      if (isOffered && record) {
-        keysById.set(record.id, [
-          ...(keysById.get(record.id) ?? []),
-          ...(model.accessible_by_keys ?? []),
-        ]);
-      }
-      return isOffered && record && price
-        ? [
-            toPublicModel(
-              model,
-              record,
-              price,
-              settings.effectiveUsdToSarRateE6,
-            ),
-          ]
-        : [];
+  const publicModels = [...endpointsById]
+    .map(([id, endpoints]) => {
+      keysById.set(id, [...new Set(endpoints.flatMap((e) => e.keyIds))]);
+      const named = endpoints.find((e) => id.startsWith(`${e.provider}/`));
+      return (named ?? endpoints[0]!).model;
     })
     .sort(newestFirst);
 
+  const catalog = { models: publicModels, keysById, endpointsById };
   if (access.allowAll) {
-    cached = { at: now, models: publicModels, keysById };
+    cached = { at: now, catalog };
   }
-  return { models: publicModels, keysById };
+  return catalog;
 };
+
+/** One way an offered model is served: a provider's model, at that provider's price. */
+export interface OfferedEndpoint {
+  provider: string;
+  providerModel: string;
+  /** The model as this endpoint offers it (its price, context and limits). */
+  model: PublicModel;
+  keyIds: string[];
+}
+
+interface OfferedCatalog {
+  models: PublicModel[];
+  /** The keys that serve each offered model, by its catalog id. */
+  keysById: Map<string, string[]>;
+  endpointsById: Map<string, OfferedEndpoint[]>;
+}
 
 /** For tests: forget the cached catalog. */
 export const clearModelCache = () => {
