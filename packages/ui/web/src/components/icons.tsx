@@ -40,6 +40,8 @@ import {
   Key,
   TrendingUp,
   Layers,
+  List,
+  Table,
   PaintBucket,
   ChartNoAxesGantt,
   BookOpen,
@@ -179,6 +181,8 @@ export const Icons = {
   ScrollText,
   TrendingUp,
   Layers,
+  List,
+  Table,
   MoreHorizontal,
   Circle,
 };

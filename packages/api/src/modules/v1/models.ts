@@ -62,7 +62,9 @@ type PublishedModel = NonNullable<
 >;
 
 const CACHE_MS = 60_000;
-let cached: { at: number; models: PublicModel[] } | undefined;
+let cached:
+  | { at: number; models: PublicModel[]; keysById: Map<string, string[]> }
+  | undefined;
 
 /**
  * The models on offer. With an `access` that names provider keys (an
@@ -75,14 +77,33 @@ export const listPublicModels = async (
   now = Date.now(),
   access: VirtualKeyAccess = { allowAll: true },
 ): Promise<{ data: PublicModel[] }> => {
+  const { models } = await listOffered(gateway, now, access);
+  return { data: models };
+};
+
+/**
+ * The full catalog with, for each model, the provider keys that serve it
+ * (`accessible_by_keys`): for our own pages, which read those keys' data
+ * terms (catalog filters, SPEC CAT-02). The keys are never in the public API.
+ */
+export const listOfferedWithKeys = (
+  gateway: GatewayClient = getGateway(),
+  now = Date.now(),
+) => listOffered(gateway, now, { allowAll: true });
+
+const listOffered = async (
+  gateway: GatewayClient,
+  now: number,
+  access: VirtualKeyAccess,
+): Promise<{ models: PublicModel[]; keysById: Map<string, string[]> }> => {
   if (access.allowAll && cached && now - cached.at < CACHE_MS) {
-    return { data: cached.models };
+    return { models: cached.models, keysById: cached.keysById };
   }
   const allowedKeys = access.allowAll
     ? undefined
     : new Set(access.providers.flatMap((provider) => provider.keyIds));
   if (allowedKeys?.size === 0) {
-    return { data: [] };
+    return { models: [], keysById: new Map() };
   }
   const [listed, settings, prices, published] = await Promise.all([
     gateway.listModels(allowedKeys && [...allowedKeys]),
@@ -95,12 +116,20 @@ export const listPublicModels = async (
         model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId)),
       )
     : listed;
+  // the keys that serve each offered model, by its catalog id, for our own pages only
+  const keysById = new Map<string, string[]>();
   const publicModels = models
     .flatMap((model) => {
       const price = prices.get(model.provider, model.name);
       // only what staff published (docs/platform/plans/catalog-foundation.md): the gateway
       // refuses the rest
       const record = published.get(model.provider, model.name);
+      if (!model.is_deprecated && record && price && hasPrice(price)) {
+        keysById.set(record.id, [
+          ...(keysById.get(record.id) ?? []),
+          ...(model.accessible_by_keys ?? []),
+        ]);
+      }
       return !model.is_deprecated && record && price && hasPrice(price)
         ? [
             toPublicModel(
@@ -115,9 +144,9 @@ export const listPublicModels = async (
     .sort(newestFirst);
 
   if (access.allowAll) {
-    cached = { at: now, models: publicModels };
+    cached = { at: now, models: publicModels, keysById };
   }
-  return { data: publicModels };
+  return { models: publicModels, keysById };
 };
 
 /** For tests: forget the cached catalog. */

@@ -1,6 +1,6 @@
 # Plan: the model page as OpenRouter's, with everything behind it
 
-Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stages 1 and 2 are on staging (stage 2 on 2026-11-29); stages 8 and 9 are next (C1).
+Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stages 1, 2 and 9 are on staging (2 and 9 on 2026-11-29); stage 8 is next (C1).
 
 Source: 23 screenshots of OpenRouter's model page the owner took on 2026-11-28 (`docs/platform/research/openrouter/model-page-2026-11-28/`), and the earlier captures (`research/openrouter/openrouter-flows.md` §2 and §3, `openrouter-flows-personal-2.md` §6).
 
@@ -122,6 +122,8 @@ Batch is not a mode of the chat route: it has its own endpoints (`POST /v1/batch
 ### Stage 9: the catalog list (M)
 
 Tabs with counts per modality, list and table views, search, filters, pins (CAT-01 to CAT-06).
+
+**Built 2026-11-29.** The API searches, filters and sorts (`modules/catalog/list.ts` reads, `query.ts` decides, each rule tested in `test/query.test.ts`), so a filtered list is a shareable URL and the page works without scripts: search on name, id, author and provider; filters on input type, provider, author, least context, highest input price, and the data terms of at least one endpoint (region, zero retention, no training, from `provider_endpoint`, never naming a key); sorts newest, price, context, latency and throughput, stable, models with no value last; tabs per output type with counts that follow the search and filters, types not switched on shown as coming; pins per user (`catalog_pin`, migration 0053) with a "pinned only" filter; list and table views with a column chooser, kept in the browser. Not built: the supported-parameters filter, since the catalog holds no supported parameters for any model yet.
 
 ## Order and why
 

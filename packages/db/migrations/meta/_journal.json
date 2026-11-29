@@ -372,6 +372,13 @@
       "when": 1795944271634,
       "tag": "0052_uncharged_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795948743875,
+      "tag": "0053_catalog_pins",
+      "breakpoints": true
     }
   ]
 }

@@ -78,19 +78,9 @@
     "unavailable": "The model catalog is not available right now. Try again shortly.",
     "count_one": "{{count}} model",
     "count_other": "{{count}} models",
-    "priceNote": "Prices are in Saudi riyals per million tokens, with the US dollar price beside them, and include our fee. Riyal prices use today's exchange rate; each request is charged at the rate of the moment it is made.",
-    "filters": {
-      "search": "Search",
-      "searchPlaceholder": "Model or provider",
-      "provider": "Provider",
-      "allProviders": "All providers",
-      "apply": "Apply"
-    },
+    "priceNote": "Prices are in Saudi riyals per million tokens, with the US dollar price beside them. They are the providers' prices with no markup: our fee is charged only when you add credits. Riyal prices use today's exchange rate; each request is charged at the rate of the moment it is made.",
     "columns": {
-      "model": "Model",
-      "context": "Context length",
-      "input": "Input, per 1M tokens",
-      "output": "Output, per 1M tokens"
+      "model": "Model"
     },
     "detail": {
       "back": "All models"
@@ -165,6 +155,80 @@
         "step2": "2. Make your first request",
         "step2Description": "Use {{id}} as the model:"
       }
+    },
+    "list": {
+      "search": "Search models by name, author or provider",
+      "sortLabel": "Sort",
+      "sort": {
+        "newest": "Newest",
+        "price-asc": "Price: low to high",
+        "price-desc": "Price: high to low",
+        "context-asc": "Context: small to large",
+        "context-desc": "Context: large to small",
+        "latency": "Fastest first token",
+        "throughput": "Highest throughput"
+      },
+      "filters": {
+        "title": "Filters",
+        "any": "Any",
+        "input": "Input",
+        "provider": "Provider",
+        "author": "Author",
+        "minContext": "Context",
+        "maxPrice": "Input price",
+        "region": "Processed in",
+        "zeroRetention": "Keeps no prompts (zero retention)",
+        "noTraining": "Never trains on your data",
+        "pinned": "Pinned only",
+        "clear": "Clear filters",
+        "atLeast": "At least {{value}}",
+        "atMost": "Up to {{value}} per 1M"
+      },
+      "modality": {
+        "text": "Text",
+        "image": "Image",
+        "audio": "Audio",
+        "video": "Video",
+        "file": "File"
+      },
+      "region": {
+        "sa": "Saudi Arabia",
+        "eu": "Europe",
+        "us": "United States",
+        "other": "Other"
+      },
+      "tabs": "Model types",
+      "all": "All",
+      "coming": "Coming soon",
+      "output": {
+        "text": "Text",
+        "image": "Image",
+        "audio": "Audio",
+        "video": "Video",
+        "embeddings": "Embeddings"
+      },
+      "empty": "No model matches. Try fewer filters.",
+      "badQuery": "This search could not be read. Clear the filters and try again.",
+      "columns": "Columns",
+      "viewList": "List view",
+      "viewTable": "Table view",
+      "column": {
+        "input": "Input /1M",
+        "output": "Output /1M",
+        "cacheRead": "Cache read /1M",
+        "context": "Context",
+        "latency": "Latency",
+        "throughput": "Throughput",
+        "released": "Released",
+        "tokens": "Tokens (7 days)"
+      },
+      "pin": "Pin this model",
+      "unpin": "Unpin this model",
+      "by": "by",
+      "context": "{{value}} context",
+      "inputPrice": "{{value}}/1M input",
+      "outputPrice": "{{value}}/1M output",
+      "weeklyTokens": "{{value}} tokens this week"
     }
   },
   "contact": {

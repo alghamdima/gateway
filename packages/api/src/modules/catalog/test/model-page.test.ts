@@ -83,6 +83,7 @@ describe.skipIf(!adminUrl)("the model page", () => {
         input_cost_per_token: 0.000002,
         output_cost_per_token: 0.000008,
         created: 1,
+        accessible_by_keys: ["k1"],
       } as GatewayModel,
     ],
   } as Partial<GatewayClient> as GatewayClient;
@@ -132,6 +133,9 @@ describe.skipIf(!adminUrl)("the model page", () => {
     await sql`insert into model_price (provider, model, effective_from, created_at, input_usd, output_usd, cache_read_usd, source, created_by)
       values ('openai', 'gpt-page', ${new Date(now.getTime() - 10 * DAY_MS)}, ${new Date(now.getTime() - 10 * DAY_MS)}, '0.000001', '0.000004', null, 'manual', 'staff'),
              ('openai', 'gpt-page', ${new Date(now.getTime() - 2 * DAY_MS)}, ${new Date(now.getTime() - 2 * DAY_MS)}, '0.000002', '0.000008', '0.0000005', 'manual', 'staff')`;
+    // the data terms of the key that serves it (ADR 0015)
+    await sql`insert into provider_endpoint (key_id, provider, region, retention_days, trains_on_data, agreement, source, verified_on, updated_by)
+      values ('k1', 'openai', 'eu', 0, false, 'direct', 'test', '2026-11-01', 'staff')`;
     await sql`insert into endpoint_stat_state (id, latency_bounds_ms, throughput_bounds)
       values (1, ${latencyBounds}, ${throughputBounds})
       on conflict (id) do update set latency_bounds_ms = excluded.latency_bounds_ms, throughput_bounds = excluded.throughput_bounds`;
@@ -282,5 +286,50 @@ describe.skipIf(!adminUrl)("the model page", () => {
     expect(body.data.endpoints[1]?.uptime_last_3d).toBeNull();
     const missing = await v1Router.request("/models/openai/nothing/endpoints");
     expect(missing.status).toBe(404);
+  });
+  // stage 9: the catalog list (CAT-01 to CAT-06)
+  it("lists each model with its prices, its sort figures and its endpoints' data terms, not their keys", async () => {
+    models.clearModelCache();
+    const { listCatalog } = await import("../list");
+    const list = await listCatalog({ gateway, now });
+    expect(list.outputs).toContainEqual({ output: "text", isEnabled: true });
+    expect(list.outputs).toContainEqual({ output: "image", isEnabled: false });
+    expect(list.isTrafficPublic).toBe(false);
+    const [model] = list.models;
+    const rate = Number(
+      (await models.listPublicModels(gateway, now.getTime())).data[0]
+        ?.usd_to_sar_rate,
+    );
+    expect(model).toMatchObject({
+      id: "openai/gpt-page",
+      author: "openai",
+      providers: ["openai"],
+      releasedOn: expect.any(String),
+      weeklyTokens: null,
+      endpoints: [{ region: "eu", retentionDays: 0, trainsOnData: false }],
+    });
+    expect(model?.pricing.inputSar).toBeCloseTo(2 * rate, 9);
+    // 27 answered calls on the standard tier: enough for both sort figures
+    expect(model?.latencyMs).not.toBeNull();
+    expect(model?.throughput).not.toBeNull();
+    expect(JSON.stringify(list)).not.toContain("k1");
+  });
+
+  it("keeps a user's pins across sign-outs, one per model", async () => {
+    const { listPins, pinModel, unpinModel } = await import("../list");
+    await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
+      values ('pin_user', 'p', 'pin@example.com', true, now(), now())`;
+    await pinModel("pin_user", "openai/gpt-page");
+    await pinModel("pin_user", "openai/gpt-page");
+    await pinModel("pin_user", "openai/other");
+    expect((await listPins("pin_user")).sort()).toEqual([
+      "openai/gpt-page",
+      "openai/other",
+    ]);
+    await unpinModel("pin_user", "openai/other");
+    expect(await listPins("pin_user")).toEqual(["openai/gpt-page"]);
+    // they go with the user
+    await sql`delete from "user" where id = 'pin_user'`;
+    expect(await listPins("pin_user")).toEqual([]);
   });
 });

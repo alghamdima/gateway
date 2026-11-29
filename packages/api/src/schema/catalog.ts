@@ -9,6 +9,7 @@ import {
   MAX_CATALOG_MODEL_ID_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
   MAX_MIN_CALLS_FOR_STATS,
+  PROVIDER_REGIONS,
 } from "@workspace/db/schema";
 
 export {
@@ -19,6 +20,7 @@ export {
   MAX_CATALOG_MODEL_DESCRIPTION_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
   MAX_MIN_CALLS_FOR_STATS,
+  PROVIDER_REGIONS,
 };
 
 /** What staff set about the catalog's figures (CAT-11). */
@@ -73,3 +75,42 @@ export const listCatalogModelsQuerySchema = z.object({
 export const getCatalogModelQuerySchema = z.object({
   id: catalogModelIdSchema,
 });
+
+/** The catalog list's query (SPEC CAT-01 to CAT-06; modules/catalog/query.ts). */
+export const CATALOG_SORTS = [
+  "newest",
+  "price-asc",
+  "price-desc",
+  "context-asc",
+  "context-desc",
+  "latency",
+  "throughput",
+] as const;
+export type CatalogSort = (typeof CATALOG_SORTS)[number];
+
+const flag = z
+  .enum(["true", "false"])
+  .transform((value) => value === "true")
+  .optional();
+
+export const catalogQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  /** The tab: one output type. */
+  output: z.enum(CATALOG_OUTPUT_MODALITIES).optional(),
+  sort: z.enum(CATALOG_SORTS).optional(),
+  input: z.enum(CATALOG_INPUT_MODALITIES).optional(),
+  provider: z.string().max(64).optional(),
+  author: z.string().max(64).optional(),
+  /** Tokens. */
+  minContext: z.coerce.number().int().min(0).max(100_000_000).optional(),
+  /** SAR per 1M input tokens. */
+  maxPrice: z.coerce.number().min(0).max(1_000_000).optional(),
+  /** At least one endpoint in this region. */
+  region: z.enum(PROVIDER_REGIONS).optional(),
+  /** At least one endpoint that keeps no prompts or completions. */
+  zeroRetention: flag,
+  /** At least one endpoint that never trains on what it is sent. */
+  noTraining: flag,
+  pinned: flag,
+});
+export type CatalogQuery = z.infer<typeof catalogQuerySchema>;

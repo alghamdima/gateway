@@ -17,6 +17,8 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 
+import { user } from "./auth";
+
 /**
  * The model catalog's own data (docs/platform/plans/model-page.md, SPEC CAT-11
  * and CAT-12): what each endpoint did, hour by hour, and what staff set about
@@ -365,3 +367,26 @@ export type SelectCatalogModel = typeof catalogModel.$inferSelect;
 export type SelectCatalogModelEndpoint =
   typeof catalogModelEndpoint.$inferSelect;
 export type SelectCatalogModelChange = typeof catalogModelChange.$inferSelect;
+
+/**
+ * Models a user pinned in the catalog (SPEC CAT-06): their own, kept across
+ * sign-outs and devices, shown first and behind the "pinned only" filter. A
+ * pin of a model that is no longer offered stays and simply matches nothing.
+ */
+export const catalogPin = pgTable(
+  "catalog_pin",
+  {
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    modelId: text().notNull(),
+    createdAt: at().notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.modelId] }),
+    check(
+      "catalog_pin_model_id",
+      sql`char_length(${t.modelId}) between 3 and 200`,
+    ),
+  ],
+);
