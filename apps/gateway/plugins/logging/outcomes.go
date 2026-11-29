@@ -190,10 +190,27 @@ func responsesText(output []schemas.ResponsesMessage) string {
 	return text.String()
 }
 
-// applyOutcomes records the two outcomes on a successful attempt's log row.
+// cutShortStopReasons are the stop reasons of a reply that did not finish on its own: it hit the
+// caller's token limit or a safety filter. Its tool call or JSON can be incomplete through no fault
+// of the model, so such an attempt counts in neither rate.
+var cutShortStopReasons = map[string]struct{}{
+	"length":            {},
+	"max_tokens":        {},
+	"max_output_tokens": {},
+	"content_filter":    {},
+}
+
+// applyOutcomes records the two outcomes on a successful attempt's log row, after its stop reason
+// is set.
 func applyOutcomes(entry *logstore.Log, shape requestShape, calls []schemas.ChatAssistantMessageToolCall, text string) {
 	if entry == nil {
 		return
+	}
+	if entry.StopReason != nil {
+		if _, cut := cutShortStopReasons[*entry.StopReason]; cut {
+			entry.ToolCallInvalid, entry.StructuredOutputInvalid = nil, nil
+			return
+		}
 	}
 	entry.ToolCallInvalid = toolCallInvalid(shape, calls)
 	entry.StructuredOutputInvalid = structuredOutputInvalid(shape, text)

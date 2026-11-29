@@ -8131,6 +8131,7 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyNonStreaming
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyNonStreamingOutputToEntryRecordsChatToolCalls	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyNonStreamingOutputToEntryRecordsResponsesFunctionCalls	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyNonStreamingOutputToEntryVideoOutputs	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyOutcomes_LeavesOutARepliesCutShort	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyParsedPassthroughLeavesUnflaggedRowsAlone	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyParsedPassthroughStream	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyRealtimeOutputToEntryBackfillsAddedUserAndToolHistory	pass

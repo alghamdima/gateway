@@ -188,7 +188,7 @@ export interface GatewayEndpointStats {
 /**
  * One app's answered calls on one provider's model in one UTC hour. The app
  * is the origin of the caller's HTTP-Referer, cut to scheme and host by the
- * gateway; `title` is the X-Title it last sent, a suggestion only.
+ * gateway; `title` is one X-Title it sent in that hour, a suggestion only.
  */
 export interface GatewayAppHour {
   hour: string;

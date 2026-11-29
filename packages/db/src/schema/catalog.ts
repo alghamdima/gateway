@@ -420,7 +420,7 @@ export const catalogApp = pgTable(
   "catalog_app",
   {
     origin: text().primaryKey(),
-    /** The X-Title the app last sent; '' when none. */
+    /** A recent X-Title the app sent; empty when none. */
     suggestedTitle: text().notNull().default(""),
     /** Set by staff; required to approve. */
     displayName: text(),

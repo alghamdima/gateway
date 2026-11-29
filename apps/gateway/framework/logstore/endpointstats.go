@@ -124,7 +124,7 @@ type EndpointStats struct {
 const MaxAppHours = 5000
 
 // AppHour is one app's answered calls on one provider's model in one UTC hour. The app is the
-// origin of the caller's HTTP-Referer; Title is the X-Title it last sent, a suggestion only.
+// origin of the caller's HTTP-Referer; Title is one X-Title it sent in that hour (the greatest), a suggestion only.
 type AppHour struct {
 	Hour     time.Time `json:"hour"`
 	Provider string    `json:"provider"`

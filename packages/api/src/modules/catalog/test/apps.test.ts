@@ -1,9 +1,64 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { changeCatalogAppSchema } from "../../../schema";
 
+import type { User } from "@workspace/auth";
 import type { TestDatabase } from "@workspace/db/testing";
 import type postgres from "postgres";
+
+// the router's middleware imports the auth server and the translations; the staff action is recorded here
+const audited = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("@workspace/auth/server", () => ({
+  auth: {},
+  clientIp: () => null,
+  recordStaffAction: async (entry: Record<string, unknown>) => {
+    audited.push(entry);
+  },
+}));
+vi.mock("@workspace/i18n", async () => {
+  const z = await import("zod");
+  return { getValidationLocale: () => z.locales.en };
+});
+vi.mock("@workspace/i18n/server", () => ({ getLocaleFromRequest: () => "en" }));
+
+/** The admin apps router behind the real staff access check and audit. */
+const staffApp = async (role: string) => {
+  const { Hono } = await import("hono");
+  const { HttpException } = await import("@workspace/shared/utils");
+  const { enforceStaffAccess } = await import("../../admin/access-middleware");
+  const { catalogAppsAdminRouter } = await import("../admin-router");
+  const staff: User = {
+    id: `staff_${role}`,
+    name: "Staff",
+    email: `${role}@example.com`,
+    emailVerified: true,
+    banned: false,
+    isAnonymous: false,
+    twoFactorEnabled: true,
+    role,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  return new Hono<{ Variables: { user: User } }>()
+    .use(async (c, next) => {
+      c.set("user", staff);
+      await next();
+    })
+    .use("/api/admin/*", enforceStaffAccess)
+    .route("/api/admin/catalog/apps", catalogAppsAdminRouter)
+    .onError((error) =>
+      Response.json(
+        { message: error.message },
+        { status: error instanceof HttpException ? error.status : 500 },
+      ),
+    );
+};
+
+const patch = (body: Record<string, unknown>) => ({
+  method: "PATCH",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
 // Apps on the model page (docs/platform/plans/model-page.md, stage 8): public
 // only once staff approve them, under the name staff set. Real Postgres;
@@ -160,5 +215,45 @@ describe.skipIf(!adminUrl)("apps that call a model", () => {
     expect(
       changeCatalogAppSchema.safeParse({ origin: "https://x.example" }).success,
     ).toBe(false);
+  });
+
+  it("lets staff with the pricing permission change an app over the route, audited with before and after", async () => {
+    await sql`insert into catalog_app (origin, suggested_title) values ('https://route.example', 'Route')`;
+    const support = await staffApp("support");
+    expect((await support.request("/api/admin/catalog/apps")).status).toBe(200);
+    const refused = await support.request(
+      "/api/admin/catalog/apps",
+      patch({ origin: "https://route.example", status: "hidden" }),
+    );
+    expect(refused.status).toBe(403);
+
+    const finance = await staffApp("finance");
+    const badOrigin = await finance.request(
+      "/api/admin/catalog/apps",
+      patch({ origin: "https://route.example/path", status: "hidden" }),
+    );
+    expect(badOrigin.status).toBe(422);
+
+    audited.length = 0;
+    const approved = await finance.request(
+      "/api/admin/catalog/apps",
+      patch({
+        origin: "https://route.example",
+        status: "approved",
+        displayName: "Route App",
+      }),
+    );
+    expect(approved.status).toBe(200);
+    expect(audited).toEqual([
+      expect.objectContaining({
+        action: "catalog.app",
+        targetType: "catalog-app",
+        actorId: "staff_finance",
+        details: expect.objectContaining({
+          before: { displayName: null, status: "pending" },
+          after: { displayName: "Route App", status: "approved" },
+        }),
+      }),
+    ]);
   });
 });

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/framework/logstore"
 	"github.com/stretchr/testify/require"
 )
 
@@ -97,4 +98,23 @@ func TestNonStreamingText_ReadsChatAndResponsesReplies(t *testing.T) {
 	}}}}
 	require.Equal(t, answer, nonStreamingText(responses))
 	require.Equal(t, "", nonStreamingText(nil))
+}
+
+func TestApplyOutcomes_LeavesOutARepliesCutShort(t *testing.T) {
+	shape := requestShape{OfferedToolNames: []string{"search"}, WantsJSON: true}
+	broken := []schemas.ChatAssistantMessageToolCall{call("search", `{"q": "unfini`)}
+
+	// finished on its own: both outcomes count, and both are malformed
+	entry := &logstore.Log{StopReason: schemas.Ptr("stop")}
+	applyOutcomes(entry, shape, broken, `{"a": 1`)
+	require.True(t, *entry.ToolCallInvalid)
+	require.True(t, *entry.StructuredOutputInvalid)
+
+	// stopped at the caller's token limit, or by a filter: not the model's error, not counted
+	for _, reason := range []string{"length", "max_tokens", "max_output_tokens", "content_filter"} {
+		entry := &logstore.Log{StopReason: schemas.Ptr(reason)}
+		applyOutcomes(entry, shape, broken, `{"a": 1`)
+		require.Nil(t, entry.ToolCallInvalid, reason)
+		require.Nil(t, entry.StructuredOutputInvalid, reason)
+	}
 }
