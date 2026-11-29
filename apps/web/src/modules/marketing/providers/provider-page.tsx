@@ -57,7 +57,7 @@ export const ProviderPage = async ({
           {t("providers.back")}
         </TurboLink>
         <h1 className="flex items-center gap-3 text-3xl font-semibold">
-          <ProviderLogo url={data.logoUrl} size={40} />
+          <ProviderLogo url={data.logoUrl} size={40} name={data.name} />
           {data.name}
           <Modalities
             values={[...data.inputModalities, ...data.outputModalities]}

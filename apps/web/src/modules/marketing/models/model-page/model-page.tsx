@@ -274,6 +274,10 @@ console.log(completion.choices[0].message.content);`,
                   <ProviderLogo
                     url={providerOf.get(endpoint.provider)?.logoUrl ?? null}
                     size={20}
+                    name={
+                      providerOf.get(endpoint.provider)?.name ??
+                      endpoint.provider
+                    }
                   />
                   {providerOf.get(endpoint.provider)?.name ?? endpoint.provider}
                 </TurboLink>

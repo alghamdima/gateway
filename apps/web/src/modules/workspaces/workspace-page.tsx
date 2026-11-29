@@ -254,7 +254,7 @@ const BudgetsCard = ({
                         inputMode="decimal"
                         min={0.01}
                         step={0.01}
-                        className="max-w-40"
+                        className="max-w-40 min-w-28"
                         aria-label={t(
                           `organization:workspaces.budgets.window.${window}`,
                         )}

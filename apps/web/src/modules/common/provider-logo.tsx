@@ -8,9 +8,12 @@ import Image from "next/image";
 export const ProviderLogo = ({
   url,
   size = 24,
+  name,
 }: {
   readonly url: string | null;
   readonly size?: number;
+  /** Its first letter stands in while the provider has no logo. */
+  readonly name?: string;
 }) =>
   url ? (
     <Image
@@ -25,7 +28,9 @@ export const ProviderLogo = ({
   ) : (
     <span
       aria-hidden
-      className="bg-muted inline-block shrink-0 rounded-sm"
-      style={{ width: size, height: size }}
-    />
+      className="bg-primary/10 text-primary inline-flex shrink-0 items-center justify-center rounded-sm font-semibold uppercase"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }}
+    >
+      {name?.charAt(0)}
+    </span>
   );

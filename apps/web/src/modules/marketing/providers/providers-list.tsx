@@ -257,7 +257,7 @@ export const ProvidersList = ({
                     href={pathsConfig.marketing.providers.provider(p.id)}
                     className="flex items-center gap-2 font-medium underline-offset-4 hover:underline"
                   >
-                    <ProviderLogo url={p.logoUrl} />
+                    <ProviderLogo url={p.logoUrl} name={p.name} />
                     {p.name}
                   </TurboLink>
                   <Modalities
@@ -323,7 +323,7 @@ export const ProvidersList = ({
                     href={pathsConfig.marketing.providers.provider(p.id)}
                     className="flex items-center gap-2 font-medium underline-offset-4 hover:underline"
                   >
-                    <ProviderLogo url={p.logoUrl} size={20} />
+                    <ProviderLogo url={p.logoUrl} size={20} name={p.name} />
                     {p.name}
                   </TurboLink>
                 </TableCell>

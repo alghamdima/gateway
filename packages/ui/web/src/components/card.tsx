@@ -7,7 +7,8 @@ export function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "bg-card text-card-foreground rounded-lg border",
+        // min-w-0: in a grid or a row, the card shrinks and its table scrolls, never the page
+        "bg-card text-card-foreground min-w-0 rounded-lg border",
         className,
       )}
       {...props}

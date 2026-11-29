@@ -345,7 +345,7 @@ const UsageCard = ({
 
   return (
     <Card className="w-full min-w-0">
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
+      <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <CardTitle>{t("organization:members.profile.usage.title")}</CardTitle>
           <CardDescription>
@@ -566,7 +566,7 @@ const BudgetsCard = ({
                         inputMode="decimal"
                         min={0.01}
                         step={0.01}
-                        className="max-w-40"
+                        className="max-w-40 min-w-28"
                         aria-label={t(
                           `organization:workspaces.budgets.window.${window}`,
                         )}

@@ -86,7 +86,10 @@ export const ProviderProfiles = () => {
                   <TableRow key={name}>
                     <TableCell>
                       <span className="flex items-center gap-2">
-                        <ProviderLogo url={profile?.logoUrl ?? null} />
+                        <ProviderLogo
+                          url={profile?.logoUrl ?? null}
+                          name={profile?.displayName ?? name}
+                        />
                         <span className="font-medium">
                           {profile?.displayName ?? name}
                         </span>
@@ -242,7 +245,11 @@ const ProfileEditor = ({
         {t("admin:providers.profile.editing", { provider })}
       </h3>
       <div className="flex items-center gap-3">
-        <ProviderLogo url={profile.data?.logoUrl ?? null} size={48} />
+        <ProviderLogo
+          url={profile.data?.logoUrl ?? null}
+          size={48}
+          name={provider}
+        />
         <label className="text-sm">
           <span className="sr-only">
             {t("admin:providers.profile.fields.logo")}

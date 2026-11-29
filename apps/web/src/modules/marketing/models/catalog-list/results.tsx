@@ -298,11 +298,12 @@ export const CatalogResults = ({
         <ul className="space-y-3">
           {data.models.map((m) => (
             <li key={m.id} className="bg-card space-y-2 rounded-xl border p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-1">
+              {/* a long name wraps beside its star, and the tokens move under it on a phone */}
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
                   <TurboLink
                     href={pathsConfig.marketing.models.model(m.id)}
-                    className="font-medium hover:underline"
+                    className="font-medium [overflow-wrap:anywhere] hover:underline"
                   >
                     {m.name}
                   </TurboLink>
