@@ -370,4 +370,37 @@ describe.skipIf(!adminUrl)("the model page", () => {
       unavailable: 0,
     });
   });
+
+  it("lists a model at price 0 only when staff marked it free, as free, and hides it while free models are off (CAT-14)", async () => {
+    await sql`insert into catalog_model (id, name, status, is_free) values
+      ('openai/gift', 'Gift', 'published', true), ('openai/typo', 'Typo', 'published', false)`;
+    await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values
+      ('openai/gift', 'openai', 'gift'), ('openai/typo', 'openai', 'typo')`;
+    await sql`insert into model_price (provider, model, effective_from, created_at, input_usd, output_usd, source, created_by) values
+      ('openai', 'gift', ${new Date(now.getTime() - DAY_MS)}, ${new Date(now.getTime() - DAY_MS)}, '0', '0', 'manual', 'staff'),
+      ('openai', 'typo', ${new Date(now.getTime() - DAY_MS)}, ${new Date(now.getTime() - DAY_MS)}, '0', '0', 'manual', 'staff')`;
+    const listing = {
+      ...gateway,
+      listModels: async (keyIds?: string[]): Promise<GatewayModel[]> => [
+        ...(await gateway.listModels(keyIds)),
+        { name: "gift", provider: "openai", created: 2 } as GatewayModel,
+        { name: "typo", provider: "openai", created: 3 } as GatewayModel,
+      ],
+    } as GatewayClient;
+
+    models.clearModelCache();
+    const { data } = await models.listPublicModels(listing, now.getTime());
+    const byId = new Map(data.map((m) => [m.id, m]));
+    expect(byId.get("openai/gift")?.is_free).toBe(true);
+    expect(byId.get("openai/gpt-page")?.is_free).toBe(false);
+    // a price of 0 without the mark is a typo: not offered, as the credits plugin refuses it
+    expect(byId.has("openai/typo")).toBe(false);
+
+    await sql`update catalog_settings set is_free_models_enabled = false`;
+    models.clearModelCache();
+    const off = await models.listPublicModels(listing, now.getTime());
+    expect(off.data.map((m) => m.id)).not.toContain("openai/gift");
+    await sql`update catalog_settings set is_free_models_enabled = true`;
+    models.clearModelCache();
+  });
 });

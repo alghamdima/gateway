@@ -48,6 +48,8 @@ const (
 	// KeyStopping means the member who made the key left the organization and the key is being
 	// disabled (migration 0059): refused as a disabled key until the gateway refuses it itself.
 	KeyStopping
+	// FreePlanOnly means the account is on the Free plan, which uses free models only (SPEC C3).
+	FreePlanOnly
 )
 
 // reserveSQL raises held only if the spendable balance covers the amount, and records
@@ -76,6 +78,7 @@ RETURNING id`
 // a hold that must check them reads them again under their locks.
 const keyLimitSQL = `
 SELECT k.limit_micro_sar, k.limit_reset, k.workspace_id, k.created_by, k.stop_requested_at IS NOT NULL,
+       coalesce((SELECT plan_id = 'free' FROM account_plan WHERE organization_id = k.organization_id), false),
        ARRAY(SELECT "window" FROM workspace_budget WHERE workspace_id = k.workspace_id ORDER BY "window"),
        ARRAY(SELECT limit_micro_sar FROM workspace_budget WHERE workspace_id = k.workspace_id ORDER BY "window"),
        ARRAY(SELECT "window" FROM member_budget WHERE organization_id = k.organization_id AND user_id = k.created_by ORDER BY "window"),
@@ -87,6 +90,7 @@ type keyRow struct {
 	limit                     *int64
 	reset, workspace, creator *string
 	stopping                  bool
+	onFreePlan                bool
 	workspaceBudgets          []windowBudget
 	memberBudgets             []windowBudget
 }
@@ -96,7 +100,7 @@ func (s *Store) readKey(ctx context.Context, virtualKeyID string) (keyRow, bool,
 	var workspaceWindows, memberWindows []string
 	var workspaceLimits, memberLimits []int64
 	err := s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&row.limit, &row.reset, &row.workspace, &row.creator,
-		&row.stopping, &workspaceWindows, &workspaceLimits, &memberWindows, &memberLimits)
+		&row.stopping, &row.onFreePlan, &workspaceWindows, &workspaceLimits, &memberWindows, &memberLimits)
 	if err == pgx.ErrNoRows {
 		return row, false, nil
 	}
@@ -243,6 +247,10 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 	}
 	if key.stopping {
 		return "", KeyStopping, nil
+	}
+	// a hold is a paid request: the Free plan has none (free requests take no hold)
+	if key.onFreePlan {
+		return "", FreePlanOnly, nil
 	}
 	limit, reset := key.limit, key.reset
 	workspaceID := ""
@@ -653,4 +661,76 @@ func (s *Store) Reap(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("credits: reap: %w", err)
 	}
 	return n, nil
+}
+
+// FreeOutcome is what a free request may do (SPEC C3, PLANS-03).
+type FreeOutcome int
+
+const (
+	// FreeAllowed means the request was counted in today's free requests.
+	FreeAllowed FreeOutcome = iota
+	// FreeModelsOff means staff switched free models off.
+	FreeModelsOff
+	// FreeKeyStopping means the key is being disabled (its member left the organization).
+	FreeKeyStopping
+	// FreeDailyLimitReached means the account used today's free requests.
+	FreeDailyLimitReached
+)
+
+// FreeCount is the outcome of a free request, with the day's limit and the most its reply may hold.
+type FreeCount struct {
+	Outcome         FreeOutcome
+	Limit           int
+	MaxOutputTokens int
+}
+
+// countFreeSQL decides a free request in one statement: whether free models are on, whether the
+// key is to stop, the account's limit today (higher once it has bought the threshold), and adds
+// one to its count only while the count is under that limit. The conditional upsert locks the
+// day's row, so requests at once never pass the limit. No row in counted: refused.
+const countFreeSQL = `
+WITH s AS (
+  SELECT is_free_models_enabled AS enabled, free_daily_requests, free_daily_requests_bought,
+         free_bought_threshold_micro_sar, free_max_output_tokens
+    FROM catalog_settings WHERE id = 1
+), k AS (
+  SELECT coalesce((SELECT stop_requested_at IS NOT NULL FROM api_key WHERE virtual_key_id = $2), false) AS stopping
+), lim AS (
+  SELECT CASE WHEN coalesce((SELECT bought_micro_sar FROM credit_account WHERE organization_id = $1), 0)
+                   >= s.free_bought_threshold_micro_sar
+              THEN s.free_daily_requests_bought ELSE s.free_daily_requests END AS n
+    FROM s
+), counted AS (
+  INSERT INTO free_request_day AS d (organization_id, day, requests)
+  SELECT $1, (now() AT TIME ZONE 'UTC')::date, 1
+    FROM s, k, lim
+   WHERE s.enabled AND NOT k.stopping AND lim.n > 0
+  ON CONFLICT (organization_id, day) DO UPDATE SET requests = d.requests + 1
+   WHERE d.requests < (SELECT n FROM lim)
+  RETURNING requests
+)
+SELECT s.enabled, k.stopping, lim.n, s.free_max_output_tokens, EXISTS (SELECT 1 FROM counted)
+  FROM s, k, lim`
+
+// CountFree counts a free request of the organization, or says why it may not be made. A free
+// request takes no hold and writes no entry, so this is all it costs the ledger.
+func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID string) (FreeCount, error) {
+	var enabled, stopping, counted bool
+	var out FreeCount
+	err := s.pool.QueryRow(ctx, countFreeSQL, organizationID, virtualKeyID).
+		Scan(&enabled, &stopping, &out.Limit, &out.MaxOutputTokens, &counted)
+	if err != nil {
+		return out, fmt.Errorf("credits: count free request: %w", err)
+	}
+	switch {
+	case !enabled:
+		out.Outcome = FreeModelsOff
+	case stopping:
+		out.Outcome = FreeKeyStopping
+	case !counted:
+		out.Outcome = FreeDailyLimitReached
+	default:
+		out.Outcome = FreeAllowed
+	}
+	return out, nil
 }

@@ -72,6 +72,16 @@ type fakeLedger struct {
 	settleCall     atomic.Int64
 
 	extended atomic.Int64 // Extend calls
+
+	freePlan  bool      // refuse every hold as from an account on the Free plan
+	free      FreeCount // what CountFree answers
+	freeErr   error
+	freeCalls atomic.Int64
+}
+
+func (f *fakeLedger) CountFree(context.Context, string, string) (FreeCount, error) {
+	f.freeCalls.Add(1)
+	return f.free, f.freeErr
 }
 
 func (f *fakeLedger) Extend(context.Context, string, time.Duration) (bool, error) {
@@ -129,6 +139,9 @@ func (f *fakeLedger) Reserve(_ context.Context, _, virtualKeyID string, amount i
 	}
 	if f.workspaceLimited {
 		return "", WorkspaceBudgetReached, nil
+	}
+	if f.freePlan {
+		return "", FreePlanOnly, nil
 	}
 	if amount > f.balance {
 		return "", InsufficientCredits, nil
@@ -378,15 +391,94 @@ func TestPreLLMHook_LetsModelListingsThroughWithoutAHold(t *testing.T) {
 	}
 }
 
-func TestPreLLMHook_AFreeModelNeedsNoHold(t *testing.T) {
-	ledger := &fakeLedger{}
-	plugin := testPlugin(ledger, &fakePricer{maxOutput: 1000})
+// markFree publishes the test model as offered free, as staff mark it in the catalog (SPEC C3).
+func markFree(p *Plugin) *Plugin {
+	offered := newOfferedModelsWithFree([][2]string{testModel}, [][2]string{testModel})
+	p.offers = staticOffers{offered}
+	p.offered.Store(&offered)
+	return p
+}
+
+func TestPreLLMHook_AFreeModelIsCountedNotHeldAndItsReplyCapped(t *testing.T) {
+	ledger := &fakeLedger{free: FreeCount{Outcome: FreeAllowed, Limit: 50, MaxOutputTokens: 256}}
+	plugin := markFree(testPlugin(ledger, &fakePricer{maxOutput: 1000}))
 	ctx := testContext(testOrg)
-	if _, sc, err := plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionRequest, nil)); sc != nil || err != nil {
+	asked := 4000
+	req := chatRequest(schemas.ChatCompletionRequest, &asked)
+	got, sc, err := plugin.PreLLMHook(ctx, req)
+	if sc != nil || err != nil {
 		t.Fatalf("sc=%+v err=%v", sc, err)
 	}
 	if ledger.reserveCall.Load() != 0 || ctx.Value(holdContextKey) != nil {
 		t.Error("a request that costs nothing was held")
+	}
+	if ledger.freeCalls.Load() != 1 {
+		t.Errorf("counted %d times", ledger.freeCalls.Load())
+	}
+	if limit := got.ChatRequest.Params.MaxCompletionTokens; limit == nil || *limit != 256 {
+		t.Errorf("reply not capped: %v", limit)
+	}
+	// a request that named no limit gets the cap; one under it keeps its own
+	none := chatRequest(schemas.ChatCompletionRequest, nil)
+	if got, _, _ := plugin.PreLLMHook(testContext(testOrg), none); got.ChatRequest.Params == nil || *got.ChatRequest.Params.MaxCompletionTokens != 256 {
+		t.Error("a request with no limit was not capped")
+	}
+	small := 100
+	if got, _, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, &small)); *got.ChatRequest.Params.MaxCompletionTokens != 100 {
+		t.Error("a smaller limit was raised")
+	}
+}
+
+func TestPreLLMHook_APriceOfZeroWithoutTheFreeMarkIsRefused(t *testing.T) {
+	ledger := &fakeLedger{}
+	plugin := testPlugin(ledger, &fakePricer{maxOutput: 1000})
+	_, sc, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, nil))
+	if sc == nil || *sc.Error.StatusCode != 400 || sc.Error.Error.Refusal.Reason != ReasonModelPricedZero {
+		t.Fatalf("refusal %+v", sc)
+	}
+	if ledger.freeCalls.Load() != 0 || ledger.reserveCall.Load() != 0 {
+		t.Error("an unmarked free request reached the ledger")
+	}
+}
+
+func TestPreLLMHook_RefusesAFreeRequestOffOverTheLimitOrThroughAStoppingKey(t *testing.T) {
+	cases := []struct {
+		name   string
+		count  FreeCount
+		err    error
+		status int
+		reason string
+	}{
+		{"free models switched off", FreeCount{Outcome: FreeModelsOff}, nil, 403, ReasonFreeModelsDisabled},
+		{"the key of a member who left", FreeCount{Outcome: FreeKeyStopping}, nil, 401, ReasonKeyDisabled},
+		{"today's free requests used", FreeCount{Outcome: FreeDailyLimitReached, Limit: 50}, nil, 429, ReasonFreeDailyLimit},
+		{"the ledger cannot be read", FreeCount{}, errors.New("down"), 503, ReasonLedgerUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plugin := markFree(testPlugin(&fakeLedger{free: tc.count, freeErr: tc.err}, &fakePricer{maxOutput: 1000}))
+			_, sc, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, nil))
+			if sc == nil || *sc.Error.StatusCode != tc.status || sc.Error.Error.Refusal.Reason != tc.reason {
+				t.Fatalf("refusal %+v", sc)
+			}
+		})
+	}
+}
+
+func TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets(t *testing.T) {
+	sc := freeDailyLimitRefusal(50, time.Date(2026, 11, 29, 22, 30, 0, 0, time.UTC))
+	refusal := sc.Error.Error.Refusal
+	if refusal.Details["limit"] != 50 || refusal.Details["resets_at"] != "2026-11-30T00:00:00Z" || refusal.RetryAfterSeconds() != 5400 {
+		t.Fatalf("refusal %+v, retry after %d", refusal, refusal.RetryAfterSeconds())
+	}
+}
+
+func TestPreLLMHook_TheFreePlanIsRefusedAPaidModel(t *testing.T) {
+	ledger := &fakeLedger{balance: 100 * usd, freePlan: true}
+	plugin := testPlugin(ledger, &fakePricer{inputRate: 0.000001, outputRate: 0.000002, maxOutput: 1000})
+	_, sc, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, nil))
+	if sc == nil || *sc.Error.StatusCode != 402 || sc.Error.Error.Refusal.Reason != ReasonFreePlanOnly {
+		t.Fatalf("refusal %+v", sc)
 	}
 }
 

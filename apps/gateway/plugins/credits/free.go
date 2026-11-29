@@ -1,0 +1,121 @@
+package credits
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
+
+// Free models (docs/platform/plans/plans-to-customer.md, SPEC C3, PLANS-03, D8). A request whose
+// most it can cost is 0 is free only when staff marked its model free: a price of 0 without the
+// mark is refused, so a mistyped price never gives a model away. A free request takes no hold and
+// writes no ledger entry; it is counted per account and UTC day, against a staff-set limit, and its
+// reply is capped at a staff-set number of tokens, since every free request is the platform's cost.
+// Each attempt the gateway sends counts (a fallback to a free model is one more), and a failed one
+// is not given back, as OpenRouter counts requests to free models.
+
+const (
+	ErrorTypeFreeModels = "credits_free_models"
+	ErrorTypeFreePlan   = "credits_free_plan"
+
+	// ReasonModelPricedZero: the model's price is 0 but staff did not offer it free.
+	ReasonModelPricedZero = "model_priced_zero"
+	// ReasonFreeModelsDisabled: staff switched free models off.
+	ReasonFreeModelsDisabled = "free_models_disabled"
+	// ReasonFreeDailyLimit: the account used today's free requests.
+	ReasonFreeDailyLimit = "free_model_daily_limit"
+	// ReasonFreePlanOnly: the account is on the Free plan, which uses free models only.
+	ReasonFreePlanOnly = "plan_free_models_only"
+)
+
+// allowFree counts a free request, or refuses it, and caps its reply.
+func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, organizationID, virtualKeyID string, offered *offeredModels) (*schemas.BifrostRequest, *schemas.LLMPluginShortCircuit, error) {
+	provider, model, _ := req.GetRequestFields()
+	if !offered.markedFree(provider, model) {
+		return req, refuse(400, ErrorTypeUnpriced, "This model is not priced, so the request was not sent.", schemas.Refusal{
+			LimitSource: schemas.LimitSourceCredits,
+			Reason:      ReasonModelPricedZero,
+			RemedyHint:  "Choose a model listed with a price on /api/v1/models.",
+		}), nil
+	}
+	ledgerCtx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
+	defer cancel()
+	count, err := p.ledger.CountFree(ledgerCtx, organizationID, virtualKeyID)
+	if err != nil {
+		p.logger.Error("credits: cannot count a free request for organization %s: %v", organizationID, err)
+		return req, refuseLedgerUnavailable("Free requests could not be checked. Try again shortly."), nil
+	}
+	switch count.Outcome {
+	case FreeModelsOff:
+		return req, refuse(403, ErrorTypeFreeModels, "Free models are not available right now.", schemas.Refusal{
+			LimitSource: schemas.LimitSourceCredits,
+			Reason:      ReasonFreeModelsDisabled,
+			RemedyHint:  "Choose a paid model listed on /api/v1/models.",
+		}), nil
+	case FreeKeyStopping:
+		return req, keyStoppingRefusal(), nil
+	case FreeDailyLimitReached:
+		return req, freeDailyLimitRefusal(count.Limit, time.Now()), nil
+	}
+	capOutput(req, count.MaxOutputTokens)
+	return req, nil, nil
+}
+
+// freeDailyLimitRefusal is 429 with the day's limit and when it starts again (00:00 UTC).
+func freeDailyLimitRefusal(limit int, now time.Time) *schemas.LLMPluginShortCircuit {
+	utc := now.UTC()
+	resetsAt := time.Date(utc.Year(), utc.Month(), utc.Day()+1, 0, 0, 0, 0, time.UTC)
+	return refuse(429, ErrorTypeFreeModels, fmt.Sprintf("This account has used its %d free-model requests for today.", limit), schemas.Refusal{
+		LimitSource: schemas.LimitSourceCredits,
+		Reason:      ReasonFreeDailyLimit,
+		RemedyHint:  "Wait until the limit resets at 00:00 UTC, buy credit for a higher daily limit, or use a paid model.",
+		RetryAfter:  resetsAt.Sub(utc),
+		Details: map[string]any{
+			"limit":       limit,
+			"limit_reset": "daily",
+			"resets_at":   resetsAt.Format(time.RFC3339),
+		},
+	})
+}
+
+// freePlanRefusal is the answer to a paid model from an account on the Free plan.
+func freePlanRefusal() *schemas.LLMPluginShortCircuit {
+	return refuse(402, ErrorTypeFreePlan, "The Free plan uses free models only.", schemas.Refusal{
+		LimitSource: schemas.LimitSourceCredits,
+		Reason:      ReasonFreePlanOnly,
+		RemedyHint:  "Buy credit (your account moves to the Standard plan) or change your plan in the dashboard, or use a free model.",
+	})
+}
+
+// capOutput lowers the most tokens the reply may hold to max, setting it when the request named
+// none, so a free request's cost to the platform is bounded.
+func capOutput(req *schemas.BifrostRequest, max int) {
+	if max <= 0 {
+		return
+	}
+	lower := func(limit **int) {
+		if *limit == nil || **limit <= 0 || **limit > max {
+			value := max
+			*limit = &value
+		}
+	}
+	switch {
+	case req.ChatRequest != nil:
+		if req.ChatRequest.Params == nil {
+			req.ChatRequest.Params = &schemas.ChatParameters{}
+		}
+		lower(&req.ChatRequest.Params.MaxCompletionTokens)
+	case req.ResponsesRequest != nil:
+		if req.ResponsesRequest.Params == nil {
+			req.ResponsesRequest.Params = &schemas.ResponsesParameters{}
+		}
+		lower(&req.ResponsesRequest.Params.MaxOutputTokens)
+	case req.TextCompletionRequest != nil:
+		if req.TextCompletionRequest.Params == nil {
+			req.TextCompletionRequest.Params = &schemas.TextCompletionParameters{}
+		}
+		lower(&req.TextCompletionRequest.Params.MaxTokens)
+	}
+}

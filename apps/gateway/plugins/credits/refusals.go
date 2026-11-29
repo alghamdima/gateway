@@ -102,6 +102,8 @@ func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome Reserve
 		return memberBudgetRefusal(shortfall, known, amount)
 	case KeyStopping:
 		return keyStoppingRefusal()
+	case FreePlanOnly:
+		return freePlanRefusal()
 	}
 	return creditsRefusal(shortfall, known, amount)
 }

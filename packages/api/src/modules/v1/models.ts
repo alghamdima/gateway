@@ -2,6 +2,7 @@ import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
 import { getPublishedByPair } from "../catalog/models";
+import { getCatalogSettings } from "../catalog/settings";
 import { currentProviderPrices } from "../model-prices/catalog";
 import { usdToSar } from "../model-prices/rates";
 import { getPricingSettings } from "../pricing/pricing";
@@ -55,6 +56,11 @@ export interface PublicModel {
     context_length: number | null;
     max_completion_tokens: number | null;
   };
+  /**
+   * Offered free (SPEC C3, CAT-14): staff marked it free and its price is 0.
+   * A free request counts against the account's daily free requests.
+   */
+  is_free: boolean;
 }
 
 type PublishedModel = NonNullable<
@@ -111,12 +117,25 @@ const listOffered = async (
   const askedKeys = allowedKeys
     ? [...allowedKeys]
     : (await gateway.listProviderKeys()).map((key) => key.id);
-  const [listed, settings, prices, published] = await Promise.all([
-    gateway.listModels(askedKeys),
-    getPricingSettings(),
-    currentProviderPrices(),
-    getPublishedByPair(),
-  ]);
+  const [listed, settings, prices, published, catalogSettings] =
+    await Promise.all([
+      gateway.listModels(askedKeys),
+      getPricingSettings(),
+      currentProviderPrices(),
+      getPublishedByPair(),
+      getCatalogSettings(),
+    ]);
+  // what the credits plugin serves (plugins/credits/free.go): a price of 0 only when staff
+  // marked the model free, and free models only while they are switched on
+  const offeredAtThisPrice = (
+    record: PublishedModel | undefined,
+    price: ModelPriceVersion | undefined,
+  ) =>
+    !!record &&
+    !!price &&
+    hasPrice(price) &&
+    (!isZeroPrice(price) ||
+      (record.isFree && catalogSettings.isFreeModelsEnabled));
   const models = allowedKeys
     ? listed.filter((model) =>
         model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId)),
@@ -130,13 +149,15 @@ const listOffered = async (
       // only what staff published (docs/platform/plans/catalog-foundation.md): the gateway
       // refuses the rest
       const record = published.get(model.provider, model.name);
-      if (!model.is_deprecated && record && price && hasPrice(price)) {
+      const isOffered =
+        !model.is_deprecated && offeredAtThisPrice(record, price);
+      if (isOffered && record) {
         keysById.set(record.id, [
           ...(keysById.get(record.id) ?? []),
           ...(model.accessible_by_keys ?? []),
         ]);
       }
-      return !model.is_deprecated && record && price && hasPrice(price)
+      return isOffered && record && price
         ? [
             toPublicModel(
               model,
@@ -169,6 +190,12 @@ const newestFirst = (a: PublicModel, b: PublicModel) =>
 // shows text models, and the credits plugin refuses what it cannot price
 const hasPrice = (price: ModelPriceVersion) =>
   price.inputUsd !== null && price.outputUsd !== null;
+
+// nothing to pay: prompt, completion and cache read all 0
+const isZeroPrice = (price: ModelPriceVersion) =>
+  Number(price.inputUsd) === 0 &&
+  Number(price.outputUsd) === 0 &&
+  (price.cacheReadUsd === null || Number(price.cacheReadUsd) === 0);
 
 const toPublicModel = (
   model: GatewayModel,
@@ -211,5 +238,6 @@ const toPublicModel = (
       context_length: contextLength,
       max_completion_tokens: model.max_output_tokens ?? null,
     },
+    is_free: record.isFree && isZeroPrice(price),
   };
 };

@@ -190,7 +190,8 @@
         "pinned": "Pinned only",
         "clear": "Clear filters",
         "atLeast": "At least {{value}}",
-        "atMost": "Up to {{value}} per 1M"
+        "atMost": "Up to {{value}} per 1M",
+        "free": "Free models only"
       },
       "modality": {
         "text": "Text",
@@ -237,7 +238,8 @@
       "inputPrice": "{{value}}/1M input",
       "outputPrice": "{{value}}/1M output",
       "weeklyTokens": "{{value}} tokens this week"
-    }
+    },
+    "free": "Free"
   },
   "contact": {
     "label": "Contact",

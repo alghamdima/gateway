@@ -1,9 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { MAX_MIN_CALLS_FOR_STATS } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
+import { Button } from "@workspace/ui-web/button";
 import {
   Card,
   CardContent,
@@ -11,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui-web/card";
+import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Switch } from "@workspace/ui-web/switch";
@@ -43,6 +46,12 @@ export const CatalogSettings = () => {
   const current = {
     minCallsForStats: settings.data?.minCallsForStats ?? 1,
     isTrafficPublic: settings.data?.isTrafficPublic ?? false,
+    isFreeModelsEnabled: settings.data?.isFreeModelsEnabled ?? true,
+    freeDailyRequests: settings.data?.freeDailyRequests ?? 50,
+    freeDailyRequestsBought: settings.data?.freeDailyRequestsBought ?? 1000,
+    freeBoughtThresholdMicroSar:
+      settings.data?.freeBoughtThresholdMicroSar ?? 37_500_000,
+    freeMaxOutputTokens: settings.data?.freeMaxOutputTokens ?? 4096,
   };
   const save = useMutation({
     ...admin.mutations.catalogSettings.update,
@@ -130,6 +139,15 @@ export const CatalogSettings = () => {
           )}
         </CardContent>
       </Card>
+      {settings.data && (
+        <FreeModelsCard
+          key={settings.data.updatedAt}
+          current={current}
+          canEdit={canEdit}
+          isSaving={save.isPending}
+          onSave={(values) => save.mutate({ ...current, ...values })}
+        />
+      )}
       <Card>
         <CardHeader>
           <CardTitle>{t("admin:catalogSettings.changes.title")}</CardTitle>
@@ -177,5 +195,125 @@ export const CatalogSettings = () => {
         </CardContent>
       </Card>
     </div>
+  );
+};
+
+interface FreeModelFields {
+  isFreeModelsEnabled: boolean;
+  freeDailyRequests: number;
+  freeDailyRequestsBought: number;
+  freeBoughtThresholdMicroSar: number;
+  freeMaxOutputTokens: number;
+}
+
+/** Free models (SPEC C3, D8): on or off, the daily limits, and the most a free reply may hold. */
+const FreeModelsCard = ({
+  current,
+  canEdit,
+  isSaving,
+  onSave,
+}: {
+  readonly current: FreeModelFields;
+  readonly canEdit: boolean;
+  readonly isSaving: boolean;
+  readonly onSave: (values: FreeModelFields) => void;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const [draft, setDraft] = useState({
+    isFreeModelsEnabled: current.isFreeModelsEnabled,
+    freeDailyRequests: String(current.freeDailyRequests),
+    freeDailyRequestsBought: String(current.freeDailyRequestsBought),
+    freeBoughtThresholdSar: String(
+      current.freeBoughtThresholdMicroSar / 1_000_000,
+    ),
+    freeMaxOutputTokens: String(current.freeMaxOutputTokens),
+  });
+  const daily = Number(draft.freeDailyRequests);
+  const dailyBought = Number(draft.freeDailyRequestsBought);
+  const thresholdSar = Number(draft.freeBoughtThresholdSar);
+  const maxTokens = Number(draft.freeMaxOutputTokens);
+  const isValid =
+    Number.isInteger(daily) &&
+    daily >= 0 &&
+    Number.isInteger(dailyBought) &&
+    dailyBought >= daily &&
+    Number.isFinite(thresholdSar) &&
+    thresholdSar >= 0 &&
+    Number.isInteger(maxTokens) &&
+    maxTokens >= 1;
+  const field = (
+    key: Exclude<keyof typeof draft, "isFreeModelsEnabled">,
+    step: number,
+  ) => (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={`admin-free-${key}`}>
+        {t(`admin:catalogSettings.free.${key}`)}
+      </Label>
+      <Input
+        id={`admin-free-${key}`}
+        type="number"
+        inputMode="decimal"
+        min={0}
+        step={step}
+        value={draft[key]}
+        disabled={!canEdit}
+        onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+      />
+    </div>
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("admin:catalogSettings.free.title")}</CardTitle>
+        <CardDescription>
+          {t("admin:catalogSettings.free.description")}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex items-center gap-3">
+          <Switch
+            id="admin-free-enabled"
+            checked={draft.isFreeModelsEnabled}
+            disabled={!canEdit}
+            onCheckedChange={(checked) =>
+              setDraft({ ...draft, isFreeModelsEnabled: checked })
+            }
+          />
+          <Label htmlFor="admin-free-enabled">
+            {t("admin:catalogSettings.free.enabled")}
+          </Label>
+        </div>
+        <div className="grid gap-4 @lg:grid-cols-2">
+          {field("freeDailyRequests", 1)}
+          {field("freeDailyRequestsBought", 1)}
+          {field("freeBoughtThresholdSar", 0.01)}
+          {field("freeMaxOutputTokens", 1)}
+        </div>
+        {!isValid && (
+          <p className="text-destructive text-sm">
+            {t("admin:catalogSettings.free.invalid")}
+          </p>
+        )}
+        {canEdit && (
+          <Button
+            className="self-start"
+            disabled={!isValid || isSaving}
+            onClick={() =>
+              onSave({
+                isFreeModelsEnabled: draft.isFreeModelsEnabled,
+                freeDailyRequests: daily,
+                freeDailyRequestsBought: dailyBought,
+                // whole halalas
+                freeBoughtThresholdMicroSar:
+                  Math.round(thresholdSar * 100) * 10_000,
+                freeMaxOutputTokens: maxTokens,
+              })
+            }
+          >
+            {t("save")}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   );
 };

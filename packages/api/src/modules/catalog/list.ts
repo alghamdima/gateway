@@ -196,6 +196,8 @@ export const listCatalog = async ({
         throughput:
           enough && f ? quantile(f.throughput, throughputBounds, 0.5) : null,
         weeklyTokens: isTrafficPublic ? (f?.tokens ?? 0) : null,
+        /** Offered free (SPEC C3, CAT-14). */
+        isFree: model.is_free,
         // the data terms of the keys that serve it (ADR 0015), never the keys themselves
         endpoints: (keysById.get(model.id) ?? []).flatMap((keyId) => {
           const t = termsOf.get(keyId);

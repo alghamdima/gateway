@@ -20,9 +20,11 @@ type offerSource interface {
 }
 
 // offeredModels is the set of published (provider, model) pairs. Names are compared without case,
-// as the control plane's prices are matched (modules/model-prices/catalog.ts).
+// as the control plane's prices are matched (modules/model-prices/catalog.ts). free holds the
+// pairs of models staff marked free (SPEC C3): free only while their price is 0.
 type offeredModels struct {
 	pairs map[string]struct{}
+	free  map[string]struct{}
 }
 
 func offerKey(provider, model string) string {
@@ -30,11 +32,26 @@ func offerKey(provider, model string) string {
 }
 
 func newOfferedModels(pairs [][2]string) offeredModels {
+	return newOfferedModelsWithFree(pairs, nil)
+}
+
+// newOfferedModelsWithFree is newOfferedModels with the pairs of the models marked free.
+func newOfferedModelsWithFree(pairs, free [][2]string) offeredModels {
 	set := make(map[string]struct{}, len(pairs))
 	for _, pair := range pairs {
 		set[offerKey(pair[0], pair[1])] = struct{}{}
 	}
-	return offeredModels{pairs: set}
+	freeSet := make(map[string]struct{}, len(free))
+	for _, pair := range free {
+		freeSet[offerKey(pair[0], pair[1])] = struct{}{}
+	}
+	return offeredModels{pairs: set, free: freeSet}
+}
+
+// markedFree reports whether staff marked the model free.
+func (o *offeredModels) markedFree(provider schemas.ModelProvider, model string) bool {
+	_, ok := o.free[offerKey(string(provider), model)]
+	return ok
 }
 
 // offers reports whether model, as the gateway names it on provider, is published.
@@ -44,7 +61,7 @@ func (o *offeredModels) offers(provider schemas.ModelProvider, model string) boo
 }
 
 const loadOfferedSQL = `
-SELECT e.provider, e.provider_model
+SELECT e.provider, e.provider_model, m.is_free
   FROM catalog_model_endpoint e
   JOIN catalog_model m ON m.id = e.model_id
  WHERE m.status = 'published'`
@@ -56,18 +73,22 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 		return offeredModels{}, fmt.Errorf("credits: load offered models: %w", err)
 	}
 	defer rows.Close()
-	var pairs [][2]string
+	var pairs, free [][2]string
 	for rows.Next() {
 		var provider, model string
-		if err := rows.Scan(&provider, &model); err != nil {
+		var isFree bool
+		if err := rows.Scan(&provider, &model, &isFree); err != nil {
 			return offeredModels{}, fmt.Errorf("credits: scan offered model: %w", err)
 		}
 		pairs = append(pairs, [2]string{provider, model})
+		if isFree {
+			free = append(free, [2]string{provider, model})
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return offeredModels{}, fmt.Errorf("credits: read offered models: %w", err)
 	}
-	return newOfferedModels(pairs), nil
+	return newOfferedModelsWithFree(pairs, free), nil
 }
 
 // refreshOffered loads the published pairs and publishes them. On failure the last set loaded

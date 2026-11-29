@@ -11,6 +11,9 @@ import {
   MAX_CATALOG_MODEL_DESCRIPTION_LENGTH,
   MAX_CATALOG_MODEL_ID_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
+  MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR,
+  MAX_FREE_DAILY_REQUESTS,
+  MAX_FREE_OUTPUT_TOKENS,
   MAX_MIN_CALLS_FOR_STATS,
   PROVIDER_REGIONS,
 } from "@workspace/db/schema";
@@ -27,10 +30,29 @@ export {
 };
 
 /** What staff set about the catalog's figures (CAT-11). */
-export const updateCatalogSettingsSchema = z.object({
-  minCallsForStats: z.number().int().min(1).max(MAX_MIN_CALLS_FOR_STATS),
-  isTrafficPublic: z.boolean(),
-});
+export const updateCatalogSettingsSchema = z
+  .object({
+    minCallsForStats: z.number().int().min(1).max(MAX_MIN_CALLS_FOR_STATS),
+    isTrafficPublic: z.boolean(),
+    /** Free models (SPEC C3, D8). */
+    isFreeModelsEnabled: z.boolean(),
+    freeDailyRequests: z.number().int().min(0).max(MAX_FREE_DAILY_REQUESTS),
+    freeDailyRequestsBought: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_FREE_DAILY_REQUESTS),
+    freeBoughtThresholdMicroSar: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR),
+    freeMaxOutputTokens: z.number().int().min(1).max(MAX_FREE_OUTPUT_TOKENS),
+  })
+  .refine((s) => s.freeDailyRequestsBought >= s.freeDailyRequests, {
+    message: "The limit once credit is bought cannot be lower",
+    path: ["freeDailyRequestsBought"],
+  });
 
 export type UpdateCatalogSettingsInput = z.infer<
   typeof updateCatalogSettingsSchema
@@ -61,6 +83,8 @@ export const updateCatalogModelSchema = z.object({
   outputModalities: modalities(CATALOG_OUTPUT_MODALITIES),
   releasedOn: z.iso.date().nullable(),
   priceUnit: z.enum(CATALOG_PRICE_UNITS),
+  /** Offered free (SPEC C3): free only while its price is also 0. Left out: unchanged. */
+  isFree: z.boolean().optional(),
 });
 
 export type UpdateCatalogModelInput = z.infer<typeof updateCatalogModelSchema>;
@@ -138,6 +162,8 @@ export const catalogQuerySchema = z.object({
   zeroRetention: flag,
   /** At least one endpoint that never trains on what it is sent. */
   noTraining: flag,
+  /** Offered free (SPEC C3, CAT-14). */
+  free: flag,
   pinned: flag,
 });
 export type CatalogQuery = z.infer<typeof catalogQuerySchema>;

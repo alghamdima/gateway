@@ -67,6 +67,7 @@ type ledger interface {
 	Settle(ctx context.Context, st Settlement) (SettleResult, error)
 	Extend(ctx context.Context, reservationID string, ttl time.Duration) (bool, error)
 	Shortfall(ctx context.Context, organizationID, virtualKeyID string) (Shortfall, error)
+	CountFree(ctx context.Context, organizationID, virtualKeyID string) (FreeCount, error)
 }
 
 // reaper releases holds whose settlement never arrived.
@@ -315,14 +316,14 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 			RemedyHint:  "Choose a model listed with a price on /api/v1/models.",
 		}), nil
 	}
+	virtualKeyID := bifrost.GetStringFromContext(ctx, schemas.BifrostContextKeyGovernanceVirtualKeyID)
 	if amount == 0 {
-		// a model that costs nothing needs no hold, and settles nothing
-		return req, nil, nil
+		// costs nothing: a free model, which takes no hold and settles nothing, but is counted
+		return p.allowFree(ctx, req, organizationID, virtualKeyID, offered)
 	}
 
 	ledgerCtx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
 	defer cancel()
-	virtualKeyID := bifrost.GetStringFromContext(ctx, schemas.BifrostContextKeyGovernanceVirtualKeyID)
 	reservationID, outcome, err := p.ledger.Reserve(ledgerCtx, organizationID, virtualKeyID, amount, fx, p.reservationTTL)
 	if err != nil {
 		p.logger.Error("credits: reserve failed for organization %s: %v", organizationID, err)

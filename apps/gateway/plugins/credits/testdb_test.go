@@ -139,7 +139,9 @@ func (db *testDB) organization(t *testing.T, balance int64) string {
 	if _, err := db.admin.Exec(ctx, `INSERT INTO credit_ledger_entry (id, organization_id, amount, kind, idempotency_key) VALUES ($1, $2, $3, 'top_up', $1)`, "seed_"+id, id, balance); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.admin.Exec(ctx, `INSERT INTO credit_account (organization_id, balance) VALUES ($1, $2)`, id, balance); err != nil {
+	// the ledger trigger made the account with the top-up (migration 0061): set its balance, as applyEntry does
+	if _, err := db.admin.Exec(ctx, `INSERT INTO credit_account (organization_id, balance) VALUES ($1, $2)
+ ON CONFLICT (organization_id) DO UPDATE SET balance = excluded.balance`, id, balance); err != nil {
 		t.Fatal(err)
 	}
 	return id

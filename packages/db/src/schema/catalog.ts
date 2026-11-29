@@ -160,6 +160,10 @@ export const endpointStatState = pgTable(
 
 /** A ceiling against a typo on the least number of answered calls a figure needs. */
 export const MAX_MIN_CALLS_FOR_STATS = 1_000_000;
+/** Ceilings against a typo on the free-model settings (SPEC C3). */
+export const MAX_FREE_DAILY_REQUESTS = 1_000_000;
+export const MAX_FREE_OUTPUT_TOKENS = 1_000_000;
+export const MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR = 4_000_000_000_000;
 
 /**
  * What staff set about the catalog's figures (SPEC rule 6). A single row
@@ -178,6 +182,23 @@ export const catalogSettings = pgTable(
     id: smallint().primaryKey().default(1),
     minCallsForStats: integer().notNull().default(20),
     isTrafficPublic: boolean().notNull().default(false),
+    /**
+     * Free models (SPEC C3, PLANS-03, D8; owner, 2026-11-29). A free model is
+     * one staff mark free (`catalog_model.is_free`) whose price in force is 0;
+     * every free request is the platform's cost. Off: free models are hidden
+     * and refused (the free half of BILL-16). Each account may make
+     * `freeDailyRequests` free requests a UTC day, `freeDailyRequestsBought`
+     * once it has bought `freeBoughtThresholdMicroSar` of credit (paid
+     * top-ups net of refunds), and a free request's reply is capped at
+     * `freeMaxOutputTokens`. Started as OpenRouter's: 50, 1,000, USD 10.
+     */
+    isFreeModelsEnabled: boolean().notNull().default(true),
+    freeDailyRequests: integer().notNull().default(50),
+    freeDailyRequestsBought: integer().notNull().default(1000),
+    freeBoughtThresholdMicroSar: bigint({ mode: "number" })
+      .notNull()
+      .default(37_500_000),
+    freeMaxOutputTokens: integer().notNull().default(4096),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
@@ -186,6 +207,13 @@ export const catalogSettings = pgTable(
     check(
       "catalog_settings_min_calls_range",
       sql`${t.minCallsForStats} between 1 and ${sql.raw(String(MAX_MIN_CALLS_FOR_STATS))}`,
+    ),
+    check(
+      "catalog_settings_free_models",
+      sql`${t.freeDailyRequests} between 0 and ${sql.raw(String(MAX_FREE_DAILY_REQUESTS))}
+        and ${t.freeDailyRequestsBought} between ${t.freeDailyRequests} and ${sql.raw(String(MAX_FREE_DAILY_REQUESTS))}
+        and ${t.freeBoughtThresholdMicroSar} between 0 and ${sql.raw(String(MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR))}
+        and ${t.freeMaxOutputTokens} between 1 and ${sql.raw(String(MAX_FREE_OUTPUT_TOKENS))}`,
     ),
   ],
 );
@@ -283,6 +311,13 @@ export const catalogModel = pgTable(
     releasedOn: date({ mode: "string" }),
     priceUnit: text().$type<CatalogPriceUnit>().notNull().default("tokens"),
     status: text().$type<CatalogModelStatus>().notNull().default("draft"),
+    /**
+     * Staff offer it free (SPEC C3, D8). It is free only while its price in
+     * force is also 0: a mark on a priced model charges it as usual, and a
+     * price of 0 without the mark is refused, so a mistyped price never gives
+     * a model away.
+     */
+    isFree: boolean().notNull().default(false),
     createdAt: at().notNull().defaultNow(),
     updatedAt: at().notNull().defaultNow(),
     /** Who last changed it; null: the catalog sync made it. */

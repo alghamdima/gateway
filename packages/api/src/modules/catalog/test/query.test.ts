@@ -33,6 +33,7 @@ const model = (id: string, fields: Partial<Model> = {}): Model => ({
   throughput: null,
   weeklyTokens: null,
   endpoints: [],
+  isFree: false,
   ...fields,
 });
 
@@ -128,6 +129,19 @@ describe("the catalog list's query", () => {
     expect(run({ zeroRetention: "true" })).toEqual(["openai/gpt-small"]);
     expect(run({ noTraining: "true" })).toEqual(["openai/gpt-big"]);
     expect(run({ zeroRetention: "true", noTraining: "true" })).toEqual([]);
+  });
+
+  it("shows only free models when asked (CAT-14)", () => {
+    const withFree: CatalogList = {
+      ...list,
+      models: [...list.models, model("acme/gift", { isFree: true })],
+    };
+    expect(
+      queryCatalog(
+        withFree,
+        catalogQuerySchema.parse({ free: "true" }),
+      ).models.map((m) => m.id),
+    ).toEqual(["acme/gift"]);
   });
 
   it("shows only pinned models when asked, and none when nothing is pinned", () => {

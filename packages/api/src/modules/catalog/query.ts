@@ -37,6 +37,7 @@ const matches = (
       model.endpoints.some((e) => e.retentionDays === 0)) &&
     (!query.noTraining ||
       model.endpoints.some((e) => e.trainsOnData === false)) &&
+    (!query.free || model.isFree) &&
     (!query.pinned || pins.has(model.id))
   );
 };

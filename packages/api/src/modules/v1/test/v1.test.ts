@@ -477,6 +477,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
           context_length: 128_000,
           max_completion_tokens: 16_384,
         },
+        is_free: false,
       });
       // our price, not the datasheet's 0.000015, and not the version that starts tomorrow
       expect(data[0]?.pricing).toEqual({

@@ -188,8 +188,11 @@ console.log(completion.choices[0].message.content);`,
     <div className="mx-auto w-full max-w-4xl space-y-10 px-4 py-10">
       {/* header */}
       <div className="space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">
+        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-balance">
           {model.name}
+          {model.is_free && (
+            <Badge variant="secondary">{t("models.free")}</Badge>
+          )}
         </h1>
         <div className="flex items-center gap-2">
           <code dir="ltr" className="text-muted-foreground text-sm break-all">

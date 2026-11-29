@@ -19,6 +19,16 @@ export interface CatalogSettings {
   minCallsForStats: number;
   /** Whether a model's token volume and each endpoint's share are shown to visitors. */
   isTrafficPublic: boolean;
+  /**
+   * Free models (SPEC C3, D8): on or off (off hides and refuses them), the
+   * free requests an account may make a UTC day, and once it has bought the
+   * threshold, and the most tokens a free reply may hold.
+   */
+  isFreeModelsEnabled: boolean;
+  freeDailyRequests: number;
+  freeDailyRequestsBought: number;
+  freeBoughtThresholdMicroSar: number;
+  freeMaxOutputTokens: number;
 }
 
 const SETTINGS_ID = 1;
@@ -26,6 +36,11 @@ const SETTINGS_ID = 1;
 const columns = {
   minCallsForStats: catalogSettings.minCallsForStats,
   isTrafficPublic: catalogSettings.isTrafficPublic,
+  isFreeModelsEnabled: catalogSettings.isFreeModelsEnabled,
+  freeDailyRequests: catalogSettings.freeDailyRequests,
+  freeDailyRequestsBought: catalogSettings.freeDailyRequestsBought,
+  freeBoughtThresholdMicroSar: catalogSettings.freeBoughtThresholdMicroSar,
+  freeMaxOutputTokens: catalogSettings.freeMaxOutputTokens,
   updatedAt: catalogSettings.updatedAt,
   updatedBy: catalogSettings.updatedBy,
 };
@@ -33,7 +48,20 @@ const columns = {
 const valuesOf = ({
   minCallsForStats,
   isTrafficPublic,
-}: CatalogSettings): CatalogSettings => ({ minCallsForStats, isTrafficPublic });
+  isFreeModelsEnabled,
+  freeDailyRequests,
+  freeDailyRequestsBought,
+  freeBoughtThresholdMicroSar,
+  freeMaxOutputTokens,
+}: CatalogSettings): CatalogSettings => ({
+  minCallsForStats,
+  isTrafficPublic,
+  isFreeModelsEnabled,
+  freeDailyRequests,
+  freeDailyRequestsBought,
+  freeBoughtThresholdMicroSar,
+  freeMaxOutputTokens,
+});
 
 const missingRow = () =>
   // the migration creates the row and nothing deletes it

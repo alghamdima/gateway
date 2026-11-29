@@ -883,6 +883,16 @@
       },
       "public": "shown",
       "hidden": "hidden"
+    },
+    "free": {
+      "title": "Free models",
+      "description": "Models you mark free in the catalog are served at no charge while their price is 0; every free request is the platform's cost. Each account may make a number of free requests a day (UTC), more once it has bought credit, and a free reply is capped.",
+      "enabled": "Free models are offered (off: hidden and refused)",
+      "freeDailyRequests": "Free requests a day",
+      "freeDailyRequestsBought": "Free requests a day once credit is bought",
+      "freeBoughtThresholdSar": "Credit bought for the higher limit (SAR)",
+      "freeMaxOutputTokens": "Most tokens in a free reply",
+      "invalid": "Use whole numbers; the limit once credit is bought cannot be lower than the other."
     }
   },
   "siteSettings": {
@@ -1036,7 +1046,9 @@
           "input": "Input",
           "output": "Output",
           "released": "Released on",
-          "priceUnit": "Price unit"
+          "priceUnit": "Price unit",
+          "isFree": "Offered free",
+          "isFreeHelp": "Served at no charge, counted against each account's free daily limit, only while its price is 0 (Model prices) and free models are on (Catalog figures). Every free request is the platform's cost."
         },
         "history": {
           "title": "History",
@@ -1049,7 +1061,8 @@
             "inputModalities": "Input",
             "outputModalities": "Output",
             "releasedOn": "Released on",
-            "priceUnit": "Price unit"
+            "priceUnit": "Price unit",
+            "isFree": "Offered free"
           }
         }
       }

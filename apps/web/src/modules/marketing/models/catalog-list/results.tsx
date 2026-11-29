@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
   DropdownMenu,
@@ -305,6 +306,9 @@ export const CatalogResults = ({
                   >
                     {m.name}
                   </TurboLink>
+                  {m.isFree && (
+                    <Badge variant="secondary">{t("models.free")}</Badge>
+                  )}
                   {star(m)}
                 </div>
                 {data.isTrafficPublic && m.weeklyTokens !== null && (
@@ -370,6 +374,9 @@ export const CatalogResults = ({
                       >
                         {m.name}
                       </TurboLink>
+                      {m.isFree && (
+                        <Badge variant="secondary">{t("models.free")}</Badge>
+                      )}
                       {star(m)}
                     </div>
                     <code dir="ltr" className="text-muted-foreground text-xs">

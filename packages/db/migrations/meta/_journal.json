@@ -428,6 +428,13 @@
       "when": 1795962243452,
       "tag": "0060_plan_fee_and_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795962908003,
+      "tag": "0061_free_models",
+      "breakpoints": true
     }
   ]
 }

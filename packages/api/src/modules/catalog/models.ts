@@ -37,10 +37,13 @@ export interface CatalogModelFields {
   /** YYYY-MM-DD, or null when not known. */
   releasedOn: string | null;
   priceUnit: CatalogPriceUnit;
+  /** Offered free (SPEC C3, D8): free only while its price is also 0. Left out: unchanged. */
+  isFree?: boolean;
 }
 
 export interface CatalogModel extends CatalogModelFields {
   id: string;
+  isFree: boolean;
   status: CatalogModelStatus;
   updatedAt: Date;
 }
@@ -53,6 +56,7 @@ const columns = {
   outputModalities: catalogModel.outputModalities,
   releasedOn: catalogModel.releasedOn,
   priceUnit: catalogModel.priceUnit,
+  isFree: catalogModel.isFree,
   status: catalogModel.status,
   updatedAt: catalogModel.updatedAt,
 };
@@ -65,6 +69,7 @@ const recordOf = ({
   outputModalities,
   releasedOn,
   priceUnit,
+  isFree,
   status,
 }: CatalogModel) => ({
   name,
@@ -73,6 +78,7 @@ const recordOf = ({
   outputModalities,
   releasedOn,
   priceUnit,
+  isFree,
   status,
 });
 

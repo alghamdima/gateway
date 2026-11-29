@@ -1,11 +1,13 @@
 import {
   bigint,
   check,
+  date,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -239,6 +241,12 @@ export const creditAccount = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     balance: microSar().notNull().default(0),
     held: microSar().notNull().default(0),
+    /**
+     * Credit the account has bought: paid top-ups net of their refunds, kept by
+     * a trigger on the ledger (migration 0061), so the credits plugin reads it
+     * in one row for the free daily limit (SPEC C3) instead of summing entries.
+     */
+    boughtMicroSar: microSar().notNull().default(0),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()
@@ -521,5 +529,25 @@ export const lowBalanceAlert = pgTable(
       "low_balance_alert_threshold_positive",
       sql`${t.thresholdMicroSar} is null or ${t.thresholdMicroSar} > 0`,
     ),
+  ],
+);
+
+/**
+ * Each account's free-model requests per UTC day (SPEC C3, PLANS-03). The
+ * credits plugin adds one in a single statement that refuses past the day's
+ * limit, so concurrent requests never exceed it. One row per account and day.
+ */
+export const freeRequestDay = pgTable(
+  "free_request_day",
+  {
+    organizationId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    day: date({ mode: "string" }).notNull(),
+    requests: integer().notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.day] }),
+    check("free_request_day_requests", sql`${t.requests} >= 0`),
   ],
 );

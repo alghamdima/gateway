@@ -7,6 +7,15 @@ import type postgres from "postgres";
 // Postgres. Skips without DATABASE_URL.
 const adminUrl = process.env.DATABASE_URL;
 
+/** The free-model settings migration 0061 starts with (SPEC C3, as OpenRouter's). */
+const FREE = {
+  isFreeModelsEnabled: true,
+  freeDailyRequests: 50,
+  freeDailyRequestsBought: 1000,
+  freeBoughtThresholdMicroSar: 37_500_000,
+  freeMaxOutputTokens: 4096,
+};
+
 describe.skipIf(!adminUrl)("catalog settings (CAT-11)", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
@@ -30,10 +39,11 @@ describe.skipIf(!adminUrl)("catalog settings (CAT-11)", () => {
     await database.drop();
   });
 
-  it("starts at 20 answered calls, with traffic volume not public", async () => {
+  it("starts at 20 answered calls, with traffic volume not public, and free models as OpenRouter's", async () => {
     expect(await settings.getCatalogSettings()).toMatchObject({
       minCallsForStats: 20,
       isTrafficPublic: false,
+      ...FREE,
     });
   });
 
@@ -41,11 +51,20 @@ describe.skipIf(!adminUrl)("catalog settings (CAT-11)", () => {
     const change = await settings.updateCatalogSettings({
       minCallsForStats: 50,
       isTrafficPublic: true,
+      ...FREE,
+      isFreeModelsEnabled: false,
+      freeMaxOutputTokens: 1024,
       staffId: "staff",
     });
 
-    const before = { minCallsForStats: 20, isTrafficPublic: false };
-    const after = { minCallsForStats: 50, isTrafficPublic: true };
+    const before = { minCallsForStats: 20, isTrafficPublic: false, ...FREE };
+    const after = {
+      minCallsForStats: 50,
+      isTrafficPublic: true,
+      ...FREE,
+      isFreeModelsEnabled: false,
+      freeMaxOutputTokens: 1024,
+    };
     expect(change.before).toEqual(before);
     expect(change.after).toEqual(after);
     expect(await settings.getCatalogSettingsChanges()).toMatchObject([
@@ -70,9 +89,23 @@ describe.skipIf(!adminUrl)("catalog settings (CAT-11)", () => {
         settings.updateCatalogSettings({
           minCallsForStats,
           isTrafficPublic: false,
+          ...FREE,
           staffId: "staff",
         }),
       ).rejects.toThrow(/catalog_settings/);
     }
+  });
+
+  it("refuses a limit once credit is bought lower than the limit before (in the database)", async () => {
+    await expect(
+      settings.updateCatalogSettings({
+        minCallsForStats: 20,
+        isTrafficPublic: false,
+        ...FREE,
+        freeDailyRequests: 100,
+        freeDailyRequestsBought: 50,
+        staffId: "staff",
+      }),
+    ).rejects.toThrow(/catalog_settings/);
   });
 });

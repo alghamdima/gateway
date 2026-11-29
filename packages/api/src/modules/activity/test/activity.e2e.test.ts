@@ -136,6 +136,14 @@ describe.skipIf(!adminUrl || !binary)(
       for (const model of ["gpt-4o-mini", "gpt-4o", "gpt-free"]) {
         await publishCatalogModel(database.url, "openai", model);
       }
+      // a model that costs nothing is served only when staff offer it free (SPEC C3)
+      {
+        const setup = (await import("postgres")).default(database.url, {
+          max: 1,
+        });
+        await setup`update catalog_model set is_free = true where id = 'openai/gpt-free'`;
+        await setup.end();
+      }
       logsDatabase = await createTestDatabase(adminUrl ?? "");
       sql = (await import("postgres")).default(database.url, { max: 2 });
 
@@ -775,6 +783,53 @@ describe.skipIf(!adminUrl || !binary)(
         expect(body.error.message).toMatch(/member who made this key/);
       } finally {
         await sql`delete from member_budget where organization_id = 'org_act'`;
+      }
+    }, 60_000);
+
+    it("refuses a free request past the account's daily limit with when it resets, and a paid model on the Free plan (SPEC C3)", async () => {
+      // the setup made one free request today; a limit of 2 leaves one
+      await sql`update catalog_settings set free_daily_requests = 2, free_daily_requests_bought = 2`;
+      try {
+        const send = async (model: string) => {
+          const response = await fetch(`${gatewayUrl}/v1/chat/completions`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${key}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: 50,
+              messages: [{ role: "user", content: "hi" }],
+            }),
+          });
+          const body = (await response.json()) as {
+            error?: { metadata?: Record<string, unknown> };
+          };
+          return { status: response.status, metadata: body.error?.metadata };
+        };
+        expect((await send("openai/gpt-free")).status).toBe(200);
+        const refused = await send("openai/gpt-free");
+        expect(refused.status).toBe(429);
+        expect(refused.metadata).toMatchObject({
+          limit_source: "credits",
+          reason: "free_model_daily_limit",
+          limit: 2,
+          limit_reset: "daily",
+        });
+        // a paid model is still served
+        expect((await send("openai/gpt-4o-mini")).status).toBe(200);
+
+        // on the Free plan, a paid model is refused; free models stay (this one is used up today)
+        await sql`update account_plan set plan_id = 'free' where organization_id = 'org_act'`;
+        const onFree = await send("openai/gpt-4o-mini");
+        expect(onFree.status).toBe(402);
+        expect(onFree.metadata).toMatchObject({
+          reason: "plan_free_models_only",
+        });
+      } finally {
+        await sql`update account_plan set plan_id = 'standard' where organization_id = 'org_act'`;
+        await sql`update catalog_settings set free_daily_requests = 50, free_daily_requests_bought = 1000`;
       }
     }, 60_000);
   },

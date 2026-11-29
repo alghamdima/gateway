@@ -185,6 +185,8 @@ export const rebuildBalance = async (
     const [entries] = await tx
       .select({
         total: sql<string>`coalesce(sum(${creditLedgerEntry.amount}), 0)`,
+        // what it bought: paid top-ups net of refunds, as the ledger trigger keeps it (migration 0061)
+        bought: sql<string>`coalesce(sum(${creditLedgerEntry.amount}) filter (where ${creditLedgerEntry.kind} in ('top_up', 'refund')), 0)`,
       })
       .from(creditLedgerEntry)
       .where(eq(creditLedgerEntry.organizationId, organizationId));
@@ -206,7 +208,7 @@ export const rebuildBalance = async (
 
     await tx
       .update(creditAccount)
-      .set({ balance, held })
+      .set({ balance, held, boughtMicroSar: Number(entries?.bought ?? 0) })
       .where(eq(creditAccount.organizationId, organizationId));
 
     return { balance, held, available: balance - held };

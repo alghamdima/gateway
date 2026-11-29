@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@workspace/ui-web/select";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { Switch } from "@workspace/ui-web/switch";
 import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
@@ -52,6 +53,7 @@ interface Draft {
   outputModalities?: OutputModality[];
   releasedOn?: string;
   priceUnit?: PriceUnit;
+  isFree?: boolean;
 }
 
 /** The fields of a record a change can touch, other than its status. */
@@ -62,6 +64,7 @@ const RECORD_FIELDS = [
   "outputModalities",
   "releasedOn",
   "priceUnit",
+  "isFree",
 ] as const;
 
 const statusOf = (value: unknown) =>
@@ -118,6 +121,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
   const outputModalities = draft.outputModalities ?? data.outputModalities;
   const releasedOn = draft.releasedOn ?? data.releasedOn ?? "";
   const priceUnit = draft.priceUnit ?? data.priceUnit;
+  const isFree = draft.isFree ?? data.isFree;
   const isValid =
     name.trim().length > 0 &&
     inputModalities.length > 0 &&
@@ -354,6 +358,24 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
               </Select>
             </div>
           </div>
+          <div className="flex items-start gap-3">
+            <Switch
+              id="catalog-model-free"
+              checked={isFree}
+              disabled={!canEdit}
+              onCheckedChange={(checked) =>
+                setDraft({ ...draft, isFree: checked })
+              }
+            />
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="catalog-model-free">
+                {t("admin:catalog.models.detail.record.isFree")}
+              </Label>
+              <p className="text-muted-foreground text-xs">
+                {t("admin:catalog.models.detail.record.isFreeHelp")}
+              </p>
+            </div>
+          </div>
           {canEdit && (
             <Button
               className="self-start"
@@ -367,6 +389,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
                   outputModalities,
                   releasedOn: releasedOn || null,
                   priceUnit,
+                  isFree,
                 })
               }
             >

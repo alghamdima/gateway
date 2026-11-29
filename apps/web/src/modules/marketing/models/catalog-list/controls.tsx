@@ -43,6 +43,7 @@ const parsers = {
   region: parseAsStringLiteral(PROVIDER_REGIONS),
   zeroRetention: parseAsBoolean,
   noTraining: parseAsBoolean,
+  free: parseAsBoolean,
   pinned: parseAsBoolean,
 };
 
@@ -97,6 +98,7 @@ export const CatalogControls = ({
     query.region,
     query.zeroRetention,
     query.noTraining,
+    query.free,
     query.pinned,
   ].filter((value) => value !== null && value !== false).length;
 
@@ -168,7 +170,7 @@ export const CatalogControls = ({
     );
   };
   const toggle = (
-    key: "zeroRetention" | "noTraining" | "pinned",
+    key: "zeroRetention" | "noTraining" | "free" | "pinned",
     label: string,
   ) => (
     <label className="flex items-center gap-2 text-sm">
@@ -269,6 +271,7 @@ export const CatalogControls = ({
           <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
             {toggle("zeroRetention", t("models.list.filters.zeroRetention"))}
             {toggle("noTraining", t("models.list.filters.noTraining"))}
+            {toggle("free", t("models.list.filters.free"))}
             {data.isSignedIn &&
               toggle("pinned", t("models.list.filters.pinned"))}
           </div>
@@ -286,6 +289,7 @@ export const CatalogControls = ({
                   region: null,
                   zeroRetention: null,
                   noTraining: null,
+                  free: null,
                   pinned: null,
                 })
               }
