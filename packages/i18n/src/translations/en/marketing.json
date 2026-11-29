@@ -254,7 +254,7 @@
       },
       "failed": {
         "question": "Am I charged for a request that fails?",
-        "answer": "A request refused before it reaches a model costs nothing. When a model's provider fails, you pay only for tokens the provider itself billed, if any."
+        "answer": "No. A request that fails costs nothing, even when the model's provider had already started answering, and a request refused before it reaches a model costs nothing either. If you stop a reply yourself, you pay for what you received up to then."
       },
       "balance": {
         "question": "What happens when my credit runs out?",

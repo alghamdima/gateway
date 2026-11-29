@@ -427,9 +427,21 @@ export const creditReservation = pgTable(
     effectiveUsdToSarRateE6: integer("effective_usd_to_sar_rate_e6").notNull(),
     expiresAt: timestamp().notNull(),
     settledAt: timestamp(),
+    /**
+     * What the provider billed, in micro-USD, for an attempt that was not
+     * charged (SPEC D7: a failed attempt never is): the platform carries it.
+     * Reconciliation counts it beside the usage entries' cost_micro_usd,
+     * since the gateway logs that cost too. Null when the attempt was charged
+     * or the provider billed nothing.
+     */
+    unchargedCostMicroUsd: bigint({ mode: "number" }),
     createdAt: timestamp().notNull().defaultNow(),
   },
   (t) => [
+    check(
+      "credit_reservation_uncharged_cost_positive",
+      sql`${t.unchargedCostMicroUsd} is null or ${t.unchargedCostMicroUsd} > 0`,
+    ),
     index("credit_reservation_open_expiresAt_idx")
       .on(t.expiresAt)
       .where(sql`${t.settledAt} is null`),

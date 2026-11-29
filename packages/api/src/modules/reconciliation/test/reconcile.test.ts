@@ -191,6 +191,30 @@ describe.skipIf(!adminUrl)("daily reconciliation", () => {
     expect(run?.status).toBe("ok");
   });
 
+  // SPEC D7: a failed attempt is never charged, but the gateway logged what the provider billed
+  it("counts what providers billed for uncharged attempts, and lists that cost apart", async () => {
+    const org = await createOrganization();
+    await charged(org, 0.0005, "2026-11-18T10:00:00Z");
+    // a failed attempt the provider billed USD 0.0002 for: settled with no charge
+    await sql`insert into credit_reservation (id, organization_id, amount, expires_at, settled_at, created_at, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6, uncharged_cost_micro_usd)
+      values (${`res_${++seq}`}, ${org}, 1000, '2026-11-18T12:10:00Z', '2026-11-18T12:00:01Z', '2026-11-18T12:00:00Z', 3750000, 0, 3750000, 200)`;
+
+    // a day of its own: the status covers every organization of the day
+    const result = await reconciliation.reconcile(
+      {
+        from: new Date("2026-11-18T00:00:00Z"),
+        to: new Date("2026-11-19T00:00:00Z"),
+      },
+      gatewayReporting([
+        { customerId: `cust_${org}`, requests: 2, costUsd: 0.0007 },
+      ]),
+    );
+    expect(result.status).toBe("ok");
+    expect(result.findings.carried).toEqual([
+      { organizationId: org, attempts: 1, costUsd: 0.0002 },
+    ]);
+  });
+
   it("compares USD with USD: the ledger's cost column, whatever rate each charge was converted at", async () => {
     const org = await createOrganization();
     // the same USD cost charged at the peg, then after staff raised the rate

@@ -378,6 +378,16 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 		p.logger.Error("credits: attempt %s for organization %s has an unusable cost and was not charged: %v", held.reservationID, held.organizationID, err)
 		cost, costMicroUSD = 0, 0
 	}
+	// a failed attempt is never charged (owner, 2026-11-29, SPEC D7, as OpenRouter's "Zero
+	// Completion Insurance"), even when the provider billed tokens before it failed: the platform
+	// carries that cost, recorded on the hold (uncharged_cost_micro_usd) so reconciliation still
+	// matches what the provider bills us. A reply the caller stopped is not a failure: as on
+	// OpenRouter, what was received up to then is charged
+	notCharged := bifrostErr != nil && cost > 0 &&
+		schemas.ClassifyErrorType(bifrostErr, requestType) != schemas.ErrorTypeCallerCancelled
+	if notCharged {
+		cost = 0
+	}
 
 	requestID := bifrost.GetStringFromContext(ctx, schemas.BifrostContextKeyRequestID)
 	settlement := Settlement{
@@ -399,6 +409,9 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 			"attempt":           bifrost.GetIntFromContext(ctx, schemas.BifrostContextKeyNumberOfRetries),
 			"failed":            bifrostErr != nil,
 		},
+	}
+	if notCharged {
+		settlement.Metadata["provider_billed_not_charged"] = true
 	}
 	// the price it was charged at: the pricing override that priced it, named after the
 	// control plane's price version (ADR 0018); absent when the datasheet priced it alone

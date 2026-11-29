@@ -30,6 +30,8 @@ interface Findings {
   organizations?: unknown[];
   reapedHolds?: { holds: number }[];
   unattributed?: { costUsd: number }[];
+  /** Provider cost of failed attempts, never charged (SPEC D7): what the platform carried. */
+  carried?: { costUsd: number }[];
   error?: string;
 }
 
@@ -83,6 +85,9 @@ export const ReconciliationRuns = () => {
                 <TableHead className="text-right">
                   {t("admin:reconciliation.unattributed")}
                 </TableHead>
+                <TableHead className="text-right">
+                  {t("admin:reconciliation.carried")}
+                </TableHead>
                 <TableHead>
                   <span className="sr-only">
                     {t("admin:reconciliation.details")}
@@ -96,6 +101,10 @@ export const ReconciliationRuns = () => {
                 const status = run.status as keyof typeof STATUS_VARIANT;
                 const unattributed = (findings.unattributed ?? []).reduce(
                   (sum, u) => sum + u.costUsd,
+                  0,
+                );
+                const carried = (findings.carried ?? []).reduce(
+                  (sum, c) => sum + c.costUsd,
                   0,
                 );
                 return (
@@ -123,6 +132,9 @@ export const ReconciliationRuns = () => {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {usd.format(unattributed)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {usd.format(carried)}
                     </TableCell>
                     <TableCell className="text-right">
                       <Button

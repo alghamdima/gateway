@@ -392,7 +392,9 @@ type SettleResult struct {
 const settleSQL = `
 WITH released AS (
   UPDATE credit_reservation
-     SET settled_at = now()
+     SET settled_at = now(),
+         -- charged nothing though the provider billed (SPEC D7): the cost the platform carries
+         uncharged_cost_micro_usd = CASE WHEN $4::bigint = 0 AND $8::bigint > 0 THEN $8::bigint END
    WHERE id = $1 AND organization_id = $2 AND settled_at IS NULL
   RETURNING amount
 ), charged AS (

@@ -7650,8 +7650,8 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLoadRate_ReadsWha
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestMoney_RefusesWhatIsNotACostOrARate	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestNewFXRate_AddsTheSpreadRoundingUp	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestOrganizationFor_CachesHitsOnlyAndAMissIsAskedAgain	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesOnlyWhatWasBilled	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedFallbackAttemptIsNeverChargedUnlessBilled	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesNothing	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedFallbackAttemptIsNeverCharged	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ALedgerFailureDoesNotBreakTheResponse	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ANonStreamingAttemptIsNotExtended	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ARunningStreamKeepsItsHoldAlive	pass
@@ -7698,6 +7698,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewa
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewayRoleReadsOnlyTheBudgetColumnsItNeeds	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_WorkspaceBudgetCountsEveryKeyOfTheWorkspace	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AFullQueueIsWrittenByTheCallerNotDropped	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AnUnchargedAttemptKeepsWhatTheProviderBilled	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_ChargesOnceAndReleasesTheHold	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_ConcurrentDeliveriesOfOneAttemptChargeOnce	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_ConcurrentSettlementsAndShutdownLoseNothing	pass

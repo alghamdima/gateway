@@ -1,6 +1,6 @@
 # ADR 0002: Usage reaches the ledger through a gateway plugin, with log reconciliation as a backstop
 
-Status: Accepted (charging for failed attempts needs the owner's input, see Open question)
+Status: Accepted. Amended 2026-11-29: a failed attempt is never charged (owner, SPEC D7)
 Date: 2026-11-21
 
 ## Context
@@ -22,7 +22,7 @@ Option 1 as the primary path. Options 2 and 3 are used only for reconciliation.
 - Settlement writes are taken off the response path: the hook pushes the settlement onto a bounded in-process queue, and a worker writes them in small batches. The reservation (ADR 0001) keeps the balance safe while a settlement waits. On shutdown the queue is drained. If the queue is full, the hook writes synchronously instead of dropping.
 - **Reconciliation job** (control plane, daily): sums `cost` from the gateway log store per organization and compares it with the ledger's `usage` entries for the same window, and lists reservations the reaper expired. Differences raise an alert. They are never auto-corrected, because adjustments to a customer balance are a human decision.
 
-## Open question for the owner
+## Failed attempts (decided 2026-11-29)
 
 When a provider call fails partway and the provider still charges for tokens it processed, Bifrost governance bills that attempt (`tracker.go`: "Bill for tokens the provider actually processed, even when the request ultimately failed"). OpenRouter appears to charge only the model that served the final response (research brief 04).
 
@@ -32,3 +32,5 @@ Until the owner decides, the plugin follows OpenRouter: only the attempt whose r
 
 - One code path for every endpoint type, because it lives in the plugin pipeline rather than in handlers.
 - The plugin depends on Bifrost's hook contract, which is stable across the 2.x tags we read. Upgrades must run the plugin's tests (ADR 0008).
+
+**Decided (owner, 2026-11-29, SPEC D7): an attempt that fails is never charged, as OpenRouter's "Zero Completion Insurance", even when the provider billed tokens for it. A reply the caller stops (`caller_cancelled`) is not a failure: as on OpenRouter, what was received up to then is charged.** The credits plugin settles it with no charge (`PostLLMHook`, `plugins/credits/plugin.go`) and records what the provider billed on the hold (`credit_reservation.uncharged_cost_micro_usd`, migration 0052); the daily reconciliation counts that beside the usage entries, since the gateway logs the cost too, and lists it as the cost the platform carried.

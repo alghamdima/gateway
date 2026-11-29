@@ -411,7 +411,8 @@
       "error": "The daily reconciliation for {{period}} (UTC) could not read one of its sources.",
       "counts": "Organizations differing: {{organizations}}. Charges lost to reaped holds: {{reapedHolds}}. Unattributed costs: {{unattributed}}.",
       "cta": "Open the report"
-    }
+    },
+    "carried": "Cost carried (failed attempts)"
   },
   "requests": {
     "header": {

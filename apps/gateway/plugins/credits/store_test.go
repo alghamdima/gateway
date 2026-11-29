@@ -471,3 +471,52 @@ func TestSettle_StoresTheTokenDetailsInTheirColumns(t *testing.T) {
 		t.Fatal("a negative reasoning count was accepted")
 	}
 }
+
+// SPEC D7 (owner, 2026-11-29): a failed attempt is charged nothing, but what the provider billed
+// for it stays on its hold, so reconciliation (which compares with the gateway's logged cost) balances.
+func TestSettle_AnUnchargedAttemptKeepsWhatTheProviderBilled(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 10*usd)
+
+	settle := func(key string, cost, costMicroUSD int64) string {
+		t.Helper()
+		id := must[string](t)(reserve(store, org, usd))
+		if _, err := store.Settle(ctx, Settlement{ReservationID: id, OrganizationID: org, Cost: cost, CostMicroUSD: costMicroUSD, FX: testFX, IdempotencyKey: key}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	uncharged := func(id string) *int64 {
+		t.Helper()
+		var v *int64
+		if err := db.admin.QueryRow(ctx, `SELECT uncharged_cost_micro_usd FROM credit_reservation WHERE id = $1`, id).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+
+	failed := settle("usage:failed", 0, 320)
+	if v := uncharged(failed); v == nil || *v != 320 {
+		t.Fatalf("the provider's cost of the uncharged attempt: %v", v)
+	}
+	var entries int
+	if err := db.admin.QueryRow(ctx, `SELECT count(*) FROM credit_ledger_entry WHERE idempotency_key = 'usage:failed'`).Scan(&entries); err != nil || entries != 0 {
+		t.Fatalf("an uncharged attempt has %d entries (%v)", entries, err)
+	}
+	var balance, held int64
+	if err := db.admin.QueryRow(ctx, `SELECT balance, held FROM credit_account WHERE organization_id = $1`, org).Scan(&balance, &held); err != nil {
+		t.Fatal(err)
+	}
+	if balance != 10*usd || held != 0 {
+		t.Fatalf("after an uncharged attempt: balance %d, held %d", balance, held)
+	}
+	// a charged attempt, and one the provider billed nothing for, record no carried cost
+	if v := uncharged(settle("usage:charged", 1000, 266)); v != nil {
+		t.Fatalf("a charged attempt has a carried cost: %v", *v)
+	}
+	if v := uncharged(settle("usage:free", 0, 0)); v != nil {
+		t.Fatalf("an attempt nothing billed has a carried cost: %v", *v)
+	}
+}

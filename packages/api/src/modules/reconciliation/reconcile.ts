@@ -56,6 +56,12 @@ export interface ReconciliationFindings {
   /** Gateway cost no organization owns: "unassigned", or a customer we do not map. */
   unattributed: { customerId: string; costUsd: number }[];
   reapedHolds: ReapedHolds[];
+  /**
+   * What providers billed for attempts that were not charged (SPEC D7: a
+   * failed attempt never is), per organization: the cost the platform carried.
+   * Counted on the ledger's side, since the gateway logs it too.
+   */
+  carried: { organizationId: string; attempts: number; costUsd: number }[];
   checkedOrganizations: number;
   /** The ledger's own invariants: balance and held caches, grants and their lots (ADR 0019). */
   ledger: LedgerInvariantFindings;
@@ -97,6 +103,7 @@ export const reconcile = async (
       organizations: [],
       unattributed: [],
       reapedHolds: [],
+      carried: [],
       checkedOrganizations: 0,
       ledger: {
         balances: [],
@@ -133,7 +140,7 @@ const compare = async (
     gte(creditLedgerEntry.createdAt, from),
     lt(creditLedgerEntry.createdAt, to),
   );
-  const [gatewayCosts, customers, ledgerCosts, reaped, ledger] =
+  const [gatewayCosts, customers, ledgerCosts, reaped, carriedCosts, ledger] =
     await Promise.all([
       gateway.getCustomerCosts(from, to),
       db
@@ -165,6 +172,18 @@ const compare = async (
            SELECT 1 FROM credit_ledger_entry e WHERE e.idempotency_key = 'usage:' || r.id
          )
        GROUP BY r.organization_id`),
+      // attempts settled without a charge although the provider billed (SPEC D7)
+      db.execute<{
+        organization_id: string;
+        attempts: string;
+        cost: string;
+      }>(sql`
+      SELECT r.organization_id, count(*) AS attempts, sum(r.uncharged_cost_micro_usd) AS cost
+        FROM credit_reservation r
+       WHERE r.settled_at >= ${from.toISOString()}::timestamp
+         AND r.settled_at < ${to.toISOString()}::timestamp
+         AND r.uncharged_cost_micro_usd IS NOT NULL
+       GROUP BY r.organization_id`),
       checkLedgerInvariants(),
     ]);
 
@@ -181,6 +200,11 @@ const compare = async (
       unattributed.push({ customerId: row.customerId, costUsd: row.costUsd });
     }
   }
+  const carried = [...carriedCosts].map((row) => ({
+    organizationId: row.organization_id,
+    attempts: Number(row.attempts),
+    costUsd: Number(row.cost) / MICRO_USD,
+  }));
   const ledgerByOrganization = new Map(
     ledgerCosts.map((row) => [
       row.organizationId,
@@ -190,6 +214,17 @@ const compare = async (
       },
     ]),
   );
+  // the provider cost of an uncharged attempt is on its hold, not on an entry
+  for (const row of carried) {
+    const current = ledgerByOrganization.get(row.organizationId) ?? {
+      costUsd: 0,
+      entries: 0,
+    };
+    ledgerByOrganization.set(row.organizationId, {
+      costUsd: current.costUsd + row.costUsd,
+      entries: current.entries + row.attempts,
+    });
+  }
 
   const organizationIds = new Set([
     ...gatewayByOrganization.keys(),
@@ -227,6 +262,7 @@ const compare = async (
       holds: Number(row.holds),
       heldMicroSar: Number(row.held),
     })),
+    carried,
     checkedOrganizations: organizationIds.size,
     ledger,
   };

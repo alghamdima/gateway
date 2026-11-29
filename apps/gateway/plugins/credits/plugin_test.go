@@ -536,7 +536,8 @@ func TestPostLLMHook_AStreamIsChargedOnceOnItsFinalChunk(t *testing.T) {
 	}
 }
 
-func TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesOnlyWhatWasBilled(t *testing.T) {
+// SPEC D7 (owner, 2026-11-29): a failed attempt is never charged to the customer
+func TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesNothing(t *testing.T) {
 	failure := func(billed *schemas.BifrostLLMUsage) *schemas.BifrostError {
 		status := 500
 		return &schemas.BifrostError{StatusCode: &status, Error: &schemas.ErrorField{Message: "upstream failed"},
@@ -555,14 +556,32 @@ func TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesOnlyWhatWasBilled(t 
 		}
 	})
 
+	t.Run("a reply the caller stopped is charged what was billed", func(t *testing.T) {
+		ledger := &fakeLedger{balance: 10 * usd}
+		plugin := testPlugin(ledger, testPricer())
+		ctx := testContext(testOrg)
+		plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionStreamRequest, nil))
+		cancelled := failure(&schemas.BifrostLLMUsage{PromptTokens: 1000, CompletionTokens: 100, TotalTokens: 1100})
+		status, kind := 499, schemas.RequestCancelled
+		cancelled.StatusCode, cancelled.Error.Type = &status, &kind
+		plugin.PostLLMHook(ctx, nil, cancelled)
+		if len(ledger.settled) != 1 || ledger.settled[0].Cost != 1200 || ledger.settled[0].Metadata["provider_billed_not_charged"] != nil {
+			t.Fatalf("settlements: %+v", ledger.settled)
+		}
+	})
+
 	t.Run("tokens billed before the failure", func(t *testing.T) {
 		ledger := &fakeLedger{balance: 10 * usd}
 		plugin := testPlugin(ledger, testPricer())
 		ctx := testContext(testOrg)
 		plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionStreamRequest, nil))
 		plugin.PostLLMHook(ctx, nil, failure(&schemas.BifrostLLMUsage{PromptTokens: 1000, CompletionTokens: 100, TotalTokens: 1100}))
-		if len(ledger.settled) != 1 || ledger.settled[0].Cost != 1200 {
+		// nothing charged, but what the provider billed us stays for reconciliation
+		if len(ledger.settled) != 1 || ledger.settled[0].Cost != 0 || ledger.settled[0].CostMicroUSD <= 0 {
 			t.Fatalf("settlements: %+v", ledger.settled)
+		}
+		if ledger.settled[0].Metadata["provider_billed_not_charged"] != true {
+			t.Fatalf("the uncharged provider cost is not marked: %+v", ledger.settled[0].Metadata)
 		}
 		if ledger.settled[0].Metadata["prompt_tokens"] != 1000 || ledger.settled[0].Metadata["completion_tokens"] != 100 {
 			t.Fatalf("billed token counts: %+v", ledger.settled[0].Metadata)
@@ -735,7 +754,7 @@ func TestPostLLMHook_RecordsCachedAndReasoningTokens(t *testing.T) {
 // nothing billed settles at 0, which writes no ledger entry and releases the hold, so a request
 // that fell back is charged once, for the attempt that answered; an attempt the provider billed
 // before failing is charged what it billed.
-func TestPostLLMHook_AFailedFallbackAttemptIsNeverChargedUnlessBilled(t *testing.T) {
+func TestPostLLMHook_AFailedFallbackAttemptIsNeverCharged(t *testing.T) {
 	ledger := &fakeLedger{balance: 10 * usd}
 	plugin := testPlugin(ledger, testPricer())
 	status := 500

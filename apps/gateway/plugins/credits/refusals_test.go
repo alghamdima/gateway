@@ -76,7 +76,7 @@ func TestCreditsRefusal_SaysWhetherRetryingCanHelp(t *testing.T) {
 }
 
 func TestKeyLimitRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
-	limit := int64(10_000_000) // SAR 10
+	limit := int64(10_000_000)                                // SAR 10
 	resetsAt := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC) // read from key_limit_window_end by Shortfall
 
 	sc := keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: 9_500_000, KeyReset: "daily", KeyResetsAt: &resetsAt}, true, 1_000_000)
