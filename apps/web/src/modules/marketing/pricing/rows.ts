@@ -11,51 +11,52 @@ type PlanId = Plan["id"];
 /** A value's text: a message of `marketing:pricing.cell` and what it needs. */
 export interface CellText {
   key:
-    | "fee"
-    | "feeOnRequest"
-    | "noPurchase"
-    | "listPrice"
+    | "na"
+    | "percent"
+    | "feeDiscounts"
     | "models"
-    | "providers"
     | "freeModels"
+    | "providers"
     | "freeProviders"
     | "addOn"
-    | "moreWorkspaces"
-    | "upToWorkspaces"
-    | "defaultOnly"
-    | "invoicing"
+    | "custom"
+    | "workspaces"
+    | "dpaTerms"
+    | "dpaSigned"
+    | "dpaCustom"
     | "card"
-    | "dailyLimit"
-    | "higherLimits"
-    | "providerLimits"
-    | "dedicatedSupport"
-    | "contactForm";
+    | "invoicing"
+    | "byokAllowance"
+    | "requestsPerDay"
+    | "passthrough"
+    | "higherAllowances"
+    | "communitySupport"
+    | "emailSupport"
+    | "dedicatedSupport";
   params?: Record<string, string | number>;
 }
 
-/** What a cell says: included, not, a value, or planned but not built yet. */
+/** What a cell says: included, not included, or a value. */
 export type Cell =
   | { kind: "yes" }
   | { kind: "no" }
-  | { kind: "text"; text: CellText }
-  | { kind: "soon"; text?: CellText };
+  | { kind: "text"; text: CellText };
 
 export type RowKey =
   | "fee"
-  | "inference"
   | "models"
   | "providers"
-  | "api"
-  | "chat"
+  | "access"
   | "activity"
   | "routing"
   | "budgets"
   | "notifications"
   | "caching"
   | "managementKeys"
-  | "roles"
+  | "adminControls"
   | "dataPolicy"
-  | "regions"
+  | "euRouting"
+  | "usRouting"
   | "identityFederation"
   | "privateEndpoints"
   | "workspaces"
@@ -68,87 +69,85 @@ export type RowKey =
   | "rateLimits"
   | "support";
 
+/** Where a row's "learn more" link goes, when we have a page for it. */
+export type RowLink = "models" | "providers";
+
 export interface Row {
   key: RowKey;
+  link?: RowLink;
   cells: Record<PlanId, Cell>;
 }
 
 const yes: Cell = { kind: "yes" };
 const no: Cell = { kind: "no" };
-const soon = (key?: CellText["key"]): Cell =>
-  key ? { kind: "soon", text: { key } } : { kind: "soon" };
 const text = (key: CellText["key"], params?: CellText["params"]): Cell => ({
   kind: "text",
   text: { key, params },
 });
-const isFree = (plan: Plan) => plan.id === "free";
-const isEnterprise = (plan: Plan) => plan.id === "enterprise";
 
-/** Where the spec places a feature not built yet (SPEC PLANS-05, as OpenRouter's table). */
+/** The plans a row is ticked on, as OpenRouter's table places it (SPEC PLANS-05). */
+const ALL: readonly PlanId[] = ["free", "standard", "business", "enterprise"];
 const FROM_STANDARD: readonly PlanId[] = ["standard", "business", "enterprise"];
 const FROM_BUSINESS: readonly PlanId[] = ["business", "enterprise"];
 const ENTERPRISE: readonly PlanId[] = ["enterprise"];
 
+/** A plan's fee as a percentage, as OpenRouter writes it (8%, 5.5%). */
+const percent = (plan: Plan) =>
+  new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(
+    plan.fee.bps / 100,
+  );
+
 /**
- * The comparison table of the pricing page (PLANS-07; owner, 2026-11-29: the
- * rows of OpenRouter's page). A row for something built reads what staff set
- * (each plan's features, the fee, what is on offer); a row for something not
- * built yet says so, on the plans the spec gives it, so the page promises
- * nothing the product does not do. `formatFee` writes a plan's fee
- * (PLANS-02: each plan has its own, or the platform default).
+ * The comparison table of the pricing page, row for row as OpenRouter's
+ * (owner, 2026-11-29: ticks and dashes exactly as theirs, with no "coming
+ * soon"; to be checked against what is built before launch). The fees,
+ * counts, workspace limits, the Free plan's daily requests and the features
+ * that exist (budgets, data policy) are read from what staff set.
  */
-export const comparisonRows = (
-  data: PlanComparison,
-  formatFee: (fee: Plan["fee"]) => string,
-): Row[] => {
-  const every = (cell: Cell | ((plan: Plan) => Cell)) =>
+export const comparisonRows = (data: PlanComparison): Row[] => {
+  const every = (cell: (plan: Plan) => Cell) =>
     Object.fromEntries(
-      data.plans.map((plan) => [
-        plan.id,
-        typeof cell === "function" ? cell(plan) : cell,
-      ]),
+      data.plans.map((plan) => [plan.id, cell(plan)]),
     ) as Record<PlanId, Cell>;
-  const planned = (on: readonly PlanId[], key?: CellText["key"]) =>
-    every((plan) => (on.includes(plan.id) ? soon(key) : no));
-  const feature = (
-    name: keyof Plan["features"],
-    included: Cell = yes,
-    excluded: Cell = no,
-  ) => every((plan) => (plan.features[name] ? included : excluded));
-  // no count while the gateway cannot be asked: "included" rather than a wrong number
-  const count = (key: "models" | "providers") => {
-    const value = data.offered?.[key];
-    return value === undefined ? yes : text(key, { count: value });
-  };
+  const ticked = (on: readonly PlanId[]) =>
+    every((plan) => (on.includes(plan.id) ? yes : no));
+  const offered = data.offered;
+  // no count while the gateway cannot be asked: a tick rather than a wrong number
+  const count = (
+    key: "models" | "freeModels" | "providers" | "freeProviders",
+  ): Cell => (offered ? text(key, { count: offered[key] }) : yes);
 
   return [
     {
       key: "fee",
-      cells: every((plan) =>
-        isFree(plan)
-          ? text("noPurchase")
-          : isEnterprise(plan)
-            ? text("feeOnRequest", { fee: formatFee(plan.fee) })
-            : text("fee", { fee: formatFee(plan.fee) }),
-      ),
+      cells: every((plan) => {
+        switch (plan.id) {
+          case "free":
+            return text("na");
+          case "enterprise":
+            return text("feeDiscounts");
+          default:
+            return text("percent", { percent: percent(plan) });
+        }
+      }),
     },
-    { key: "inference", cells: every(text("listPrice")) },
     {
       key: "models",
+      link: "models",
       cells: every((plan) =>
-        isFree(plan) ? soon("freeModels") : count("models"),
+        plan.id === "free" ? count("freeModels") : count("models"),
       ),
     },
     {
       key: "providers",
+      link: "providers",
       cells: every((plan) =>
-        isFree(plan) ? soon("freeProviders") : count("providers"),
+        plan.id === "free" ? count("freeProviders") : count("providers"),
       ),
     },
-    { key: "api", cells: every(yes) },
-    { key: "chat", cells: every(soon()) },
-    { key: "activity", cells: every(yes) },
-    { key: "routing", cells: planned(FROM_STANDARD) },
+    { key: "access", cells: ticked(ALL) },
+    { key: "activity", cells: ticked(ALL) },
+    { key: "routing", cells: ticked(FROM_STANDARD) },
     {
       key: "budgets",
       cells: every((plan) =>
@@ -159,55 +158,99 @@ export const comparisonRows = (
           : no,
       ),
     },
-    { key: "notifications", cells: planned(FROM_BUSINESS) },
-    { key: "caching", cells: every(yes) },
-    { key: "managementKeys", cells: planned(FROM_STANDARD) },
-    { key: "roles", cells: every(yes) },
-    { key: "dataPolicy", cells: feature("dataPolicy") },
-    { key: "regions", cells: feature("dataPolicy") },
-    { key: "identityFederation", cells: planned(FROM_BUSINESS) },
-    { key: "privateEndpoints", cells: planned(ENTERPRISE, "addOn") },
+    { key: "notifications", cells: ticked(FROM_BUSINESS) },
+    { key: "caching", cells: ticked(FROM_STANDARD) },
+    { key: "managementKeys", cells: ticked(FROM_STANDARD) },
+    { key: "adminControls", cells: ticked(FROM_STANDARD) },
+    {
+      key: "dataPolicy",
+      cells: every((plan) => (plan.features.dataPolicy ? yes : no)),
+    },
+    { key: "euRouting", cells: ticked(FROM_BUSINESS) },
+    { key: "usRouting", cells: ticked(FROM_BUSINESS) },
+    { key: "identityFederation", cells: ticked(FROM_BUSINESS) },
+    {
+      key: "privateEndpoints",
+      cells: every((plan) => (plan.id === "enterprise" ? text("addOn") : no)),
+    },
     {
       key: "workspaces",
-      // the plan's limit counts Default (PLANS-04)
+      // the plan's limit, Default included (PLANS-04); none set reads as custom
       cells: every((plan) =>
-        !plan.features.workspaces || plan.maxWorkspaces === 1
-          ? text("defaultOnly")
-          : plan.maxWorkspaces === null
-            ? text("moreWorkspaces")
-            : text("upToWorkspaces", { count: plan.maxWorkspaces }),
+        plan.maxWorkspaces === null
+          ? text("custom")
+          : text("workspaces", {
+              count: new Intl.NumberFormat("en").format(plan.maxWorkspaces),
+            }),
       ),
     },
-    { key: "dpa", cells: every(soon()) },
-    { key: "managedPolicy", cells: planned(ENTERPRISE) },
-    { key: "sso", cells: planned(ENTERPRISE) },
-    { key: "sla", cells: planned(ENTERPRISE) },
+    {
+      key: "dpa",
+      cells: every((plan) => {
+        switch (plan.id) {
+          case "business":
+            return text("dpaSigned");
+          case "enterprise":
+            return text("dpaCustom");
+          default:
+            return text("dpaTerms");
+        }
+      }),
+    },
+    { key: "managedPolicy", cells: ticked(ENTERPRISE) },
+    { key: "sso", cells: ticked(ENTERPRISE) },
+    { key: "sla", cells: ticked(ENTERPRISE) },
     {
       key: "payment",
-      cells: every((plan) =>
-        isFree(plan)
-          ? no
-          : isEnterprise(plan)
-            ? soon("invoicing")
-            : text("card"),
-      ),
+      cells: every((plan) => {
+        switch (plan.id) {
+          case "free":
+            return no;
+          case "enterprise":
+            return text("invoicing");
+          default:
+            return text("card");
+        }
+      }),
     },
-    { key: "byok", cells: planned(FROM_STANDARD) },
+    {
+      key: "byok",
+      cells: every((plan) => {
+        switch (plan.id) {
+          case "free":
+            return no;
+          case "enterprise":
+            return text("custom");
+          default:
+            return text("byokAllowance");
+        }
+      }),
+    },
     {
       key: "rateLimits",
-      cells: every((plan) =>
-        isFree(plan)
-          ? soon("dailyLimit")
-          : isEnterprise(plan)
-            ? text("higherLimits")
-            : text("providerLimits"),
-      ),
+      cells: every((plan) => {
+        switch (plan.id) {
+          case "free":
+            return text("requestsPerDay", { count: data.freeDailyRequests });
+          case "enterprise":
+            return text("higherAllowances");
+          default:
+            return text("passthrough");
+        }
+      }),
     },
     {
       key: "support",
-      cells: every((plan) =>
-        isEnterprise(plan) ? soon("dedicatedSupport") : text("contactForm"),
-      ),
+      cells: every((plan) => {
+        switch (plan.id) {
+          case "free":
+            return text("communitySupport");
+          case "enterprise":
+            return text("dedicatedSupport");
+          default:
+            return text("emailSupport");
+        }
+      }),
     },
   ];
 };

@@ -427,6 +427,8 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
     });
     // the gateway is not reachable here: no counts rather than wrong ones
     expect(body.offered).toBeNull();
+    // the Free plan's daily requests, as staff set them (SPEC C3)
+    expect(body.freeDailyRequests).toBe(50);
     // an account's own plan still needs a signed-in member
     const { HttpException } = await import("@workspace/shared/utils");
     const { Hono } = await import("hono");

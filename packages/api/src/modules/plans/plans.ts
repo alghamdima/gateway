@@ -14,8 +14,9 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import { getCatalogSettings } from "../catalog/settings";
 import { getCreditTerms, getPricingSettings } from "../pricing/pricing";
-import { listPublicModels } from "../v1/models";
+import { listOfferedWithKeys } from "../v1/models";
 
 import type { PlanChangeKind, PlanFeature, PlanId } from "@workspace/db/schema";
 
@@ -514,15 +515,26 @@ export const listPlanChanges = async (
  * providers are on offer, null while the gateway cannot be asked.
  */
 export const getPlanComparison = async () => {
-  const [plans, settings, creditTerms, offered] = await Promise.all([
+  const [plans, settings, creditTerms, catalog, offered] = await Promise.all([
     listPlans(),
     getPricingSettings(),
     getCreditTerms(),
-    listPublicModels()
-      .then(({ data }) => ({
-        models: data.length,
-        providers: new Set(data.map((model) => model.id.split("/")[0])).size,
-      }))
+    getCatalogSettings(),
+    // what is on offer now, counted from the providers that serve it (C10); a gateway that
+    // cannot be reached, even before the call, gives no counts rather than wrong ones
+    Promise.resolve()
+      .then(() => listOfferedWithKeys())
+      .then(({ models, endpointsById }) => {
+        const endpoints = [...endpointsById.values()].flat();
+        return {
+          models: models.length,
+          providers: new Set(endpoints.map((e) => e.provider)).size,
+          freeModels: models.filter((model) => model.is_free).length,
+          freeProviders: new Set(
+            endpoints.filter((e) => e.model.is_free).map((e) => e.provider),
+          ).size,
+        };
+      })
       .catch(() => null),
   ]);
   return {
@@ -556,6 +568,8 @@ export const getPlanComparison = async () => {
     },
     creditTerms,
     offered,
+    /** The Free plan's daily requests (SPEC C3), as staff set it. */
+    freeDailyRequests: catalog.freeDailyRequests,
   };
 };
 
