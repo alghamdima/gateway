@@ -1,0 +1,55 @@
+# Provider integration (ADR 0021)
+
+Owner, 2026-11-29: adding providers is the heart of the product; build it as the operator's main tool, with no duplication and no tangles. Design and evidence: `adr/0021-provider-integration.md`.
+
+## Always / Never
+
+- **Always**: the engine says what a provider needs; prices stay in `model_price` and go out through the one push; every staff change is audited with before and after; each slice is proven on staging (and with the gateway binary for anything that charges).
+- **Never**: a list of providers or of a provider's fields in TypeScript; a secret in the audit log or in a response; `allow_private_network` offered to staff; a copy of the docs' capability matrix.
+
+## Steps
+
+Each step ends green (lint, types, the API suite with the binary, the Go baseline for engine steps) and is committed on its own.
+
+### 0. Two refactors with no change in behaviour
+
+- **0a. One shared gateway fake** (`@workspace/gateway-client/testing`): every function refuses unless supplied. The seven inline fakes use it. _Proven by_: the API suite, same count.
+- **0b. The `providers` module**: move accounts, keys and data terms from `modules/admin/providers`, and the profile and logo from `modules/catalog/providers.ts` (the public pages stay in `catalog`), into `modules/providers` with an index; `data-policy` and the admin router import the index. Fix the audit target of `POST /providers/accounts` (it records no name today). _Proven by_: the API suite, same count; the admin providers page on staging unchanged.
+
+### 1. The engine says what a provider needs
+
+- Embed `config.schema.json`; `GET /api/providers/kinds`; the schema-and-structs test; remove `api_version` from the Azure key schema; refuse a custom name that normalises to another provider; names at most 50 characters. `MODIFICATIONS.md`, the Go baseline.
+- _Proven by_: Go tests (every built-in provider has a kind; every `SecretVar` field is marked secret; the drift test), and a call on staging.
+
+### 2. Add any built-in provider, with the right key form
+
+- Client: `listProviderKinds`, key create and update carrying a kind's config, the key's status and message.
+- API: the kinds route for staff; key bodies validated against the kind (required fields) before the engine is called; audit redaction by the kind's secret fields, at any depth.
+- Web: a picker of providers (search, already-added marked); the key form drawn from the kind; the engine's verdict shown on save; rename, rotate, model list and weight on a key.
+- _Proven by_: API tests with the shared fake; with the binary, a key for a provider needing a config block (Ollama's `url`, no real account needed) is created and listed; on staging in a browser, on a phone and a desktop, the picker and one throwaway provider created and deleted.
+
+### 3. A custom (OpenAI-compatible) provider, to a charged request
+
+- Base type from the engine's list, address, request types, keyless, streaming quirks; the permanent-name notice.
+- A custom model's definition (mode, context, most output, modalities): table, staff form on the provider's page, pushed as the engine's custom row; removed with the model. The price check reports `not_in_catalog`.
+- _Proven by_: an end-to-end test with the binary and a fake OpenAI-compatible upstream: define, price, publish, request, charge, settle, second sync keeps the row; a keyless one; a refused request type.
+
+### 4. One page per provider, with readiness
+
+- `/admin/providers/[name]`: state and what is missing (key, data terms, definitions, prices, published, profile), each with its link; keys, data terms and profile on the page; delete with its consequences. The list page shows each provider's state. The price form and filter choose a provider from the list instead of free text.
+- _Proven by_: API tests for readiness; the design audit (phone light and dark, desktop); screenshots to the owner.
+
+## Not in this work
+
+- Editing network settings (timeouts, retries, headers, proxy), OAuth keys and workload identity beyond showing their fields; routing between providers (C5).
+
+## Progress
+
+| Step | Status      |
+| ---- | ----------- |
+| 0a   | not started |
+| 0b   | not started |
+| 1    | not started |
+| 2    | not started |
+| 3    | not started |
+| 4    | not started |
