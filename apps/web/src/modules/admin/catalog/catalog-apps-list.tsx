@@ -60,14 +60,14 @@ export const CatalogAppsList = () => {
   const waiting = apps.data?.filter((app) => app.status === "pending");
 
   return (
-    <Card>
+    <Card className="w-full min-w-0">
       <CardHeader>
         <CardTitle>{t("admin:catalog.apps.header.title")}</CardTitle>
         <CardDescription>
           {t("admin:catalog.apps.header.description")}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex min-w-0 flex-col gap-4">
         {waiting && (
           <p className="text-sm font-medium">
             {waiting.length === 0
@@ -86,13 +86,9 @@ export const CatalogAppsList = () => {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("admin:catalog.apps.list.app")}</TableHead>
-                <TableHead>{t("admin:catalog.apps.list.suggested")}</TableHead>
                 <TableHead>{t("admin:catalog.apps.list.name")}</TableHead>
                 <TableHead className="text-end">
-                  {t("admin:catalog.apps.list.calls")}
-                </TableHead>
-                <TableHead className="text-end">
-                  {t("admin:catalog.apps.list.tokens")}
+                  {t("admin:catalog.apps.list.use")}
                 </TableHead>
                 <TableHead>{t("admin:catalog.apps.list.status")}</TableHead>
                 <TableHead>{t("admin:catalog.apps.list.actions")}</TableHead>
@@ -106,15 +102,18 @@ export const CatalogAppsList = () => {
                   change.isPending && change.variables.origin === app.origin;
                 return (
                   <TableRow key={app.origin}>
-                    <TableCell className="font-mono text-xs">
-                      {app.origin}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {app.suggestedTitle || "—"}
+                    <TableCell>
+                      <div className="font-mono text-xs">{app.origin}</div>
+                      {app.suggestedTitle && (
+                        <div className="text-muted-foreground text-xs">
+                          {t("admin:catalog.apps.list.suggested")}:{" "}
+                          {app.suggestedTitle}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Input
-                        className="w-48"
+                        className="w-40"
                         value={name}
                         maxLength={80}
                         placeholder={t("admin:catalog.apps.namePlaceholder")}
@@ -127,11 +126,18 @@ export const CatalogAppsList = () => {
                         }
                       />
                     </TableCell>
-                    <TableCell className="text-end tabular-nums">
-                      {number.format(app.requests)}
-                    </TableCell>
-                    <TableCell className="text-end tabular-nums">
-                      {number.format(app.tokens)}
+                    <TableCell className="text-end text-xs tabular-nums">
+                      <div>
+                        {t("admin:catalog.apps.list.calls", {
+                          count: app.requests,
+                          value: number.format(app.requests),
+                        })}
+                      </div>
+                      <div className="text-muted-foreground">
+                        {t("admin:catalog.apps.list.tokens", {
+                          value: number.format(app.tokens),
+                        })}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Badge variant={STATUS_VARIANT[app.status]}>

@@ -226,6 +226,8 @@ describe("admin audit", () => {
     ["/key-settings", "key-settings"],
     ["/account-settings", "account-settings"],
     ["/catalog-settings", "catalog-settings"],
+    ["/catalog/models/status", "catalog-models"],
+    ["/catalog/apps", "catalog-apps"],
     ["/account-settings/users/u1", "u1"],
     ["/payments/providers/stripe", "stripe"],
     ["/providers/k1/terms", "k1"],

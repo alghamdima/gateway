@@ -1058,15 +1058,18 @@
         "title": "Apps",
         "description": "Apps that call models, named by the address they send (HTTP-Referer). An app is shown on model pages only once you approve it under a name you choose: the title an app sends is free text anyone can send, so it is only a suggestion."
       },
-      "waiting": "{{count}} apps wait for a decision.",
+      "waiting_one": "1 app waits for a decision.",
+      "waiting_other": "{{count}} apps wait for a decision.",
       "waitingNone": "No app waits for a decision.",
       "empty": "No app has called a model yet.",
       "list": {
         "app": "Address",
         "suggested": "Title it sent",
         "name": "Public name",
-        "calls": "Calls (30 days)",
-        "tokens": "Tokens (30 days)",
+        "use": "Use (30 days)",
+        "calls_one": "{{value}} call",
+        "calls_other": "{{value}} calls",
+        "tokens": "{{value}} tokens",
         "status": "Status",
         "actions": "Actions"
       },

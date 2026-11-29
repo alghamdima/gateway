@@ -466,9 +466,9 @@ export const auditTarget = (path: string) => {
       ? segments[2]
       : (segments[1] ?? "model-prices");
   }
-  // a catalog model's id carries a slash, so it is in the body the audit log keeps
+  // a catalog model's id carries a slash, and an app is its origin: both are in the body the audit log keeps
   if (segments[0] === "catalog") {
-    return "catalog-models";
+    return segments[1] === "apps" ? "catalog-apps" : "catalog-models";
   }
   if (
     segments[0] === "pricing" ||
