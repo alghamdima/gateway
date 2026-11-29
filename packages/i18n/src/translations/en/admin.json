@@ -894,7 +894,8 @@
         "freeDailyRequests": "Free requests a day",
         "freeDailyRequestsBought": "Once credit is bought",
         "freeBoughtThresholdMicroSar": "Credit for the higher limit",
-        "freeMaxOutputTokens": "Most tokens in a free reply"
+        "freeMaxOutputTokens": "Most tokens in a free reply",
+        "freeMaxInputTokens": "Most input tokens in a free request"
       },
       "public": "shown",
       "hidden": "hidden",
@@ -903,13 +904,14 @@
     },
     "free": {
       "title": "Free models",
-      "description": "Models you mark free in the catalog are served at no charge while their price is 0; every free request is the platform's cost. Each account may make a number of free requests a day (UTC), more once it has bought credit, and a free reply is capped.",
+      "description": "Models you mark free in the catalog are served at no charge while their price is 0; every free request is the platform's cost. Each account may make a number of free requests a day (UTC), more once it has bought credit; a free request gets one answer, its input and its reply are capped. Mark a model free first, then set its price to 0.",
       "enabled": "Free models are offered (off: hidden and refused)",
       "freeDailyRequests": "Free requests a day",
       "freeDailyRequestsBought": "Free requests a day once credit is bought",
       "freeBoughtThresholdSar": "Credit bought for the higher limit (SAR)",
       "freeMaxOutputTokens": "Most tokens in a free reply",
-      "invalid": "Use whole numbers; the limit once credit is bought cannot be lower than the other."
+      "invalid": "Use whole numbers; the limit once credit is bought cannot be lower than the other.",
+      "freeMaxInputTokens": "Most input tokens in a free request"
     }
   },
   "siteSettings": {

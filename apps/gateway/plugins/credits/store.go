@@ -675,6 +675,8 @@ const (
 	FreeKeyStopping
 	// FreeDailyLimitReached means the account used today's free requests.
 	FreeDailyLimitReached
+	// FreeTooLarge means the request carries more input than a free request may; not counted.
+	FreeTooLarge
 )
 
 // FreeCount is the outcome of a free request, with the day's limit and the most its reply may hold.
@@ -682,6 +684,8 @@ type FreeCount struct {
 	Outcome         FreeOutcome
 	Limit           int
 	MaxOutputTokens int
+	// MaxInputTokens is the most input a free request may carry, as the plugin estimates it.
+	MaxInputTokens int
 }
 
 // countFreeSQL decides a free request in one statement: whether free models are on, whether the
@@ -691,7 +695,8 @@ type FreeCount struct {
 const countFreeSQL = `
 WITH s AS (
   SELECT is_free_models_enabled AS enabled, free_daily_requests, free_daily_requests_bought,
-         free_bought_threshold_micro_sar, free_max_output_tokens
+         free_bought_threshold_micro_sar, free_max_output_tokens, free_max_input_tokens,
+         $3::int > free_max_input_tokens AS too_large
     FROM catalog_settings WHERE id = 1
 ), k AS (
   SELECT coalesce((SELECT stop_requested_at IS NOT NULL FROM api_key WHERE virtual_key_id = $2), false) AS stopping
@@ -704,21 +709,22 @@ WITH s AS (
   INSERT INTO free_request_day AS d (organization_id, day, requests)
   SELECT $1, (now() AT TIME ZONE 'UTC')::date, 1
     FROM s, k, lim
-   WHERE s.enabled AND NOT k.stopping AND lim.n > 0
+   WHERE s.enabled AND NOT k.stopping AND NOT s.too_large AND lim.n > 0
   ON CONFLICT (organization_id, day) DO UPDATE SET requests = d.requests + 1
    WHERE d.requests < (SELECT n FROM lim)
   RETURNING requests
 )
-SELECT s.enabled, k.stopping, lim.n, s.free_max_output_tokens, EXISTS (SELECT 1 FROM counted)
+SELECT s.enabled, k.stopping, s.too_large, lim.n, s.free_max_output_tokens, s.free_max_input_tokens,
+       EXISTS (SELECT 1 FROM counted)
   FROM s, k, lim`
 
-// CountFree counts a free request of the organization, or says why it may not be made. A free
-// request takes no hold and writes no entry, so this is all it costs the ledger.
-func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID string) (FreeCount, error) {
-	var enabled, stopping, counted bool
+// CountFree counts a free request of the organization carrying inputTokens, or says why it may
+// not be made. A free request takes no hold and writes no entry, so this is all it costs the ledger.
+func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID string, inputTokens int) (FreeCount, error) {
+	var enabled, stopping, tooLarge, counted bool
 	var out FreeCount
-	err := s.pool.QueryRow(ctx, countFreeSQL, organizationID, virtualKeyID).
-		Scan(&enabled, &stopping, &out.Limit, &out.MaxOutputTokens, &counted)
+	err := s.pool.QueryRow(ctx, countFreeSQL, organizationID, virtualKeyID, inputTokens).
+		Scan(&enabled, &stopping, &tooLarge, &out.Limit, &out.MaxOutputTokens, &out.MaxInputTokens, &counted)
 	if err != nil {
 		return out, fmt.Errorf("credits: count free request: %w", err)
 	}
@@ -727,6 +733,8 @@ func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID stri
 		out.Outcome = FreeModelsOff
 	case stopping:
 		out.Outcome = FreeKeyStopping
+	case tooLarge:
+		out.Outcome = FreeTooLarge
 	case !counted:
 		out.Outcome = FreeDailyLimitReached
 	default:

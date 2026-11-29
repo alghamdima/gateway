@@ -77,10 +77,12 @@ type fakeLedger struct {
 	free      FreeCount // what CountFree answers
 	freeErr   error
 	freeCalls atomic.Int64
+	freeInput atomic.Int64 // the input CountFree was last given
 }
 
-func (f *fakeLedger) CountFree(context.Context, string, string) (FreeCount, error) {
+func (f *fakeLedger) CountFree(_ context.Context, _, _ string, inputTokens int) (FreeCount, error) {
 	f.freeCalls.Add(1)
+	f.freeInput.Store(int64(inputTokens))
 	return f.free, f.freeErr
 }
 
@@ -426,6 +428,33 @@ func TestPreLLMHook_AFreeModelIsCountedNotHeldAndItsReplyCapped(t *testing.T) {
 	small := 100
 	if got, _, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, &small)); *got.ChatRequest.Params.MaxCompletionTokens != 100 {
 		t.Error("a smaller limit was raised")
+	}
+}
+
+func TestPreLLMHook_AFreeRequestGetsOneAnswerAndItsInputIsMeasured(t *testing.T) {
+	ledger := &fakeLedger{free: FreeCount{Outcome: FreeAllowed, Limit: 50, MaxOutputTokens: 256, MaxInputTokens: 8192}}
+	plugin := markFree(testPlugin(ledger, &fakePricer{maxOutput: 1000}))
+	req := chatRequest(schemas.ChatCompletionRequest, nil)
+	four := 4
+	req.ChatRequest.Params = &schemas.ChatParameters{N: &four}
+	got, sc, _ := plugin.PreLLMHook(testContext(testOrg), req)
+	if sc != nil {
+		t.Fatalf("refused: %+v", sc)
+	}
+	if n := got.ChatRequest.Params.N; n == nil || *n != 1 {
+		t.Errorf("n not limited to one answer: %v", n)
+	}
+	if ledger.freeInput.Load() <= 0 {
+		t.Error("the input was not measured")
+	}
+}
+
+func TestPreLLMHook_RefusesAFreeRequestOverTheInputCeiling(t *testing.T) {
+	ledger := &fakeLedger{free: FreeCount{Outcome: FreeTooLarge, MaxInputTokens: 10}}
+	plugin := markFree(testPlugin(ledger, &fakePricer{maxOutput: 1000}))
+	_, sc, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, nil))
+	if sc == nil || *sc.Error.StatusCode != 400 || sc.Error.Error.Refusal.Reason != ReasonFreeRequestTooLarge {
+		t.Fatalf("refusal %+v", sc)
 	}
 }
 

@@ -34,7 +34,7 @@ func TestCountFree_CountsToTheLimitAndNoFurtherEvenAtOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			count, err := store.CountFree(context.Background(), org, "")
+			count, err := store.CountFree(context.Background(), org, "", 10)
 			if err != nil {
 				t.Error(err)
 				return
@@ -56,14 +56,14 @@ func TestCountFree_CountsToTheLimitAndNoFurtherEvenAtOnce(t *testing.T) {
 	}
 	// another account has its own count
 	other := db.organization(t, 0)
-	if count, _ := store.CountFree(context.Background(), other, ""); count.Outcome != FreeAllowed {
+	if count, _ := store.CountFree(context.Background(), other, "", 10); count.Outcome != FreeAllowed {
 		t.Fatalf("another account: %d", count.Outcome)
 	}
 	// tomorrow starts again
 	if _, err := db.admin.Exec(context.Background(), `UPDATE free_request_day SET day = day - 1 WHERE organization_id = $1`, org); err != nil {
 		t.Fatal(err)
 	}
-	if count, _ := store.CountFree(context.Background(), org, ""); count.Outcome != FreeAllowed {
+	if count, _ := store.CountFree(context.Background(), org, "", 10); count.Outcome != FreeAllowed {
 		t.Fatalf("the next day: %d", count.Outcome)
 	}
 }
@@ -76,10 +76,10 @@ func TestCountFree_RaisesTheLimitOnceTheAccountHasBoughtCredit(t *testing.T) {
 	// bought SAR 37.50 by top-ups, as the ledger trigger counts them
 	buyer := db.organization(t, 37_500_000)
 	poor := db.organization(t, 37_499_999)
-	if count, _ := store.CountFree(ctx, buyer, ""); count.Limit != 3 {
+	if count, _ := store.CountFree(ctx, buyer, "", 10); count.Limit != 3 {
 		t.Fatalf("a buyer's limit: %d", count.Limit)
 	}
-	if count, _ := store.CountFree(ctx, poor, ""); count.Limit != 1 {
+	if count, _ := store.CountFree(ctx, poor, "", 10); count.Limit != 1 {
 		t.Fatalf("under the threshold: %d", count.Limit)
 	}
 	// a refund takes it back under the threshold
@@ -87,7 +87,7 @@ func TestCountFree_RaisesTheLimitOnceTheAccountHasBoughtCredit(t *testing.T) {
 VALUES ('refund_'||$1, $1, -1, 'refund', 'refund_'||$1)`, buyer); err != nil {
 		t.Fatal(err)
 	}
-	if count, _ := store.CountFree(ctx, buyer, ""); count.Limit != 1 {
+	if count, _ := store.CountFree(ctx, buyer, "", 10); count.Limit != 1 {
 		t.Fatalf("after a refund: %d", count.Limit)
 	}
 	// usage and staff adjustments are not purchases
@@ -103,7 +103,7 @@ func TestCountFree_RefusesWhenOffOrThroughTheKeyOfAMemberWhoLeft(t *testing.T) {
 	ctx := context.Background()
 	org := db.organization(t, 0)
 	db.freeSettings(t, false, 50, 1000, 37_500_000)
-	if count, _ := store.CountFree(ctx, org, ""); count.Outcome != FreeModelsOff {
+	if count, _ := store.CountFree(ctx, org, "", 10); count.Outcome != FreeModelsOff {
 		t.Fatalf("switched off: %d", count.Outcome)
 	}
 	db.freeSettings(t, true, 50, 1000, 37_500_000)
@@ -111,7 +111,7 @@ func TestCountFree_RefusesWhenOffOrThroughTheKeyOfAMemberWhoLeft(t *testing.T) {
 	if _, err := db.admin.Exec(ctx, `UPDATE api_key SET stop_requested_at = now() WHERE id = 'vk_free_stop'`); err != nil {
 		t.Fatal(err)
 	}
-	if count, _ := store.CountFree(ctx, org, "vk_free_stop"); count.Outcome != FreeKeyStopping {
+	if count, _ := store.CountFree(ctx, org, "vk_free_stop", 10); count.Outcome != FreeKeyStopping {
 		t.Fatalf("a stopping key: %d", count.Outcome)
 	}
 	// neither refusal counted anything
@@ -153,5 +153,28 @@ INSERT INTO catalog_model_endpoint (model_id, provider, provider_model) VALUES (
 	}
 	if !offered.offers("openai", "free-one") || !offered.markedFree("openai", "FREE-ONE") {
 		t.Fatal("the free mark was not read")
+	}
+}
+
+func TestCountFree_RefusesARequestOverTheInputCeilingWithoutCountingIt(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 0)
+	db.freeSettings(t, true, 50, 1000, 37_500_000)
+	if _, err := db.admin.Exec(ctx, `UPDATE catalog_settings SET free_max_input_tokens = 100`); err != nil {
+		t.Fatal(err)
+	}
+	count, err := store.CountFree(ctx, org, "", 101)
+	if err != nil || count.Outcome != FreeTooLarge || count.MaxInputTokens != 100 {
+		t.Fatalf("over the ceiling: %+v %v", count, err)
+	}
+	if count, _ := store.CountFree(ctx, org, "", 100); count.Outcome != FreeAllowed {
+		t.Fatalf("at the ceiling: %d", count.Outcome)
+	}
+	var counted int
+	_ = db.admin.QueryRow(ctx, `SELECT requests FROM free_request_day WHERE organization_id = $1`, org).Scan(&counted)
+	if counted != 1 {
+		t.Fatalf("counted %d: the refused one must not count", counted)
 	}
 }

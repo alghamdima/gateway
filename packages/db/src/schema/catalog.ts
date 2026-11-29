@@ -199,6 +199,13 @@ export const catalogSettings = pgTable(
       .notNull()
       .default(37_500_000),
     freeMaxOutputTokens: integer().notNull().default(4096),
+    /**
+     * The most input a free request may carry, in tokens as the credits
+     * plugin estimates them (its bytes over the configured bytes per token);
+     * with the output cap and one answer per request, it bounds what a free
+     * request costs the platform.
+     */
+    freeMaxInputTokens: integer().notNull().default(8192),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
@@ -213,7 +220,8 @@ export const catalogSettings = pgTable(
       sql`${t.freeDailyRequests} between 0 and ${sql.raw(String(MAX_FREE_DAILY_REQUESTS))}
         and ${t.freeDailyRequestsBought} between ${t.freeDailyRequests} and ${sql.raw(String(MAX_FREE_DAILY_REQUESTS))}
         and ${t.freeBoughtThresholdMicroSar} between 0 and ${sql.raw(String(MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR))}
-        and ${t.freeMaxOutputTokens} between 1 and ${sql.raw(String(MAX_FREE_OUTPUT_TOKENS))}`,
+        and ${t.freeMaxOutputTokens} between 1 and ${sql.raw(String(MAX_FREE_OUTPUT_TOKENS))}
+        and ${t.freeMaxInputTokens} between 1 and ${sql.raw(String(MAX_FREE_OUTPUT_TOKENS))}`,
     ),
   ],
 );

@@ -67,7 +67,7 @@ type ledger interface {
 	Settle(ctx context.Context, st Settlement) (SettleResult, error)
 	Extend(ctx context.Context, reservationID string, ttl time.Duration) (bool, error)
 	Shortfall(ctx context.Context, organizationID, virtualKeyID string) (Shortfall, error)
-	CountFree(ctx context.Context, organizationID, virtualKeyID string) (FreeCount, error)
+	CountFree(ctx context.Context, organizationID, virtualKeyID string, inputTokens int) (FreeCount, error)
 }
 
 // reaper releases holds whose settlement never arrived.
@@ -449,44 +449,14 @@ func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostReque
 		return 0, fmt.Errorf("no price for %s/%s", provider, model)
 	}
 
-	var body any
-	var outputLimit *int
-	generates := true
-	switch {
-	case req.ChatRequest != nil:
-		body = req.ChatRequest
-		if req.ChatRequest.Params != nil {
-			outputLimit = req.ChatRequest.Params.MaxCompletionTokens
-		}
-	case req.ResponsesRequest != nil:
-		body = req.ResponsesRequest
-		if req.ResponsesRequest.Params != nil {
-			outputLimit = req.ResponsesRequest.Params.MaxOutputTokens
-		}
-	case req.TextCompletionRequest != nil:
-		body = req.TextCompletionRequest
-		if req.TextCompletionRequest.Params != nil {
-			outputLimit = req.TextCompletionRequest.Params.MaxTokens
-		}
-	case req.EmbeddingRequest != nil:
-		body = req.EmbeddingRequest
-		generates = false
-	default:
-		return 0, fmt.Errorf("request of type %s carries no body", req.RequestType)
-	}
-
-	encoded, err := json.Marshal(body)
-	if err != nil {
-		return 0, fmt.Errorf("measure request: %w", err)
-	}
-	shape, reason, err := shapeOf(encoded)
+	body, outputLimit, generates, err := requestBody(req)
 	if err != nil {
 		return 0, err
 	}
-	if reason != "" {
-		return 0, unboundableError{reason: reason}
+	inputTokens, shape, err := p.measureInput(body)
+	if err != nil {
+		return 0, err
 	}
-	inputTokens := (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens
 
 	outputTokens := 0
 	if generates {
@@ -555,4 +525,50 @@ func (p *Plugin) keepAlive(held *hold) {
 			p.logger.Warn("credits: cannot extend the hold of attempt %s for organization %s: %v", held.reservationID, held.organizationID, err)
 		}
 	}()
+}
+
+// requestBody is the part of a text request the estimate measures, the most output it asks for,
+// and whether it generates output at all (an embedding does not).
+func requestBody(req *schemas.BifrostRequest) (body any, outputLimit *int, generates bool, err error) {
+	generates = true
+	switch {
+	case req.ChatRequest != nil:
+		body = req.ChatRequest
+		if req.ChatRequest.Params != nil {
+			outputLimit = req.ChatRequest.Params.MaxCompletionTokens
+		}
+	case req.ResponsesRequest != nil:
+		body = req.ResponsesRequest
+		if req.ResponsesRequest.Params != nil {
+			outputLimit = req.ResponsesRequest.Params.MaxOutputTokens
+		}
+	case req.TextCompletionRequest != nil:
+		body = req.TextCompletionRequest
+		if req.TextCompletionRequest.Params != nil {
+			outputLimit = req.TextCompletionRequest.Params.MaxTokens
+		}
+	case req.EmbeddingRequest != nil:
+		body = req.EmbeddingRequest
+		generates = false
+	default:
+		return nil, nil, false, fmt.Errorf("request of type %s carries no body", req.RequestType)
+	}
+	return body, outputLimit, generates, nil
+}
+
+// measureInput is the input tokens of a request body as the estimate counts them: its bytes over
+// the configured bytes per token, plus a fixed count per image part.
+func (p *Plugin) measureInput(body any) (int, requestShape, error) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return 0, requestShape{}, fmt.Errorf("measure request: %w", err)
+	}
+	shape, reason, err := shapeOf(encoded)
+	if err != nil {
+		return 0, requestShape{}, err
+	}
+	if reason != "" {
+		return 0, requestShape{}, unboundableError{reason: reason}
+	}
+	return (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens, shape, nil
 }

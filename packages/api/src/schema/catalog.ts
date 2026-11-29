@@ -48,6 +48,7 @@ export const updateCatalogSettingsSchema = z
       .min(0)
       .max(MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR),
     freeMaxOutputTokens: z.number().int().min(1).max(MAX_FREE_OUTPUT_TOKENS),
+    freeMaxInputTokens: z.number().int().min(1).max(MAX_FREE_OUTPUT_TOKENS),
   })
   .refine((s) => s.freeDailyRequestsBought >= s.freeDailyRequests, {
     message: "The limit once credit is bought cannot be lower",

@@ -14,6 +14,7 @@ const FREE = {
   freeDailyRequestsBought: 1000,
   freeBoughtThresholdMicroSar: 37_500_000,
   freeMaxOutputTokens: 4096,
+  freeMaxInputTokens: 8192,
 };
 
 describe.skipIf(!adminUrl)("catalog settings (CAT-11)", () => {

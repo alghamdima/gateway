@@ -146,6 +146,13 @@ export const applyEntryIn = async (
   // the Free plan holds no credit (SPEC C3, owner 2026-11-29): credit arriving, by any way,
   // moves the account to Standard in the same transaction, once (the entry is new)
   if (input.amount > 0) {
+    // the plan row is locked first, as a move to Free locks it before reading the balance, so a
+    // move to Free and arriving credit never pass each other (refuseFreeWithCredit, plans.ts)
+    await tx
+      .select({ planId: accountPlan.planId })
+      .from(accountPlan)
+      .where(eq(accountPlan.organizationId, input.organizationId))
+      .for("update");
     const [moved] = await tx
       .update(accountPlan)
       .set({ planId: "standard", updatedAt: new Date(), updatedBy: null })

@@ -29,6 +29,8 @@ export interface CatalogSettings {
   freeDailyRequestsBought: number;
   freeBoughtThresholdMicroSar: number;
   freeMaxOutputTokens: number;
+  /** The most input a free request may carry, in estimated tokens. */
+  freeMaxInputTokens: number;
 }
 
 const SETTINGS_ID = 1;
@@ -41,6 +43,7 @@ const columns = {
   freeDailyRequestsBought: catalogSettings.freeDailyRequestsBought,
   freeBoughtThresholdMicroSar: catalogSettings.freeBoughtThresholdMicroSar,
   freeMaxOutputTokens: catalogSettings.freeMaxOutputTokens,
+  freeMaxInputTokens: catalogSettings.freeMaxInputTokens,
   updatedAt: catalogSettings.updatedAt,
   updatedBy: catalogSettings.updatedBy,
 };
@@ -53,6 +56,7 @@ const valuesOf = ({
   freeDailyRequestsBought,
   freeBoughtThresholdMicroSar,
   freeMaxOutputTokens,
+  freeMaxInputTokens,
 }: CatalogSettings): CatalogSettings => ({
   minCallsForStats,
   isTrafficPublic,
@@ -61,6 +65,7 @@ const valuesOf = ({
   freeDailyRequestsBought,
   freeBoughtThresholdMicroSar,
   freeMaxOutputTokens,
+  freeMaxInputTokens,
 });
 
 const missingRow = () =>

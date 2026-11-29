@@ -28,6 +28,8 @@ const (
 	ReasonFreeDailyLimit = "free_model_daily_limit"
 	// ReasonFreePlanOnly: the account is on the Free plan, which uses free models only.
 	ReasonFreePlanOnly = "plan_free_models_only"
+	// ReasonFreeRequestTooLarge: the request carries more input than a free request may.
+	ReasonFreeRequestTooLarge = "free_request_too_large"
 )
 
 // allowFree counts a free request, or refuses it, and caps its reply.
@@ -40,9 +42,19 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 			RemedyHint:  "Choose a model listed with a price on /api/v1/models.",
 		}), nil
 	}
+	// one answer per free request, and its input measured as the estimate measures it
+	limitCompletions(req)
+	body, _, _, err := requestBody(req)
+	if err != nil {
+		return req, refuseUnbounded(err.Error()), nil
+	}
+	inputTokens, _, err := p.measureInput(body)
+	if err != nil {
+		return req, refuseUnbounded(err.Error()), nil
+	}
 	ledgerCtx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
 	defer cancel()
-	count, err := p.ledger.CountFree(ledgerCtx, organizationID, virtualKeyID)
+	count, err := p.ledger.CountFree(ledgerCtx, organizationID, virtualKeyID, inputTokens)
 	if err != nil {
 		p.logger.Error("credits: cannot count a free request for organization %s: %v", organizationID, err)
 		return req, refuseLedgerUnavailable("Free requests could not be checked. Try again shortly."), nil
@@ -58,6 +70,13 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 		return req, keyStoppingRefusal(), nil
 	case FreeDailyLimitReached:
 		return req, freeDailyLimitRefusal(count.Limit, time.Now()), nil
+	case FreeTooLarge:
+		return req, refuse(400, ErrorTypeFreeModels, fmt.Sprintf("A free request may carry about %d tokens of input; this one carries more.", count.MaxInputTokens), schemas.Refusal{
+			LimitSource: schemas.LimitSourceCredits,
+			Reason:      ReasonFreeRequestTooLarge,
+			RemedyHint:  "Send a shorter request, or use a paid model.",
+			Details:     map[string]any{"max_input_tokens": count.MaxInputTokens, "input_tokens": inputTokens},
+		}), nil
 	}
 	capOutput(req, count.MaxOutputTokens)
 	return req, nil, nil
@@ -87,6 +106,24 @@ func freePlanRefusal() *schemas.LLMPluginShortCircuit {
 		Reason:      ReasonFreePlanOnly,
 		RemedyHint:  "Buy credit (your account moves to the Standard plan) or change your plan in the dashboard, or use a free model.",
 	})
+}
+
+// limitCompletions asks for one answer: n and best_of multiply what a request generates, and a
+// free request's cost to the platform must stay bounded.
+func limitCompletions(req *schemas.BifrostRequest) {
+	one := func(value **int) {
+		if *value != nil && **value > 1 {
+			single := 1
+			*value = &single
+		}
+	}
+	switch {
+	case req.ChatRequest != nil && req.ChatRequest.Params != nil:
+		one(&req.ChatRequest.Params.N)
+	case req.TextCompletionRequest != nil && req.TextCompletionRequest.Params != nil:
+		one(&req.TextCompletionRequest.Params.N)
+		one(&req.TextCompletionRequest.Params.BestOf)
+	}
 }
 
 // capOutput lowers the most tokens the reply may hold to max, setting it when the request named

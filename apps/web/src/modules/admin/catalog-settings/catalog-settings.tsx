@@ -52,6 +52,7 @@ export const CatalogSettings = () => {
     freeBoughtThresholdMicroSar:
       settings.data?.freeBoughtThresholdMicroSar ?? 37_500_000,
     freeMaxOutputTokens: settings.data?.freeMaxOutputTokens ?? 4096,
+    freeMaxInputTokens: settings.data?.freeMaxInputTokens ?? 8192,
   };
   const save = useMutation({
     ...admin.mutations.catalogSettings.update,
@@ -86,6 +87,9 @@ export const CatalogSettings = () => {
         : null,
       typeof values.freeMaxOutputTokens === "number"
         ? `${t("admin:catalogSettings.changes.fields.freeMaxOutputTokens")}: ${values.freeMaxOutputTokens}`
+        : null,
+      typeof values.freeMaxInputTokens === "number"
+        ? `${t("admin:catalogSettings.changes.fields.freeMaxInputTokens")}: ${values.freeMaxInputTokens}`
         : null,
     ]
       .filter(Boolean)
@@ -220,6 +224,7 @@ interface FreeModelFields {
   freeDailyRequestsBought: number;
   freeBoughtThresholdMicroSar: number;
   freeMaxOutputTokens: number;
+  freeMaxInputTokens: number;
 }
 
 /** Free models (SPEC C3, D8): on or off, the daily limits, and the most a free reply may hold. */
@@ -243,11 +248,13 @@ const FreeModelsCard = ({
       current.freeBoughtThresholdMicroSar / 1_000_000,
     ),
     freeMaxOutputTokens: String(current.freeMaxOutputTokens),
+    freeMaxInputTokens: String(current.freeMaxInputTokens),
   });
   const daily = Number(draft.freeDailyRequests);
   const dailyBought = Number(draft.freeDailyRequestsBought);
   const thresholdSar = Number(draft.freeBoughtThresholdSar);
   const maxTokens = Number(draft.freeMaxOutputTokens);
+  const maxInput = Number(draft.freeMaxInputTokens);
   const isValid =
     Number.isInteger(daily) &&
     daily >= 0 &&
@@ -256,7 +263,9 @@ const FreeModelsCard = ({
     Number.isFinite(thresholdSar) &&
     thresholdSar >= 0 &&
     Number.isInteger(maxTokens) &&
-    maxTokens >= 1;
+    maxTokens >= 1 &&
+    Number.isInteger(maxInput) &&
+    maxInput >= 1;
   const field = (
     key: Exclude<keyof typeof draft, "isFreeModelsEnabled">,
     step: number,
@@ -304,6 +313,7 @@ const FreeModelsCard = ({
           {field("freeDailyRequestsBought", 1)}
           {field("freeBoughtThresholdSar", 0.01)}
           {field("freeMaxOutputTokens", 1)}
+          {field("freeMaxInputTokens", 1)}
         </div>
         {!isValid && (
           <p className="text-destructive text-sm">
@@ -323,6 +333,7 @@ const FreeModelsCard = ({
                 freeBoughtThresholdMicroSar:
                   Math.round(thresholdSar * 100) * 10_000,
                 freeMaxOutputTokens: maxTokens,
+                freeMaxInputTokens: maxInput,
               })
             }
           >
