@@ -7,14 +7,6 @@ import {
 } from "@workspace/ui-web/accordion";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@workspace/ui-web/table";
 
 import { pathsConfig } from "~/config/paths";
 import { getTranslation } from "~/lib/i18n";
@@ -25,12 +17,12 @@ import {
   SectionHeader,
   SectionTitle,
 } from "~/modules/marketing/layout/section";
+import { PlanComparison } from "~/modules/marketing/pricing/comparison";
 import { comparisonRows } from "~/modules/marketing/pricing/rows";
 
 import type {
-  Cell,
   CellText,
-  PlanComparison,
+  PlanComparison as PlanComparisonData,
 } from "~/modules/marketing/pricing/rows";
 
 /** Where each plan's button goes: sign up for the self-serve plans, talk to us for Enterprise. */
@@ -75,7 +67,7 @@ const QUESTIONS = [
 export const PricingPage = async ({
   data,
 }: {
-  readonly data: PlanComparison;
+  readonly data: PlanComparisonData;
 }) => {
   const { t, i18n } = await getTranslation({ ns: "marketing" });
   const locale = i18n.language;
@@ -112,7 +104,7 @@ export const PricingPage = async ({
           </p>
           <SectionTitle as="h1">{t("pricing.title")}</SectionTitle>
           <SectionDescription>{t("pricing.description")}</SectionDescription>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
             <TurboLink
               href={pathsConfig.auth.register}
               className={buttonVariants()}
@@ -128,70 +120,38 @@ export const PricingPage = async ({
           </div>
         </SectionHeader>
 
-        <div className="bg-card w-full max-w-6xl overflow-x-auto rounded-xl border">
-          <Table className="min-w-[52rem] table-fixed">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="bg-card sticky left-0 z-10 w-[22%]">
-                  <span className="sr-only">{t("pricing.table.feature")}</span>
-                </TableHead>
-                {data.plans.map((plan) => (
-                  <TableHead
-                    key={plan.id}
-                    className={`h-auto py-5 text-center align-top ${plan.id === FEATURED ? "bg-muted/50" : ""}`}
-                  >
-                    <div className="flex flex-col items-center gap-1">
-                      <span
-                        className={`text-base font-semibold ${plan.id === FEATURED ? "text-primary" : ""}`}
-                      >
-                        {plan.name}
-                      </span>
-                      <span className="text-muted-foreground min-h-5 text-xs font-normal">
-                        {PAY_AS_YOU_GO.has(plan.id)
-                          ? t("pricing.plan.payAsYouGo")
-                          : ""}
-                      </span>
-                      <TurboLink
-                        href={CTA[plan.id].href}
-                        className={`${buttonVariants({
-                          variant: plan.id === FEATURED ? "default" : "outline",
-                          size: "sm",
-                        })} mt-2 w-full max-w-44`}
-                      >
-                        {t(CTA[plan.id].label)}
-                      </TurboLink>
-                    </div>
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.key} className="hover:bg-transparent">
-                  <TableCell className="bg-card sticky left-0 z-10 text-end font-medium whitespace-normal">
-                    <span className="block">{t(`pricing.row.${row.key}`)}</span>
-                    {row.link && (
-                      <TurboLink
-                        href={LINKS[row.link]}
-                        className="text-muted-foreground text-xs underline underline-offset-2"
-                      >
-                        {t(`pricing.link.${row.link}`)} →
-                      </TurboLink>
-                    )}
-                  </TableCell>
-                  {data.plans.map((plan) => (
-                    <TableCell
-                      key={plan.id}
-                      className={`text-center whitespace-normal ${plan.id === FEATURED ? "bg-muted/50" : ""}`}
-                    >
-                      <CellValue cell={row.cells[plan.id]} say={say} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <PlanComparison
+          featured={FEATURED}
+          featureLabel={t("pricing.table.feature")}
+          plans={data.plans.map((plan) => ({
+            id: plan.id,
+            name: plan.name,
+            note: PAY_AS_YOU_GO.has(plan.id)
+              ? t("pricing.plan.payAsYouGo")
+              : "",
+            cta: { href: CTA[plan.id].href, label: t(CTA[plan.id].label) },
+          }))}
+          rows={rows.map((row) => ({
+            key: row.key,
+            label: t(`pricing.row.${row.key}`),
+            ...(row.link
+              ? {
+                  link: {
+                    href: LINKS[row.link],
+                    label: t(`pricing.link.${row.link}`),
+                  },
+                }
+              : {}),
+            cells: Object.fromEntries(
+              Object.entries(row.cells).map(([id, cell]) => [
+                id,
+                cell.kind === "text"
+                  ? { kind: "text" as const, text: say(cell.text) }
+                  : cell,
+              ]),
+            ),
+          }))}
+        />
         <p className="text-muted-foreground max-w-3xl text-center text-sm text-pretty">
           {t("pricing.table.note")}
         </p>
@@ -225,31 +185,4 @@ export const PricingPage = async ({
       </Section>
     </>
   );
-};
-
-const CellValue = ({
-  cell,
-  say,
-}: {
-  readonly cell: Cell;
-  readonly say: (value: CellText) => string;
-}) => {
-  switch (cell.kind) {
-    case "yes":
-      return (
-        <Icons.Check
-          className="mx-auto size-4 text-green-600 dark:text-green-400"
-          aria-label="✓"
-        />
-      );
-    case "no":
-      return (
-        <Icons.Minus
-          className="text-muted-foreground mx-auto size-4"
-          aria-label="—"
-        />
-      );
-    case "text":
-      return <span className="text-sm">{say(cell.text)}</span>;
-  }
 };
