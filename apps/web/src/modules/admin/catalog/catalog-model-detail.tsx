@@ -67,6 +67,12 @@ const RECORD_FIELDS = [
   "isFree",
 ] as const;
 
+/** A list of strings in a recorded change (the endpoints before and after); null when it is not one. */
+const listOf = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : null;
+
 const statusOf = (value: unknown) =>
   CATALOG_MODEL_STATUSES.find((status) => status === value);
 
@@ -145,6 +151,14 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
     const parts = RECORD_FIELDS.filter(differs).map((field) =>
       t(`admin:catalog.models.detail.history.field.${field}`),
     );
+    // attaching or detaching a provider (SPEC C10) records the endpoints before and after
+    const endpointsBefore = listOf(before.endpoints);
+    const endpointsAfter = listOf(after.endpoints);
+    if (endpointsBefore && endpointsAfter) {
+      parts.push(
+        `${t("admin:catalog.models.detail.history.endpoints")}: ${endpointsBefore.join(", ") || "—"} → ${endpointsAfter.join(", ") || "—"}`,
+      );
+    }
     const from = statusOf(before.status);
     const to = statusOf(after.status);
     if (from && to && from !== to) {
@@ -471,7 +485,8 @@ const ModelEndpoints = ({
       model.endpoints
         .filter((e) => !providers.has(e.provider))
         .map((e) => ({
-          value: `${e.provider}\u0000${e.providerModel}`,
+          provider: e.provider,
+          providerModel: e.providerModel,
           label: `${e.provider}/${e.providerModel} (${model.name}, ${t(`admin:catalog.models.status.${model.status}`)})`,
         })),
     );
@@ -509,8 +524,8 @@ const ModelEndpoints = ({
             <option value="">
               {t("admin:catalog.models.detail.endpoints.choose")}
             </option>
-            {candidates.map((c) => (
-              <option key={c.value} value={c.value}>
+            {candidates.map((c, index) => (
+              <option key={`${c.provider}/${c.providerModel}`} value={index}>
                 {c.label}
               </option>
             ))}
@@ -520,9 +535,14 @@ const ModelEndpoints = ({
             variant="outline"
             disabled={!choice || attach.isPending}
             onClick={() => {
-              const [provider = "", providerModel = ""] =
-                choice.split("\u0000");
-              attach.mutate({ modelId, provider, providerModel });
+              const picked = candidates[Number(choice)];
+              if (picked) {
+                attach.mutate({
+                  modelId,
+                  provider: picked.provider,
+                  providerModel: picked.providerModel,
+                });
+              }
             }}
           >
             {t("admin:catalog.models.detail.endpoints.attach")}

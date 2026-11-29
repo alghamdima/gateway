@@ -500,6 +500,14 @@
       "input": "{{price}}/M input tokens",
       "output": "{{price}}/M output tokens",
       "free": "Free"
+    },
+    "modalities": {
+      "text": "Text",
+      "image": "Images",
+      "audio": "Audio",
+      "video": "Video",
+      "file": "Files",
+      "embeddings": "Embeddings"
     }
   }
 }

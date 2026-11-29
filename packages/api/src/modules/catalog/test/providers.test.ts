@@ -28,14 +28,26 @@ vi.mock("@workspace/gateway-client/server", async (importOriginal) => ({
     return gatewayRef.current;
   },
 }));
+// the staff routes' middleware records the audit entry here
+const audited = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock("@workspace/auth/server", () => ({
   auth: { api: { getSession: async () => null } },
+  clientIp: () => null,
+  recordStaffAction: async (entry: Record<string, unknown>) => {
+    audited.push(entry);
+  },
 }));
 vi.mock("@workspace/i18n", async () => {
   const z = await import("zod");
   return { getValidationLocale: () => z.locales.en };
 });
 vi.mock("@workspace/i18n/server", () => ({ getLocaleFromRequest: () => "en" }));
+
+const jsonPost = (body: Record<string, unknown>) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
 const PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13,
@@ -301,9 +313,97 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       providerModel: "gpt-a",
       staffId: "staff",
     });
-    expect(detached).toEqual({ modelId: "azure/gpt-a", from: "openai/gpt-a" });
+    expect(detached).toMatchObject({
+      modelId: "azure/gpt-a",
+      from: "openai/gpt-a",
+      before: {
+        "openai/gpt-a": ["azure/gpt-a", "openai/gpt-a"],
+        "azure/gpt-a": [],
+      },
+      after: {
+        "openai/gpt-a": ["openai/gpt-a"],
+        "azure/gpt-a": ["azure/gpt-a"],
+      },
+    });
     const [draft] =
       await sql`select status from catalog_model where id = 'azure/gpt-a'`;
     expect(draft?.status).toBe("draft");
+  });
+
+  it("attaches and detaches through the staff routes, behind the access check and audited", async () => {
+    const { Hono } = await import("hono");
+    const { HttpException } = await import("@workspace/shared/utils");
+    const { enforceStaffAccess } =
+      await import("../../admin/access-middleware");
+    const { catalogModelsAdminRouter } = await import("../admin-router");
+    const as = (role: string) =>
+      new Hono<{ Variables: { user: import("@workspace/auth").User } }>()
+        .use(async (c, next) => {
+          c.set("user", {
+            id: `staff_${role}`,
+            name: "Staff",
+            email: `${role}@example.com`,
+            emailVerified: true,
+            banned: false,
+            isAnonymous: false,
+            twoFactorEnabled: true,
+            role,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+          await next();
+        })
+        .use("/api/admin/*", enforceStaffAccess)
+        .route("/api/admin/catalog/models", catalogModelsAdminRouter)
+        .onError((error) =>
+          Response.json(
+            { message: error.message },
+            { status: error instanceof HttpException ? error.status : 500 },
+          ),
+        );
+    const attach = jsonPost({
+      modelId: "openai/gpt-a",
+      provider: "azure",
+      providerModel: "gpt-a",
+    });
+
+    // support may read prices, not change them
+    expect(
+      (
+        await as("support").request(
+          "/api/admin/catalog/models/endpoints/attach",
+          attach,
+        )
+      ).status,
+    ).toBe(403);
+    const attached = await as("finance").request(
+      "/api/admin/catalog/models/endpoints/attach",
+      attach,
+    );
+    expect(attached.status).toBe(200);
+    expect(await attached.json()).toMatchObject({
+      modelId: "openai/gpt-a",
+      endpoints: ["azure/gpt-a", "openai/gpt-a"],
+    });
+    const detached = await as("finance").request(
+      "/api/admin/catalog/models/endpoints/detach",
+      jsonPost({ provider: "azure", providerModel: "gpt-a" }),
+    );
+    expect(detached.status).toBe(200);
+
+    expect(audited).toHaveLength(2);
+    expect(audited[0]).toMatchObject({
+      action: "catalog.model-endpoint",
+      details: {
+        before: {
+          "openai/gpt-a": ["openai/gpt-a"],
+          "azure/gpt-a": ["azure/gpt-a"],
+        },
+        after: {
+          "openai/gpt-a": ["azure/gpt-a", "openai/gpt-a"],
+          "azure/gpt-a": [],
+        },
+      },
+    });
   });
 });

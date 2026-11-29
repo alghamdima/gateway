@@ -78,24 +78,26 @@ export const catalogModelsAdminRouter = new Hono<{
   .post(
     "/endpoints/attach",
     validate("json", attachCatalogEndpointSchema),
-    async (c) =>
-      c.json(
-        await attachCatalogEndpoint({
-          ...c.req.valid("json"),
-          staffId: c.var.user.id,
-        }),
-      ),
+    async (c) => {
+      const { before, after, ...result } = await attachCatalogEndpoint({
+        ...c.req.valid("json"),
+        staffId: c.var.user.id,
+      });
+      c.set("auditChange", { before, after });
+      return c.json(result);
+    },
   )
   .post(
     "/endpoints/detach",
     validate("json", catalogEndpointSchema),
-    async (c) =>
-      c.json(
-        await detachCatalogEndpoint({
-          ...c.req.valid("json"),
-          staffId: c.var.user.id,
-        }),
-      ),
+    async (c) => {
+      const { before, after, ...result } = await detachCatalogEndpoint({
+        ...c.req.valid("json"),
+        staffId: c.var.user.id,
+      });
+      c.set("auditChange", { before, after });
+      return c.json(result);
+    },
   )
   .post(
     "/status-bulk",

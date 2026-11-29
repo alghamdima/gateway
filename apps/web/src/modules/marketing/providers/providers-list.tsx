@@ -33,6 +33,7 @@ import { pathsConfig } from "~/config/paths";
 import { ProviderLogo } from "~/modules/common/provider-logo";
 import { TurboLink } from "~/modules/common/turbo-link";
 
+import { Modalities } from "./modalities";
 import { countryName, retentionOf, termTone, trainingOf } from "./terms";
 
 import type { InferResponseType } from "hono/client";
@@ -90,6 +91,14 @@ export const ProvidersList = ({
   const count = (match: (p: Provider) => boolean) =>
     data.providers.filter(match).length;
   const view = query.view ?? "list";
+  const modalityLabels = {
+    text: t("providers.modalities.text"),
+    image: t("providers.modalities.image"),
+    audio: t("providers.modalities.audio"),
+    video: t("providers.modalities.video"),
+    file: t("providers.modalities.file"),
+    embeddings: t("providers.modalities.embeddings"),
+  };
   const compact = (value: number | null) =>
     value === null
       ? "—"
@@ -243,13 +252,19 @@ export const ProvidersList = ({
           {shown.map((p) => (
             <li key={p.id} className="rounded-xl border p-4">
               <div className="flex items-start justify-between gap-3">
-                <TurboLink
-                  href={pathsConfig.marketing.providers.provider(p.id)}
-                  className="flex items-center gap-2 font-medium underline-offset-4 hover:underline"
-                >
-                  <ProviderLogo url={p.logoUrl} />
-                  {p.name}
-                </TurboLink>
+                <span className="flex flex-wrap items-center gap-2">
+                  <TurboLink
+                    href={pathsConfig.marketing.providers.provider(p.id)}
+                    className="flex items-center gap-2 font-medium underline-offset-4 hover:underline"
+                  >
+                    <ProviderLogo url={p.logoUrl} />
+                    {p.name}
+                  </TurboLink>
+                  <Modalities
+                    values={[...p.inputModalities, ...p.outputModalities]}
+                    labels={modalityLabels}
+                  />
+                </span>
                 <span className="text-muted-foreground shrink-0 text-sm">
                   {t("providers.models", { count: p.modelCount })}
                 </span>

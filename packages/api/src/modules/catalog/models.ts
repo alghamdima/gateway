@@ -380,8 +380,21 @@ export const attachCatalogEndpoint = ({
     if (served.some((e) => e.startsWith(`${provider}/`))) {
       throw endpointError("providerAlreadyServes");
     }
+    const before = {
+      [modelId]: served,
+      [endpoint.modelId]: await endpointsOf(tx, endpoint.modelId),
+    };
     await moveEndpoint(tx, endpoint, modelId, staffId);
-    return { modelId, endpoints: await endpointsOf(tx, modelId) };
+    const endpoints = await endpointsOf(tx, modelId);
+    return {
+      modelId,
+      endpoints,
+      before,
+      after: {
+        [modelId]: endpoints,
+        [endpoint.modelId]: await endpointsOf(tx, endpoint.modelId),
+      },
+    };
   });
 
 /**
@@ -429,8 +442,20 @@ export const detachCatalogEndpoint = ({
         updatedBy: staffId,
       });
     }
+    const before = {
+      [current.id]: await endpointsOf(tx, current.id),
+      [ownId]: await endpointsOf(tx, ownId),
+    };
     await moveEndpoint(tx, endpoint, ownId, staffId);
-    return { modelId: ownId, from: current.id };
+    return {
+      modelId: ownId,
+      from: current.id,
+      before,
+      after: {
+        [current.id]: await endpointsOf(tx, current.id),
+        [ownId]: await endpointsOf(tx, ownId),
+      },
+    };
   });
 
 /**

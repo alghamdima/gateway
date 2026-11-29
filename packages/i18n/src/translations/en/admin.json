@@ -1121,7 +1121,8 @@
             "releasedOn": "Released on",
             "priceUnit": "Price unit",
             "isFree": "Offered free"
-          }
+          },
+          "endpoints": "Providers"
         },
         "endpoints": {
           "choose": "Another provider's model…",

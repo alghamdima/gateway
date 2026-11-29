@@ -9,6 +9,7 @@ import {
 } from "~/modules/marketing/layout/section";
 import { SeriesChart } from "~/modules/marketing/models/model-page/series-chart";
 
+import { Modalities } from "./modalities";
 import { TermBadges } from "./providers-list";
 import { countryName } from "./terms";
 
@@ -58,6 +59,17 @@ export const ProviderPage = async ({
         <h1 className="flex items-center gap-3 text-3xl font-semibold">
           <ProviderLogo url={data.logoUrl} size={40} />
           {data.name}
+          <Modalities
+            values={[...data.inputModalities, ...data.outputModalities]}
+            labels={{
+              text: t("providers.modalities.text"),
+              image: t("providers.modalities.image"),
+              audio: t("providers.modalities.audio"),
+              video: t("providers.modalities.video"),
+              file: t("providers.modalities.file"),
+              embeddings: t("providers.modalities.embeddings"),
+            }}
+          />
         </h1>
         <SectionDescription className="text-start">
           {data.description || t("providers.page.intro", { name: data.name })}
