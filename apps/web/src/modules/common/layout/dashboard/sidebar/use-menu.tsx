@@ -115,9 +115,13 @@ export const useMenu = (menu: Menu) => {
           );
         } else {
           const exact = item.exact ?? true;
+          // a prefix counts at a path segment only: /admin/catalog is not the parent of /admin/catalog-apps
           return exact
             ? normalizedPathname === item.href
-            : normalizedPathname.startsWith(item.href);
+            : normalizedPathname === item.href ||
+                normalizedPathname.startsWith(
+                  `${item.href.replace(/\/$/, "")}/`,
+                );
         }
       }
       return hasActive(item);
