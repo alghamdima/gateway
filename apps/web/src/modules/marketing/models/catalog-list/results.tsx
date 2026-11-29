@@ -26,6 +26,7 @@ import {
 
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
+import { ProviderLogo } from "~/modules/common/provider-logo";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { formatValue } from "~/modules/marketing/models/model-page/format";
 
@@ -297,57 +298,74 @@ export const CatalogResults = ({
       ) : view === "list" ? (
         <ul className="space-y-3">
           {data.models.map((m) => (
-            <li key={m.id} className="bg-card space-y-2 rounded-xl border p-4">
-              {/* a long name wraps beside its star, and the tokens move under it on a phone */}
-              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-1">
-                  <TurboLink
-                    href={pathsConfig.marketing.models.model(m.id)}
-                    className="font-medium [overflow-wrap:anywhere] hover:underline"
-                  >
-                    {m.name}
-                  </TurboLink>
-                  {m.isFree && (
-                    <Badge variant="secondary">{t("models.free")}</Badge>
-                  )}
-                  {star(m)}
+            // the price is what people compare: it gets its own two boxes, not a line of small print
+            <li
+              key={m.id}
+              className="bg-card hover:border-primary/40 flex flex-col gap-3 rounded-xl border p-4 transition-colors"
+            >
+              <div className="flex items-start gap-3">
+                <ProviderLogo url={null} name={m.author} size={36} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <TurboLink
+                        href={pathsConfig.marketing.models.model(m.id)}
+                        className="font-semibold [overflow-wrap:anywhere] hover:underline"
+                      >
+                        {m.name}
+                      </TurboLink>
+                      {m.isFree && (
+                        <Badge variant="secondary">{t("models.free")}</Badge>
+                      )}
+                    </div>
+                    {star(m)}
+                  </div>
+                  <p className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-2 text-xs">
+                    <span>
+                      {t("models.list.by")}{" "}
+                      <span className="text-foreground">{m.author}</span>
+                    </span>
+                    {m.contextLength !== null && (
+                      <span>
+                        ·{" "}
+                        {t("models.list.context", {
+                          value: compact(m.contextLength),
+                        })}
+                      </span>
+                    )}
+                    {data.isTrafficPublic && m.weeklyTokens !== null && (
+                      <span className="tabular-nums">
+                        ·{" "}
+                        {t("models.list.weeklyTokens", {
+                          value: compact(m.weeklyTokens),
+                        })}
+                      </span>
+                    )}
+                  </p>
                 </div>
-                {data.isTrafficPublic && m.weeklyTokens !== null && (
-                  <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
-                    {t("models.list.weeklyTokens", {
-                      value: compact(m.weeklyTokens),
-                    })}
-                  </span>
-                )}
               </div>
               {m.description && (
                 <p className="text-muted-foreground line-clamp-2 text-sm">
                   {m.description}
                 </p>
               )}
-              <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                <span>
-                  {t("models.list.by")}{" "}
-                  <span className="text-foreground">{m.author}</span>
-                </span>
-                {m.contextLength !== null && (
-                  <span>
-                    {t("models.list.context", {
-                      value: compact(m.contextLength),
-                    })}
-                  </span>
-                )}
-                <span className="tabular-nums">
-                  {t("models.list.inputPrice", {
-                    value: sar(m.pricing.inputSar),
-                  })}
-                </span>
-                <span className="tabular-nums">
-                  {t("models.list.outputPrice", {
-                    value: sar(m.pricing.outputSar),
-                  })}
-                </span>
-              </p>
+              <dl className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["inputPerMillion", m.pricing.inputSar],
+                    ["outputPerMillion", m.pricing.outputSar],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="bg-muted/60 rounded-lg px-3 py-2">
+                    <dt className="text-muted-foreground text-xs">
+                      {t(`models.list.${label}`)}
+                    </dt>
+                    <dd className="font-semibold tabular-nums">
+                      {m.isFree ? t("models.free") : sar(value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </li>
           ))}
         </ul>

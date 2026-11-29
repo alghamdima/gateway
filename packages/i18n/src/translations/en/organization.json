@@ -722,7 +722,9 @@
       "member": "Member",
       "allWorkspaces": "All workspaces",
       "allMembers": "All members"
-    }
+    },
+    "p90": "p90 {{value}}",
+    "requestsAndTokens": "{{requests}} requests · {{tokens}} tokens"
   },
   "workspaces": {
     "title": "Workspaces",

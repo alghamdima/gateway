@@ -235,9 +235,9 @@
       "unpin": "Unpin this model",
       "by": "by",
       "context": "{{value}} context",
-      "inputPrice": "{{value}}/1M input",
-      "outputPrice": "{{value}}/1M output",
-      "weeklyTokens": "{{value}} tokens this week"
+      "weeklyTokens": "{{value}} tokens this week",
+      "inputPerMillion": "Input / 1M tokens",
+      "outputPerMillion": "Output / 1M tokens"
     },
     "free": "Free"
   },

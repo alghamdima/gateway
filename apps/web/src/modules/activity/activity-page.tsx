@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
+import { cn } from "@workspace/ui";
 import {
   Card,
   CardContent,
@@ -134,55 +134,92 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
           label: t("organization:activity.timeToFirstToken"),
           value:
             timings && timings.measured > 0
-              ? `${ms(timings.timeToFirstToken.p50)} / ${ms(timings.timeToFirstToken.p90)}`
+              ? ms(timings.timeToFirstToken.p50)
               : notAvailable,
+          detail:
+            timings && timings.measured > 0
+              ? t("organization:activity.p90", {
+                  value: ms(timings.timeToFirstToken.p90),
+                })
+              : undefined,
         },
       ]
     : [];
 
+  const [hero, ...rest] = cards;
+
   return (
     <div className="flex w-full flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-muted-foreground text-sm">
+      {/* the window as one segmented switch, full width on a phone (lemru-design) */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <p className="text-muted-foreground max-w-2xl text-sm">
           {t("organization:activity.description")}
         </p>
-        <ActivityFilters organizationId={organizationId} />
-        <div
-          className="flex gap-2"
-          role="group"
-          aria-label={t("organization:activity.window")}
-        >
-          {WINDOWS.map((value) => (
-            <Button
-              key={value}
-              variant={value === window ? "default" : "outline"}
-              size="sm"
-              onClick={() => setDays(value)}
-            >
-              {t("organization:activity.days", { count: value })}
-            </Button>
-          ))}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <ActivityFilters organizationId={organizationId} />
+          <div
+            className="bg-muted grid grid-cols-3 gap-1 rounded-lg p-1 sm:inline-grid"
+            role="group"
+            aria-label={t("organization:activity.window")}
+          >
+            {WINDOWS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={value === window}
+                onClick={() => setDays(value)}
+                className={cn(
+                  "rounded-md px-3 py-2 text-sm transition-colors",
+                  value === window
+                    ? "bg-background text-foreground font-medium shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {t("organization:activity.days", { count: value })}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {activity.isPending ? (
-        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-40 w-full" />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {cards.map((card) => (
-            <Card key={card.label}>
-              <CardHeader>
-                <CardDescription>{card.label}</CardDescription>
-                <CardTitle className="text-2xl tabular-nums">
-                  {card.value}
+        hero && (
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)]">
+            {/* spend first and large: what the window cost */}
+            <Card className="justify-between">
+              <CardHeader className="gap-2">
+                <CardDescription>{hero.label}</CardDescription>
+                <CardTitle className="text-4xl font-semibold tracking-tight tabular-nums">
+                  {hero.value}
                 </CardTitle>
-                {card.detail && (
-                  <CardDescription>{card.detail}</CardDescription>
-                )}
+                <CardDescription>
+                  {t("organization:activity.days", { count: window })}
+                </CardDescription>
               </CardHeader>
             </Card>
-          ))}
-        </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {rest.map((card) => (
+                <Card key={card.label} className="gap-1 py-4">
+                  <CardHeader className="gap-1 px-4">
+                    <CardDescription className="text-xs">
+                      {card.label}
+                    </CardDescription>
+                    <CardTitle className="text-xl tabular-nums">
+                      {card.value}
+                    </CardTitle>
+                    {card.detail && (
+                      <CardDescription className="text-xs">
+                        {card.detail}
+                      </CardDescription>
+                    )}
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )
       )}
       {activity.data && (
         <p className="text-muted-foreground text-xs">
@@ -200,9 +237,12 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
         </CardHeader>
         <CardContent>
           {activity.isPending ? (
-            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-48 w-full sm:h-64" />
           ) : (
-            <ChartContainer config={chartConfig} className="h-64 w-full">
+            <ChartContainer
+              config={chartConfig}
+              className="h-48 w-full sm:h-64"
+            >
               <BarChart
                 accessibilityLayer
                 data={(activity.data?.byDay ?? []).map((day) => ({
@@ -223,7 +263,7 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
                 <YAxis
                   tickLine={false}
                   axisLine={false}
-                  width={64}
+                  width={48}
                   // small amounts keep two significant digits instead of being cut off
                   tickFormatter={(value: number) =>
                     new Intl.NumberFormat(i18n.language, {
@@ -359,28 +399,87 @@ const TokenCard = ({
         {isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : (
-          <dl className="space-y-3 text-sm">
-            {rows.map((row) => (
-              <div key={row.label}>
-                <div className="flex justify-between gap-4">
-                  <dt className="font-medium">{row.label}</dt>
-                  <dd className="tabular-nums">{row.value}</dd>
-                </div>
-                {row.parts.map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="text-muted-foreground flex justify-between gap-4 ps-4"
-                  >
-                    <dt>{label}</dt>
-                    <dd className="tabular-nums">{value}</dd>
+          <div className="flex flex-col gap-4">
+            {totals && <TokenBar totals={totals} />}
+            <dl className="space-y-3 text-sm">
+              {rows.map((row) => (
+                <div key={row.label}>
+                  <div className="flex justify-between gap-4">
+                    <dt className="font-medium">{row.label}</dt>
+                    <dd className="tabular-nums">{row.value}</dd>
                   </div>
-                ))}
-              </div>
-            ))}
-          </dl>
+                  {row.parts.map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="text-muted-foreground flex justify-between gap-4 ps-4"
+                    >
+                      <dt>{label}</dt>
+                      <dd className="tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
       </CardContent>
     </Card>
+  );
+};
+
+/** The tokens in one bar: cached prompt, the rest of the prompt, the completion. */
+const TokenBar = ({ totals }: { readonly totals: TokenTotals }) => {
+  const { t } = useTranslation("organization");
+  const uncached = Math.max(totals.promptTokens - totals.cachedTokens, 0);
+  const parts = [
+    {
+      key: "cached",
+      label: t("activity.cachedTokens"),
+      value: totals.cachedTokens,
+      color: "var(--chart-2)",
+    },
+    {
+      key: "uncached",
+      label: t("activity.uncachedTokens"),
+      value: uncached,
+      color: "var(--chart-1)",
+    },
+    {
+      key: "completion",
+      label: t("activity.completionTokens"),
+      value: totals.completionTokens,
+      color: "var(--chart-3)",
+    },
+  ];
+  const sum = parts.reduce((total, part) => total + part.value, 0);
+  if (sum === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="bg-muted flex h-3 w-full overflow-hidden rounded-full">
+        {parts.map((part) =>
+          part.value > 0 ? (
+            <span
+              key={part.key}
+              style={{
+                width: `${(part.value / sum) * 100}%`,
+                background: part.color,
+              }}
+            />
+          ) : null,
+        )}
+      </div>
+      <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {parts.map((part) => (
+          <li key={part.key} className="flex items-center gap-1.5">
+            <span
+              className="size-2 rounded-full"
+              style={{ background: part.color }}
+            />
+            {part.label}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 };
 
@@ -587,45 +686,78 @@ const BreakdownCard = ({
           <p className="text-muted-foreground text-sm">{empty}</p>
         )}
         {rows.length > 0 && (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{firstColumn}</TableHead>
-                <TableHead className="text-right">
-                  {t("activity.requests")}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t("activity.tokens")}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t("activity.spend")}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.key}>
-                  <TableCell>
-                    <div className="font-medium">{row.label}</div>
-                    {row.detail && (
-                      <div className="text-muted-foreground font-mono text-xs">
-                        {row.detail}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {row.requests}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {row.tokens}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {row.spend}
-                  </TableCell>
+          // a phone gets a list: the name and its spend, then requests and tokens under them
+          <ul className="divide-y sm:hidden">
+            {rows.map((row) => (
+              <li
+                key={row.key}
+                className="flex items-start justify-between gap-3 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium [overflow-wrap:anywhere]">
+                    {row.label}
+                  </div>
+                  {row.detail && (
+                    <div className="text-muted-foreground font-mono text-xs">
+                      {row.detail}
+                    </div>
+                  )}
+                  <div className="text-muted-foreground mt-1 text-xs tabular-nums">
+                    {t("activity.requestsAndTokens", {
+                      requests: row.requests,
+                      tokens: row.tokens,
+                    })}
+                  </div>
+                </div>
+                <div className="shrink-0 font-semibold tabular-nums">
+                  {row.spend}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {rows.length > 0 && (
+          <div className="hidden sm:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{firstColumn}</TableHead>
+                  <TableHead className="text-right">
+                    {t("activity.requests")}
+                  </TableHead>
+                  <TableHead className="text-right">
+                    {t("activity.tokens")}
+                  </TableHead>
+                  <TableHead className="text-right">
+                    {t("activity.spend")}
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.key}>
+                    <TableCell>
+                      <div className="font-medium">{row.label}</div>
+                      {row.detail && (
+                        <div className="text-muted-foreground font-mono text-xs">
+                          {row.detail}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {row.requests}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {row.tokens}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {row.spend}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </CardContent>
     </Card>
