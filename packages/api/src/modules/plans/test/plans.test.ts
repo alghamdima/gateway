@@ -58,6 +58,21 @@ const refusedFor = (feature: string) => ({
   code: `organization:plans.error.notInPlan.${feature}`,
 });
 
+/** Credit arriving at an account, as the ledger takes it (SPEC C3). */
+const credit = async (
+  organizationId: string,
+  amount: number,
+  kind: "top_up" | "adjustment" = "top_up",
+) => {
+  const ledger = await import("../../credits/ledger");
+  return ledger.applyEntry({
+    organizationId,
+    amount,
+    kind,
+    idempotencyKey: `credit_${organizationId}_${kind}_${amount}`,
+  });
+};
+
 describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
@@ -424,5 +439,167 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       ),
     );
     expect((await app.request("/some-organization")).status).toBe(401);
+  });
+
+  describe("changing plan from the dashboard (SPEC C3)", () => {
+    const SAR = 1_000_000;
+    const lastMove = async (organizationId: string) => {
+      const [row] = await sql`select after, changed_by from plan_change
+        where organization_id = ${organizationId} and kind = 'account_moved' order by changed_at desc, id desc limit 1`;
+      return row;
+    };
+
+    it("lets the owner or an admin choose Free, Standard or Business, never Enterprise, and records who", async () => {
+      const org = await createOrganization();
+      await expect(
+        plans.changeOwnPlan({
+          organizationId: org.id,
+          planId: "business",
+          viewer: { ...org.owner, isManager: false },
+        }),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        plans.changeOwnPlan({
+          organizationId: org.id,
+          planId: "enterprise",
+          viewer: org.owner,
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        code: "organization:plans.error.throughUs",
+      });
+
+      await plans.changeOwnPlan({
+        organizationId: org.id,
+        planId: "business",
+        viewer: org.owner,
+      });
+      expect((await plans.getAccountPlan(org.id)).id).toBe("business");
+      expect(await lastMove(org.id)).toMatchObject({
+        after: { planId: "business", source: "customer" },
+        changed_by: org.owner.userId,
+      });
+
+      // an Enterprise account is changed by staff only
+      await plans.setAccountPlan({
+        organizationId: org.id,
+        planId: "enterprise",
+        note: "contract",
+        staffId: "staff",
+      });
+      await expect(
+        plans.changeOwnPlan({
+          organizationId: org.id,
+          planId: "standard",
+          viewer: org.owner,
+        }),
+      ).rejects.toMatchObject({ code: "organization:plans.error.throughUs" });
+      expect((await plans.getAccountPlan(org.id)).change.choices).toEqual([]);
+    });
+
+    it("waits the staff-set days between changes the account makes itself", async () => {
+      const org = await createOrganization();
+      const now = new Date("2026-12-01T00:00:00Z");
+      await plans.changeOwnPlan({
+        organizationId: org.id,
+        planId: "business",
+        viewer: org.owner,
+        now,
+      });
+      await expect(
+        plans.changeOwnPlan({
+          organizationId: org.id,
+          planId: "standard",
+          viewer: org.owner,
+          now: new Date(now.getTime() + 29 * 86_400_000),
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        code: "organization:plans.error.tooSoon",
+      });
+      // a move staff make does not count
+      await plans.setAccountPlan({
+        organizationId: org.id,
+        planId: "standard",
+        note: "",
+        staffId: "staff",
+      });
+      await expect(
+        plans.changeOwnPlan({
+          organizationId: org.id,
+          planId: "business",
+          viewer: org.owner,
+          now: new Date(now.getTime() + 29 * 86_400_000),
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      await plans.changeOwnPlan({
+        organizationId: org.id,
+        planId: "business",
+        viewer: org.owner,
+        now: new Date(now.getTime() + 30 * 86_400_000 + 1),
+      });
+      expect((await plans.getAccountPlan(org.id)).id).toBe("business");
+    });
+
+    it("refuses Free while the account holds credit, whoever asks, and moves a Free account to Standard when credit arrives", async () => {
+      const org = await createOrganization();
+      await sql`update account_settings set plan_change_wait_days = 0`;
+      try {
+        await plans.changeOwnPlan({
+          organizationId: org.id,
+          planId: "free",
+          viewer: org.owner,
+        });
+        // credit arriving, by any way, moves it to Standard once
+        await credit(org.id, 10 * SAR);
+        expect((await plans.getAccountPlan(org.id)).id).toBe("standard");
+        expect(await lastMove(org.id)).toMatchObject({
+          after: {
+            planId: "standard",
+            source: "credit arrived",
+            entryKind: "top_up",
+          },
+          changed_by: null,
+        });
+        // the same entry again changes nothing
+        await credit(org.id, 10 * SAR);
+        const [counted] = await sql<
+          { moves: number }[]
+        >`select count(*)::int as moves from plan_change
+          where organization_id = ${org.id} and after->>'source' = 'credit arrived'`;
+        expect(counted?.moves).toBe(1);
+
+        await expect(
+          plans.changeOwnPlan({
+            organizationId: org.id,
+            planId: "free",
+            viewer: org.owner,
+          }),
+        ).rejects.toMatchObject({
+          status: 409,
+          code: "organization:plans.error.freeWithCredit",
+        });
+        await expect(
+          plans.setAccountPlan({
+            organizationId: org.id,
+            planId: "free",
+            note: "",
+            staffId: "staff",
+          }),
+        ).rejects.toMatchObject({ status: 409 });
+
+        // a staff adjustment into a Free account moves it too
+        const other = await createOrganization();
+        await plans.changeOwnPlan({
+          organizationId: other.id,
+          planId: "free",
+          viewer: other.owner,
+        });
+        await credit(other.id, SAR, "adjustment");
+        expect((await plans.getAccountPlan(other.id)).id).toBe("standard");
+      } finally {
+        await sql`update account_settings set plan_change_wait_days = 30`;
+      }
+    });
   });
 });

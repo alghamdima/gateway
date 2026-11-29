@@ -29,16 +29,20 @@ export interface AccountSettings {
   transferMemberTenureHours: number;
   /** Hours an organization waits after receiving a transfer before the next. */
   transferCooldownHours: number;
+  /** Days an account waits between plan changes it makes itself (SPEC C3). */
+  planChangeWaitDays: number;
 }
 
 const valuesOf = ({
   maxOwnedOrganizations,
   transferMemberTenureHours,
   transferCooldownHours,
+  planChangeWaitDays,
 }: AccountSettings): AccountSettings => ({
   maxOwnedOrganizations,
   transferMemberTenureHours,
   transferCooldownHours,
+  planChangeWaitDays,
 });
 
 const SETTINGS_ID = 1;
@@ -47,6 +51,7 @@ const columns = {
   maxOwnedOrganizations: accountSettings.maxOwnedOrganizations,
   transferMemberTenureHours: accountSettings.transferMemberTenureHours,
   transferCooldownHours: accountSettings.transferCooldownHours,
+  planChangeWaitDays: accountSettings.planChangeWaitDays,
   updatedAt: accountSettings.updatedAt,
   updatedBy: accountSettings.updatedBy,
 };

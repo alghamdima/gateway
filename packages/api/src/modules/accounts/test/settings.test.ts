@@ -53,6 +53,7 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
       maxOwnedOrganizations: 5,
       transferMemberTenureHours: 24,
       transferCooldownHours: 1,
+      planChangeWaitDays: 30,
     });
   });
 
@@ -61,6 +62,7 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
       maxOwnedOrganizations: 3,
       transferMemberTenureHours: 48,
       transferCooldownHours: 0,
+      planChangeWaitDays: 7,
       staffId: "staff",
     });
 
@@ -68,11 +70,13 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
       maxOwnedOrganizations: 5,
       transferMemberTenureHours: 24,
       transferCooldownHours: 1,
+      planChangeWaitDays: 30,
     };
     const after = {
       maxOwnedOrganizations: 3,
       transferMemberTenureHours: 48,
       transferCooldownHours: 0,
+      planChangeWaitDays: 7,
     };
     expect(change.before).toEqual(before);
     expect(change.after).toEqual(after);
@@ -98,6 +102,7 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
         maxOwnedOrganizations: 1001,
         transferMemberTenureHours: 24,
         transferCooldownHours: 1,
+        planChangeWaitDays: 30,
         staffId: "staff",
       }),
     ).rejects.toThrow(/account_settings/);

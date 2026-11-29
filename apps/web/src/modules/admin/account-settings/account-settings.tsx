@@ -2,7 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { MAX_TRANSFER_WAIT_HOURS } from "@workspace/api/schema";
+import {
+  MAX_PLAN_CHANGE_WAIT_DAYS,
+  MAX_TRANSFER_WAIT_HOURS,
+} from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import {
   Card,
@@ -30,6 +33,7 @@ const FIELDS = [
   "maxOwnedOrganizations",
   "transferMemberTenureHours",
   "transferCooldownHours",
+  "planChangeWaitDays",
 ] as const;
 
 /** How many organizations a user may own and the waits on credit transfers (ADR 0020), with their history. */
@@ -45,6 +49,7 @@ export const AccountSettings = () => {
     maxOwnedOrganizations: settings.data?.maxOwnedOrganizations ?? 0,
     transferMemberTenureHours: settings.data?.transferMemberTenureHours ?? 0,
     transferCooldownHours: settings.data?.transferCooldownHours ?? 0,
+    planChangeWaitDays: settings.data?.planChangeWaitDays ?? 0,
   };
 
   const save = useMutation({
@@ -145,6 +150,43 @@ export const AccountSettings = () => {
                   )}
                 </div>
               ))}
+            </div>
+          ) : (
+            <Skeleton className="h-24 w-full" />
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("admin:accountSettings.planChange.title")}</CardTitle>
+          <CardDescription>
+            {t("admin:accountSettings.planChange.description")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {settings.data ? (
+            <div className="flex flex-col gap-6">
+              <p className="text-xl font-semibold tabular-nums">
+                {t("admin:accountSettings.planChange.days", {
+                  count: settings.data.planChangeWaitDays,
+                })}
+              </p>
+              {canEdit && (
+                <OrganizationLimitForm
+                  id="admin-account-settings-plan-change-wait"
+                  value={settings.data.planChangeWaitDays}
+                  label={t("admin:accountSettings.planChange.label")}
+                  max={MAX_PLAN_CHANGE_WAIT_DAYS}
+                  invalidMessage={t("admin:accountSettings.planChange.invalid")}
+                  description={t("admin:accountSettings.planChange.help")}
+                  onSave={(value) =>
+                    save.mutateAsync({
+                      ...current,
+                      planChangeWaitDays: value ?? 0,
+                    })
+                  }
+                />
+              )}
             </div>
           ) : (
             <Skeleton className="h-24 w-full" />

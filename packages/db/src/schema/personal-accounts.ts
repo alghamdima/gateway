@@ -55,6 +55,8 @@ export const MAX_OWNED_ORGANIZATIONS_CEILING = 1000;
 
 /** A ceiling against a typo: one year. */
 export const MAX_TRANSFER_WAIT_HOURS = 8760;
+/** A ceiling against a typo on the wait between plan changes (SPEC C3). */
+export const MAX_PLAN_CHANGE_WAIT_DAYS = 365;
 
 /**
  * What staff set about accounts (ADR 0020, SPEC rule 6). A single row
@@ -77,11 +79,22 @@ export const accountSettings = pgTable(
     transferMemberTenureHours: integer().notNull().default(24),
     /** How long after receiving a transfer an organization waits for the next, in hours; 0: no wait. */
     transferCooldownHours: integer().notNull().default(1),
+    /**
+     * Days an account waits between plan changes it makes itself (SPEC C3,
+     * owner 2026-11-29), so a lower fee cannot be had by switching plan just
+     * to top up; 0: no wait. A move staff make, or the move to Standard with
+     * a Free account's first credit, does not count.
+     */
+    planChangeWaitDays: integer().notNull().default(30),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedBy: text(),
   },
   (t) => [
     check("account_settings_single_row", sql`${t.id} = 1`),
+    check(
+      "account_settings_plan_change_wait_range",
+      sql`${t.planChangeWaitDays} between 0 and ${sql.raw(String(MAX_PLAN_CHANGE_WAIT_DAYS))}`,
+    ),
     check(
       "account_settings_transfer_waits_range",
       sql`${t.transferMemberTenureHours} between 0 and ${sql.raw(String(MAX_TRANSFER_WAIT_HOURS))} and ${t.transferCooldownHours} between 0 and ${sql.raw(String(MAX_TRANSFER_WAIT_HOURS))}`,

@@ -40,6 +40,9 @@ export const updatePlanSchema = z.object({
 
 export const setStartingPlanSchema = z.object({ planId: planIdSchema });
 
+/** The plan an account chooses itself (SPEC C3); the module refuses Enterprise. */
+export const changeOwnPlanSchema = z.object({ planId: planIdSchema });
+
 export const setAccountPlanSchema = z.object({
   planId: planIdSchema,
   note: z.string().trim().max(MAX_PLAN_NOTE_LENGTH),

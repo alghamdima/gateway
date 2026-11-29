@@ -828,7 +828,8 @@
       "fields": {
         "maxOwnedOrganizations": "Organizations per user",
         "transferMemberTenureHours": "New member waits (hours)",
-        "transferCooldownHours": "Between transfers (hours)"
+        "transferCooldownHours": "Between transfers (hours)",
+        "planChangeWaitDays": "Days between plan changes"
       }
     },
     "user": {
@@ -853,6 +854,15 @@
         "label": "Between two transfers",
         "help": "How long an organization waits after receiving a transfer before it can receive the next. 0: no wait."
       }
+    },
+    "planChange": {
+      "title": "Changing plan",
+      "description": "How long an account waits between plan changes it makes itself, so a lower top-up fee cannot be had by switching plan just to top up. A move you make here, and the move to Standard with a Free account's first credit, do not count.",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "label": "Days between plan changes",
+      "help": "0: an account may change plan at any time.",
+      "invalid": "Use a whole number of days from 0 to 365."
     }
   },
   "catalogSettings": {

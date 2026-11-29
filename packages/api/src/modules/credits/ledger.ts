@@ -1,8 +1,10 @@
 import { and, desc, eq, isNull, sql } from "@workspace/db";
 import {
+  accountPlan,
   creditAccount,
   creditLedgerEntry,
   creditReservation,
+  planChange,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -139,6 +141,37 @@ export const applyEntryIn = async (
 
   if (!account) {
     throw new Error("credit_account upsert returned no row");
+  }
+
+  // the Free plan holds no credit (SPEC C3, owner 2026-11-29): credit arriving, by any way,
+  // moves the account to Standard in the same transaction, once (the entry is new)
+  if (input.amount > 0) {
+    const [moved] = await tx
+      .update(accountPlan)
+      .set({ planId: "standard", updatedAt: new Date(), updatedBy: null })
+      .where(
+        and(
+          eq(accountPlan.organizationId, input.organizationId),
+          eq(accountPlan.planId, "free"),
+        ),
+      )
+      .returning({ note: accountPlan.note });
+    if (moved) {
+      await tx.insert(planChange).values({
+        kind: "account_moved",
+        planId: "standard",
+        organizationId: input.organizationId,
+        before: { planId: "free", note: moved.note },
+        after: {
+          planId: "standard",
+          note: moved.note,
+          source: "credit arrived",
+          entryKind: input.kind,
+          entryId: inserted.id,
+        },
+        changedBy: null,
+      });
+    }
   }
 
   return {

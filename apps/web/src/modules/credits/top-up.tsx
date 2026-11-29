@@ -27,6 +27,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 
 import { api } from "~/lib/api/client";
 import { formatMicroSar, MICRO_SAR, sarToMicroSar } from "~/modules/keys/money";
+import { usePlan } from "~/modules/plans/use-plan";
 
 import type { InferResponseType } from "hono/client";
 
@@ -104,6 +105,8 @@ interface TopUpFormProps {
 
 const TopUpForm = ({ organizationId, options }: TopUpFormProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
+  // a Free account moves to Standard with its first credit (SPEC C3): said before paying
+  const { plan } = usePlan(organizationId);
   const presetsUsd = options.presetsMicroSar.map((preset) =>
     String(preset / MICRO_SAR),
   );
@@ -202,6 +205,17 @@ const TopUpForm = ({ organizationId, options }: TopUpFormProps) => {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        {plan?.id === "free" && (
+          <Alert>
+            <Icons.Info />
+            <AlertTitle>
+              {t("organization:credits.topUp.freePlan.title")}
+            </AlertTitle>
+            <AlertDescription>
+              {t("organization:credits.topUp.freePlan.description")}
+            </AlertDescription>
+          </Alert>
+        )}
         <div className="flex flex-wrap items-end gap-4">
           <Field data-invalid={amount === null} className="w-48">
             <FieldLabel htmlFor="top-up-amount">

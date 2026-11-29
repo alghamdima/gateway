@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, sql } from "@workspace/db";
 import {
   accountPlan,
+  accountSettings,
+  creditAccount,
   PLAN_FEATURES,
   plan,
   planChange,
@@ -55,6 +57,143 @@ export const listPlans = async () => {
   });
 };
 
+/** The plans an account may choose itself (SPEC C3, owner 2026-11-29); Enterprise is through us. */
+export const SELF_SERVE_PLANS = [
+  "free",
+  "standard",
+  "business",
+] as const satisfies readonly PlanId[];
+
+const DAY_MS = 86_400_000;
+
+const planError = (status: HttpStatusCode, reason: string, message?: string) =>
+  new HttpException(status, {
+    code: `organization:plans.error.${reason}`,
+    ...(message ? { message } : {}),
+  });
+
+type PlansTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * The Free plan holds no credit (owner, 2026-11-29): any credit arriving moves
+ * an account to Standard, so a move to Free while it holds some is refused,
+ * whoever asks.
+ */
+const refuseFreeWithCredit = async (
+  tx: PlansTransaction,
+  organizationId: string,
+  planId: PlanId,
+) => {
+  if (planId !== "free") return;
+  const [account] = await tx
+    .select({ balance: creditAccount.balance })
+    .from(creditAccount)
+    .where(eq(creditAccount.organizationId, organizationId));
+  if ((account?.balance ?? 0) > 0) {
+    throw planError(HttpStatusCode.CONFLICT, "freeWithCredit");
+  }
+};
+
+/** When the account may next change plan itself: after the wait since its last own change. */
+const nextOwnChangeAt = async (
+  tx: Pick<typeof db, "select">,
+  organizationId: string,
+) => {
+  const [[settings], [last]] = await Promise.all([
+    tx
+      .select({ waitDays: accountSettings.planChangeWaitDays })
+      .from(accountSettings),
+    tx
+      .select({ changedAt: planChange.changedAt })
+      .from(planChange)
+      .where(
+        and(
+          eq(planChange.organizationId, organizationId),
+          eq(planChange.kind, "account_moved"),
+          sql`${planChange.after}->>'source' = 'customer'`,
+        ),
+      )
+      .orderBy(desc(planChange.changedAt))
+      .limit(1),
+  ]);
+  const waitDays = settings?.waitDays ?? 0;
+  return {
+    waitDays,
+    nextAt:
+      last && waitDays > 0
+        ? new Date(last.changedAt.getTime() + waitDays * DAY_MS)
+        : null,
+  };
+};
+
+/**
+ * The owner or an admin changes the account's plan (SPEC C3, PLANS-07): to
+ * Free, Standard or Business, never to or from Enterprise, which is through
+ * us; not again before the staff-set wait since the last change it made; and
+ * not to Free while it holds credit. Recorded with who made it.
+ */
+export const changeOwnPlan = async ({
+  organizationId,
+  planId,
+  viewer,
+  now = new Date(),
+}: {
+  organizationId: string;
+  planId: PlanId;
+  viewer: { userId: string; isManager: boolean };
+  now?: Date;
+}) => {
+  if (!viewer.isManager) {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: "error.forbidden",
+    });
+  }
+  if (!(SELF_SERVE_PLANS as readonly PlanId[]).includes(planId)) {
+    throw planError(HttpStatusCode.FORBIDDEN, "throughUs");
+  }
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(accountPlan)
+      .where(eq(accountPlan.organizationId, organizationId))
+      .for("update");
+    if (!current) {
+      throw notFound();
+    }
+    if (current.planId === "enterprise") {
+      throw planError(HttpStatusCode.FORBIDDEN, "throughUs");
+    }
+    if (current.planId === planId) {
+      return { before: { planId }, after: { planId } };
+    }
+    const { nextAt } = await nextOwnChangeAt(tx, organizationId);
+    if (nextAt && nextAt.getTime() > now.getTime()) {
+      throw planError(
+        HttpStatusCode.CONFLICT,
+        "tooSoon",
+        `The plan can be changed again from ${nextAt.toISOString()}.`,
+      );
+    }
+    await refuseFreeWithCredit(tx, organizationId, planId);
+    const before = { planId: current.planId, note: current.note };
+    const after = { planId, note: current.note, source: "customer" };
+    await tx
+      .update(accountPlan)
+      .set({ planId, updatedAt: now, updatedBy: viewer.userId })
+      .where(eq(accountPlan.organizationId, organizationId));
+    await record(tx, {
+      kind: "account_moved",
+      planId,
+      organizationId,
+      before,
+      after,
+      changedBy: viewer.userId,
+      changedAt: now,
+    });
+    return { before, after };
+  });
+};
+
 /** The plan an account is on, with what it includes and the plans that include each feature. */
 export const getAccountPlan = async (organizationId: string) => {
   const [row] = await db
@@ -70,12 +209,32 @@ export const getAccountPlan = async (organizationId: string) => {
   if (!current) {
     throw new Error(`plan ${row.planId} does not exist`);
   }
+  const change = await nextOwnChangeAt(db, organizationId);
   return {
     id: current.id,
     name: current.name,
     description: current.description,
     features: current.features,
     note: row.note,
+    /** Changing plan itself (SPEC C3): which it may choose, the wait, and from when it may next change. */
+    change: {
+      choices: current.id === "enterprise" ? [] : [...SELF_SERVE_PLANS],
+      waitDays: change.waitDays,
+      nextAt:
+        change.nextAt && change.nextAt.getTime() > Date.now()
+          ? change.nextAt
+          : null,
+    },
+    /** Each plan's name, fee and workspace limit, for the choice. */
+    plans: plans.map(
+      ({ id, name, topupFeeBps, topupFeeMinMicroSar, maxWorkspaces }) => ({
+        id,
+        name,
+        topupFeeBps,
+        topupFeeMinMicroSar,
+        maxWorkspaces,
+      }),
+    ),
     /** For a locked feature: the plans that include it, cheapest first. */
     includedIn: Object.fromEntries(
       PLAN_FEATURES.map((feature) => [
@@ -134,9 +293,12 @@ const record = (
     before?: Record<string, unknown>;
     after?: Record<string, unknown>;
     changedBy: string;
+    /** Defaults to the database's now. */
+    changedAt?: Date;
   },
 ) =>
   tx.insert(planChange).values({
+    ...(change.changedAt ? { changedAt: change.changedAt } : {}),
     kind: change.kind,
     planId: change.planId ?? null,
     organizationId: change.organizationId ?? null,
@@ -300,6 +462,7 @@ export const setAccountPlan = async ({
     if (!current || !target) {
       throw notFound();
     }
+    await refuseFreeWithCredit(tx, organizationId, planId);
     const before = { planId: current.planId, note: current.note };
     const after = { planId, note };
     await tx
