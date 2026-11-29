@@ -3,6 +3,7 @@ import {
   accountPlan,
   accountSettings,
   creditAccount,
+  enterpriseTerms,
   PLAN_FEATURES,
   plan,
   planChange,
@@ -557,3 +558,60 @@ export const getPlanComparison = async () => {
     offered,
   };
 };
+
+export interface EnterpriseTerms {
+  paymentTerms: string;
+  supportContact: string;
+  serviceLevel: string;
+  notes: string;
+}
+
+const EMPTY_TERMS: EnterpriseTerms = {
+  paymentTerms: "",
+  supportContact: "",
+  serviceLevel: "",
+  notes: "",
+};
+
+/** An account's Enterprise terms as agreed (PLANS-08); empty until staff record them. */
+export const getEnterpriseTerms = async (organizationId: string) => {
+  const [row] = await db
+    .select({
+      paymentTerms: enterpriseTerms.paymentTerms,
+      supportContact: enterpriseTerms.supportContact,
+      serviceLevel: enterpriseTerms.serviceLevel,
+      notes: enterpriseTerms.notes,
+      updatedAt: enterpriseTerms.updatedAt,
+      updatedBy: enterpriseTerms.updatedBy,
+    })
+    .from(enterpriseTerms)
+    .where(eq(enterpriseTerms.organizationId, organizationId));
+  return row ?? { ...EMPTY_TERMS, updatedAt: null, updatedBy: null };
+};
+
+/** Staff record an account's terms; returns before and after for the audit log. */
+export const setEnterpriseTerms = async ({
+  organizationId,
+  staffId,
+  ...terms
+}: EnterpriseTerms & { organizationId: string; staffId: string }) =>
+  db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({
+        paymentTerms: enterpriseTerms.paymentTerms,
+        supportContact: enterpriseTerms.supportContact,
+        serviceLevel: enterpriseTerms.serviceLevel,
+        notes: enterpriseTerms.notes,
+      })
+      .from(enterpriseTerms)
+      .where(eq(enterpriseTerms.organizationId, organizationId))
+      .for("update");
+    await tx
+      .insert(enterpriseTerms)
+      .values({ organizationId, ...terms, updatedBy: staffId })
+      .onConflictDoUpdate({
+        target: enterpriseTerms.organizationId,
+        set: { ...terms, updatedAt: new Date(), updatedBy: staffId },
+      });
+    return { before: current ?? EMPTY_TERMS, after: terms };
+  });

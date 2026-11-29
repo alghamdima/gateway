@@ -222,6 +222,18 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     needs: { organizations: ["update"] },
     audit: { action: "plan.account", target: "organization" },
   },
+  // an Enterprise account's terms as agreed (SPEC C3, PLANS-08)
+  {
+    method: "GET",
+    path: new RegExp(`^/plans/accounts/${ID}/terms$`),
+    needs: { organizations: ["read"] },
+  },
+  {
+    method: "PUT",
+    path: new RegExp(`^/plans/accounts/${ID}/terms$`),
+    needs: { organizations: ["update"] },
+    audit: { action: "plan.enterprise-terms", target: "organization" },
+  },
   {
     method: "PUT",
     path: /^\/plans\/starting$/,
@@ -481,7 +493,10 @@ export const auditTarget = (path: string) => {
     // /plans/standard is plan standard, /plans/accounts/o1 is account o1
     segments[0] === "plans"
   ) {
-    return segments.at(-1);
+    // /plans/accounts/o1/terms is about account o1 too
+    return segments[0] === "plans" && segments[1] === "accounts"
+      ? segments[2]
+      : segments.at(-1);
   }
   // /providers/accounts/openai/keys/k1 is about provider openai
   return segments[0] === "providers" && segments[1] === "accounts"

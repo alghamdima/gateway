@@ -1,6 +1,8 @@
 import * as z from "zod";
 
 import {
+  MAX_ENTERPRISE_NOTES_LENGTH,
+  MAX_ENTERPRISE_TERM_LENGTH,
   MAX_PLAN_DESCRIPTION_LENGTH,
   MAX_PLAN_NAME_LENGTH,
   MAX_PLAN_NOTE_LENGTH,
@@ -46,4 +48,12 @@ export const changeOwnPlanSchema = z.object({ planId: planIdSchema });
 export const setAccountPlanSchema = z.object({
   planId: planIdSchema,
   note: z.string().trim().max(MAX_PLAN_NOTE_LENGTH),
+});
+
+/** An Enterprise account's terms as agreed (SPEC C3, PLANS-08). */
+export const enterpriseTermsSchema = z.object({
+  paymentTerms: z.string().trim().max(MAX_ENTERPRISE_TERM_LENGTH),
+  supportContact: z.string().trim().max(MAX_ENTERPRISE_TERM_LENGTH),
+  serviceLevel: z.string().trim().max(MAX_ENTERPRISE_TERM_LENGTH),
+  notes: z.string().trim().max(MAX_ENTERPRISE_NOTES_LENGTH),
 });

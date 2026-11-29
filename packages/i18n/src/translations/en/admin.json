@@ -1151,6 +1151,15 @@
     "feeMinimum": "Minimum fee (SAR)",
     "maxWorkspaces": "Workspaces",
     "platformDefault": "Platform default",
-    "noLimit": "No limit"
+    "noLimit": "No limit",
+    "terms": {
+      "title": "Enterprise terms",
+      "description": "What was agreed with this customer. Its top-up fee and rate limit are set in their own cards on this page; invoicing comes later.",
+      "paymentTerms": "Payment terms",
+      "supportContact": "Support contact",
+      "serviceLevel": "Service level (SLA)",
+      "notes": "Notes",
+      "saved": "Terms saved."
+    }
   }
 }

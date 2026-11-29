@@ -442,6 +442,13 @@
       "when": 1795964490543,
       "tag": "0062_plan_change_wait",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795965227406,
+      "tag": "0063_enterprise_terms",
+      "breakpoints": true
     }
   ]
 }

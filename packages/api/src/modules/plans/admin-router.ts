@@ -3,6 +3,7 @@ import * as z from "zod";
 
 import { validate } from "../../middleware";
 import {
+  enterpriseTermsSchema,
   planIdSchema,
   setAccountPlanSchema,
   setStartingPlanSchema,
@@ -15,6 +16,8 @@ import {
   setAccountPlan,
   setStartingPlan,
   updatePlan,
+  getEnterpriseTerms,
+  setEnterpriseTerms,
 } from "./plans";
 
 import type { AuditChange } from "../admin/access-middleware";
@@ -57,6 +60,23 @@ export const plansAdminRouter = new Hono<{
     validate("json", setAccountPlanSchema),
     async (c) => {
       const change = await setAccountPlan({
+        organizationId: c.req.param("organizationId"),
+        ...c.req.valid("json"),
+        staffId: c.var.user.id,
+      });
+      c.set("auditChange", change);
+      return c.json(change.after);
+    },
+  )
+  // an Enterprise account's terms (PLANS-08)
+  .get("/accounts/:organizationId/terms", async (c) =>
+    c.json(await getEnterpriseTerms(c.req.param("organizationId"))),
+  )
+  .put(
+    "/accounts/:organizationId/terms",
+    validate("json", enterpriseTermsSchema),
+    async (c) => {
+      const change = await setEnterpriseTerms({
         organizationId: c.req.param("organizationId"),
         ...c.req.valid("json"),
         staffId: c.var.user.id,

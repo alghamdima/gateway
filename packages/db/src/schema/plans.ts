@@ -190,3 +190,37 @@ export const planChange = pgTable(
 );
 
 export type SelectPlan = typeof plan.$inferSelect;
+
+export const MAX_ENTERPRISE_TERM_LENGTH = 500;
+export const MAX_ENTERPRISE_NOTES_LENGTH = 2000;
+
+/**
+ * An Enterprise account's terms as agreed with us (SPEC C3, PLANS-08; owner
+ * 2026-11-29): how it pays, who supports it, the service level, and notes.
+ * Recorded by staff on the organization's admin page, each change in the
+ * audit log with before and after; the fee and rate limits are the
+ * organization's own (ADMIN-24, its rate limit), and invoicing is BILL-05.
+ */
+export const enterpriseTerms = pgTable(
+  "enterprise_terms",
+  {
+    organizationId: text()
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    paymentTerms: text().notNull().default(""),
+    supportContact: text().notNull().default(""),
+    serviceLevel: text().notNull().default(""),
+    notes: text().notNull().default(""),
+    updatedAt: at().notNull().defaultNow(),
+    updatedBy: text(),
+  },
+  (t) => [
+    check(
+      "enterprise_terms_lengths",
+      sql`char_length(${t.paymentTerms}) <= ${sql.raw(String(MAX_ENTERPRISE_TERM_LENGTH))}
+        and char_length(${t.supportContact}) <= ${sql.raw(String(MAX_ENTERPRISE_TERM_LENGTH))}
+        and char_length(${t.serviceLevel}) <= ${sql.raw(String(MAX_ENTERPRISE_TERM_LENGTH))}
+        and char_length(${t.notes}) <= ${sql.raw(String(MAX_ENTERPRISE_NOTES_LENGTH))}`,
+    ),
+  ],
+);

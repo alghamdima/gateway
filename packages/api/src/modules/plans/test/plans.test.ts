@@ -602,4 +602,35 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       }
     });
   });
+
+  it("records an Enterprise account's terms, with before and after (PLANS-08)", async () => {
+    const org = await createOrganization();
+    expect(await plans.getEnterpriseTerms(org.id)).toMatchObject({
+      paymentTerms: "",
+      updatedAt: null,
+    });
+    const first = await plans.setEnterpriseTerms({
+      organizationId: org.id,
+      paymentTerms: "Invoice, net 30",
+      supportContact: "Dedicated: support@example.com",
+      serviceLevel: "99.9% monthly",
+      notes: "",
+      staffId: "staff",
+    });
+    expect(first.before).toMatchObject({ paymentTerms: "" });
+    const second = await plans.setEnterpriseTerms({
+      organizationId: org.id,
+      paymentTerms: "Invoice, net 45",
+      supportContact: "Dedicated: support@example.com",
+      serviceLevel: "99.9% monthly",
+      notes: "Renewed",
+      staffId: "staff",
+    });
+    expect(second.before).toMatchObject({ paymentTerms: "Invoice, net 30" });
+    expect(await plans.getEnterpriseTerms(org.id)).toMatchObject({
+      paymentTerms: "Invoice, net 45",
+      notes: "Renewed",
+      updatedBy: "staff",
+    });
+  });
 });

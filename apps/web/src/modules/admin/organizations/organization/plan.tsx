@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@workspace/ui-web/select";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { api } from "~/lib/api/client";
@@ -118,7 +119,108 @@ export const OrganizationPlan = ({
       {plan.note && (
         <p className="text-muted-foreground text-sm">“{plan.note}”</p>
       )}
+      {plan.id === "enterprise" && (
+        <EnterpriseTerms
+          organizationId={organizationId}
+          canUpdate={canUpdate}
+        />
+      )}
       <PlanHistory changes={changes} plans={plans} />
+    </div>
+  );
+};
+
+const TERM_FIELDS = ["paymentTerms", "supportContact", "serviceLevel"] as const;
+
+/** An Enterprise account's terms as agreed (SPEC C3, PLANS-08); each save is in the audit log. */
+const EnterpriseTerms = ({
+  organizationId,
+  canUpdate,
+}: {
+  readonly organizationId: string;
+  readonly canUpdate: boolean;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const queryClient = useQueryClient();
+  const queryKey = ["admin", "plans", "accounts", organizationId, "terms"];
+  const terms = useQuery({
+    queryKey,
+    queryFn: () =>
+      handle(api.admin.plans.accounts[":organizationId"].terms.$get)({
+        param: { organizationId },
+      }),
+  });
+  const [draft, setDraft] = useState<{
+    paymentTerms: string;
+    supportContact: string;
+    serviceLevel: string;
+    notes: string;
+  } | null>(null);
+  const save = useMutation({
+    mutationFn: (json: NonNullable<typeof draft>) =>
+      handle(api.admin.plans.accounts[":organizationId"].terms.$put)({
+        param: { organizationId },
+        json,
+      }),
+    onSuccess: async () => {
+      setDraft(null);
+      await queryClient.invalidateQueries({ queryKey });
+      toast.add({ title: t("admin:plans.terms.saved"), type: "success" });
+    },
+  });
+  if (!terms.data) {
+    return <Skeleton className="h-32 w-full" />;
+  }
+  const values = draft ?? {
+    paymentTerms: terms.data.paymentTerms,
+    supportContact: terms.data.supportContact,
+    serviceLevel: terms.data.serviceLevel,
+    notes: terms.data.notes,
+  };
+  return (
+    <div className="space-y-3 rounded-lg border p-4">
+      <p className="text-sm font-medium">{t("admin:plans.terms.title")}</p>
+      <p className="text-muted-foreground text-xs">
+        {t("admin:plans.terms.description")}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {TERM_FIELDS.map((field) => (
+          <Field key={field}>
+            <FieldLabel htmlFor={`admin-terms-${field}`}>
+              {t(`admin:plans.terms.${field}`)}
+            </FieldLabel>
+            <Input
+              id={`admin-terms-${field}`}
+              value={values[field]}
+              maxLength={500}
+              disabled={!canUpdate}
+              onChange={(event) =>
+                setDraft({ ...values, [field]: event.target.value })
+              }
+            />
+          </Field>
+        ))}
+      </div>
+      <Field>
+        <FieldLabel htmlFor="admin-terms-notes">
+          {t("admin:plans.terms.notes")}
+        </FieldLabel>
+        <Textarea
+          id="admin-terms-notes"
+          rows={3}
+          maxLength={2000}
+          value={values.notes}
+          disabled={!canUpdate}
+          onChange={(event) =>
+            setDraft({ ...values, notes: event.target.value })
+          }
+        />
+      </Field>
+      {canUpdate && draft !== null && (
+        <Button disabled={save.isPending} onClick={() => save.mutate(values)}>
+          {t("save")}
+        </Button>
+      )}
     </div>
   );
 };

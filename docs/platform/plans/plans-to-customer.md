@@ -1,6 +1,6 @@
 # Plan: plans to the customer (SPEC C3)
 
-Status: **approved 2026-11-29**, building.
+Status: **done 2026-11-29**.
 
 SPEC rows: PLANS-02 (fee by plan), PLANS-03 (the free plan), PLANS-04 (workspace limit by plan), PLANS-07 (upgrade from the dashboard), PLANS-08 (Enterprise terms); CAT-14 (free models) with them, since the free plan needs it.
 
@@ -44,6 +44,14 @@ SPEC rows: PLANS-02 (fee by plan), PLANS-03 (the free plan), PLANS-04 (workspace
 2. Free models and the daily limit (M): the plugin's counter, race-tested; catalog badge and filter.
 3. Changing plan (M).
 4. Enterprise terms (S).
+
+## What came up while building
+
+- The workspace limit counts Default (Free 1 means Default only), and the wait between plan changes counts only the customer's own changes: a staff move and the move to Standard with a Free account's first credit do not.
+- A zero-cost request used to be served with no limit; now a model at price 0 without the free mark is refused (`model_priced_zero`), so a mistyped price never gives a model away.
+- What has been bought for the 1,000 free limit is kept on `credit_account.bought_micro_sar` by a ledger trigger (paid top-ups net of refunds), so the plugin reads one row per free request.
+- Each free attempt counts, a fallback to a free model included, and a failed one is not given back.
+- Not seen live on staging: top-ups (Stripe is off there), so the move to Standard with a first top-up and the plan fee on a quote are proved by tests only. No model is marked free on staging yet.
 
 ## Always / Never
 
