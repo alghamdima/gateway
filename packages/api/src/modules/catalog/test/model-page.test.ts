@@ -76,14 +76,18 @@ describe.skipIf(!adminUrl)("the model page", () => {
     new Date(now.getTime() - days * DAY_MS).toISOString().slice(0, 10);
 
   const gateway = {
-    listModels: async (): Promise<GatewayModel[]> => [
+    listProviderKeys: async () => [
+      { id: "k1", name: "k1", provider: "openai", isEnabled: true },
+    ],
+    // as the gateway does: which keys serve a model is said only when keys are named
+    listModels: async (keyIds?: string[]): Promise<GatewayModel[]> => [
       {
         name: "gpt-page",
         provider: "openai",
         input_cost_per_token: 0.000002,
         output_cost_per_token: 0.000008,
         created: 1,
-        accessible_by_keys: ["k1"],
+        ...(keyIds?.includes("k1") ? { accessible_by_keys: ["k1"] } : {}),
       } as GatewayModel,
     ],
   } as Partial<GatewayClient> as GatewayClient;
@@ -340,5 +344,30 @@ describe.skipIf(!adminUrl)("the model page", () => {
     // they go with the user
     await sql`delete from "user" where id = 'pin_user'`;
     expect(await listPins("pin_user")).toEqual([]);
+  });
+
+  it("counts each model's access at the organization's layer with the gateway's allowlist (SPEC ORG-07)", async () => {
+    const policy = await import("../../data-policy/policy");
+    await sql`insert into organization (id, name, slug, created_at) values ('org_access', 'A', 'org-access', now())`;
+    // an open policy reaches every model
+    expect(await policy.modelAccessCounts("org_access", gateway)).toEqual({
+      available: 1,
+      partial: 0,
+      unavailable: 0,
+    });
+    // the model's one endpoint is in the EU: a policy for the US leaves it out
+    await sql`insert into organization_data_policy (organization_id, allowed_regions, updated_by)
+      values ('org_access', '{us}', 'staff')`;
+    expect(await policy.modelAccessCounts("org_access", gateway)).toEqual({
+      available: 0,
+      partial: 0,
+      unavailable: 1,
+    });
+    await sql`update organization_data_policy set allowed_regions = '{eu}' where organization_id = 'org_access'`;
+    expect(await policy.modelAccessCounts("org_access", gateway)).toEqual({
+      available: 1,
+      partial: 0,
+      unavailable: 0,
+    });
   });
 });

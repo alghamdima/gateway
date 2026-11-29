@@ -105,8 +105,14 @@ const listOffered = async (
   if (allowedKeys?.size === 0) {
     return { models: [], keysById: new Map() };
   }
+  // the gateway says which keys serve each model only when asked about named keys
+  // (`accessible_by_keys`); with no restriction, every key it holds is named, so our own pages
+  // (data terms per endpoint, model access) can tell. A provider with no key keeps all its models.
+  const askedKeys = allowedKeys
+    ? [...allowedKeys]
+    : (await gateway.listProviderKeys()).map((key) => key.id);
   const [listed, settings, prices, published] = await Promise.all([
-    gateway.listModels(allowedKeys && [...allowedKeys]),
+    gateway.listModels(askedKeys),
     getPricingSettings(),
     currentProviderPrices(),
     getPublishedByPair(),

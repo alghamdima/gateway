@@ -44,6 +44,7 @@ SPEC rows: ORG-15 (budgets per member; per workspace was built in B2), ORG-06 (m
 ## What came up while building
 
 - Member budgets are a plan feature (`memberBudgets`), on exactly where workspace budgets are: every business value is staff's (SPEC rule 6). Not asked up front; staff change it at /admin/plans.
+- The gateway says which keys serve each model only when the request names keys. With an open policy the control plane named none, so every model's key list was empty: the model access count called every model unavailable, and the catalog list's region, zero retention and no training filters (stage 9 of the model page) matched nothing on staging. Fixed at the source: the model list always names every provider key (`v1/models.ts`), and the catalog test's fake gateway now answers as the gateway does, so this cannot return unnoticed.
 - The ledger is append-only, so charges written before migration 0056 were not given a member: they stay attributed through their key while it exists, and a member budget counts from 0056 on.
 
 ## Always / Never

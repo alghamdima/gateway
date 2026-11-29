@@ -57,7 +57,8 @@ export const fakeGateway = (): FakeGateway => {
       getGenerationSummary: notUsed,
       getAttempts: notUsed,
       listModels: async () => state.models,
-      listProviderKeys: notUsed,
+      // the public model list names every key to learn which serve each model; this gateway holds none
+      listProviderKeys: async () => [],
       listProviders: notUsed,
       createProvider: notUsed,
       deleteProvider: notUsed,
