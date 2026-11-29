@@ -375,7 +375,8 @@
       "higherLimits": "Higher limits on request",
       "providerLimits": "The provider's limits",
       "dedicatedSupport": "A dedicated team",
-      "contactForm": "Contact form"
+      "contactForm": "Contact form",
+      "upToWorkspaces": "Up to {{count}}, Default included"
     },
     "faq": {
       "title": "Questions",

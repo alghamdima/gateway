@@ -1,7 +1,9 @@
 import { desc, eq } from "@workspace/db";
 import {
+  accountPlan,
   organization,
   organizationTopupFee,
+  plan,
   pricingChange,
   user,
 } from "@workspace/db/schema";
@@ -12,7 +14,11 @@ import { HttpException } from "@workspace/shared/utils";
 import { resolveTopupFee } from "./fee";
 import { getPricingSettings } from "./pricing";
 
-import type { EffectiveTopupFee, TopupFeeRates } from "./fee";
+import type {
+  EffectiveTopupFee,
+  PlanTopupFeeRates,
+  TopupFeeRates,
+} from "./fee";
 
 /**
  * A top-up fee for one organization, set by staff (ADMIN-24). Which fee a
@@ -33,9 +39,11 @@ export interface OrganizationTopupFee {
   updatedBy: string;
 }
 
-/** What the admin card shows: the default, the organization's fee, and what applies now. */
+/** What the admin card shows: the default, the plan's fee, the organization's fee, and what applies now. */
 export interface OrganizationTopupFeeView {
   default: TopupFeeRates;
+  /** The account's plan and its fee (PLANS-02); a Free account pays Standard's, as its top-up moves it there. */
+  plan: { planId: string; fee: PlanTopupFeeRates };
   override: OrganizationTopupFee | null;
   effective: EffectiveTopupFee;
 }
@@ -62,33 +70,57 @@ const findOverride = async (
   return row ?? null;
 };
 
+/**
+ * The plan whose fee a top-up of this organization pays (PLANS-02): its own,
+ * except that a Free account pays Standard's, since its first top-up moves it
+ * to Standard (owner, 2026-11-29).
+ */
+const planFeeOf = async (organizationId: string) => {
+  const [row] = await db
+    .select({ planId: accountPlan.planId })
+    .from(accountPlan)
+    .where(eq(accountPlan.organizationId, organizationId));
+  const planId = !row || row.planId === "free" ? "standard" : row.planId;
+  const [rates] = await db
+    .select({
+      feeBps: plan.topupFeeBps,
+      feeMinMicroSar: plan.topupFeeMinMicroSar,
+    })
+    .from(plan)
+    .where(eq(plan.id, planId));
+  return { planId, fee: rates ?? { feeBps: null, feeMinMicroSar: null } };
+};
+
 /** The fee a top-up of this organization pays at `at`, and where it came from. */
 export const getEffectiveTopupFee = async (
   organizationId: string,
   at: Date = new Date(),
 ): Promise<EffectiveTopupFee> => {
-  const [settings, override] = await Promise.all([
+  const [settings, override, planFee] = await Promise.all([
     getPricingSettings(),
     findOverride(organizationId),
+    planFeeOf(organizationId),
   ]);
-  return resolveTopupFee(settings, override, at);
+  return resolveTopupFee(settings, override, at, planFee.fee);
 };
 
 export const getOrganizationTopupFee = async (
   organizationId: string,
   at: Date = new Date(),
 ): Promise<OrganizationTopupFeeView> => {
-  const [settings, override] = await Promise.all([
+  const [settings, override, planFee] = await Promise.all([
     getPricingSettings(),
     findOverride(organizationId),
+    planFeeOf(organizationId),
   ]);
   return {
     default: {
       topupFeeBps: settings.topupFeeBps,
       topupFeeMinMicroSar: settings.topupFeeMinMicroSar,
     },
+    plan: planFee,
     override,
-    effective: resolveTopupFee(settings, override, at),
+    effective: resolveTopupFee(settings, override, at, planFee.fee),
   };
 };
 

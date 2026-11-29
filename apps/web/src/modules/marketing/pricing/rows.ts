@@ -21,6 +21,7 @@ export interface CellText {
     | "freeProviders"
     | "addOn"
     | "moreWorkspaces"
+    | "upToWorkspaces"
     | "defaultOnly"
     | "invoicing"
     | "card"
@@ -93,9 +94,13 @@ const ENTERPRISE: readonly PlanId[] = ["enterprise"];
  * rows of OpenRouter's page). A row for something built reads what staff set
  * (each plan's features, the fee, what is on offer); a row for something not
  * built yet says so, on the plans the spec gives it, so the page promises
- * nothing the product does not do. `fee` is the fee already formatted.
+ * nothing the product does not do. `formatFee` writes a plan's fee
+ * (PLANS-02: each plan has its own, or the platform default).
  */
-export const comparisonRows = (data: PlanComparison, fee: string): Row[] => {
+export const comparisonRows = (
+  data: PlanComparison,
+  formatFee: (fee: Plan["fee"]) => string,
+): Row[] => {
   const every = (cell: Cell | ((plan: Plan) => Cell)) =>
     Object.fromEntries(
       data.plans.map((plan) => [
@@ -123,8 +128,8 @@ export const comparisonRows = (data: PlanComparison, fee: string): Row[] => {
         isFree(plan)
           ? text("noPurchase")
           : isEnterprise(plan)
-            ? text("feeOnRequest", { fee })
-            : text("fee", { fee }),
+            ? text("feeOnRequest", { fee: formatFee(plan.fee) })
+            : text("fee", { fee: formatFee(plan.fee) }),
       ),
     },
     { key: "inference", cells: every(text("listPrice")) },
@@ -164,7 +169,14 @@ export const comparisonRows = (data: PlanComparison, fee: string): Row[] => {
     { key: "privateEndpoints", cells: planned(ENTERPRISE, "addOn") },
     {
       key: "workspaces",
-      cells: feature("workspaces", text("moreWorkspaces"), text("defaultOnly")),
+      // the plan's limit counts Default (PLANS-04)
+      cells: every((plan) =>
+        !plan.features.workspaces || plan.maxWorkspaces === 1
+          ? text("defaultOnly")
+          : plan.maxWorkspaces === null
+            ? text("moreWorkspaces")
+            : text("upToWorkspaces", { count: plan.maxWorkspaces }),
+      ),
     },
     { key: "dpa", cells: every(soon()) },
     { key: "managedPolicy", cells: planned(ENTERPRISE) },

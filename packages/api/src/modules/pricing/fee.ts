@@ -51,13 +51,14 @@ export const computeTopupFee = (
 /** The fee rates a top-up uses, and where they came from, so the payment can record them. */
 export interface EffectiveTopupFee extends TopupFeeRates {
   /**
-   * "default" or "organization" (ADMIN-24). "promo" is not a rate: the
-   * checkout records it when a promo code took something off (BILL-08).
+   * "default", "plan" (PLANS-02) or "organization" (ADMIN-24). "promo" is not
+   * a rate: the checkout records it when a promo code took something off
+   * (BILL-08).
    */
   source: Exclude<TopupFeeSource, "promo">;
 }
 
-/** An organization's own fee: a null field uses the default's value. */
+/** An organization's own fee: a null field uses the plan's or the default's value. */
 export interface OrganizationTopupFeeRates {
   feeBps: number | null;
   feeMinMicroSar: number | null;
@@ -65,33 +66,51 @@ export interface OrganizationTopupFeeRates {
   expiresAt: Date | null;
 }
 
+/** A plan's fee (PLANS-02): a null field uses the default's value. */
+export interface PlanTopupFeeRates {
+  feeBps: number | null;
+  feeMinMicroSar: number | null;
+}
+
 /**
- * The one rule for which fee a top-up pays (ADMIN-24): the organization's own
- * fee while it has not expired at `at`, each missing field taken from the
- * default; otherwise the default. Resolved at the time of the quote, so an
- * expired fee falls back without anyone acting.
+ * The one rule for which fee a top-up pays: the organization's own fee while
+ * it has not expired at `at` (ADMIN-24), then its plan's fee (PLANS-02), then
+ * the platform default; each missing field is taken from the next. Resolved
+ * at the time of the quote, so an expired fee falls back without anyone
+ * acting.
  */
 export const resolveTopupFee = (
   defaults: TopupFeeRates,
   override: OrganizationTopupFeeRates | null,
   at: Date,
+  planFee: PlanTopupFeeRates | null = null,
 ): EffectiveTopupFee => {
+  const fromPlan =
+    planFee !== null &&
+    (planFee.feeBps !== null || planFee.feeMinMicroSar !== null);
+  const base: EffectiveTopupFee = fromPlan
+    ? {
+        topupFeeBps: planFee.feeBps ?? defaults.topupFeeBps,
+        topupFeeMinMicroSar:
+          planFee.feeMinMicroSar ?? defaults.topupFeeMinMicroSar,
+        source: "plan",
+      }
+    : {
+        topupFeeBps: defaults.topupFeeBps,
+        topupFeeMinMicroSar: defaults.topupFeeMinMicroSar,
+        source: "default",
+      };
   const isActive =
     override !== null &&
     (override.feeBps !== null || override.feeMinMicroSar !== null) &&
     (override.expiresAt === null ||
       override.expiresAt.getTime() > at.getTime());
   if (!isActive) {
-    return {
-      topupFeeBps: defaults.topupFeeBps,
-      topupFeeMinMicroSar: defaults.topupFeeMinMicroSar,
-      source: "default",
-    };
+    return base;
   }
   return {
-    topupFeeBps: override.feeBps ?? defaults.topupFeeBps,
-    topupFeeMinMicroSar:
-      override.feeMinMicroSar ?? defaults.topupFeeMinMicroSar,
+    topupFeeBps: override.feeBps ?? base.topupFeeBps,
+    topupFeeMinMicroSar: override.feeMinMicroSar ?? base.topupFeeMinMicroSar,
     source: "organization",
   };
 };

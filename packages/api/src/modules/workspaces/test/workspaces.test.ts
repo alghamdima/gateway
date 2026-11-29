@@ -387,4 +387,51 @@ describe.skipIf(!adminUrl)("workspaces (SPEC B2)", () => {
       await expect(statement).rejects.toThrow(/workspace/);
     }
   });
+
+  it("refuses a workspace past the plan's limit, Default included, even when two are made at once (PLANS-04)", async () => {
+    const org = await createOrganization();
+    // Standard allows 5 (migration 0060): Default and three more
+    for (const slug of ["one", "two", "three"]) {
+      await workspaces.createWorkspace({
+        organizationId: org.id,
+        viewer: org.owner,
+        ...fields(slug),
+      });
+    }
+    // the last place, asked for twice at once: one gets it
+    const raced = await Promise.allSettled(
+      ["four-a", "four-b"].map((slug) =>
+        workspaces.createWorkspace({
+          organizationId: org.id,
+          viewer: org.owner,
+          ...fields(slug),
+        }),
+      ),
+    );
+    expect(raced.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(raced.find((r) => r.status === "rejected")).toMatchObject({
+      reason: {
+        status: 403,
+        code: "organization:workspaces.error.limitReached",
+      },
+    });
+    expect(await workspaces.listWorkspaces(org.id, org.owner)).toHaveLength(5);
+
+    // Business allows more; going back keeps the workspaces made before
+    await sql`update account_plan set plan_id = 'business' where organization_id = ${org.id}`;
+    await workspaces.createWorkspace({
+      organizationId: org.id,
+      viewer: org.owner,
+      ...fields("six"),
+    });
+    await sql`update account_plan set plan_id = 'standard' where organization_id = ${org.id}`;
+    expect(await workspaces.listWorkspaces(org.id, org.owner)).toHaveLength(6);
+    await expect(
+      workspaces.createWorkspace({
+        organizationId: org.id,
+        viewer: org.owner,
+        ...fields("seven"),
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
 });

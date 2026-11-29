@@ -148,14 +148,44 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       name: "Teams",
       description: "For teams.",
       features: { ...ALL_ON, keyLimits: false },
+      topupFeeBps: 700,
+      topupFeeMinMicroSar: null,
+      maxWorkspaces: 50,
       staffId: "staff_1",
     });
-    expect(edited.before).toMatchObject({ name: "Business", features: ALL_ON });
-    expect(edited.after).toMatchObject({ name: "Teams" });
+    // migration 0060's starting values: Business 8% with the default minimum, 1,000 workspaces
+    expect(edited.before).toMatchObject({
+      name: "Business",
+      features: ALL_ON,
+      topupFeeBps: 800,
+      topupFeeMinMicroSar: 3_000_000,
+      maxWorkspaces: 1000,
+    });
+    expect(edited.after).toMatchObject({
+      name: "Teams",
+      topupFeeBps: 700,
+      topupFeeMinMicroSar: null,
+      maxWorkspaces: 50,
+    });
     expect((await plans.listPlans())[2]).toMatchObject({
       name: "Teams",
       features: { ...ALL_ON, keyLimits: false },
+      topupFeeBps: 700,
+      maxWorkspaces: 50,
     });
+    // the other plans' starting values
+    expect(
+      (await plans.listPlans()).map((p) => [
+        p.id,
+        p.topupFeeBps,
+        p.maxWorkspaces,
+      ]),
+    ).toEqual([
+      ["free", null, 1],
+      ["standard", null, 5],
+      ["business", 700, 50],
+      ["enterprise", null, null],
+    ]);
 
     // the starting plan applies to accounts made after, not to those before
     const before = await createOrganization();
@@ -188,6 +218,9 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       name: "Business",
       description: "For teams that need more control.",
       features: ALL_ON,
+      topupFeeBps: 800,
+      topupFeeMinMicroSar: 3_000_000,
+      maxWorkspaces: 1000,
       staffId: "staff_1",
     });
   });

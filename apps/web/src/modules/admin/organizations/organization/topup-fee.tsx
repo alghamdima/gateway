@@ -162,7 +162,8 @@ export const OrganizationTopupFee = ({
       new Date(new Date(value).getTime() - 1),
     );
   // the API resolves the fee by time: a fee of its own that no longer applies has expired
-  const isExpired = override !== null && effective.source === "default";
+  // an override that no longer applies: the plan's fee or the default is charged instead
+  const isExpired = override !== null && effective.source !== "organization";
   const isBusy = form.formState.isSubmitting || clear.isPending;
 
   return (

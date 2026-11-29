@@ -76,7 +76,14 @@ export const PricingPage = async ({
     maximumFractionDigits: 2,
   }).format(data.fee.bps / 100);
   const minimum = formatMicroSar(data.fee.minMicroSar, locale);
-  const rows = comparisonRows(data, t("pricing.feeLine", { percent, minimum }));
+  const rows = comparisonRows(data, (fee) =>
+    t("pricing.feeLine", {
+      percent: new Intl.NumberFormat(locale, {
+        maximumFractionDigits: 2,
+      }).format(fee.bps / 100),
+      minimum: formatMicroSar(fee.minMicroSar, locale),
+    }),
+  );
   const say = (value: CellText) => t(`pricing.cell.${value.key}`, value.params);
   const { refundWindowHours, creditExpiryDays } = data.creditTerms;
   const answer = (question: (typeof QUESTIONS)[number]) => {

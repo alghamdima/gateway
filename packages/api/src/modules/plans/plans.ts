@@ -47,6 +47,9 @@ export const listPlans = async () => {
       description: row.description,
       isDefault: row.isDefault,
       features: included,
+      topupFeeBps: row.topupFeeBps,
+      topupFeeMinMicroSar: row.topupFeeMinMicroSar,
+      maxWorkspaces: row.maxWorkspaces,
       updatedAt: row.updatedAt,
     };
   });
@@ -150,6 +153,9 @@ export interface UpdatePlanInput {
   name: string;
   description: string;
   features: PlanFeatures;
+  topupFeeBps: number | null;
+  topupFeeMinMicroSar: number | null;
+  maxWorkspaces: number | null;
   staffId: string;
 }
 
@@ -159,6 +165,9 @@ export const updatePlan = async ({
   name,
   description,
   features,
+  topupFeeBps,
+  topupFeeMinMicroSar,
+  maxWorkspaces,
   staffId,
 }: UpdatePlanInput) =>
   db.transaction(async (tx) => {
@@ -181,11 +190,29 @@ export const updatePlan = async ({
       name: current.name,
       description: current.description,
       features: currentFeatures,
+      topupFeeBps: current.topupFeeBps,
+      topupFeeMinMicroSar: current.topupFeeMinMicroSar,
+      maxWorkspaces: current.maxWorkspaces,
     };
-    const after = { name, description, features };
+    const after = {
+      name,
+      description,
+      features,
+      topupFeeBps,
+      topupFeeMinMicroSar,
+      maxWorkspaces,
+    };
     await tx
       .update(plan)
-      .set({ name, description, updatedAt: new Date(), updatedBy: staffId })
+      .set({
+        name,
+        description,
+        topupFeeBps,
+        topupFeeMinMicroSar,
+        maxWorkspaces,
+        updatedAt: new Date(),
+        updatedBy: staffId,
+      })
       .where(eq(plan.id, planId));
     await tx
       .insert(planFeature)
@@ -335,13 +362,30 @@ export const getPlanComparison = async () => {
       .catch(() => null),
   ]);
   return {
-    plans: plans.map(({ id, name, description, isDefault, features }) => ({
-      id,
-      name,
-      description,
-      isDefault,
-      features,
-    })),
+    plans: plans.map(
+      ({
+        id,
+        name,
+        description,
+        isDefault,
+        features,
+        topupFeeBps,
+        topupFeeMinMicroSar,
+        maxWorkspaces,
+      }) => ({
+        id,
+        name,
+        description,
+        isDefault,
+        features,
+        // the fee its accounts pay at top-up (PLANS-02): its own, else the default
+        fee: {
+          bps: topupFeeBps ?? settings.topupFeeBps,
+          minMicroSar: topupFeeMinMicroSar ?? settings.topupFeeMinMicroSar,
+        },
+        maxWorkspaces,
+      }),
+    ),
     fee: {
       bps: settings.topupFeeBps,
       minMicroSar: settings.topupFeeMinMicroSar,

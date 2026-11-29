@@ -37,6 +37,10 @@ type PlansResponse = InferResponseType<(typeof api.admin.plans)["$get"], 200>;
 type Plan = PlansResponse["plans"][number];
 type Features = Plan["features"];
 
+/** A typed number, or null when left empty. */
+const asNumber = (text: string) =>
+  text.trim() === "" ? null : Number(text.trim());
+
 const QUERY_KEY = ["admin", "plans"];
 
 /**
@@ -134,17 +138,41 @@ const PlanEditor = ({
     name: string;
     description: string;
     features: Features;
+    /** As typed; empty uses the platform default (fee) or means no limit (workspaces). */
+    feePercent: string;
+    feeMinSar: string;
+    maxWorkspaces: string;
   } | null>(null);
   const values = draft ?? {
     name: plan.name,
     description: plan.description,
     features: plan.features,
+    feePercent: plan.topupFeeBps === null ? "" : String(plan.topupFeeBps / 100),
+    feeMinSar:
+      plan.topupFeeMinMicroSar === null
+        ? ""
+        : String(plan.topupFeeMinMicroSar / 1_000_000),
+    maxWorkspaces:
+      plan.maxWorkspaces === null ? "" : String(plan.maxWorkspaces),
   };
+  const feePercent = asNumber(values.feePercent);
+  const feeMinSar = asNumber(values.feeMinSar);
+  const maxWorkspaces = asNumber(values.maxWorkspaces);
   const save = useMutation({
     mutationFn: () =>
       handle(api.admin.plans[":planId"].$put)({
         param: { planId: plan.id },
-        json: values,
+        json: {
+          name: values.name,
+          description: values.description,
+          features: values.features,
+          // basis points and whole halalas, as the API stores them
+          topupFeeBps:
+            feePercent === null ? null : Math.round(feePercent * 100),
+          topupFeeMinMicroSar:
+            feeMinSar === null ? null : Math.round(feeMinSar * 100) * 10_000,
+          maxWorkspaces,
+        },
       }),
     onSuccess: async () => {
       setDraft(null);
@@ -153,7 +181,12 @@ const PlanEditor = ({
     },
   });
   const features = Object.keys(values.features) as (keyof Features)[];
-  const isValid = values.name.trim().length > 0;
+  const isValid =
+    values.name.trim().length > 0 &&
+    (feePercent === null || (feePercent >= 0 && feePercent <= 100)) &&
+    (feeMinSar === null || (feeMinSar >= 0 && feeMinSar <= 400)) &&
+    (maxWorkspaces === null ||
+      (Number.isInteger(maxWorkspaces) && maxWorkspaces >= 1));
 
   return (
     <Card>
@@ -195,6 +228,63 @@ const PlanEditor = ({
             }
           />
         </Field>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field>
+            <FieldLabel htmlFor={`plan-${plan.id}-fee`}>
+              {t("admin:plans.feePercent")}
+            </FieldLabel>
+            <Input
+              id={`plan-${plan.id}-fee`}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={100}
+              step={0.01}
+              placeholder={t("admin:plans.platformDefault")}
+              value={values.feePercent}
+              disabled={!canEdit}
+              onChange={(event) =>
+                setDraft({ ...values, feePercent: event.target.value })
+              }
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`plan-${plan.id}-fee-min`}>
+              {t("admin:plans.feeMinimum")}
+            </FieldLabel>
+            <Input
+              id={`plan-${plan.id}-fee-min`}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.01}
+              placeholder={t("admin:plans.platformDefault")}
+              value={values.feeMinSar}
+              disabled={!canEdit}
+              onChange={(event) =>
+                setDraft({ ...values, feeMinSar: event.target.value })
+              }
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`plan-${plan.id}-workspaces`}>
+              {t("admin:plans.maxWorkspaces")}
+            </FieldLabel>
+            <Input
+              id={`plan-${plan.id}-workspaces`}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              placeholder={t("admin:plans.noLimit")}
+              value={values.maxWorkspaces}
+              disabled={!canEdit}
+              onChange={(event) =>
+                setDraft({ ...values, maxWorkspaces: event.target.value })
+              }
+            />
+          </Field>
+        </div>
         <div className="space-y-3">
           {features.map((feature) => (
             <div

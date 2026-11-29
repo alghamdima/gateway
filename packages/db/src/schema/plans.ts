@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -14,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { organization } from "./auth";
+import { MAX_TOPUP_FEE_BPS, MAX_TOPUP_FEE_MIN_MICRO_SAR } from "./pricing";
 
 /**
  * Plans (SPEC B3, PLANS-01, PLANS-05; docs/platform/plans/plans-foundation.md).
@@ -52,6 +54,8 @@ export type PlanFeature = (typeof PLAN_FEATURES)[number];
 export const MAX_PLAN_NAME_LENGTH = 50;
 export const MAX_PLAN_DESCRIPTION_LENGTH = 500;
 export const MAX_PLAN_NOTE_LENGTH = 500;
+/** A ceiling against a typo on a plan's workspace limit (OpenRouter's Business: 1,000). */
+export const MAX_PLAN_WORKSPACES = 100_000;
 
 const planIdList = sql.raw(PLAN_IDS.map((id) => `'${id}'`).join(", "));
 
@@ -65,11 +69,29 @@ export const plan = pgTable(
     sortOrder: smallint().notNull(),
     /** The plan a new account starts on; exactly one. */
     isDefault: boolean().notNull().default(false),
+    /**
+     * The top-up fee of the plan's accounts (SPEC PLANS-02): a percentage in
+     * basis points and a minimum in micro-SAR. Null: the platform default
+     * (`pricing_settings`). An organization's own fee overrides it.
+     */
+    topupFeeBps: integer(),
+    topupFeeMinMicroSar: bigint({ mode: "number" }),
+    /** How many workspaces an account may have, Default included (PLANS-04). Null: no limit. */
+    maxWorkspaces: integer(),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
   (t) => [
     check("plan_id", sql`${t.id} in (${planIdList})`),
+    check(
+      "plan_topup_fee",
+      sql`(${t.topupFeeBps} is null or ${t.topupFeeBps} between 0 and ${sql.raw(String(MAX_TOPUP_FEE_BPS))})
+        and (${t.topupFeeMinMicroSar} is null or ${t.topupFeeMinMicroSar} between 0 and ${sql.raw(String(MAX_TOPUP_FEE_MIN_MICRO_SAR))})`,
+    ),
+    check(
+      "plan_max_workspaces",
+      sql`${t.maxWorkspaces} is null or ${t.maxWorkspaces} between 1 and ${sql.raw(String(MAX_PLAN_WORKSPACES))}`,
+    ),
     check(
       "plan_name",
       sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_PLAN_NAME_LENGTH))}`,

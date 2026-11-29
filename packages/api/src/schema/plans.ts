@@ -4,6 +4,9 @@ import {
   MAX_PLAN_DESCRIPTION_LENGTH,
   MAX_PLAN_NAME_LENGTH,
   MAX_PLAN_NOTE_LENGTH,
+  MAX_PLAN_WORKSPACES,
+  MAX_TOPUP_FEE_BPS,
+  MAX_TOPUP_FEE_MIN_MICRO_SAR,
   PLAN_FEATURES,
   PLAN_IDS,
 } from "@workspace/db/schema";
@@ -23,6 +26,16 @@ export const updatePlanSchema = z.object({
       [K in (typeof PLAN_FEATURES)[number]]: z.ZodBoolean;
     },
   ),
+  /** The plan's top-up fee (PLANS-02); null uses the platform default. */
+  topupFeeBps: z.number().int().min(0).max(MAX_TOPUP_FEE_BPS).nullable(),
+  topupFeeMinMicroSar: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_TOPUP_FEE_MIN_MICRO_SAR)
+    .nullable(),
+  /** How many workspaces an account may have, Default included (PLANS-04); null: no limit. */
+  maxWorkspaces: z.number().int().min(1).max(MAX_PLAN_WORKSPACES).nullable(),
 });
 
 export const setStartingPlanSchema = z.object({ planId: planIdSchema });

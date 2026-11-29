@@ -147,3 +147,63 @@ describe("which fee a top-up pays (ADMIN-24)", () => {
     expect(computeTopupFee(100 * SAR, fee)).toBe(0);
   });
 });
+
+describe("the plan's fee between the default and the organization's own (PLANS-02)", () => {
+  const SAR = 1_000_000;
+  const defaults = { topupFeeBps: 550, topupFeeMinMicroSar: 3 * SAR };
+  const now = new Date("2026-11-29T12:00:00.000Z");
+  const business = { feeBps: 800, feeMinMicroSar: null };
+
+  it("pays the plan's fee, a missing field from the default", () => {
+    expect(resolveTopupFee(defaults, null, now, business)).toEqual({
+      topupFeeBps: 800,
+      topupFeeMinMicroSar: 3 * SAR,
+      source: "plan",
+    });
+  });
+
+  it("pays the default for a plan with no fee of its own", () => {
+    expect(
+      resolveTopupFee(defaults, null, now, {
+        feeBps: null,
+        feeMinMicroSar: null,
+      }),
+    ).toEqual({ ...defaults, source: "default" });
+  });
+
+  it("lets the organization's own fee win, a missing field from the plan", () => {
+    expect(
+      resolveTopupFee(
+        defaults,
+        { feeBps: null, feeMinMicroSar: SAR, expiresAt: null },
+        now,
+        business,
+      ),
+    ).toEqual({
+      topupFeeBps: 800,
+      topupFeeMinMicroSar: SAR,
+      source: "organization",
+    });
+  });
+
+  it("falls back to the plan's fee when the organization's expires", () => {
+    expect(
+      resolveTopupFee(
+        defaults,
+        {
+          feeBps: 100,
+          feeMinMicroSar: null,
+          expiresAt: new Date("2026-11-01T00:00:00Z"),
+        },
+        now,
+        business,
+      ),
+    ).toMatchObject({ topupFeeBps: 800, source: "plan" });
+  });
+
+  it("keeps a plan fee of 0", () => {
+    expect(
+      resolveTopupFee(defaults, null, now, { feeBps: 0, feeMinMicroSar: 0 }),
+    ).toEqual({ topupFeeBps: 0, topupFeeMinMicroSar: 0, source: "plan" });
+  });
+});

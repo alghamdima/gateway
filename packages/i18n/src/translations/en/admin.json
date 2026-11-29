@@ -93,6 +93,7 @@
         "noExpiry": "No expiry",
         "source": {
           "default": "Default",
+          "plan": "Plan",
           "organization": "Organization"
         },
         "percent": "Fee (%)",
@@ -1122,6 +1123,11 @@
         "default_changed": "New accounts now start on {{plan}}",
         "account_moved": "Moved to {{plan}}"
       }
-    }
+    },
+    "feePercent": "Top-up fee (%)",
+    "feeMinimum": "Minimum fee (SAR)",
+    "maxWorkspaces": "Workspaces",
+    "platformDefault": "Platform default",
+    "noLimit": "No limit"
   }
 }

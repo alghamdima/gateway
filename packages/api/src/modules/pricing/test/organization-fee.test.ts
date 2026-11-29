@@ -131,7 +131,25 @@ describe.skipIf(!adminUrl)("top-up fee per organization (ADMIN-24)", () => {
     const organizationId = await createOrganization();
     expect(await fees.getOrganizationTopupFee(organizationId)).toEqual({
       default: DEFAULT_FEE,
+      // every account starts on Standard, whose fee is the default's (migration 0060)
+      plan: { planId: "standard", fee: { feeBps: null, feeMinMicroSar: null } },
       override: null,
+      effective: { ...DEFAULT_FEE, source: "default" },
+    });
+  });
+
+  it("pays the plan's fee on Business, and Standard's on Free, whose first top-up moves it there (PLANS-02)", async () => {
+    const business = await createOrganization();
+    await sql`update account_plan set plan_id = 'business' where organization_id = ${business}`;
+    expect(await fees.getEffectiveTopupFee(business)).toEqual({
+      topupFeeBps: 800,
+      topupFeeMinMicroSar: DEFAULT_FEE.topupFeeMinMicroSar,
+      source: "plan",
+    });
+    const free = await createOrganization();
+    await sql`update account_plan set plan_id = 'free' where organization_id = ${free}`;
+    expect(await fees.getOrganizationTopupFee(free)).toMatchObject({
+      plan: { planId: "standard" },
       effective: { ...DEFAULT_FEE, source: "default" },
     });
   });

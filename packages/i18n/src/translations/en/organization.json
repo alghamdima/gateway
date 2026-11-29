@@ -817,7 +817,8 @@
       "defaultCannotBeDeleted": "The Default workspace cannot be deleted.",
       "hasKeys": "Move this workspace's keys to another workspace before deleting it.",
       "notAMember": "This person is not a member of the organization.",
-      "keyNotFound": "This key does not exist, or you cannot move it."
+      "keyNotFound": "This key does not exist, or you cannot move it.",
+      "limitReached": "Your plan's workspace limit is reached, Default included. Delete a workspace, or change your plan for more."
     }
   },
   "plans": {

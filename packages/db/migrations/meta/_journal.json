@@ -421,6 +421,13 @@
       "when": 1795960251355,
       "tag": "0059_leaver_keys_stop",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795962243452,
+      "tag": "0060_plan_fee_and_workspaces",
+      "breakpoints": true
     }
   ]
 }
