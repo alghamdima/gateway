@@ -17,6 +17,7 @@ import { catalogRouter } from "./modules/catalog/router";
 import { creditsRouter } from "./modules/credits/router";
 import { dataPolicyRouter } from "./modules/data-policy/router";
 import { keysRouter } from "./modules/keys/router";
+import { membersRouter } from "./modules/members/router";
 import { onboardingRouter } from "./modules/onboarding/router";
 import { organizationRouter } from "./modules/organization/router";
 import { plansRouter } from "./modules/plans/router";
@@ -64,6 +65,7 @@ const appRouter = new Hono()
   .route("/onboarding", onboardingRouter)
   .route("/organizations", organizationRouter)
   .route("/workspaces", workspacesRouter)
+  .route("/members", membersRouter)
   .route("/plans", plansRouter)
   .route("/catalog", catalogRouter)
   .route("/promo-codes", promoCodesRouter)

@@ -115,6 +115,9 @@ const pathsConfig = {
         index: `${DASHBOARD_PREFIX}/${slug}/settings`,
       },
       members: `${DASHBOARD_PREFIX}/${slug}/members`,
+      /** A member's profile (SPEC ORG-07). */
+      member: (userId: string) =>
+        `${DASHBOARD_PREFIX}/${slug}/members/${encodeURIComponent(userId)}`,
       keys: `${DASHBOARD_PREFIX}/${slug}/keys`,
       key: (id: string) => `${DASHBOARD_PREFIX}/${slug}/keys/${id}`,
       workspaces: `${DASHBOARD_PREFIX}/${slug}/workspaces`,

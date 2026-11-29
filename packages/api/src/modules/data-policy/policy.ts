@@ -17,6 +17,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { getProviderCatalog } from "../admin/providers/providers";
 import { requireFeature } from "../plans/plans";
+import { listOfferedWithKeys } from "../v1/models";
 import { accessFor, isOpen, OPEN_POLICY, satisfies } from "./eligibility";
 
 import type { ProviderCatalogEntry } from "../admin/providers/providers";
@@ -85,6 +86,50 @@ export const accessForOrganization = async (
   return isOpen(policy)
     ? { allowAll: true }
     : accessFor(policy, await getProviderCatalog(gateway));
+};
+
+/** How many offered models the organization's policy leaves open, as one layer of access. */
+export interface ModelAccessCounts {
+  /** Every endpoint of the model is allowed. */
+  available: number;
+  /** Some of its endpoints are allowed. */
+  partial: number;
+  /** None is. */
+  unavailable: number;
+}
+
+/**
+ * The organization's layer of model access (SPEC ORG-07): each offered model
+ * counted by how many of its endpoints the policy allows, with the allowlist
+ * the gateway enforces on the organization's keys (`accessForOrganization`).
+ * Workspace and member layers come with guardrails (owner, 2026-11-29).
+ */
+export const modelAccessCounts = async (
+  organizationId: string,
+  gateway: GatewayClient = getGateway(),
+): Promise<ModelAccessCounts> => {
+  const [access, { models, keysById }] = await Promise.all([
+    accessForOrganization(organizationId, gateway),
+    listOfferedWithKeys(gateway),
+  ]);
+  const allowed = access.allowAll
+    ? null
+    : new Set(access.providers.flatMap((provider) => provider.keyIds));
+  const counts: ModelAccessCounts = {
+    available: 0,
+    partial: 0,
+    unavailable: 0,
+  };
+  for (const model of models) {
+    const keys = keysById.get(model.id) ?? [];
+    const open = allowed
+      ? keys.filter((key) => allowed.has(key)).length
+      : keys.length;
+    if (keys.length > 0 && open === keys.length) counts.available++;
+    else if (open > 0) counts.partial++;
+    else counts.unavailable++;
+  }
+  return counts;
 };
 
 /** One endpoint as the organization may see it: no key names or ids. */

@@ -2,6 +2,7 @@ package credits
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,6 +150,44 @@ func TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 		metadata, _ := errorObject["metadata"].(map[string]any)
 		if metadata["resets_at"] != nil || metadata["limit_reset"] != "lifetime" {
 			t.Fatalf("metadata %v", metadata)
+		}
+	})
+}
+
+func TestMemberBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
+	limit := int64(20_000_000) // SAR 20
+	resetsAt := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+
+	sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit, MemberSpent: 19_500_000, MemberWindow: "daily", MemberResetsAt: &resetsAt}, true, 1_000_000)
+	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeMemberBudget {
+		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeMemberBudget)
+	}
+	errorObject, _ := metadataOf(t, sc)
+	metadata, _ := errorObject["metadata"].(map[string]any)
+	want := map[string]any{
+		"limit_source": "member_budget", "reason": ReasonMemberBudgetReached, "limit": 20.0, "spent": 19.5,
+		"remaining": 0.5, "required": 1.0, "limit_reset": "daily", "resets_at": "2026-11-30T00:00:00Z", "currency": "SAR",
+	}
+	for k, v := range want {
+		if metadata[k] != v {
+			t.Errorf("metadata[%s] = %v, want %v", k, metadata[k], v)
+		}
+	}
+	if !strings.Contains(sc.Error.Error.Message, "member who made this key") {
+		t.Errorf("message %q does not name the member's budget", sc.Error.Error.Message)
+	}
+
+	t.Run("one request bigger than the whole budget says retrying will not help", func(t *testing.T) {
+		sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit}, true, limit+1)
+		if reason := sc.Error.Error.Refusal.Reason; reason != ReasonRequestExceedsMemberBudget {
+			t.Fatalf("reason %s", reason)
+		}
+	})
+
+	t.Run("without the numbers it still refuses with the member's source", func(t *testing.T) {
+		sc := memberBudgetRefusal(Shortfall{}, false, 1)
+		if sc.Error.Error.Refusal.LimitSource != "member_budget" || sc.Error.Error.Refusal.Details != nil {
+			t.Fatalf("refusal %+v", sc.Error.Error.Refusal)
 		}
 	})
 }

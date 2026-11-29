@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "@workspace/db";
+import { and, eq, inArray, isNull, or } from "@workspace/db";
 import { apiKey, creditLedgerEntry, workspace } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -26,15 +26,27 @@ const keysMadeBy = (organizationId: string, userId: string) =>
       ),
     );
 
+/**
+ * A member's charges: each records its member since migration 0056 (SPEC C2),
+ * so it stays theirs after the key is deleted; an older charge, which records
+ * none, is theirs when its key still exists and they made it.
+ */
+export const chargedTo = (organizationId: string, userId: string) =>
+  or(
+    eq(creditLedgerEntry.memberUserId, userId),
+    and(
+      isNull(creditLedgerEntry.memberUserId),
+      inArray(
+        creditLedgerEntry.virtualKeyId,
+        keysMadeBy(organizationId, userId),
+      ),
+    ),
+  );
+
 /** The ledger's side: added to the organization's usage condition. */
 export const ledgerScope = (organizationId: string, scope: ActivityScope) =>
   and(
-    scope.createdBy
-      ? inArray(
-          creditLedgerEntry.virtualKeyId,
-          keysMadeBy(organizationId, scope.createdBy),
-        )
-      : undefined,
+    scope.createdBy ? chargedTo(organizationId, scope.createdBy) : undefined,
     scope.workspaceId
       ? eq(creditLedgerEntry.workspaceId, scope.workspaceId)
       : undefined,

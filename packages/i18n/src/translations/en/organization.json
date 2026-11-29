@@ -98,6 +98,65 @@
     },
     "remove": {
       "success": "Member removed successfully!"
+    },
+    "figures": {
+      "keys": "Keys",
+      "workspaces": "Workspaces",
+      "spend": "Spend",
+      "periodLabel": "Spend over",
+      "period": {
+        "7": "Last 7 days",
+        "30": "Last 30 days",
+        "90": "Last 90 days",
+        "all": "All time"
+      },
+      "unattributed": "{{amount}} was spent through keys deleted before each charge recorded its member, so it is in your activity but not under any member."
+    },
+    "profile": {
+      "title": "Member",
+      "description": "A member's usage, keys, workspaces, budgets and model access.",
+      "back": "All members",
+      "joined": "joined {{date}}",
+      "unavailable": "This member's profile cannot be shown. You may see your own profile; the owner and admins see everyone's.",
+      "usage": {
+        "title": "Usage",
+        "openActivity": "Open in activity",
+        "tokens": "Tokens",
+        "topModels": "Top models",
+        "noModels": "No spend in this period."
+      },
+      "budgets": {
+        "title": "Budgets",
+        "description": "Caps on what this member's keys may spend in the organization, across every workspace. Every budget must hold: a request that would take them past one is refused. Set by the owner and admins.",
+        "spent": "Spent this window",
+        "counting": "Spend counts charges made since budgets per member were added, and requests still in progress."
+      },
+      "keys": {
+        "title": "Keys",
+        "description": "The keys this member made. Their requests are counted under this member.",
+        "none": "This member has made no key.",
+        "workspace": "Workspace",
+        "limit": "Key limit",
+        "disabled": "disabled"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "access": {
+        "title": "Model access",
+        "description": "How many models this member can use at each layer. Each layer can only narrow the one above it.",
+        "layer": "Layer",
+        "available": "Available",
+        "partial": "Partial",
+        "unavailableModels": "Unavailable",
+        "organization": "Organization data policy",
+        "unavailable": "Model access cannot be read right now.",
+        "layersLater": "Workspace and member layers will appear when restrictions per workspace and member are added."
+      }
+    },
+    "error": {
+      "personalAccount": "A personal account has no members.",
+      "notAMember": "This person is not a member of the organization."
     }
   },
   "name": {
@@ -766,6 +825,7 @@
       "dataPolicy": "Data policy",
       "workspaces": "More workspaces",
       "workspaceBudgets": "Workspace budgets",
+      "memberBudgets": "Member budgets",
       "keyLimits": "A spending limit per key"
     },
     "locked": {
@@ -783,6 +843,7 @@
         "dataPolicy": "Your plan does not include a data policy. You can still save an open policy. Contact us to change your plan.",
         "workspaces": "Your plan does not include workspaces beyond Default. Contact us to change your plan.",
         "workspaceBudgets": "Your plan does not include workspace budgets. You can still remove a budget. Contact us to change your plan.",
+        "memberBudgets": "Your plan does not include member budgets. You can still remove a budget. Contact us to change your plan.",
         "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Contact us to change your plan."
       }
     }

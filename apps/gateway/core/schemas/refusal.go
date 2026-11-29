@@ -37,6 +37,8 @@ const (
 	LimitSourceKeyLimit = "key_limit"
 	// LimitSourceWorkspaceBudget: a budget of the key's workspace cannot cover the request.
 	LimitSourceWorkspaceBudget = "workspace_budget"
+	// LimitSourceMemberBudget: a budget of the member who made the key cannot cover the request (Lemru, SPEC C2).
+	LimitSourceMemberBudget = "member_budget"
 	// LimitSourceKey: the API key itself is missing, unknown, disabled or expired.
 	LimitSourceKey = "key"
 	// LimitSourceRateLimit: the organization sent more requests or tokens than its rate allows.

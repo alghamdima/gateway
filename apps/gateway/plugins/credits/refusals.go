@@ -39,9 +39,13 @@ const (
 	ReasonWorkspaceBudgetReached = "workspace_budget_reached"
 	// ReasonRequestExceedsWorkspaceBudget: the most the request can cost is more than the budget's whole limit.
 	ReasonRequestExceedsWorkspaceBudget = "request_exceeds_workspace_budget"
-	ReasonKeyHasNoOrganization          = "key_has_no_organization"
-	ReasonLedgerUnavailable             = "ledger_unavailable"
-	ReasonCreditsNotConfigured          = "credits_not_configured"
+	// ReasonMemberBudgetReached: a budget of the member who made the key is used up for its window (SPEC C2).
+	ReasonMemberBudgetReached = "member_budget_reached"
+	// ReasonRequestExceedsMemberBudget: the most the request can cost is more than the member budget's whole limit.
+	ReasonRequestExceedsMemberBudget = "request_exceeds_member_budget"
+	ReasonKeyHasNoOrganization       = "key_has_no_organization"
+	ReasonLedgerUnavailable          = "ledger_unavailable"
+	ReasonCreditsNotConfigured       = "credits_not_configured"
 )
 
 func refuse(status int, errorType, message string, refusal schemas.Refusal) *schemas.LLMPluginShortCircuit {
@@ -91,6 +95,8 @@ func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome Reserve
 		return keyLimitRefusal(shortfall, known, amount)
 	case WorkspaceBudgetReached:
 		return workspaceBudgetRefusal(shortfall, known, amount)
+	case MemberBudgetReached:
+		return memberBudgetRefusal(shortfall, known, amount)
 	}
 	return creditsRefusal(shortfall, known, amount)
 }
@@ -162,34 +168,62 @@ func keyLimitRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginSh
 }
 
 func workspaceBudgetRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {
-	refusal := schemas.Refusal{
-		LimitSource: schemas.LimitSourceWorkspaceBudget,
-		Reason:      ReasonWorkspaceBudgetReached,
-		RemedyHint:  "This key's workspace has reached its budget. An admin can raise it in the dashboard, or wait for it to reset.",
-	}
-	message := "This key's workspace has reached its budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens."
-	if known && s.WorkspaceLimit != nil {
-		limit := *s.WorkspaceLimit
+	return budgetRefusal(budgetWording{
+		source:         schemas.LimitSourceWorkspaceBudget,
+		errorType:      ErrorTypeWorkspaceBudget,
+		reached:        ReasonWorkspaceBudgetReached,
+		exceeds:        ReasonRequestExceedsWorkspaceBudget,
+		hint:           "This key's workspace has reached its budget. An admin can raise it in the dashboard, or wait for it to reset.",
+		message:        "This key's workspace has reached its budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.",
+		exceedsHint:    "The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",
+		exceedsMessage: "The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or lower max_tokens.",
+	}, s.WorkspaceLimit, s.WorkspaceSpent, s.WorkspaceWindow, s.WorkspaceResetsAt, known, amount)
+}
+
+func memberBudgetRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {
+	return budgetRefusal(budgetWording{
+		source:         schemas.LimitSourceMemberBudget,
+		errorType:      ErrorTypeMemberBudget,
+		reached:        ReasonMemberBudgetReached,
+		exceeds:        ReasonRequestExceedsMemberBudget,
+		hint:           "The member who made this key has reached their budget. An admin can raise it in the dashboard, or wait for it to reset.",
+		message:        "The member who made this key has reached their budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.",
+		exceedsHint:    "The most this request can cost is more than the member's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",
+		exceedsMessage: "The most this request can cost is more than the budget of the member who made this key. Ask an admin to raise it, or lower max_tokens.",
+	}, s.MemberLimit, s.MemberSpent, s.MemberWindow, s.MemberResetsAt, known, amount)
+}
+
+// budgetWording is what a budget refusal says, per kind of budget.
+type budgetWording struct {
+	source, errorType, reached, exceeds        string
+	hint, message, exceedsHint, exceedsMessage string
+}
+
+// budgetRefusal refuses with 402 for a budget that cannot cover the hold, with its numbers when
+// they could be read (docs/platform/api-errors.md).
+func budgetRefusal(w budgetWording, limitPtr *int64, spent int64, window string, resetsAt *time.Time, known bool, amount int64) *schemas.LLMPluginShortCircuit {
+	refusal := schemas.Refusal{LimitSource: w.source, Reason: w.reached, RemedyHint: w.hint}
+	message := w.message
+	if known && limitPtr != nil {
+		limit := *limitPtr
 		details := map[string]any{
 			"limit":       sar(limit),
-			"spent":       sar(s.WorkspaceSpent),
-			"remaining":   sar(max(0, limit-s.WorkspaceSpent)),
+			"spent":       sar(spent),
+			"remaining":   sar(max(0, limit-spent)),
 			"required":    sar(amount),
-			"limit_reset": s.WorkspaceWindow,
+			"limit_reset": window,
 			"resets_at":   nil,
 			"currency":    currency,
 		}
-		if s.WorkspaceResetsAt != nil {
-			details["resets_at"] = s.WorkspaceResetsAt.UTC().Format(time.RFC3339)
+		if resetsAt != nil {
+			details["resets_at"] = resetsAt.UTC().Format(time.RFC3339)
 		}
 		refusal.Details = details
 		if amount > limit {
-			refusal.Reason = ReasonRequestExceedsWorkspaceBudget
-			refusal.RemedyHint = "The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens."
-			message = "The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or lower max_tokens."
+			refusal.Reason, refusal.RemedyHint, message = w.exceeds, w.exceedsHint, w.exceedsMessage
 		}
 	}
-	return refuse(402, ErrorTypeWorkspaceBudget, message, refusal)
+	return refuse(402, w.errorType, message, refusal)
 }
 
 // sar turns micro-SAR into SAR, as the public API writes amounts (packages/api/src/modules/v1/queries.ts).

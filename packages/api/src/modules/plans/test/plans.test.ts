@@ -41,12 +41,14 @@ const ALL_ON = {
   dataPolicy: true,
   workspaces: true,
   workspaceBudgets: true,
+  memberBudgets: true,
   keyLimits: true,
 };
 const ALL_OFF = {
   dataPolicy: false,
   workspaces: false,
   workspaceBudgets: false,
+  memberBudgets: false,
   keyLimits: false,
 };
 

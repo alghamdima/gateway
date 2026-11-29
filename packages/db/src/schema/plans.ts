@@ -36,6 +36,7 @@ export type PlanId = (typeof PLAN_IDS)[number];
  * - dataPolicy: restricting where requests may go (ADR 0015)
  * - workspaces: workspaces beyond Default (ORG-14)
  * - workspaceBudgets: budgets on a workspace (ORG-14)
+ * - memberBudgets: budgets on a member, across all their keys (ORG-15)
  * - keyLimits: a key's own spending limit (KEYS-06); without it a key gets
  *   the platform's default limit
  */
@@ -43,6 +44,7 @@ export const PLAN_FEATURES = [
   "dataPolicy",
   "workspaces",
   "workspaceBudgets",
+  "memberBudgets",
   "keyLimits",
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];

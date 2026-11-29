@@ -147,7 +147,11 @@ export const comparisonRows = (data: PlanComparison, fee: string): Row[] => {
     {
       key: "budgets",
       cells: every((plan) =>
-        plan.features.workspaceBudgets || plan.features.keyLimits ? yes : no,
+        plan.features.workspaceBudgets ||
+        plan.features.memberBudgets ||
+        plan.features.keyLimits
+          ? yes
+          : no,
       ),
     },
     { key: "notifications", cells: planned(FROM_BUSINESS) },

@@ -393,6 +393,27 @@
       "when": 1795951996518,
       "tag": "0055_catalog_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795956639215,
+      "tag": "0056_charge_member",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795956747826,
+      "tag": "0057_member_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795957135706,
+      "tag": "0058_plan_member_budgets",
+      "breakpoints": true
     }
   ]
 }

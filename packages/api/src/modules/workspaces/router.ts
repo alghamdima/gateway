@@ -34,7 +34,7 @@ import type { User } from "@workspace/auth";
 import type { WorkspaceBudgetWindow } from "@workspace/db/schema";
 
 /** The caller as a member of the organization in the path; 403 for anyone else. */
-const enforceMember = createMiddleware<{
+export const enforceMember = createMiddleware<{
   Variables: { user: User; viewer: Viewer };
 }>(async (c, next) => {
   const viewer = await viewerIn(
