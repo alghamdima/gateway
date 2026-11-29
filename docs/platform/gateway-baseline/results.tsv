@@ -8119,6 +8119,8 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestAccountVideoResul
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestActiveStreamSurvivesCleanup	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestAnthropicCancelledStreamEstimatedFromRealAccumulator	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestAntigravityLogClassification	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestAppOrigin_KeepsOnlyTheSchemeAndHost	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestAppTitle_IsCleanedAndCapped	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyErrorBillingFromBilledUsage_ComputesCostWhenTokensAlreadyParsed	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyErrorBillingFromBilledUsage_FillsTokensAndCostWhenUnparsed	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestApplyErrorBillingFromBilledUsage_PricesEstimatedUsage	pass

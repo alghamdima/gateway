@@ -1052,6 +1052,43 @@
           }
         }
       }
+    },
+    "apps": {
+      "header": {
+        "title": "Apps",
+        "description": "Apps that call models, named by the address they send (HTTP-Referer). An app is shown on model pages only once you approve it under a name you choose: the title an app sends is free text anyone can send, so it is only a suggestion."
+      },
+      "waiting": "{{count}} apps wait for a decision.",
+      "waitingNone": "No app waits for a decision.",
+      "empty": "No app has called a model yet.",
+      "list": {
+        "app": "Address",
+        "suggested": "Title it sent",
+        "name": "Public name",
+        "calls": "Calls (30 days)",
+        "tokens": "Tokens (30 days)",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "status": {
+        "pending": "Waiting",
+        "approved": "Shown",
+        "hidden": "Hidden"
+      },
+      "approve": "Approve",
+      "hide": "Hide",
+      "rename": "Save name",
+      "namePlaceholder": "Name shown on model pages",
+      "changed": {
+        "approved": "The app is shown on model pages.",
+        "hidden": "The app is hidden.",
+        "pending": "The app waits again.",
+        "renamed": "The name is saved."
+      },
+      "error": {
+        "notFound": "This app is not known.",
+        "nameRequired": "Give the app a name before approving it."
+      }
     }
   },
   "plans": {

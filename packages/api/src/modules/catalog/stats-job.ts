@@ -1,6 +1,8 @@
-import { and, eq, gte, lt } from "@workspace/db";
+import { and, eq, gte, lt, sql } from "@workspace/db";
 import {
+  catalogApp,
   endpointStatState,
+  modelAppStatHourly,
   modelEndpointStatHourly,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -8,6 +10,7 @@ import { getGateway } from "@workspace/gateway-client/server";
 import { logger } from "@workspace/shared/logger";
 
 import type {
+  GatewayAppHour,
   GatewayClient,
   GatewayEndpointHour,
 } from "@workspace/gateway-client/server";
@@ -51,6 +54,20 @@ const startOfHour = (date: Date) =>
 const sameBounds = (a: number[], b: number[]) =>
   a.length === b.length &&
   a.every((value, index) => Math.abs(value - (b[index] ?? NaN)) < 1e-9);
+
+/** As catalog_app's check: the gateway cuts a referer to this already. */
+const ORIGIN = /^https?:\/\/[^/\s@]+$/;
+const isOrigin = (origin: string) =>
+  origin.length <= 255 && ORIGIN.test(origin);
+
+const toAppRow = (app: GatewayAppHour) => ({
+  hour: new Date(app.hour),
+  provider: app.provider,
+  model: app.model,
+  origin: app.origin,
+  requests: app.requests,
+  tokens: app.tokens,
+});
 
 const toRow = (hour: GatewayEndpointHour) => ({
   hour: new Date(hour.hour),
@@ -172,6 +189,43 @@ const copyHours = async (
       await tx
         .insert(modelEndpointStatHourly)
         .values(stats.hours.slice(i, i + INSERT_BATCH).map(toRow));
+    }
+
+    // apps (stage 8): their hours replaced the same way, and each new origin waits for staff
+    const apps = (stats.apps ?? []).filter((app) => isOrigin(app.origin));
+    await tx
+      .delete(modelAppStatHourly)
+      .where(
+        and(
+          gte(modelAppStatHourly.hour, from),
+          lt(modelAppStatHourly.hour, to),
+        ),
+      );
+    for (let i = 0; i < apps.length; i += INSERT_BATCH) {
+      await tx
+        .insert(modelAppStatHourly)
+        .values(apps.slice(i, i + INSERT_BATCH).map(toAppRow));
+    }
+    const titles = new Map<string, string>();
+    for (const app of apps) {
+      if (!titles.get(app.origin))
+        titles.set(app.origin, app.title.slice(0, 128));
+    }
+    const origins = [...titles].map(([origin, suggestedTitle]) => ({
+      origin,
+      suggestedTitle,
+    }));
+    for (let i = 0; i < origins.length; i += INSERT_BATCH) {
+      await tx
+        .insert(catalogApp)
+        .values(origins.slice(i, i + INSERT_BATCH))
+        .onConflictDoUpdate({
+          target: catalogApp.origin,
+          // a newer title is kept as the suggestion; staff's name and status are never touched
+          set: {
+            suggestedTitle: sql`case when excluded.suggested_title <> '' then excluded.suggested_title else ${catalogApp.suggestedTitle} end`,
+          },
+        });
     }
 
     // only hours that have ended count as filled

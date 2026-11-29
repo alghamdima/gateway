@@ -93,6 +93,9 @@ export const ModelPage = async ({ data }: { readonly data: ModelPageData }) => {
     ...(data.activity
       ? [{ id: "activity", label: t("models.page.activity.title") }]
       : []),
+    ...(data.apps.length
+      ? [{ id: "apps", label: t("models.page.apps.title") }]
+      : []),
     { id: "api", label: t("models.page.api.title") },
   ];
 
@@ -396,6 +399,48 @@ console.log(completion.choices[0].message.content);`,
               },
             ]}
           />
+        </section>
+      )}
+
+      {/* apps, only those staff approved (stage 8) */}
+      {data.apps.length > 0 && (
+        <section className="space-y-4">
+          {sectionTitle(
+            "apps",
+            t("models.page.apps.title"),
+            t("models.page.apps.description"),
+          )}
+          <ol className="divide-y rounded-lg border">
+            {data.apps.map((app, index) => (
+              <li
+                key={app.origin}
+                className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+              >
+                <span className="flex items-center gap-3">
+                  <span className="text-muted-foreground w-6 tabular-nums">
+                    {index + 1}.
+                  </span>
+                  <a
+                    href={app.origin}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    className="font-medium underline-offset-4 hover:underline"
+                  >
+                    {app.name}
+                  </a>
+                </span>
+                {app.tokens !== null && (
+                  <span className="text-muted-foreground tabular-nums">
+                    {t("models.page.apps.tokens", {
+                      tokens: new Intl.NumberFormat(locale, {
+                        notation: "compact",
+                      }).format(app.tokens),
+                    })}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
         </section>
       )}
 

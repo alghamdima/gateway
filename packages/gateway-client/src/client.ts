@@ -181,6 +181,23 @@ export interface GatewayEndpointStats {
     throughput_tokens_per_second: number[];
   };
   hours: GatewayEndpointHour[];
+  /** Model page stage 8: each app's answered calls per model and hour; absent from an older gateway. */
+  apps?: GatewayAppHour[];
+}
+
+/**
+ * One app's answered calls on one provider's model in one UTC hour. The app
+ * is the origin of the caller's HTTP-Referer, cut to scheme and host by the
+ * gateway; `title` is the X-Title it last sent, a suggestion only.
+ */
+export interface GatewayAppHour {
+  hour: string;
+  provider: string;
+  model: string;
+  origin: string;
+  title: string;
+  requests: number;
+  tokens: number;
 }
 
 /**
@@ -804,7 +821,11 @@ export const createGatewayClient = ({
       if (!stats) {
         throw new GatewayError("The gateway returned no statistics.", 502);
       }
-      return { bounds: stats.bounds, hours: stats.hours ?? [] };
+      return {
+        bounds: stats.bounds,
+        hours: stats.hours ?? [],
+        apps: stats.apps ?? [],
+      };
     },
 
     /** A request's attempts, first then fallbacks; empty once its log has expired. */

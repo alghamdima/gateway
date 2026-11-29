@@ -156,6 +156,11 @@
         "getKey": "Get an API key",
         "step2": "2. Make your first request",
         "step2Description": "Use {{id}} as the model:"
+      },
+      "apps": {
+        "title": "Apps",
+        "description": "The apps that used this model most over the last 30 days. An app is listed once we have checked it.",
+        "tokens": "{{tokens}} tokens"
       }
     },
     "list": {

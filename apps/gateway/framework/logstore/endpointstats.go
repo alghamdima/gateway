@@ -114,6 +114,26 @@ type EndpointStats struct {
 	End    time.Time           `json:"end_time"`
 	Bounds EndpointStatsBounds `json:"bounds"`
 	Hours  []EndpointHour      `json:"hours"`
+	// Apps is each app's answered calls per model and hour (Lemru, model page stage 8), at most
+	// MaxAppHours rows, the most tokens first: the origins are the callers' own, so their number is
+	// bounded here rather than trusted.
+	Apps []AppHour `json:"apps"`
+}
+
+// MaxAppHours bounds the app rows one window returns.
+const MaxAppHours = 5000
+
+// AppHour is one app's answered calls on one provider's model in one UTC hour. The app is the
+// origin of the caller's HTTP-Referer; Title is the X-Title it last sent, a suggestion only.
+type AppHour struct {
+	Hour     time.Time `json:"hour"`
+	Provider string    `json:"provider"`
+	Model    string    `json:"model"`
+	Origin   string    `json:"origin"`
+	Title    string    `json:"title"`
+	Requests int64     `json:"requests"`
+	Tokens   int64     `json:"tokens"` // prompt and completion
+	Bucket   int64     `json:"-" gorm:"column:bucket"`
 }
 
 // hourBucketExpr is the UTC hour of l.timestamp as unix seconds.
@@ -352,6 +372,23 @@ func (s *RDBLogStore) GetEndpointStats(ctx context.Context, start, end time.Time
 			}
 			h.Attempts++
 		}
+	}
+
+	// each app's answered calls, attributed to the attempt that answered
+	if err := db.Raw(fmt.Sprintf(`SELECT %[1]s AS bucket, l.provider AS provider, l.model AS model,
+			l.app_origin AS origin, COALESCE(MAX(l.app_title), '') AS title,
+			COUNT(*) AS requests, COALESCE(SUM(l.prompt_tokens + l.completion_tokens), 0) AS tokens
+		  FROM logs l WHERE %[2]s AND %[3]s AND l.app_origin IS NOT NULL
+		  GROUP BY %[1]s, l.provider, l.model, l.app_origin
+		  ORDER BY tokens DESC, bucket, provider, model, origin LIMIT ?`,
+		hour, scope, answered), append(args, MaxAppHours)...).Scan(&out.Apps).Error; err != nil {
+		return nil, fmt.Errorf("endpoint statistics apps: %w", err)
+	}
+	if out.Apps == nil {
+		out.Apps = []AppHour{}
+	}
+	for i := range out.Apps {
+		out.Apps[i].Hour = time.Unix(out.Apps[i].Bucket, 0).UTC()
 	}
 
 	out.Hours = make([]EndpointHour, 0, len(hours))

@@ -74,6 +74,11 @@ const menu = [
         icon: <Icons.TrendingUp />,
       },
       {
+        title: "catalogApps",
+        href: pathsConfig.admin.catalogApps.index,
+        icon: <Icons.AppWindow />,
+      },
+      {
         title: "siteSettings",
         href: pathsConfig.admin.siteSettings.index,
         icon: <Icons.Globe2 />,

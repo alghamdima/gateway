@@ -11,6 +11,7 @@ import { db } from "@workspace/db/server";
 
 import { toVersion } from "../model-prices/prices";
 import { listPublicModels } from "../v1/models";
+import { topAppsForModel } from "./apps";
 import { quantile } from "./quantile";
 
 import type { PublicModel } from "../v1/models";
@@ -386,6 +387,14 @@ export const getModelPage = async (
     };
   });
 
+  // the approved apps that call it (stage 8); nothing unapproved leaves topAppsForModel
+  const apps = await topAppsForModel({
+    endpoints,
+    since,
+    now,
+    isTrafficPublic: settings?.isTrafficPublic ?? false,
+  });
+
   // tokens per day over every endpoint: public only when staff say so
   const activity = settings?.isTrafficPublic
     ? days.map((day) => {
@@ -415,6 +424,7 @@ export const getModelPage = async (
     days,
     endpoints: endpointsOut,
     activity,
+    apps,
   };
 };
 

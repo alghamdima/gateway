@@ -386,6 +386,13 @@
       "when": 1795950715882,
       "tag": "0054_endpoint_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795951996518,
+      "tag": "0055_catalog_apps",
+      "breakpoints": true
     }
   ]
 }

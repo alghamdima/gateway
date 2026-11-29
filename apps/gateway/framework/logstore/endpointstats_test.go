@@ -88,19 +88,20 @@ func checkEndpointStats(t *testing.T, db *gorm.DB) {
 		return l
 	}
 	yes, no := new(true), new(false)
+	myApp := str("https://myapp.example")
 	seed := []Log{
 		// two answers on the same endpoint and hour, one of them a stream
 		row(Log{ID: "a", Status: "success", Latency: ms(1000), UpstreamLatency: ms(800), PromptTokens: 1000, CompletionTokens: 400,
 			CachedReadTokens: 600, TokenUsage: usage, InputCost: 0.002, OutputCost: 0.004, Cost: usd(0.006),
-			ToolCallInvalid: no, StructuredOutputInvalid: no}),
+			ToolCallInvalid: no, StructuredOutputInvalid: no, AppOrigin: myApp, AppTitle: str("My App")}),
 		row(Log{ID: "b", Status: "success", Stream: true, TimeToFirstToken: ms(300), Latency: ms(4000), UpstreamLatency: ms(2000),
 			PromptTokens: 500, CompletionTokens: 100, InputCost: 0.001, OutputCost: 0.001, Cost: usd(0.002),
-			ToolCallInvalid: yes}),
+			ToolCallInvalid: yes, AppOrigin: myApp, AppTitle: str("My App v2")}),
 		// the provider failed: an attempt, not an answer, and none of its tokens or timings. Core
 		// keeps selected_key_id for answers only: a failure's key is the last one of its trail, and
 		// "auto" is the tier the request asked for, the provider's standard tier
 		row(Log{ID: "c", Status: "error", ErrorDetails: providerError, Latency: ms(50), PromptTokens: 999, SelectedKeyID: "-",
-			ToolCallInvalid: yes, StructuredOutputInvalid: yes,
+			ToolCallInvalid: yes, StructuredOutputInvalid: yes, AppOrigin: myApp,
 			ServiceTier: str("auto"), AttemptTrailParsed: []schemas.KeyAttemptRecord{{Attempt: 0, KeyID: "key_a", KeyName: "a", FailReason: str("server_error")}}}),
 		// answered on key_a after key_c failed and the gateway moved on: one failed attempt on key_c
 		row(Log{ID: "k", Status: "success", ServiceTier: str("default"), Latency: ms(1000), UpstreamLatency: ms(1000),
@@ -113,7 +114,8 @@ func checkEndpointStats(t *testing.T, db *gorm.DB) {
 		row(Log{ID: "c1", ParentRequestID: str("c"), FallbackIndex: 1, Status: "success", SelectedKeyID: "key_b", Latency: ms(700),
 			UpstreamLatency: ms(500), PromptTokens: 10, CompletionTokens: 50}),
 		// another tier of the same model is another endpoint
-		row(Log{ID: "d", Status: "success", ServiceTier: str("priority"), Latency: ms(200), UpstreamLatency: ms(100), CompletionTokens: 100}),
+		row(Log{ID: "d", Status: "success", ServiceTier: str("priority"), Latency: ms(200), UpstreamLatency: ms(100), CompletionTokens: 100,
+			AppOrigin: str("https://other.example")}),
 		// the next hour is another row
 		row(Log{ID: "e", Status: "success", Timestamp: ten.Add(65 * time.Minute), Latency: ms(1000), UpstreamLatency: ms(1000), CompletionTokens: 10}),
 		// not counted: refused before any provider, a model listing, still running, cancelled, outside the window
@@ -158,6 +160,12 @@ func checkEndpointStats(t *testing.T, db *gorm.DB) {
 	require.Equal(t, int64(1), main.ToolCallsInvalid, "b's call was malformed")
 	require.Equal(t, int64(2), main.StructuredChecked, "a and k asked for JSON")
 	require.Equal(t, int64(1), main.StructuredInvalid, "k's reply did not parse")
+	// Lemru, model page stage 8: apps by answered calls, the most tokens first; c failed, not counted
+	require.Len(t, got.Apps, 2)
+	require.Equal(t, AppHour{Hour: ten, Provider: "openai", Model: "gpt-4o", Origin: "https://myapp.example",
+		Title: "My App v2", Requests: 2, Tokens: 2000, Bucket: ten.Unix()}, got.Apps[0])
+	require.Equal(t, "https://other.example", got.Apps[1].Origin)
+	require.Equal(t, int64(100), got.Apps[1].Tokens)
 	require.Equal(t, int64(500), main.CompletionTokens)
 	require.Equal(t, int64(150), main.ReasoningTokens)
 	require.Equal(t, int64(600), main.CachedReadTokens)

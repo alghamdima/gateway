@@ -191,6 +191,19 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: { action: "catalog.model-status", target: "catalog-model" },
   },
 
+  // the apps that call models, and which of them are shown publicly (model page stage 8)
+  {
+    method: "GET",
+    path: /^\/catalog\/apps$/,
+    needs: { pricing: ["read"] },
+  },
+  {
+    method: "PATCH",
+    path: /^\/catalog\/apps$/,
+    needs: { pricing: ["update"] },
+    audit: { action: "catalog.app", target: "catalog-app" },
+  },
+
   // plans (SPEC B3): what each includes is pricing, as the other values staff set about what
   // customers get; which plan an account is on is the organization's
   {

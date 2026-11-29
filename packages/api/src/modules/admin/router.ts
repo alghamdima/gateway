@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { enforceAdmin, enforceAuth } from "../../middleware";
 import { accountSettingsAdminRouter } from "../accounts/admin-router";
 import {
+  catalogAppsAdminRouter,
   catalogModelsAdminRouter,
   catalogSettingsAdminRouter,
 } from "../catalog/admin-router";
@@ -40,6 +41,7 @@ export const adminRouter = new Hono()
   .route("/account-settings", accountSettingsAdminRouter)
   .route("/catalog-settings", catalogSettingsAdminRouter)
   .route("/catalog/models", catalogModelsAdminRouter)
+  .route("/catalog/apps", catalogAppsAdminRouter)
   .route("/plans", plansAdminRouter)
   .route("/site-settings", siteSettingsAdminRouter)
   .route("/contact-requests", contactRequestsAdminRouter)

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { TestDatabase } from "@workspace/db/testing";
 import type {
   GatewayClient,
+  GatewayAppHour,
   GatewayEndpointHour,
   GatewayEndpointStats,
 } from "@workspace/gateway-client/server";
@@ -44,12 +45,29 @@ const endpointHour = (
   ...overrides,
 });
 
+/** One app hour as the gateway reports it (stage 8). */
+const appHour = (
+  hour: Date,
+  origin: string,
+  title: string,
+  tokens: number,
+) => ({
+  hour: hour.toISOString(),
+  provider: "openai",
+  model: "gpt-4o",
+  origin,
+  title,
+  requests: 1,
+  tokens,
+});
+
 describe.skipIf(!adminUrl)("endpoint statistics job (CAT-11, CAT-12)", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
   let job: typeof import("../stats-job");
   /** What the gateway's log holds, and every window it was asked for. */
   let logged: GatewayEndpointHour[];
+  let loggedApps: GatewayAppHour[];
   let asked: [string, string][];
   let latencyBounds: number[];
 
@@ -66,6 +84,9 @@ describe.skipIf(!adminUrl)("endpoint statistics job (CAT-11, CAT-12)", () => {
         },
         hours: logged.filter(
           (hour) => new Date(hour.hour) >= from && new Date(hour.hour) < to,
+        ),
+        apps: loggedApps.filter(
+          (app) => new Date(app.hour) >= from && new Date(app.hour) < to,
         ),
       };
     },
@@ -95,6 +116,7 @@ describe.skipIf(!adminUrl)("endpoint statistics job (CAT-11, CAT-12)", () => {
 
   beforeEach(async () => {
     logged = [];
+    loggedApps = [];
     asked = [];
     latencyBounds = bounds(20);
     await sql`delete from model_endpoint_stat_hourly`;
@@ -228,5 +250,44 @@ describe.skipIf(!adminUrl)("endpoint statistics job (CAT-11, CAT-12)", () => {
     );
 
     expect(await stored()).toEqual(before);
+  });
+
+  it("stores each app's hours and adds a new app as pending, never touching staff's name or status (stage 8)", async () => {
+    await sql`insert into catalog_app (origin, suggested_title, display_name, status)
+      values ('https://known.example', 'Old', 'Staff Name', 'approved')`;
+    loggedApps = [
+      appHour(hoursAgo(1), "https://new.example", "New App", 500),
+      appHour(hoursAgo(1), "https://known.example", "Claimed Title", 200),
+      // a title-less call keeps the suggestion it had
+      appHour(ten, "https://new.example", "", 100),
+      // not an origin: dropped rather than failing the whole run
+      appHour(ten, "https://bad.example/path", "Bad", 1),
+    ];
+
+    await job.runEndpointStatsJob(gateway, now);
+    await job.runEndpointStatsJob(gateway, now);
+
+    expect(
+      await sql`select origin, sum(tokens)::int as tokens from model_app_stat_hourly group by origin order by origin`,
+    ).toEqual([
+      { origin: "https://known.example", tokens: 200 },
+      { origin: "https://new.example", tokens: 600 },
+    ]);
+    expect(
+      await sql`select origin, suggested_title, display_name, status from catalog_app order by origin`,
+    ).toEqual([
+      {
+        origin: "https://known.example",
+        suggested_title: "Claimed Title",
+        display_name: "Staff Name",
+        status: "approved",
+      },
+      {
+        origin: "https://new.example",
+        suggested_title: "New App",
+        display_name: null,
+        status: "pending",
+      },
+    ]);
   });
 });

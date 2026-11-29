@@ -435,9 +435,14 @@ type Log struct {
 	// the request did not offer or carried arguments that are not JSON. Decided in flight (plugins/logging/outcomes.go).
 	ToolCallInvalid *bool `gorm:"column:tool_call_invalid" json:"tool_call_invalid,omitempty"`
 	// Lemru (model page stage 8): nil when the request asked for no JSON; true when the reply's text did not parse as JSON.
-	StructuredOutputInvalid *bool  `gorm:"column:structured_output_invalid" json:"structured_output_invalid,omitempty"`
-	OverheadBreakdown       string `gorm:"type:text" json:"-"` // JSON serialized []OverheadBucket: per-span self-time decomposition of overhead
-	TokenUsage              string `gorm:"type:text" json:"-"` // JSON serialized *schemas.LLMUsage
+	StructuredOutputInvalid *bool `gorm:"column:structured_output_invalid" json:"structured_output_invalid,omitempty"`
+	// Lemru (model page stage 8): the caller's app, from HTTP-Referer cut to its origin and X-Title
+	// cleaned (plugins/logging/attribution.go); nil when not sent. Shown publicly only once staff
+	// approve the origin, in the control plane.
+	AppOrigin         *string `gorm:"column:app_origin;type:varchar(255)" json:"app_origin,omitempty"`
+	AppTitle          *string `gorm:"column:app_title;type:varchar(128)" json:"app_title,omitempty"`
+	OverheadBreakdown string  `gorm:"type:text" json:"-"` // JSON serialized []OverheadBucket: per-span self-time decomposition of overhead
+	TokenUsage        string  `gorm:"type:text" json:"-"` // JSON serialized *schemas.LLMUsage
 	// Denormalized cost split for per-category quota aggregation. input + output +
 	// additional reconcile to the cost column. Additional holds internal sidecar
 	// costs with no input/output token category (guardrail).

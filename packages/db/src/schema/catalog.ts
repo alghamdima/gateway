@@ -400,3 +400,88 @@ export const catalogPin = pgTable(
     ),
   ],
 );
+
+/**
+ * Apps that call models (stage 8 of docs/platform/plans/model-page.md). An
+ * app is the origin of the HTTP-Referer its requests send, which the gateway
+ * cuts to scheme and host. It is shown publicly only once staff approve it
+ * under a display name they set (owner, 2026-11-29): X-Title is free text
+ * anyone can send, so it is kept only as a suggestion. The statistics job
+ * adds an origin as pending the first time it appears.
+ */
+export const CATALOG_APP_STATUSES = ["pending", "approved", "hidden"] as const;
+export type CatalogAppStatus = (typeof CATALOG_APP_STATUSES)[number];
+/** As the gateway caps the origin and the title (plugins/logging/attribution.go). */
+export const MAX_CATALOG_APP_ORIGIN_LENGTH = 255;
+export const MAX_CATALOG_APP_TITLE_LENGTH = 128;
+export const MAX_CATALOG_APP_NAME_LENGTH = 80;
+
+export const catalogApp = pgTable(
+  "catalog_app",
+  {
+    origin: text().primaryKey(),
+    /** The X-Title the app last sent; '' when none. */
+    suggestedTitle: text().notNull().default(""),
+    /** Set by staff; required to approve. */
+    displayName: text(),
+    status: text().$type<CatalogAppStatus>().notNull().default("pending"),
+    firstSeenAt: at().notNull().defaultNow(),
+    updatedAt: at().notNull().defaultNow(),
+    /** Who last changed it; null: the statistics job added it. */
+    updatedBy: text(),
+  },
+  (t) => [
+    index("catalog_app_status_idx").on(t.status),
+    check(
+      "catalog_app_origin",
+      sql`char_length(${t.origin}) <= ${sql.raw(String(MAX_CATALOG_APP_ORIGIN_LENGTH))} and ${t.origin} ~ '^https?://[^/[:space:]@]+$'`,
+    ),
+    check(
+      "catalog_app_suggested_title",
+      sql`char_length(${t.suggestedTitle}) <= ${sql.raw(String(MAX_CATALOG_APP_TITLE_LENGTH))}`,
+    ),
+    check(
+      "catalog_app_display_name",
+      sql`${t.displayName} is null or char_length(${t.displayName}) between 1 and ${sql.raw(String(MAX_CATALOG_APP_NAME_LENGTH))}`,
+    ),
+    check(
+      "catalog_app_status",
+      sql`${t.status} in (${inList(CATALOG_APP_STATUSES)}) and (${t.status} <> 'approved' or ${t.displayName} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * Each app's answered calls on a gateway (provider, model) per UTC hour, as
+ * the gateway sums them (`apps` of GET /api/logs/endpoints/hourly). The
+ * statistics job replaces whole hours, as for the endpoint statistics.
+ */
+export const modelAppStatHourly = pgTable(
+  "model_app_stat_hourly",
+  {
+    hour: at().notNull(),
+    provider: text().notNull(),
+    model: text().notNull(),
+    origin: text().notNull(),
+    requests: count(),
+    /** Prompt and completion tokens. */
+    tokens: count(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.hour, t.provider, t.model, t.origin] }),
+    // a model's page reads its apps over a window
+    index("model_app_stat_hourly_model_hour_idx").on(
+      t.provider,
+      t.model,
+      t.hour,
+    ),
+    check(
+      "model_app_stat_hourly_on_the_hour",
+      sql`date_trunc('hour', ${t.hour}) = ${t.hour}`,
+    ),
+    check(
+      "model_app_stat_hourly_counts",
+      sql`${t.requests} >= 0 and ${t.tokens} >= 0`,
+    ),
+  ],
+);

@@ -90,12 +90,17 @@ describe.skipIf(!adminUrl || !binary)(
     let sent: Record<string, { status: number; id: string }> = {};
     let key = "";
 
-    const chat = async (apiKey: string, body: Record<string, unknown>) => {
+    const chat = async (
+      apiKey: string,
+      body: Record<string, unknown>,
+      headers: Record<string, string> = {},
+    ) => {
       const response = await fetch(`${gatewayUrl}/v1/chat/completions`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
+          ...headers,
         },
         body: JSON.stringify({
           model: "openai/gpt-4o-mini",
@@ -648,6 +653,68 @@ describe.skipIf(!adminUrl || !binary)(
       }
       // the fallback earlier also answered on gpt-4o, with no tools and no JSON: not counted
       expect(sum).toEqual({ tc: 2, ti: 1, sc: 2, si: 1 });
+    }, 60_000);
+
+    it("names the app from HTTP-Referer's origin and X-Title, and shows it on the model page only once staff approve it (model page stage 8)", async () => {
+      const sent = await chat(
+        key,
+        { model: "openai/gpt-4o-mini" },
+        {
+          "HTTP-Referer": "https://MyApp.example/chat/42?token=secret",
+          "X-Title": "My\tApp",
+        },
+      );
+      expect(sent.status).toBe(200);
+      await settled();
+      const logs = (await import("postgres")).default(logsDatabase.url, {
+        max: 1,
+      });
+      try {
+        let rows: { app_origin: string; app_title: string }[] = [];
+        for (let i = 0; i < 100 && !rows.length; i++) {
+          rows = await logs<{ app_origin: string; app_title: string }[]>`
+            select app_origin, app_title from logs where id = ${sent.id} and status = 'success'`;
+          if (!rows.length) await new Promise((r) => setTimeout(r, 200));
+        }
+        // the path and its token never reach the log
+        expect(rows).toEqual([
+          { app_origin: "https://myapp.example", app_title: "My App" },
+        ]);
+      } finally {
+        await logs.end();
+      }
+
+      const { getGateway } = await import("@workspace/gateway-client/server");
+      const { runEndpointStatsJob } = await import("../../catalog/stats-job");
+      const { changeCatalogApp, topAppsForModel } =
+        await import("../../catalog/apps");
+      await runEndpointStatsJob(getGateway(), new Date());
+      const [app] = await sql`
+        select origin, suggested_title, display_name, status from catalog_app`;
+      expect(app).toEqual({
+        origin: "https://myapp.example",
+        suggested_title: "My App",
+        display_name: null,
+        status: "pending",
+      });
+
+      const onPage = () =>
+        topAppsForModel({
+          endpoints: [{ provider: "openai", providerModel: "gpt-4o-mini" }],
+          since: new Date(Date.now() - 86_400_000),
+          now: new Date(Date.now() + 3_600_000),
+          isTrafficPublic: false,
+        });
+      expect(await onPage()).toEqual([]);
+      await changeCatalogApp({
+        origin: "https://myapp.example",
+        status: "approved",
+        displayName: "MyApp",
+        staffId: "staff",
+      });
+      expect(await onPage()).toEqual([
+        { origin: "https://myapp.example", name: "MyApp", tokens: null },
+      ]);
     }, 60_000);
   },
 );

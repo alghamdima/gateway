@@ -2,12 +2,14 @@ import { Hono } from "hono";
 
 import { validate } from "../../middleware";
 import {
+  changeCatalogAppSchema,
   getCatalogModelQuerySchema,
   listCatalogModelsQuerySchema,
   setCatalogModelStatusSchema,
   updateCatalogModelSchema,
   updateCatalogSettingsSchema,
 } from "../../schema";
+import { changeCatalogApp, listCatalogApps } from "./apps";
 import {
   getCatalogModel,
   listCatalogModels,
@@ -73,4 +75,24 @@ export const catalogModelsAdminRouter = new Hono<{
     });
     c.set("auditChange", { before, after });
     return c.json(model);
+  });
+
+/**
+ * The apps that call models (stage 8), mounted under /api/admin/catalog/apps
+ * behind enforceAdmin; access rules in admin/access.ts (pricing: read, update,
+ * as the other values staff set about what customers are shown). An app's
+ * origin travels in the body. Each change sets auditChange, so the audit log
+ * keeps before and after.
+ */
+export const catalogAppsAdminRouter = new Hono<{
+  Variables: { user: User; auditChange?: AuditChange };
+}>()
+  .get("/", async (c) => c.json(await listCatalogApps()))
+  .patch("/", validate("json", changeCatalogAppSchema), async (c) => {
+    const { app, before, after } = await changeCatalogApp({
+      ...c.req.valid("json"),
+      staffId: c.var.user.id,
+    });
+    c.set("auditChange", { before, after });
+    return c.json(app);
   });

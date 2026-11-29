@@ -1,10 +1,13 @@
 import * as z from "zod";
 
 import {
+  CATALOG_APP_STATUSES,
   CATALOG_INPUT_MODALITIES,
   CATALOG_MODEL_STATUSES,
   CATALOG_OUTPUT_MODALITIES,
   CATALOG_PRICE_UNITS,
+  MAX_CATALOG_APP_NAME_LENGTH,
+  MAX_CATALOG_APP_ORIGIN_LENGTH,
   MAX_CATALOG_MODEL_DESCRIPTION_LENGTH,
   MAX_CATALOG_MODEL_ID_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
@@ -67,6 +70,30 @@ export const setCatalogModelStatusSchema = z.object({
   id: catalogModelIdSchema,
   status: z.enum(CATALOG_MODEL_STATUSES),
 });
+
+/**
+ * Staff approve an app under a name, hide it or put it back to pending, or
+ * rename it (stage 8). The app is its origin, as the gateway cuts it.
+ */
+export const changeCatalogAppSchema = z
+  .object({
+    origin: z
+      .string()
+      .max(MAX_CATALOG_APP_ORIGIN_LENGTH)
+      .regex(/^https?:\/\/[^/\s@]+$/),
+    status: z.enum(CATALOG_APP_STATUSES).optional(),
+    displayName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_CATALOG_APP_NAME_LENGTH)
+      .optional(),
+  })
+  .refine((change) => change.status ?? change.displayName, {
+    message: "Give a status, a name or both",
+  });
+
+export type ChangeCatalogAppInput = z.infer<typeof changeCatalogAppSchema>;
 
 export const listCatalogModelsQuerySchema = z.object({
   status: z.enum(CATALOG_MODEL_STATUSES).optional(),

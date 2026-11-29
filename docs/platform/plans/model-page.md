@@ -1,6 +1,6 @@
 # Plan: the model page as OpenRouter's, with everything behind it
 
-Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stages 1, 2 and 9 are on staging (2 and 9 on 2026-11-29); stage 8 is in progress (C1): error rates built, apps next.
+Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stages 1, 2, 8 and 9 are on staging (2026-11-29); stage 8's location filter is deferred by the owner. C1 is done; stages 3 to 7 wait (see the order below).
 
 Source: 23 screenshots of OpenRouter's model page the owner took on 2026-11-28 (`docs/platform/research/openrouter/model-page-2026-11-28/`), and the earlier captures (`research/openrouter/openrouter-flows.md` §2 and §3, `openrouter-flows-personal-2.md` §6).
 
@@ -125,7 +125,7 @@ Batch is not a mode of the chat route: it has its own endpoints (`POST /v1/batch
 
 **Location: deferred by the owner on 2026-11-29.** `capture_client_ip` stays off; nothing about the caller's place is recorded.
 
-**Apps: public after staff approval (owner, 2026-11-29).** Being built: see below.
+**Apps built 2026-11-29: public after staff approval (owner).** A caller names its app with `HTTP-Referer` and `X-Title`, as on OpenRouter. The logging plugin keeps only the referer's origin (scheme and host: the path and query can carry tokens or customer data) and the title cleaned and capped (`plugins/logging/attribution.go`), in two log columns; the user-agent `app` column is unchanged. The gateway sums answered calls and tokens per hour, model and origin (the `apps` of the hourly statistics, capped at 5,000 rows a window), and the stats job keeps them in `model_app_stat_hourly` and adds each new origin to `catalog_app` as pending (migration 0055). Staff approve an app under a public name they set, hide it or rename it at `/admin/catalog-apps` (audited, pricing permission). The title is free text anyone can send, so it is only a suggestion and an app is identified by its origin. A model page lists its 10 busiest approved apps over 30 days, with their tokens only when traffic is public. Proved with the real gateway binary (`activity.e2e.test.ts`: the referer's path and token never reach the log, the app is pending and absent from the page, then shown once approved).
 
 ### Stage 9: the catalog list (M)
 

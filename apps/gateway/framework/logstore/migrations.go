@@ -316,6 +316,7 @@ var logstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"logs_add_time_to_first_token_column"}, run: migrationAddTimeToFirstTokenColumn},
 	{IDs: []string{"logs_drop_business_unit_and_project_columns"}, run: migrationDropBusinessUnitAndProjectColumns},
 	{IDs: []string{"logs_add_outcome_columns"}, run: migrationAddOutcomeColumns},
+	{IDs: []string{"logs_add_app_attribution_columns"}, run: migrationAddAppAttributionColumns},
 }
 
 // areThereAnyPendingMigrations returns true if there are any pending migrations to be applied.
@@ -4663,6 +4664,37 @@ func migrationAddOutcomeColumns(ctx context.Context, db *gorm.DB, logger schemas
 				return err
 			}
 			return dropColumnIfExists(tx, logger, &Log{}, "StructuredOutputInvalid")
+		},
+	}}).Migrate()
+}
+
+// migrationAddAppAttributionColumns adds app_origin and app_title to logs (Lemru, model page stage
+// 8): the app a caller named with HTTP-Referer and X-Title, cleaned. Nullable and unindexed: the
+// hourly statistics read them within a time range, on the timestamp index.
+func migrationAddAppAttributionColumns(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
+	opts := *migrator.DefaultOptions
+	opts.UseTransaction = true
+	return migrator.New(db, &opts, []*migrator.Migration{{
+		ID: "logs_add_app_attribution_columns",
+		Migrate: func(tx *gorm.DB) error {
+			tx = tx.WithContext(ctx)
+			if err := boundDDLLockWait(tx); err != nil {
+				return err
+			}
+			if err := addColumnIfNotExists(tx, logger, &Log{}, "AppOrigin"); err != nil {
+				return err
+			}
+			return addColumnIfNotExists(tx, logger, &Log{}, "AppTitle")
+		},
+		Rollback: func(tx *gorm.DB) error {
+			tx = tx.WithContext(ctx)
+			if err := boundDDLLockWait(tx); err != nil {
+				return err
+			}
+			if err := dropColumnIfExists(tx, logger, &Log{}, "AppOrigin"); err != nil {
+				return err
+			}
+			return dropColumnIfExists(tx, logger, &Log{}, "AppTitle")
 		},
 	}}).Migrate()
 }

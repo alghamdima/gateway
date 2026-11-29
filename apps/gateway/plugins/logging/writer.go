@@ -912,6 +912,8 @@ func buildInitialLogEntry(pending *PendingLogData) *logstore.Log {
 	applyUserAgent(entry, pending.InitialData.UserAgent)
 	entry.ClientIP = optionalString(pending.InitialData.ClientIP)
 	applyApp(entry, pending.InitialData.App)
+	entry.AppOrigin = optionalString(pending.InitialData.AppOrigin)
+	entry.AppTitle = optionalString(pending.InitialData.AppTitle)
 	applyAgentCorrelationID(entry, pending.InitialData.AgentCorrelationID)
 	return entry
 }
@@ -953,6 +955,8 @@ func buildCompleteLogEntryFromPending(pending *PendingLogData) *logstore.Log {
 	applyUserAgent(entry, pending.InitialData.UserAgent)
 	entry.ClientIP = optionalString(pending.InitialData.ClientIP)
 	applyApp(entry, pending.InitialData.App)
+	entry.AppOrigin = optionalString(pending.InitialData.AppOrigin)
+	entry.AppTitle = optionalString(pending.InitialData.AppTitle)
 	applyAgentCorrelationID(entry, pending.InitialData.AgentCorrelationID)
 	return entry
 }

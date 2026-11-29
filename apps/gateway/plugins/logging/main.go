@@ -1138,8 +1138,11 @@ type InitialLogData struct {
 	App                    string // Backend-detected client app derived from UserAgent
 	// Lemru (model page stage 8): the offered tool names and whether JSON was asked, captured whatever
 	// the content policy (metadata only) so the attempt's outcomes can be decided (outcomes.go)
-	Shape    requestShape
-	ClientIP string // Caller IP: leftmost X-Forwarded-For, else X-Real-IP, else the TCP peer
+	Shape requestShape
+	// Lemru (model page stage 8): the caller's app, cleaned (attribution.go)
+	AppOrigin string
+	AppTitle  string
+	ClientIP  string // Caller IP: leftmost X-Forwarded-For, else X-Real-IP, else the TCP peer
 }
 
 // LogCallback is a function that gets called when a new log entry is created
@@ -1902,6 +1905,8 @@ func (p *LoggerPlugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.Bifr
 	initialData.AgentCorrelationID = requestHeaderFromContext(ctx, "x-bf-agent-correlation-id")
 	initialData.App = p.detectAppFromUserAgent(initialData.UserAgent)
 	initialData.Shape = shapeOf(req)
+	initialData.AppOrigin = appOrigin(requestHeaderFromContext(ctx, "http-referer"))
+	initialData.AppTitle = appTitle(requestHeaderFromContext(ctx, "x-title"))
 	if appKey := schemas.AppKeyFromName(initialData.App); appKey != "" {
 		ctx.SetValue(schemas.BifrostContextKeyApp, appKey)
 	}

@@ -219,6 +219,13 @@ const queries = {
           handle(api.admin.catalog.models.detail.$get)({ query: { id } }),
       }),
   },
+  catalogApps: {
+    list: () =>
+      queryOptions({
+        queryKey: [KEY, "catalog-apps", "list"],
+        queryFn: () => handle(api.admin.catalog.apps.$get)(),
+      }),
+  },
   contactRequests: {
     list: (
       query: InferRequestType<
@@ -484,6 +491,16 @@ const mutations = {
           (typeof api.admin)["catalog"]["models"]["status"]["$post"]
         >["json"],
       ) => handle(api.admin.catalog.models.status.$post)({ json }),
+    }),
+  },
+  catalogApps: {
+    change: mutationOptions({
+      mutationKey: [KEY, "catalog-apps", "change"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin)["catalog"]["apps"]["$patch"]
+        >["json"],
+      ) => handle(api.admin.catalog.apps.$patch)({ json }),
     }),
   },
   contactRequests: {
