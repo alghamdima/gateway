@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { and, desc, eq, ilike, or, sql } from "@workspace/db";
-import { apiKey, gatewayCustomer } from "@workspace/db/schema";
+import { apiKey } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { getGateway } from "@workspace/gateway-client/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
@@ -9,6 +9,10 @@ import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
 import { accessForOrganization } from "../data-policy/policy";
+import {
+  defaultWorkspaceId,
+  ensureWorkspaceTeam,
+} from "../workspaces/workspaces";
 import { expiresAtFor, isWithinMaxLifetime } from "./expiry";
 import { getKeySettings } from "./settings";
 import {
@@ -45,6 +49,7 @@ export const publicColumns = {
   expiresAt: apiKey.expiresAt,
   disabledAt: apiKey.disabledAt,
   createdBy: apiKey.createdBy,
+  workspaceId: apiKey.workspaceId,
   createdAt: apiKey.createdAt,
 };
 
@@ -70,54 +75,14 @@ export const hashKey = (value: string) =>
 /** Enough to tell keys apart, not enough to use one: "sk-bf-" plus 6 characters. */
 export const keyPrefix = (value: string) => value.slice(0, 12);
 
-/**
- * The organization's gateway customer, created on first use. Two requests
- * racing to create it both ask the gateway; the one that loses the insert
- * deletes its customer again.
- */
-export const ensureGatewayCustomer = async (
-  organizationId: string,
-  gateway: GatewayClient = getGateway(),
-) => {
-  const [existing] = await db
-    .select({ customerId: gatewayCustomer.customerId })
-    .from(gatewayCustomer)
-    .where(eq(gatewayCustomer.organizationId, organizationId));
-  if (existing) {
-    return existing.customerId;
-  }
-
-  // named by organization id, so an operator can find it in the gateway
-  const created = await gateway.createCustomer(organizationId);
-  const [inserted] = await db
-    .insert(gatewayCustomer)
-    .values({ organizationId, customerId: created.id })
-    .onConflictDoNothing({ target: gatewayCustomer.organizationId })
-    .returning({ customerId: gatewayCustomer.customerId });
-  if (inserted) {
-    return inserted.customerId;
-  }
-
-  await gateway.deleteCustomer(created.id).catch((error: unknown) =>
-    logger.error("gateway customer left behind after a lost race", {
-      organizationId,
-      customerId: created.id,
-      error,
-    }),
-  );
-  const [winner] = await db
-    .select({ customerId: gatewayCustomer.customerId })
-    .from(gatewayCustomer)
-    .where(eq(gatewayCustomer.organizationId, organizationId));
-  if (!winner) {
-    throw new Error(`no gateway customer for organization ${organizationId}`);
-  }
-  return winner.customerId;
-};
-
 export interface CreateKeyInput {
   organizationId: string;
   userId: string;
+  /**
+   * The workspace it goes in (docs/platform/plans/workspaces.md); the caller
+   * has checked the user may use it. Omitted: the Default workspace.
+   */
+  workspaceId?: string;
   name: string;
   /** Omitted: the platform's default limit (ADMIN-12). null: no limit. */
   limit?: KeyLimit | null;
@@ -143,7 +108,14 @@ const expiryBeyondMaximum = () =>
  * maximum lifetime (lifetime.ts), which updates both.
  */
 export const createKey = async (
-  { organizationId, userId, name, limit, expiresAt }: CreateKeyInput,
+  {
+    organizationId,
+    userId,
+    workspaceId,
+    name,
+    limit,
+    expiresAt,
+  }: CreateKeyInput,
   gateway: GatewayClient = getGateway(),
 ) => {
   const settings = await getKeySettings();
@@ -165,13 +137,16 @@ export const createKey = async (
           }
       : limit;
 
-  const customerId = await ensureGatewayCustomer(organizationId, gateway);
+  // the key is made under its workspace's team, whose customer pays
+  const keyWorkspaceId =
+    workspaceId ?? (await defaultWorkspaceId(organizationId));
+  const teamId = await ensureWorkspaceTeam(keyWorkspaceId, gateway);
   // the gateway's key names are unique across every customer, so it gets our
   // id; the name the customer chose lives only here
   const id = generateId();
   const virtualKey = await gateway.createVirtualKey({
     name: id,
-    customerId,
+    teamId,
     expiresAt: expiry,
     // the organization's data policy, from the key's first request (ADR 0015)
     access: await accessForOrganization(organizationId, gateway),
@@ -184,6 +159,8 @@ export const createKey = async (
         id,
         organizationId,
         createdBy: userId,
+        workspaceId: keyWorkspaceId,
+        gatewayTeamId: teamId,
         name,
         virtualKeyId: virtualKey.id,
         prefix: keyPrefix(virtualKey.value),
@@ -217,12 +194,26 @@ export const createKey = async (
  * The organization's keys, newest first, each with its status and usage
  * (KEYS-06): spend all time, what counts against its limit now, last used.
  */
-export const listKeys = async (organizationId: string) => {
+/**
+ * Whose keys a caller may reach (SPEC B2, ORG-02): every key of the
+ * organization for its owner and admins, only the keys they made for a member.
+ */
+export interface KeyScope {
+  createdBy?: string;
+}
+
+const inScope = (scope: KeyScope) =>
+  scope.createdBy ? eq(apiKey.createdBy, scope.createdBy) : undefined;
+
+export const listKeys = async (
+  organizationId: string,
+  scope: KeyScope = {},
+) => {
   const [rows, usage] = await Promise.all([
     db
       .select(publicColumns)
       .from(apiKey)
-      .where(eq(apiKey.organizationId, organizationId))
+      .where(and(eq(apiKey.organizationId, organizationId), inScope(scope)))
       .orderBy(desc(apiKey.createdAt)),
     getOrganizationKeyUsage(organizationId),
   ]);
@@ -244,7 +235,11 @@ export const listKeys = async (organizationId: string) => {
  * stored hash: the key itself is never stored, logged or sent back, and only
  * the organization's own keys can match.
  */
-export const searchKeys = async (organizationId: string, query: string) => {
+export const searchKeys = async (
+  organizationId: string,
+  query: string,
+  scope: KeyScope = {},
+) => {
   const term = query.trim();
   const escaped = term.replace(/[\\%_]/g, (char) => `\\${char}`);
   const matches = await db
@@ -253,6 +248,7 @@ export const searchKeys = async (organizationId: string, query: string) => {
     .where(
       and(
         eq(apiKey.organizationId, organizationId),
+        inScope(scope),
         or(
           eq(apiKey.valueHash, hashKey(term)),
           ilike(apiKey.name, `%${escaped}%`),
@@ -261,16 +257,26 @@ export const searchKeys = async (organizationId: string, query: string) => {
       ),
     );
   const ids = new Set(matches.map((match) => match.id));
-  return (await listKeys(organizationId)).filter((key) => ids.has(key.id));
+  return (await listKeys(organizationId, scope)).filter((key) =>
+    ids.has(key.id),
+  );
 };
 
 /** One key with everything its page shows (KEYS-11); undefined when the organization has no such key. */
-export const getKey = async (organizationId: string, keyId: string) => {
+export const getKey = async (
+  organizationId: string,
+  keyId: string,
+  scope: KeyScope = {},
+) => {
   const [row] = await db
     .select({ ...publicColumns, virtualKeyId: apiKey.virtualKeyId })
     .from(apiKey)
     .where(
-      and(eq(apiKey.id, keyId), eq(apiKey.organizationId, organizationId)),
+      and(
+        eq(apiKey.id, keyId),
+        eq(apiKey.organizationId, organizationId),
+        inScope(scope),
+      ),
     );
   if (!row) {
     return undefined;
@@ -283,12 +289,20 @@ export const getKey = async (organizationId: string, keyId: string) => {
   return { ...key, status: keyStatus(key), usage, spendByDay };
 };
 
-const findKey = async (organizationId: string, keyId: string) => {
+const findKey = async (
+  organizationId: string,
+  keyId: string,
+  scope: KeyScope,
+) => {
   const [row] = await db
     .select({ virtualKeyId: apiKey.virtualKeyId })
     .from(apiKey)
     .where(
-      and(eq(apiKey.id, keyId), eq(apiKey.organizationId, organizationId)),
+      and(
+        eq(apiKey.id, keyId),
+        eq(apiKey.organizationId, organizationId),
+        inScope(scope),
+      ),
     );
   return row;
 };
@@ -311,8 +325,9 @@ export const updateKey = async (
   keyId: string,
   input: UpdateKeyInput,
   gateway: GatewayClient = getGateway(),
+  scope: KeyScope = {},
 ) => {
-  const found = await findKey(organizationId, keyId);
+  const found = await findKey(organizationId, keyId, scope);
   if (!found) {
     return undefined;
   }
@@ -346,8 +361,9 @@ export const deleteKey = async (
   organizationId: string,
   keyId: string,
   gateway: GatewayClient = getGateway(),
+  scope: KeyScope = {},
 ) => {
-  const found = await findKey(organizationId, keyId);
+  const found = await findKey(organizationId, keyId, scope);
   if (!found) {
     return false;
   }
@@ -359,3 +375,6 @@ export const deleteKey = async (
     );
   return true;
 };
+
+// kept for the callers that import it from here
+export { ensureGatewayCustomer } from "./customer";

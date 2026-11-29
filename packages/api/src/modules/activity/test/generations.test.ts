@@ -26,6 +26,9 @@ const gatewayWithLogs = (
     (options.attempts ?? []).filter(
       (a) => a.id === id || a.parent_request_id === id,
     ),
+  createTeam: async () => ({ id: "team" }),
+  deleteTeam: async () => {},
+  moveVirtualKeyToTeam: async () => {},
   createCustomer: async () => ({ id: "c" }),
   deleteCustomer: async () => {},
   createVirtualKey: async () => ({ id: "vk", value: "v" }),
@@ -715,8 +718,9 @@ describe.skipIf(!adminUrl)("generation records", () => {
   it("lists the latest charged requests, newest first, with the key, page by page, one row per request", async () => {
     const org = await createOrganization();
     const other = await createOrganization();
-    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash)
-      values ('key_gen', ${org}, 'u', 'Production', 'vk_gen', 'sk-bf-gen', 'hash_gen')`;
+    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, workspace_id)
+      values ('key_gen', ${org}, 'u', 'Production', 'vk_gen', 'sk-bf-gen', 'hash_gen',
+              (select id from workspace where organization_id = ${org} and is_default))`;
     await attempt(org, {
       reference: "a",
       amount: 1,
@@ -792,8 +796,9 @@ describe.skipIf(!adminUrl)("generation records", () => {
     const org = await createOrganization();
     const other = await createOrganization();
     const value = `sk-bf-gen-test-${"y".repeat(30)}`;
-    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash)
-      values ('key_v1gen', ${org}, 'u', 'k', 'vk_v1gen', 'sk-bf-gen-t', ${hashKey(value)})`;
+    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, workspace_id)
+      values ('key_v1gen', ${org}, 'u', 'k', 'vk_v1gen', 'sk-bf-gen-t', ${hashKey(value)},
+              (select id from workspace where organization_id = ${org} and is_default))`;
     await attempt(org, {
       reference: "mine",
       amount: 450,

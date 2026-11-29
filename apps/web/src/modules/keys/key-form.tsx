@@ -51,6 +51,8 @@ import type { KeyLimitInput } from "~/modules/keys/limit-fields";
 
 export interface CreateKeyResult {
   name: string;
+  /** The workspace the key goes in; omitted: the Default workspace. */
+  workspaceId?: string;
   expiry: KeyExpiryChoice;
   limit: KeyLimitInput | null;
 }
@@ -59,6 +61,8 @@ interface CreateKeyModalProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly settings: KeyCreationSettings | undefined;
+  /** The workspaces the user may put a key in, Default first (SPEC B2). */
+  readonly workspaces?: readonly { id: string; name: string }[];
   readonly onSubmit: (result: CreateKeyResult) => Promise<unknown>;
 }
 
@@ -95,6 +99,7 @@ export const CreateKeyModal = ({
   open,
   onOpenChange,
   settings,
+  workspaces = [],
   onSubmit,
 }: CreateKeyModalProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
@@ -102,6 +107,7 @@ export const CreateKeyModal = ({
 
   const schema = z.object({
     name: z.string().trim().min(1).max(100),
+    workspaceId: z.string(),
     expiry: z.enum(KEY_EXPIRY_CHOICES),
     limit: limitValuesSchema(t("organization:keys.form.limit.invalid")),
   });
@@ -110,6 +116,7 @@ export const CreateKeyModal = ({
     resolver: standardSchemaResolver(schema),
     values: {
       name: "",
+      workspaceId: workspaces[0]?.id ?? "",
       expiry: settings?.defaultExpiry ?? "90d",
       limit: toLimitValues(
         settings?.defaultLimitMicroSar ?? null,
@@ -135,6 +142,7 @@ export const CreateKeyModal = ({
   const submit = async (values: z.infer<typeof schema>) => {
     await onSubmit({
       name: values.name,
+      ...(values.workspaceId ? { workspaceId: values.workspaceId } : {}),
       expiry: values.expiry,
       limit: toKeyLimit(values.limit),
     });
@@ -185,6 +193,42 @@ export const CreateKeyModal = ({
                 </Field>
               )}
             />
+            {workspaces.length > 1 && (
+              <Controller
+                name="workspaceId"
+                control={form.control}
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel htmlFor="key-workspace">
+                      {t("organization:keys.form.workspace.label")}
+                    </FieldLabel>
+                    <Select
+                      items={workspaces.map((workspace) => ({
+                        value: workspace.id,
+                        label: workspace.name,
+                      }))}
+                      value={field.value}
+                      onValueChange={(value) => value && field.onChange(value)}
+                      disabled={isDisabled}
+                    >
+                      <SelectTrigger id="key-workspace" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {workspaces.map((workspace) => (
+                          <SelectItem key={workspace.id} value={workspace.id}>
+                            {workspace.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription>
+                      {t("organization:keys.form.workspace.description")}
+                    </FieldDescription>
+                  </Field>
+                )}
+              />
+            )}
             <Controller
               name="expiry"
               control={form.control}

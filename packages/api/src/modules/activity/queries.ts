@@ -12,6 +12,9 @@ import {
 } from "@workspace/gateway-client/server";
 import { logger } from "@workspace/shared/logger";
 
+import { ledgerScope, logScope } from "./scope";
+
+import type { ActivityScope } from "./scope";
 import type {
   GatewayClient,
   GatewayGenerationSummary,
@@ -133,11 +136,14 @@ const toFigures = (
 export const getActivity = async ({
   organizationId,
   days,
+  scope = {},
   now = new Date(),
   gateway,
 }: {
   organizationId: string;
   days: number;
+  /** Whose activity (SPEC B2): everything by default. */
+  scope?: ActivityScope;
   now?: Date;
   gateway?: GatewayClient;
 }): Promise<Activity> => {
@@ -151,6 +157,7 @@ export const getActivity = async ({
     eq(creditLedgerEntry.organizationId, organizationId),
     eq(creditLedgerEntry.kind, "usage"),
     gte(creditLedgerEntry.createdAt, from),
+    ledgerScope(organizationId, scope),
   );
   const day = sql<string>`to_char(date_trunc('day', ${creditLedgerEntry.createdAt}), 'YYYY-MM-DD')`;
   const model = sql<string>`coalesce(${creditLedgerEntry.metadata}->>'model', '')`;
@@ -181,7 +188,7 @@ export const getActivity = async ({
       .from(creditLedgerEntry)
       .where(usage)
       .groupBy(creditLedgerEntry.virtualKeyId),
-    organizationSummary(organizationId, from, now, gateway),
+    organizationSummary(organizationId, from, now, scope, gateway),
   ]);
   const available = summary !== undefined;
   const generations = (n: number | undefined) => (available ? (n ?? 0) : null);
@@ -362,6 +369,7 @@ const organizationSummary = async (
   organizationId: string,
   from: Date,
   to: Date,
+  scope: ActivityScope,
   gateway?: GatewayClient,
 ): Promise<GatewayGenerationSummary | undefined> => {
   const [mapping] = await db
@@ -376,6 +384,7 @@ const organizationSummary = async (
       mapping.customerId,
       from,
       to,
+      await logScope(organizationId, scope),
     );
   } catch (error) {
     if (

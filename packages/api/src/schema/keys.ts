@@ -52,6 +52,8 @@ export const createApiKeySchema = z.object({
   expiry: z.enum(KEY_EXPIRY_CHOICES),
   /** Omitted: the platform's default limit. null: no limit. */
   limit: keyLimitSchema.nullable().optional(),
+  /** The workspace it goes in; omitted: the Default workspace (SPEC B2). */
+  workspaceId: z.string().min(1).max(64).optional(),
 });
 
 /**

@@ -13,6 +13,9 @@ const adminUrl = process.env.DATABASE_URL;
 /** A gateway that holds the given provider keys. */
 const fakeGateway = (keys: GatewayProviderKey[], isDown = false) => {
   const client: GatewayClient = {
+    createTeam: async () => ({ id: "team" }),
+    deleteTeam: async () => {},
+    moveVirtualKeyToTeam: async () => {},
     createCustomer: async () => ({ id: "cust" }),
     deleteCustomer: async () => {},
     createVirtualKey: async () => ({ id: "vk", value: "v" }),

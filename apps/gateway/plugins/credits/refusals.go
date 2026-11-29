@@ -36,9 +36,12 @@ const (
 	ReasonCostCannotBeBounded    = "cost_cannot_be_bounded"
 	ReasonModelNotPriced         = "model_not_priced"
 	ReasonModelNotOffered        = "model_not_offered"
-	ReasonKeyHasNoOrganization   = "key_has_no_organization"
-	ReasonLedgerUnavailable      = "ledger_unavailable"
-	ReasonCreditsNotConfigured   = "credits_not_configured"
+	ReasonWorkspaceBudgetReached = "workspace_budget_reached"
+	// ReasonRequestExceedsWorkspaceBudget: the most the request can cost is more than the budget's whole limit.
+	ReasonRequestExceedsWorkspaceBudget = "request_exceeds_workspace_budget"
+	ReasonKeyHasNoOrganization          = "key_has_no_organization"
+	ReasonLedgerUnavailable             = "ledger_unavailable"
+	ReasonCreditsNotConfigured          = "credits_not_configured"
 )
 
 func refuse(status int, errorType, message string, refusal schemas.Refusal) *schemas.LLMPluginShortCircuit {
@@ -83,8 +86,11 @@ func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome Reserve
 	if err != nil {
 		p.logger.Warn("credits: cannot read why a hold for organization %s was refused: %v", organizationID, err)
 	}
-	if outcome == KeyLimitReached {
+	switch outcome {
+	case KeyLimitReached:
 		return keyLimitRefusal(shortfall, known, amount)
+	case WorkspaceBudgetReached:
+		return workspaceBudgetRefusal(shortfall, known, amount)
 	}
 	return creditsRefusal(shortfall, known, amount)
 }
@@ -153,6 +159,37 @@ func keyLimitRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginSh
 		}
 	}
 	return refuse(402, ErrorTypeKeyLimit, message, refusal)
+}
+
+func workspaceBudgetRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {
+	refusal := schemas.Refusal{
+		LimitSource: schemas.LimitSourceWorkspaceBudget,
+		Reason:      ReasonWorkspaceBudgetReached,
+		RemedyHint:  "This key's workspace has reached its budget. An admin can raise it in the dashboard, or wait for it to reset.",
+	}
+	message := "This key's workspace has reached its budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens."
+	if known && s.WorkspaceLimit != nil {
+		limit := *s.WorkspaceLimit
+		details := map[string]any{
+			"limit":       sar(limit),
+			"spent":       sar(s.WorkspaceSpent),
+			"remaining":   sar(max(0, limit-s.WorkspaceSpent)),
+			"required":    sar(amount),
+			"limit_reset": s.WorkspaceWindow,
+			"resets_at":   nil,
+			"currency":    currency,
+		}
+		if s.WorkspaceResetsAt != nil {
+			details["resets_at"] = s.WorkspaceResetsAt.UTC().Format(time.RFC3339)
+		}
+		refusal.Details = details
+		if amount > limit {
+			refusal.Reason = ReasonRequestExceedsWorkspaceBudget
+			refusal.RemedyHint = "The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens."
+			message = "The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or lower max_tokens."
+		}
+	}
+	return refuse(402, ErrorTypeWorkspaceBudget, message, refusal)
 }
 
 // sar turns micro-SAR into SAR, as the public API writes amounts (packages/api/src/modules/v1/queries.ts).

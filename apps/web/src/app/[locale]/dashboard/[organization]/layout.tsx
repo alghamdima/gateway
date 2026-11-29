@@ -49,6 +49,19 @@ const menu = ({
         icon: <Icons.Key />,
       },
       {
+        title: "workspaces",
+        href: pathsConfig.dashboard.organization(slug).workspaces,
+        // a workspace's own page is under it
+        exact: false,
+        icon: <Icons.Layers />,
+      },
+      // every member: a member sees what their own keys did (SPEC B2, ORG-02)
+      {
+        title: "activity",
+        href: pathsConfig.dashboard.organization(slug).activity,
+        icon: <Icons.TrendingUp />,
+      },
+      {
         title: "dataPolicy",
         href: pathsConfig.dashboard.organization(slug).dataPolicy,
         icon: <Icons.Globe2 />,
@@ -58,11 +71,6 @@ const menu = ({
         role: toMemberRole(member?.role),
       })
         ? [
-            {
-              title: "activity",
-              href: pathsConfig.dashboard.organization(slug).activity,
-              icon: <Icons.TrendingUp />,
-            },
             {
               title: "credits",
               href: pathsConfig.dashboard.organization(slug).credits,

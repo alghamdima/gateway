@@ -148,7 +148,16 @@ func isRootExpr(alias string) string {
 
 // GetGenerationSummary counts a customer's generations and refusals in [start, end) and times the
 // successful generations. See the top of this file for what each is.
-func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, customerID string, start, end time.Time) (*GenerationSummary, error) {
+// GenerationScope is whose requests a summary counts: always one customer (an organization),
+// optionally narrowed to some of its virtual keys (a member's own keys) or to one team (a
+// workspace), as the log recorded them when each request ran (Lemru, SPEC B2).
+type GenerationScope struct {
+	CustomerID    string
+	VirtualKeyIDs []string
+	TeamID        string
+}
+
+func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, scope GenerationScope, start, end time.Time) (*GenerationSummary, error) {
 	dialect := s.db.Dialector.Name()
 	limitSource, ok := errorPathExpr(dialect, "l", "limit_source", true)
 	if !ok {
@@ -158,9 +167,23 @@ func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, customerID strin
 	statusCode, _ := statusCodeExpr(dialect, "l")
 	day := dayBucketExpr(dialect)
 
-	// rows of this customer and window that ended, outside the excluded objects
-	scope := "l.customer_id = ? AND l.timestamp >= ? AND l.timestamp < ? AND l.status IN ('success', 'error', 'cancelled') AND l.object_type NOT IN ?"
-	scopeArgs := []any{customerID, start, end, generationExcludedObjects}
+	// rows of this customer and window that ended, outside the excluded objects, narrowed to the
+	// keys or the team the scope names
+	where := "l.customer_id = ? AND l.timestamp >= ? AND l.timestamp < ? AND l.status IN ('success', 'error', 'cancelled') AND l.object_type NOT IN ?"
+	scopeArgs := []any{scope.CustomerID, start, end, generationExcludedObjects}
+	switch {
+	case scope.VirtualKeyIDs == nil:
+	case len(scope.VirtualKeyIDs) == 0:
+		// no key at all: nothing of theirs ran, answered with the empty lists of any empty window
+		where += " AND 1 = 0"
+	default:
+		where += " AND l.virtual_key_id IN ?"
+		scopeArgs = append(scopeArgs, scope.VirtualKeyIDs)
+	}
+	if scope.TeamID != "" {
+		where += " AND l.team_id = ?"
+		scopeArgs = append(scopeArgs, scope.TeamID)
+	}
 	root := isRootExpr("l")
 	notRefused := limitSource + " IS NULL"
 	// a generation's row: the answering attempt, or a root none of whose attempts succeeded
@@ -183,7 +206,7 @@ func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, customerID strin
 	var days []dayRow
 	if err := db.Raw(fmt.Sprintf(`SELECT bucket, COUNT(*) AS total, SUM(failed) AS failed FROM (
 			SELECT %s AS bucket, %s AS failed FROM logs l WHERE %s AND %s) g GROUP BY bucket`,
-		day, failed, scope, generation), scopeArgs...).Scan(&days).Error; err != nil {
+		day, failed, where, generation), scopeArgs...).Scan(&days).Error; err != nil {
 		return nil, fmt.Errorf("generation summary by day: %w", err)
 	}
 	byDay := map[string]*GenerationDay{}
@@ -213,7 +236,7 @@ func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, customerID strin
 	if err := db.Raw(fmt.Sprintf(`SELECT bucket, limit_source, reason, status_code, COUNT(*) AS requests FROM (
 			SELECT %s AS bucket, %s AS limit_source, %s AS reason, %s AS status_code FROM logs l
 			 WHERE %s AND %s AND %s IS NOT NULL) r GROUP BY bucket, limit_source, reason, status_code`,
-		day, limitSource, reason, statusCode, scope, root, limitSource), scopeArgs...).Scan(&refusals).Error; err != nil {
+		day, limitSource, reason, statusCode, where, root, limitSource), scopeArgs...).Scan(&refusals).Error; err != nil {
 		return nil, fmt.Errorf("generation summary refusals: %w", err)
 	}
 	type refusalKey struct {
@@ -248,17 +271,17 @@ func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, customerID strin
 	sort.Slice(out.ByDay, func(i, j int) bool { return out.ByDay[i].Day < out.ByDay[j].Day })
 
 	if err := db.Raw(fmt.Sprintf(`SELECT l.provider AS provider, l.model AS model, COUNT(*) AS generations FROM logs l
-		 WHERE %s AND %s GROUP BY l.provider, l.model ORDER BY generations DESC, l.provider, l.model`, scope, generation),
+		 WHERE %s AND %s GROUP BY l.provider, l.model ORDER BY generations DESC, l.provider, l.model`, where, generation),
 		scopeArgs...).Scan(&out.ByModel).Error; err != nil {
 		return nil, fmt.Errorf("generation summary by model: %w", err)
 	}
 	if err := db.Raw(fmt.Sprintf(`SELECT COALESCE(l.virtual_key_id, '') AS virtual_key_id, COUNT(*) AS generations FROM logs l
-		 WHERE %s AND %s GROUP BY COALESCE(l.virtual_key_id, '') ORDER BY generations DESC, virtual_key_id`, scope, generation),
+		 WHERE %s AND %s GROUP BY COALESCE(l.virtual_key_id, '') ORDER BY generations DESC, virtual_key_id`, where, generation),
 		scopeArgs...).Scan(&out.ByKey).Error; err != nil {
 		return nil, fmt.Errorf("generation summary by key: %w", err)
 	}
 
-	if err := s.generationTimings(ctx, dialect, &out.Timings, scope, generation, scopeArgs); err != nil {
+	if err := s.generationTimings(ctx, dialect, &out.Timings, where, generation, scopeArgs); err != nil {
 		return nil, err
 	}
 	if out.ByDay == nil {
@@ -432,12 +455,12 @@ func (s *RDBLogStore) GetGenerationAttempts(ctx context.Context, requestID strin
 }
 
 // GetGenerationSummary reads the database rows: the summary needs no payload.
-func (h *HybridLogStore) GetGenerationSummary(ctx context.Context, customerID string, start, end time.Time) (*GenerationSummary, error) {
+func (h *HybridLogStore) GetGenerationSummary(ctx context.Context, scope GenerationScope, start, end time.Time) (*GenerationSummary, error) {
 	inner, ok := h.inner.(generationReader)
 	if !ok {
 		return nil, ErrGenerationSummaryUnsupported
 	}
-	return inner.GetGenerationSummary(ctx, customerID, start, end)
+	return inner.GetGenerationSummary(ctx, scope, start, end)
 }
 
 // GetGenerationAttempts reads the database rows: attempts carry no payload.
@@ -452,7 +475,7 @@ func (h *HybridLogStore) GetGenerationAttempts(ctx context.Context, requestID st
 // generationReader is the store that can summarize generations; the logging plugin asks its store
 // for it rather than widening LogStore.
 type generationReader interface {
-	GetGenerationSummary(ctx context.Context, customerID string, start, end time.Time) (*GenerationSummary, error)
+	GetGenerationSummary(ctx context.Context, scope GenerationScope, start, end time.Time) (*GenerationSummary, error)
 	GetGenerationAttempts(ctx context.Context, requestID string) ([]GenerationAttempt, error)
 }
 

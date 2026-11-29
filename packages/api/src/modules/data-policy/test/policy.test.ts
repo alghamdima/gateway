@@ -32,6 +32,9 @@ const fakeGateway = () => {
     failingKeys: new Set<string>(),
   };
   const client: GatewayClient = {
+    createTeam: async () => ({ id: "team" }),
+    deleteTeam: async () => {},
+    moveVirtualKeyToTeam: async () => {},
     createCustomer: async () => ({ id: "cust" }),
     deleteCustomer: async () => {},
     createVirtualKey: async () => ({ id: "vk", value: "v" }),
@@ -122,8 +125,9 @@ describe.skipIf(!adminUrl)("organization data policy", () => {
     const virtualKeys: string[] = [];
     for (let i = 0; i < keys; i++) {
       const vk = `vk_${id}_${i}`;
-      await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash)
-                values (${vk}, ${id}, 'user_1', ${vk}, ${vk}, 'sk-bf-', ${vk})`;
+      await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, workspace_id)
+                values (${vk}, ${id}, 'user_1', ${vk}, ${vk}, 'sk-bf-', ${vk},
+                        (select id from workspace where organization_id = ${id} and is_default))`;
       virtualKeys.push(vk);
     }
     return { id, virtualKeys };

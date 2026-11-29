@@ -88,18 +88,41 @@ describe("gateway client", () => {
     expect(
       await client().createVirtualKey({
         name: "prod",
-        customerId: "cust_1",
+        teamId: "team_1",
         expiresAt,
       }),
     ).toEqual({ id: "vk_1", value: "sk-bf-abc" });
     expect(seen[0]?.body).toEqual({
       name: "prod",
-      customer_id: "cust_1",
+      team_id: "team_1",
       allow_all_providers: true,
       provider_configs: [],
       is_active: true,
       expires_at: "2027-01-01T00:00:00.000Z",
     });
+  });
+
+  it("makes a workspace's team under the organization's customer, moves a key to it, and deletes it", async () => {
+    replies.push(
+      { status: 200, body: { team: { id: "team_9" } } },
+      { status: 200, body: {} },
+      { status: 404, body: {} },
+    );
+    expect(await client().createTeam("ws_1", "cust_1")).toEqual({
+      id: "team_9",
+    });
+    await client().moveVirtualKeyToTeam("vk_1", "team_9");
+    // a team already gone counts as deleted
+    await client().deleteTeam("team_9");
+    expect(seen.map((call) => [call.method, call.path, call.body])).toEqual([
+      [
+        "POST",
+        "/api/governance/teams",
+        { name: "ws_1", customer_id: "cust_1" },
+      ],
+      ["PUT", "/api/governance/virtual-keys/vk_1", { team_id: "team_9" }],
+      ["DELETE", "/api/governance/teams/team_9", undefined],
+    ]);
   });
 
   it("creates a key that reaches only the provider keys it is given", async () => {
@@ -109,7 +132,7 @@ describe("gateway client", () => {
     });
     await client().createVirtualKey({
       name: "strict",
-      customerId: "cust_1",
+      teamId: "team_1",
       access: {
         allowAll: false,
         providers: [{ provider: "humain", keyIds: ["k_riyadh"] }],
@@ -117,7 +140,7 @@ describe("gateway client", () => {
     });
     expect(seen[0]?.body).toEqual({
       name: "strict",
-      customer_id: "cust_1",
+      team_id: "team_1",
       allow_all_providers: false,
       provider_configs: [
         { provider: "humain", allowed_models: ["*"], key_ids: ["k_riyadh"] },
@@ -159,7 +182,7 @@ describe("gateway client", () => {
   it("refuses a created key that came back without a value", async () => {
     replies.push({ status: 200, body: { virtual_key: { id: "vk_1" } } });
     await expect(
-      client().createVirtualKey({ name: "x", customerId: "c" }),
+      client().createVirtualKey({ name: "x", teamId: "t" }),
     ).rejects.toThrow(/without an id or value/);
   });
 
@@ -263,7 +286,7 @@ describe("gateway client", () => {
       body: { error: "expires_at must be a future timestamp" },
     });
     const error = await client()
-      .createVirtualKey({ name: "x", customerId: "c" })
+      .createVirtualKey({ name: "x", teamId: "t" })
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(GatewayError);
     expect(error).toMatchObject({ status: 400 });

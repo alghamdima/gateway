@@ -11,14 +11,27 @@ import type postgres from "postgres";
 const gatewayWithSummary = (
   customerId: string,
   summary: GatewayGenerationSummary | "down",
-  calls: { from: Date; to: Date }[] = [],
+  calls: {
+    from: Date;
+    to: Date;
+    narrow?: { virtualKeyIds?: string[]; teamId?: string };
+  }[] = [],
 ): GatewayClient =>
   ({
     getEndpointStats: async () => {
       throw new Error("not used");
     },
-    getGenerationSummary: async (id: string, from: Date, to: Date) => {
-      calls.push({ from, to });
+    getGenerationSummary: async (
+      id: string,
+      from: Date,
+      to: Date,
+      narrow?: { virtualKeyIds?: string[]; teamId?: string },
+    ) => {
+      calls.push(
+        narrow && Object.keys(narrow).length > 0
+          ? { from, to, narrow }
+          : { from, to },
+      );
       if (summary === "down") {
         const { GatewayError } =
           await import("@workspace/gateway-client/server");
@@ -63,18 +76,20 @@ describe.skipIf(!adminUrl)("activity", () => {
       kind?: string;
       /** Cached, cache-write and reasoning tokens: absent on entries before migration 0041. */
       tokens?: { cached: number; cacheWrite: number; reasoning: number };
+      /** The workspace the charge was made in (SPEC B2). */
+      workspaceId?: string;
     },
   ) => {
     const id = `act_${++seq}`;
     const isUsage = (entry.kind ?? "usage") === "usage";
     await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, virtual_key_id,
         cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6, metadata, created_at,
-        cached_tokens, cache_write_tokens, reasoning_tokens)
+        cached_tokens, cache_write_tokens, reasoning_tokens, workspace_id)
       values (${id}, ${organizationId}, ${entry.kind === "top_up" ? entry.amount : -entry.amount}, ${entry.kind ?? "usage"}, ${id},
               ${entry.virtualKeyId ?? null},
               ${isUsage ? Math.round(entry.amount / 3.75) : null}, ${isUsage ? 3_750_000 : null}, ${isUsage ? 0 : null}, ${isUsage ? 3_750_000 : null},
               ${sql.json({ model: entry.model ?? "gpt-4o-mini", provider: entry.provider ?? "openai", prompt_tokens: entry.prompt ?? 0, completion_tokens: entry.completion ?? 0 })},
-              ${entry.at}, ${entry.tokens?.cached ?? null}, ${entry.tokens?.cacheWrite ?? null}, ${entry.tokens?.reasoning ?? null})`;
+              ${entry.at}, ${entry.tokens?.cached ?? null}, ${entry.tokens?.cacheWrite ?? null}, ${entry.tokens?.reasoning ?? null}, ${entry.workspaceId ?? null})`;
   };
 
   beforeAll(async () => {
@@ -96,10 +111,12 @@ describe.skipIf(!adminUrl)("activity", () => {
     const org = await createOrganization();
     const other = await createOrganization();
     await sql`insert into gateway_customer (organization_id, customer_id) values (${org}, 'cus_act')`;
-    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash)
-      values ('key_prod', ${org}, 'u', 'Production', 'vk_prod', 'sk-bf-prod', 'hash_prod')`;
-    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash)
-      values ('key_free', ${org}, 'u', 'Free tier', 'vk_free', 'sk-bf-free', 'hash_free')`;
+    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, workspace_id)
+      values ('key_prod', ${org}, 'u', 'Production', 'vk_prod', 'sk-bf-prod', 'hash_prod',
+              (select id from workspace where organization_id = ${org} and is_default))`;
+    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, workspace_id)
+      values ('key_free', ${org}, 'u', 'Free tier', 'vk_free', 'sk-bf-free', 'hash_free',
+              (select id from workspace where organization_id = ${org} and is_default))`;
 
     // inside the 7-day window; the first two report their cached and reasoning tokens (0041)
     await usage(org, {
@@ -388,6 +405,79 @@ describe.skipIf(!adminUrl)("activity", () => {
     expect(result.timings).toBeNull();
     // entries before 0041 say nothing about caching: no rate rather than 0%
     expect(result.totals.cacheHitRate).toBeNull();
+  });
+
+  // SPEC B2, ORG-02: a member sees what their own keys did; admins may narrow to a workspace
+  it("narrows to one member's keys or one workspace, in the ledger and in the gateway's log alike", async () => {
+    const org = await createOrganization();
+    await sql`insert into gateway_customer (organization_id, customer_id) values (${org}, 'cus_scope')`;
+    const [defaults] = await sql<
+      { id: string }[]
+    >`select id from workspace where organization_id = ${org} and is_default`;
+    const research = `ws_${org}`;
+    await sql`insert into workspace (id, organization_id, name, slug, gateway_team_id)
+      values (${research}, ${org}, 'Research', 'research', ${`team_${org}`})`;
+    for (const [key, user, workspace] of [
+      ["a", "u_a", defaults?.id],
+      ["b", "u_b", research],
+    ] as const) {
+      await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, workspace_id)
+        values (${`key_${org}_${key}`}, ${org}, ${user}, ${key}, ${`vk_${org}_${key}`}, 'sk-bf-sc', ${`hash_${org}_${key}`}, ${workspace ?? ""})`;
+    }
+    const at = "2026-11-23T10:00:00Z";
+    await usage(org, {
+      amount: 100,
+      at,
+      virtualKeyId: `vk_${org}_a`,
+      workspaceId: defaults?.id,
+    });
+    await usage(org, {
+      amount: 200,
+      at,
+      virtualKeyId: `vk_${org}_b`,
+      workspaceId: research,
+    });
+
+    const empty: GatewayGenerationSummary = {
+      by_day: [],
+      by_model: [],
+      by_virtual_key: [],
+      refusals: [],
+      timings: {
+        measured: 0,
+        streamed: 0,
+        time_to_first_token_ms: latency(0, 0, 0),
+        latency_ms: latency(0, 0, 0),
+        generation_time_ms_avg: 0,
+        throughput_tokens_per_second_avg: 0,
+      },
+    };
+    const run = async (scope: { createdBy?: string; workspaceId?: string }) => {
+      const calls: Parameters<typeof gatewayWithSummary>[2] = [];
+      const result = await activity.getActivity({
+        organizationId: org,
+        days: 7,
+        now: NOW,
+        scope,
+        gateway: gatewayWithSummary("cus_scope", empty, calls),
+      });
+      return { spend: result.totals.spend, narrow: calls[0]?.narrow };
+    };
+
+    expect(await run({})).toEqual({ spend: 300, narrow: undefined });
+    expect(await run({ createdBy: "u_a" })).toEqual({
+      spend: 100,
+      narrow: { virtualKeyIds: [`vk_${org}_a`] },
+    });
+    expect(await run({ workspaceId: research })).toEqual({
+      spend: 200,
+      narrow: { teamId: `team_${org}` },
+    });
+    // a member with no key sees nothing, and the log is asked for no key, not for everything
+    expect(await run({ createdBy: "u_none" })).toEqual({
+      spend: 0,
+      narrow: { virtualKeyIds: [] },
+    });
   });
 
   it("is all zeros, with every day present, for an organization that has not used anything", async () => {

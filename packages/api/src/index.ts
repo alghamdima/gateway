@@ -23,6 +23,7 @@ import { internalRouter } from "./modules/reconciliation/router";
 import { siteRouter } from "./modules/site/router";
 import { userRouter } from "./modules/user/router";
 import { v1Router } from "./modules/v1/router";
+import { workspacesRouter } from "./modules/workspaces/router";
 import { monitor } from "./monitor";
 import { onError } from "./utils/on-error";
 
@@ -60,6 +61,7 @@ const appRouter = new Hono()
   .route("/keys", keysRouter)
   .route("/onboarding", onboardingRouter)
   .route("/organizations", organizationRouter)
+  .route("/workspaces", workspacesRouter)
   .route("/promo-codes", promoCodesRouter)
   .route("/site", siteRouter)
   .route("/user", userRouter)

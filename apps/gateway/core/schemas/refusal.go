@@ -35,6 +35,8 @@ const (
 	LimitSourceCredits = "credits"
 	// LimitSourceKeyLimit: the API key's own spending limit cannot cover the request.
 	LimitSourceKeyLimit = "key_limit"
+	// LimitSourceWorkspaceBudget: a budget of the key's workspace cannot cover the request.
+	LimitSourceWorkspaceBudget = "workspace_budget"
 	// LimitSourceKey: the API key itself is missing, unknown, disabled or expired.
 	LimitSourceKey = "key"
 	// LimitSourceRateLimit: the organization sent more requests or tokens than its rate allows.

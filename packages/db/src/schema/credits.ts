@@ -100,6 +100,8 @@ export const creditLedgerEntry = pgTable(
     metadata: jsonb().$type<Record<string, unknown>>(),
     /** The gateway virtual key that spent it (usage only): per-key limits and reports (ADR 0013). */
     virtualKeyId: text(),
+    /** Usage only: the workspace the key was in when it spent it, for its budgets and reports (SPEC B2). */
+    workspaceId: text(),
     /**
      * Usage only: the provider's cost in micro-USD, rounded
      * half up. Reconciliation compares it with the gateway's log (ADR 0002).
@@ -173,6 +175,9 @@ export const creditLedgerEntry = pgTable(
     index("credit_ledger_entry_usage_virtualKeyId_createdAt_idx")
       .on(t.virtualKeyId, t.createdAt)
       .where(sql`${t.kind} = 'usage' and ${t.virtualKeyId} is not null`),
+    index("credit_ledger_entry_usage_workspaceId_createdAt_idx")
+      .on(t.workspaceId, t.createdAt)
+      .where(sql`${t.kind} = 'usage' and ${t.workspaceId} is not null`),
     check("credit_ledger_entry_amount_not_zero", sql`${t.amount} <> 0`),
     check(
       "credit_ledger_entry_cost_micro_usd_not_negative",
@@ -409,6 +414,8 @@ export const creditReservation = pgTable(
     amount: microSar().notNull(),
     /** The gateway virtual key the hold is for, when the request came with one (ADR 0013). */
     virtualKeyId: text(),
+    /** The workspace the key was in when the hold was taken: its budgets count it (SPEC B2). */
+    workspaceId: text(),
     /**
      * The official USD to SAR rate × 1,000,000 and the bank's spread in bps
      * when the hold was taken, and the effective rate it was sized at; its
@@ -429,6 +436,9 @@ export const creditReservation = pgTable(
     index("credit_reservation_open_virtualKeyId_idx")
       .on(t.virtualKeyId)
       .where(sql`${t.settledAt} is null and ${t.virtualKeyId} is not null`),
+    index("credit_reservation_open_workspaceId_idx")
+      .on(t.workspaceId)
+      .where(sql`${t.settledAt} is null and ${t.workspaceId} is not null`),
     check("credit_reservation_amount_positive", sql`${t.amount} > 0`),
     check(
       "credit_reservation_usd_to_sar_rate_positive",

@@ -15,6 +15,7 @@ import { generateId } from "@workspace/shared/utils";
 
 import { createSelectSchema } from "../lib/zod";
 import { organization } from "./auth";
+import { workspace } from "./workspaces";
 
 import type * as z from "zod";
 
@@ -86,8 +87,22 @@ export const apiKey = pgTable(
     organizationId: text()
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    /** The user who created it. */
+    /** The user who created it: who a request made with it is attributed to (SPEC B2). */
     createdBy: text().notNull(),
+    /**
+     * The workspace it is in (docs/platform/plans/workspaces.md): its budgets
+     * apply, and its gateway key is owned by the workspace's team. A workspace
+     * with keys cannot be deleted.
+     */
+    workspaceId: text()
+      .notNull()
+      .references(() => workspace.id, { onDelete: "restrict" }),
+    /**
+     * The gateway team its gateway key was last put under. A key whose team
+     * differs from its workspace's (or is null) is still waiting to move there;
+     * a job moves it, and a failed move leaves this as it was, to be retried.
+     */
+    gatewayTeamId: text(),
     name: text().notNull(),
     virtualKeyId: text().notNull().unique(),
     /** The first characters of the key, to tell keys apart. */
@@ -108,6 +123,7 @@ export const apiKey = pgTable(
   },
   (t) => [
     index("api_key_organizationId_idx").on(t.organizationId),
+    index("api_key_workspaceId_idx").on(t.workspaceId),
     check(
       "api_key_limit_positive",
       sql`${t.limitMicroSar} is null or ${t.limitMicroSar} > 0`,

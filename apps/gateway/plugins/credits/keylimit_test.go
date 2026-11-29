@@ -11,12 +11,14 @@ import (
 // Per-key spending limits are enforced on what the ledger charges
 // (docs/platform/adr/0013-key-limits-in-the-ledger.md).
 
-// apiKey stores a key the way the control plane does, with an optional limit.
+// apiKey stores a key the way the control plane does, with an optional limit, in its
+// organization's Default workspace (made with the organization, migration 0050).
 func (db *testDB) apiKey(t *testing.T, organizationID, virtualKeyID string, limit *int64, reset *string) {
 	t.Helper()
 	_, err := db.admin.Exec(context.Background(), `
-INSERT INTO api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, limit_micro_sar, limit_reset)
-VALUES ($1, $2, 'user_1', $1, $1, 'sk-test', $1, $3, $4)`, virtualKeyID, organizationID, limit, reset)
+INSERT INTO api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, limit_micro_sar, limit_reset, workspace_id)
+VALUES ($1, $2, 'user_1', $1, $1, 'sk-test', $1, $3, $4,
+        (SELECT id FROM workspace WHERE organization_id = $2 AND is_default))`, virtualKeyID, organizationID, limit, reset)
 	if err != nil {
 		t.Fatalf("api key: %v", err)
 	}
@@ -250,5 +252,154 @@ func TestKeyLimitWindowFunctions_UTCBoundaries(t *testing.T) {
 	}
 	if !infinite || end != nil {
 		t.Fatalf("no reset: start -infinity %v, end %v", infinite, end)
+	}
+}
+
+// Workspace budgets (docs/platform/plans/workspaces.md) are enforced on what the ledger charges,
+// as a key's limit is: every budget of the key's workspace must cover the hold.
+
+// workspaceOf is the Default workspace of the organization, where apiKey puts keys.
+func (db *testDB) workspaceOf(t *testing.T, organizationID string) string {
+	t.Helper()
+	var id string
+	if err := db.admin.QueryRow(context.Background(),
+		`SELECT id FROM workspace WHERE organization_id = $1 AND is_default`, organizationID).Scan(&id); err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	return id
+}
+
+// budget sets a workspace's budget for one window, as staff and admins do in the dashboard.
+func (db *testDB) budget(t *testing.T, workspaceID, window string, limit int64) {
+	t.Helper()
+	if _, err := db.admin.Exec(context.Background(), `
+INSERT INTO workspace_budget (workspace_id, "window", limit_micro_sar) VALUES ($1, $2, $3)
+ON CONFLICT (workspace_id, "window") DO UPDATE SET limit_micro_sar = excluded.limit_micro_sar`, workspaceID, window, limit); err != nil {
+		t.Fatalf("workspace budget: %v", err)
+	}
+}
+
+func TestReserve_WorkspaceBudgetCountsEveryKeyOfTheWorkspace(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 100*usd)
+	db.apiKey(t, org, "vk_a", nil, nil)
+	db.apiKey(t, org, "vk_b", nil, nil)
+	workspace := db.workspaceOf(t, org)
+	db.budget(t, workspace, "monthly", 5*usd)
+
+	first, outcome, err := store.Reserve(ctx, org, "vk_a", 3*usd, testFX, time.Minute)
+	if err != nil || outcome != Reserved {
+		t.Fatalf("first hold: %d %v", outcome, err)
+	}
+	// another key of the same workspace shares the budget
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_b", 2*usd+1, testFX, time.Minute); outcome != WorkspaceBudgetReached {
+		t.Fatalf("over the workspace's room: %d", outcome)
+	}
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_b", 2*usd, testFX, time.Minute); outcome != Reserved {
+		t.Fatalf("exactly the room left: %d", outcome)
+	}
+	// the charge records the workspace, from the hold
+	must[SettleResult](t)(store.Settle(ctx, Settlement{ReservationID: first, OrganizationID: org, Cost: usd, FX: testFX, IdempotencyKey: "usage:" + first}))
+	var onEntry string
+	if err := db.admin.QueryRow(ctx, `SELECT workspace_id FROM credit_ledger_entry WHERE idempotency_key = $1`, "usage:"+first).Scan(&onEntry); err != nil || onEntry != workspace {
+		t.Fatalf("usage entry workspace = %q, %v", onEntry, err)
+	}
+	// $2 of the first hold came back
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_a", 2*usd, testFX, time.Minute); outcome != Reserved {
+		t.Fatalf("the released room: %d", outcome)
+	}
+}
+
+func TestReserve_EveryWorkspaceBudgetMustHold(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 100*usd)
+	db.apiKey(t, org, "vk_stacked", nil, nil)
+	workspace := db.workspaceOf(t, org)
+	db.budget(t, workspace, "lifetime", 50*usd)
+	db.budget(t, workspace, "daily", 2*usd)
+
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_stacked", 2*usd, testFX, time.Minute); outcome != Reserved {
+		t.Fatalf("within both: %d", outcome)
+	}
+	// the lifetime budget has room, the daily one does not
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_stacked", 1, testFX, time.Minute); outcome != WorkspaceBudgetReached {
+		t.Fatalf("over the daily budget: %d", outcome)
+	}
+	shortfall, err := store.Shortfall(ctx, org, "vk_stacked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the budget with the least room is the one named, with when it starts again
+	if shortfall.WorkspaceLimit == nil || *shortfall.WorkspaceLimit != 2*usd || shortfall.WorkspaceWindow != "daily" ||
+		shortfall.WorkspaceSpent != 2*usd || shortfall.WorkspaceResetsAt == nil {
+		t.Fatalf("shortfall: %+v", shortfall)
+	}
+}
+
+func TestReserve_KeyLimitAndWorkspaceBudgetBothApply(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 100*usd)
+	db.apiKey(t, org, "vk_both", ptr(10*usd), ptr("monthly"))
+	db.budget(t, db.workspaceOf(t, org), "monthly", 3*usd)
+
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_both", 4*usd, testFX, time.Minute); outcome != WorkspaceBudgetReached {
+		t.Fatalf("within the key's limit, over the workspace's: %d", outcome)
+	}
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_both", 3*usd, testFX, time.Minute); outcome != Reserved {
+		t.Fatalf("within both: %d", outcome)
+	}
+}
+
+func TestReserve_ConcurrentHoldsNeverExceedTheWorkspaceBudget(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	org := db.organization(t, 1000*usd)
+	// several keys, one with its own limit: the key and workspace locks are taken in one order
+	for _, key := range []string{"vk_w1", "vk_w2", "vk_w3"} {
+		db.apiKey(t, org, key, nil, nil)
+	}
+	db.apiKey(t, org, "vk_w4", ptr(100*usd), ptr("daily"))
+	db.budget(t, db.workspaceOf(t, org), "daily", 6*usd)
+
+	var granted, refused atomic.Int64
+	var wg sync.WaitGroup
+	keys := []string{"vk_w1", "vk_w2", "vk_w3", "vk_w4"}
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, outcome, err := store.Reserve(context.Background(), org, keys[i%len(keys)], usd, testFX, time.Minute)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			switch outcome {
+			case Reserved:
+				granted.Add(1)
+			case WorkspaceBudgetReached:
+				refused.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if granted.Load() != 6 || refused.Load() != 34 {
+		t.Fatalf("granted %d, refused %d: want 6 and 34", granted.Load(), refused.Load())
+	}
+}
+
+func TestReserve_TheGatewayRoleReadsOnlyTheBudgetColumnsItNeeds(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	if _, err := db.ledger.Exec(ctx, `SELECT updated_by FROM workspace_budget`); err == nil {
+		t.Fatal("the gateway role read a budget column it does not need")
+	}
+	if _, err := db.ledger.Exec(ctx, `SELECT name FROM workspace`); err == nil {
+		t.Fatal("the gateway role read the workspace table")
 	}
 }

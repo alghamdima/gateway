@@ -14,6 +14,9 @@ const SAR = 1_000_000;
 
 /** A gateway that only knows its model catalog. */
 const gatewayWith = (models: GatewayModel[]): GatewayClient => ({
+  createTeam: async () => ({ id: "team" }),
+  deleteTeam: async () => {},
+  moveVirtualKeyToTeam: async () => {},
   createCustomer: async () => ({ id: "c" }),
   deleteCustomer: async () => {},
   createVirtualKey: async () => ({ id: "vk", value: "v" }),
@@ -96,9 +99,10 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
     const createdAt = options.expiresAt
       ? new Date(options.expiresAt.getTime() - 3_600_000)
       : new Date();
-    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, limit_micro_sar, limit_reset, disabled_at, expires_at, created_at)
+    await sql`insert into api_key (id, organization_id, created_by, name, virtual_key_id, prefix, value_hash, limit_micro_sar, limit_reset, disabled_at, expires_at, created_at, workspace_id)
       values (${`key_${n}`}, ${organizationId}, 'user_1', ${`key ${n}`}, ${virtualKeyId}, 'sk-bf-v1-tes', ${hashKey(value)},
-              ${options.limit ?? null}, ${options.reset ?? null}, ${options.disabled ? new Date() : null}, ${options.expiresAt ?? null}, ${createdAt})`;
+              ${options.limit ?? null}, ${options.reset ?? null}, ${options.disabled ? new Date() : null}, ${options.expiresAt ?? null}, ${createdAt},
+              (select id from workspace where organization_id = ${organizationId} and is_default))`;
     return { value, virtualKeyId };
   };
 

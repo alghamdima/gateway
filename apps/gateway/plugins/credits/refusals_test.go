@@ -113,3 +113,42 @@ func TestKeyLimitRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
+	limit := int64(50_000_000) // SAR 50
+	resetsAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+	sc := workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: 49_000_000, WorkspaceWindow: "monthly", WorkspaceResetsAt: &resetsAt}, true, 2_000_000)
+	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeWorkspaceBudget {
+		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeWorkspaceBudget)
+	}
+	errorObject, refusal := metadataOf(t, sc)
+	metadata, _ := errorObject["metadata"].(map[string]any)
+	want := map[string]any{
+		"limit_source": "workspace_budget", "reason": ReasonWorkspaceBudgetReached, "limit": 50.0, "spent": 49.0,
+		"remaining": 1.0, "required": 2.0, "limit_reset": "monthly", "resets_at": "2026-12-01T00:00:00Z", "currency": "SAR",
+	}
+	for k, v := range want {
+		if metadata[k] != v {
+			t.Errorf("metadata[%s] = %v, want %v", k, metadata[k], v)
+		}
+	}
+	if refusal.RetryAfterSeconds() != 0 {
+		t.Error("waiting for a budget's window is hours away: no Retry-After")
+	}
+
+	t.Run("one request bigger than the whole budget says retrying will not help", func(t *testing.T) {
+		sc := workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit}, true, limit+1)
+		if reason := sc.Error.Error.Refusal.Reason; reason != ReasonRequestExceedsWorkspaceBudget {
+			t.Fatalf("reason %s", reason)
+		}
+	})
+
+	t.Run("a lifetime budget never resets", func(t *testing.T) {
+		errorObject, _ := metadataOf(t, workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: limit, WorkspaceWindow: "lifetime"}, true, 1))
+		metadata, _ := errorObject["metadata"].(map[string]any)
+		if metadata["resets_at"] != nil || metadata["limit_reset"] != "lifetime" {
+			t.Fatalf("metadata %v", metadata)
+		}
+	})
+}

@@ -9,7 +9,7 @@ import {
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { ensureGatewayCustomer } from "../../keys/keys";
+import { ensureGatewayCustomer } from "../../keys/customer";
 
 import type { GatewayClient } from "@workspace/gateway-client/server";
 

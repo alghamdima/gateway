@@ -6,10 +6,12 @@ import { runCreditExpiryJob } from "../credits/expiry";
 import { checkLowBalances } from "../credits/low-balance";
 import { applyPendingPolicies } from "../data-policy/policy";
 import { runKeyLifetimeJob } from "../keys/lifetime";
+import { withGateway } from "../model-prices/gateway";
 import {
   runModelPricesJob,
   runModelPriceSuggestionsJob,
 } from "../model-prices/jobs";
+import { syncWorkspaceTeams } from "../workspaces/workspaces";
 import { runDailyReconciliation } from "./daily";
 import { env } from "./env";
 
@@ -89,6 +91,13 @@ const keyLifetime = async (c: Context) => {
   return c.json(await runKeyLifetimeJob());
 };
 
+const workspaceTeams = async (c: Context) => {
+  if (!isAuthorized(c.req.header("authorization"))) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+  return c.json(await withGateway((gateway) => syncWorkspaceTeams(gateway)));
+};
+
 const endpointStats = async (c: Context) => {
   if (!isAuthorized(c.req.header("authorization"))) {
     return c.json({ error: "unauthorized" }, 401);
@@ -112,6 +121,9 @@ const endpointStats = async (c: Context) => {
  *   proposes the datasheet's prices that differ from ours (ADR 0018)
  * - /credit-expiry: hourly; expires what is left of credit lots past their
  *   expiry date, idempotently (BILL-17, ADR 0019)
+ * - /workspace-teams: every minute; puts each key's gateway key under its
+ *   workspace's team (SPEC B2): the keys made before workspaces, and any move
+ *   the gateway did not take.
  * - /key-lifetime: hourly; cuts keys that would outlive the maximum key
  *   lifetime, in the gateway and the database, finishing what a failure left
  *   when staff shortened it (ADMIN-12), idempotently
@@ -134,5 +146,7 @@ export const internalRouter = new Hono()
   .post("/credit-expiry", creditExpiry)
   .get("/key-lifetime", keyLifetime)
   .post("/key-lifetime", keyLifetime)
+  .get("/workspace-teams", workspaceTeams)
+  .post("/workspace-teams", workspaceTeams)
   .get("/endpoint-stats", endpointStats)
   .post("/endpoint-stats", endpointStats);

@@ -112,6 +112,8 @@ const pathsConfig = {
       members: `${DASHBOARD_PREFIX}/${slug}/members`,
       keys: `${DASHBOARD_PREFIX}/${slug}/keys`,
       key: (id: string) => `${DASHBOARD_PREFIX}/${slug}/keys/${id}`,
+      workspaces: `${DASHBOARD_PREFIX}/${slug}/workspaces`,
+      workspace: (id: string) => `${DASHBOARD_PREFIX}/${slug}/workspaces/${id}`,
       credits: `${DASHBOARD_PREFIX}/${slug}/credits`,
       activity: `${DASHBOARD_PREFIX}/${slug}/activity`,
       dataPolicy: `${DASHBOARD_PREFIX}/${slug}/data-policy`,

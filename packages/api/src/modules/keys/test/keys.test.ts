@@ -43,7 +43,7 @@ describe.skipIf(!adminUrl)("organization API keys", () => {
     await database.drop();
   });
 
-  it("creates the gateway customer once, then a key under it, returned once and stored as a hash", async () => {
+  it("creates the gateway customer and the Default workspace's team once, then keys under the team, returned once and stored as a hash", async () => {
     const org = await createOrganization();
     const first = await keys.createKey(
       { organizationId: org, userId: "user_1", name: "prod" },
@@ -57,9 +57,27 @@ describe.skipIf(!adminUrl)("organization API keys", () => {
     expect(gateway.state.customers.size).toBe(1);
     const [mapping] =
       await sql`select customer_id from gateway_customer where organization_id = ${org}`;
-    expect([...gateway.state.keys.values()].map((k) => k.customerId)).toEqual([
+    // both keys are in the Default workspace, under its team, which belongs to the customer (SPEC B2)
+    const [workspace] =
+      await sql`select id, gateway_team_id from workspace where organization_id = ${org} and is_default`;
+    expect([...gateway.state.keys.values()].map((k) => k.teamId)).toEqual([
+      workspace?.gateway_team_id,
+      workspace?.gateway_team_id,
+    ]);
+    expect(gateway.state.teams.get(workspace?.gateway_team_id)).toBe(
       mapping?.customer_id,
-      mapping?.customer_id,
+    );
+    const stored =
+      await sql`select workspace_id, gateway_team_id from api_key where organization_id = ${org}`;
+    expect(stored).toEqual([
+      {
+        workspace_id: workspace?.id,
+        gateway_team_id: workspace?.gateway_team_id,
+      },
+      {
+        workspace_id: workspace?.id,
+        gateway_team_id: workspace?.gateway_team_id,
+      },
     ]);
 
     expect(first.key).toMatch(/^sk-bf-/);
@@ -213,7 +231,7 @@ describe.skipIf(!adminUrl)("organization API keys", () => {
     ).toHaveLength(0);
   });
 
-  it("keeps one gateway customer when two first keys race, deleting the loser's", async () => {
+  it("keeps one gateway customer and one team when first keys race, deleting the losers'", async () => {
     const org = await createOrganization();
     // all three have asked the gateway for a customer before any of them records one
     gateway.state.customerBarrier = 3;
@@ -238,10 +256,15 @@ describe.skipIf(!adminUrl)("organization API keys", () => {
     expect(gateway.state.customers).toEqual(
       new Set([mappings[0]?.customer_id]),
     );
-    // every key sits under the customer that won
+    // every key sits under the team that won, which belongs to the customer that won
+    const [workspace] =
+      await sql`select gateway_team_id from workspace where organization_id = ${org} and is_default`;
     for (const key of gateway.state.keys.values()) {
-      expect(key.customerId).toBe(mappings[0]?.customer_id);
+      expect(key.teamId).toBe(workspace?.gateway_team_id);
     }
+    expect(gateway.state.teams.get(workspace?.gateway_team_id)).toBe(
+      mappings[0]?.customer_id,
+    );
   });
 
   it("disables and renames in the gateway, and removes the limit in the record", async () => {
@@ -328,17 +351,23 @@ describe.skipIf(!adminUrl)("organization API keys", () => {
   });
 });
 
-describe("who may manage keys in an organization", () => {
+// SPEC B2, ORG-02: every role may manage keys (the API narrows a member to their own);
+// billing and managing workspaces are the owner's and admins'
+describe("what each organization role may do", () => {
   it.each([
-    ["owner", ["create", "read", "update", "delete"], []],
-    ["admin", ["create", "read", "update", "delete"], []],
-    ["member", ["read"], ["create", "update", "delete"]],
-  ] as const)("%s", (role, allowed, refused) => {
-    for (const action of allowed) {
+    ["owner", true],
+    ["admin", true],
+    ["member", false],
+  ] as const)("%s", (role, isManager) => {
+    for (const action of ["create", "read", "update", "delete"] as const) {
       expect(roles[role].authorize({ apiKey: [action] }).success).toBe(true);
     }
-    for (const action of refused) {
-      expect(roles[role].authorize({ apiKey: [action] }).success).toBe(false);
-    }
+    expect(roles[role].authorize({ workspace: ["read"] }).success).toBe(true);
+    expect(roles[role].authorize({ workspace: ["create"] }).success).toBe(
+      isManager,
+    );
+    expect(roles[role].authorize({ billing: ["read"] }).success).toBe(
+      isManager,
+    );
   });
 });

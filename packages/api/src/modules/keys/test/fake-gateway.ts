@@ -15,6 +15,9 @@ let next = 0;
 export const fakeGateway = () => {
   const state = {
     customers: new Set<string>(),
+    /** team id -> the customer it belongs to (a workspace's team, SPEC B2) */
+    teams: new Map<string, string>(),
+    deletedTeams: [] as string[],
     keys: new Map<string, CreateVirtualKeyInput & { isActive: boolean }>(),
     updates: [] as [string, UpdateVirtualKeyInput][],
     deletedKeys: [] as string[],
@@ -44,6 +47,24 @@ export const fakeGateway = () => {
       const id = `cust_${++next}`;
       state.customers.add(id);
       return { id };
+    },
+    createTeam: async (_name, customerId) => {
+      const id = `team_${++next}`;
+      state.teams.set(id, customerId);
+      return { id };
+    },
+    deleteTeam: async (id) => {
+      state.teams.delete(id);
+      state.deletedTeams.push(id);
+    },
+    moveVirtualKeyToTeam: async (id, teamId) => {
+      const key = state.keys.get(id);
+      if (!key) {
+        const { GatewayError } =
+          await import("@workspace/gateway-client/server");
+        throw new GatewayError("virtual key not found", 404);
+      }
+      key.teamId = teamId;
     },
     deleteCustomer: async (id) => {
       state.customers.delete(id);

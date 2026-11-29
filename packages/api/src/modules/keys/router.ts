@@ -17,6 +17,7 @@ import {
   searchApiKeysSchema,
   updateApiKeySchema,
 } from "../../schema";
+import { viewerIn, workspaceForNewKey } from "../workspaces/workspaces";
 import { expiresAtFor } from "./expiry";
 import {
   createKey,
@@ -28,6 +29,7 @@ import {
 } from "./keys";
 import { getKeySettings } from "./settings";
 
+import type { KeyScope } from "./keys";
 import type { Permissions, User } from "@workspace/auth";
 
 const can = (permission: Permissions["apiKey"]) =>
@@ -57,6 +59,24 @@ const gatewayUnavailable = (error: unknown): never => {
   throw error;
 };
 
+/**
+ * Whose keys the caller may reach (SPEC B2, ORG-02): every key for the owner
+ * and admins, only their own for a member. `can` has already checked they
+ * belong to the organization.
+ */
+const keyScopeOf = async (
+  organizationId: string,
+  userId: string,
+): Promise<KeyScope> => {
+  const viewer = await viewerIn(organizationId, userId);
+  if (!viewer) {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: "error.forbidden",
+    });
+  }
+  return viewer.isManager ? {} : { createdBy: userId };
+};
+
 const notFound = () =>
   new HttpException(HttpStatusCode.NOT_FOUND, { code: "error.notFound" });
 
@@ -66,9 +86,15 @@ const notFound = () =>
  */
 export const keysRouter = new Hono<{ Variables: { user: User } }>()
   .use(enforceAuth)
-  .get("/:organizationId", can(["read"]), async (c) =>
-    c.json(await listKeys(c.req.param("organizationId"))),
-  )
+  .get("/:organizationId", can(["read"]), async (c) => {
+    const organizationId = c.req.param("organizationId");
+    return c.json(
+      await listKeys(
+        organizationId,
+        await keyScopeOf(organizationId, c.var.user.id),
+      ),
+    );
+  })
   // what the create form starts from and allows (ADMIN-12); registered before /:keyId
   .get("/:organizationId/settings", can(["read"]), async (c) => {
     const {
@@ -96,6 +122,7 @@ export const keysRouter = new Hono<{ Variables: { user: User } }>()
         await searchKeys(
           c.req.param("organizationId"),
           c.req.valid("json").query,
+          await keyScopeOf(c.req.param("organizationId"), c.var.user.id),
         ),
       ),
   )
@@ -103,6 +130,7 @@ export const keysRouter = new Hono<{ Variables: { user: User } }>()
     const key = await getKey(
       c.req.param("organizationId"),
       c.req.param("keyId"),
+      await keyScopeOf(c.req.param("organizationId"), c.var.user.id),
     );
     if (!key) {
       throw notFound();
@@ -114,10 +142,22 @@ export const keysRouter = new Hono<{ Variables: { user: User } }>()
     can(["create"]),
     validate("json", createApiKeySchema),
     async (c) => {
-      const { name, expiry, limit } = c.req.valid("json");
+      const { name, expiry, limit, workspaceId } = c.req.valid("json");
+      const organizationId = c.req.param("organizationId");
+      const viewer = await viewerIn(organizationId, c.var.user.id);
+      if (!viewer) {
+        throw new HttpException(HttpStatusCode.FORBIDDEN, {
+          code: "error.forbidden",
+        });
+      }
       const created = await createKey({
-        organizationId: c.req.param("organizationId"),
+        organizationId,
         userId: c.var.user.id,
+        workspaceId: await workspaceForNewKey(
+          organizationId,
+          workspaceId,
+          viewer,
+        ),
         name,
         limit,
         expiresAt: expiresAtFor(expiry),
@@ -132,10 +172,13 @@ export const keysRouter = new Hono<{ Variables: { user: User } }>()
     async (c) => {
       // the expiry is not among them: the schema refuses any attempt to change it (KEYS-03)
       const { name, disabled, limit } = c.req.valid("json");
+      const organizationId = c.req.param("organizationId");
       const updated = await updateKey(
-        c.req.param("organizationId"),
+        organizationId,
         c.req.param("keyId"),
         { name, disabled, limit },
+        undefined,
+        await keyScopeOf(organizationId, c.var.user.id),
       ).catch(gatewayUnavailable);
       if (!updated) {
         throw notFound();
@@ -144,9 +187,12 @@ export const keysRouter = new Hono<{ Variables: { user: User } }>()
     },
   )
   .delete("/:organizationId/:keyId", can(["delete"]), async (c) => {
+    const organizationId = c.req.param("organizationId");
     const isDeleted = await deleteKey(
-      c.req.param("organizationId"),
+      organizationId,
       c.req.param("keyId"),
+      undefined,
+      await keyScopeOf(organizationId, c.var.user.id),
     ).catch(gatewayUnavailable);
     if (!isDeleted) {
       throw notFound();

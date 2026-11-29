@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/maximhq/bifrost/framework/logstore"
@@ -33,7 +34,18 @@ func (h *LoggingHandler) getGenerationSummary(ctx *fasthttp.RequestCtx) {
 		SendError(ctx, fasthttp.StatusBadRequest, "start_time and end_time must be RFC 3339, end after start, at most 367 days apart")
 		return
 	}
-	summary, err := summarizer.GetGenerationSummary(ctx, customerID, start.UTC(), end.UTC())
+	// optionally narrowed (Lemru, SPEC B2): a member's own keys, or one workspace's team. An empty
+	// virtual_key_ids is a member with no key, which counts nothing, not everything.
+	scope := logstore.GenerationScope{CustomerID: customerID, TeamID: string(ctx.QueryArgs().Peek("team_id"))}
+	if ctx.QueryArgs().Has("virtual_key_ids") {
+		scope.VirtualKeyIDs = []string{}
+		for _, id := range strings.Split(string(ctx.QueryArgs().Peek("virtual_key_ids")), ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				scope.VirtualKeyIDs = append(scope.VirtualKeyIDs, id)
+			}
+		}
+	}
+	summary, err := summarizer.GetGenerationSummary(ctx, scope, start.UTC(), end.UTC())
 	if errors.Is(err, logstore.ErrGenerationSummaryUnsupported) {
 		SendError(ctx, fasthttp.StatusNotImplemented, err.Error())
 		return

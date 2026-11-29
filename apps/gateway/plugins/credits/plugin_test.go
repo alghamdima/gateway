@@ -60,6 +60,8 @@ type fakeLedger struct {
 	reserveCall atomic.Int64
 	virtualKeys []string // the key each Reserve call named
 	keyLimited  bool     // refuse every hold as over the key's limit
+	// workspaceLimited refuses every hold as over a budget of the key's workspace
+	workspaceLimited bool
 
 	unmapped  map[string]bool // customers OrganizationFor does not know
 	lookupErr error
@@ -85,6 +87,10 @@ func (f *fakeLedger) Shortfall(context.Context, string, string) (Shortfall, erro
 	if f.keyLimited {
 		limit := int64(10 * usd)
 		out.KeyLimit, out.KeySpent, out.KeyReset = &limit, limit, "daily"
+	}
+	if f.workspaceLimited {
+		limit := int64(20 * usd)
+		out.WorkspaceLimit, out.WorkspaceSpent, out.WorkspaceWindow = &limit, limit, "monthly"
 	}
 	return out, nil
 }
@@ -120,6 +126,9 @@ func (f *fakeLedger) Reserve(_ context.Context, _, virtualKeyID string, amount i
 	}
 	if f.keyLimited {
 		return "", KeyLimitReached, nil
+	}
+	if f.workspaceLimited {
+		return "", WorkspaceBudgetReached, nil
 	}
 	if amount > f.balance {
 		return "", InsufficientCredits, nil
@@ -299,6 +308,8 @@ func TestPreLLMHook_Refuses(t *testing.T) {
 	}{
 		{"a balance that does not cover the hold", &fakeLedger{balance: 100}, testPricer(), testOrg,
 			chatRequest(schemas.ChatCompletionRequest, nil), 402, ErrorTypeInsufficientCredits, 1, "credits", ReasonRequestExceedsBalance},
+		{"a workspace over its budget", &fakeLedger{balance: 10 * usd, workspaceLimited: true}, testPricer(), testOrg,
+			chatRequest(schemas.ChatCompletionRequest, nil), 402, ErrorTypeWorkspaceBudget, 1, "workspace_budget", ReasonWorkspaceBudgetReached},
 		{"a key over its spending limit", &fakeLedger{balance: 10 * usd, keyLimited: true}, testPricer(), testOrg,
 			chatRequest(schemas.ChatCompletionRequest, nil), 402, ErrorTypeKeyLimit, 1, "key_limit", ReasonKeyLimitReached},
 		{"a key that belongs to no organization", &fakeLedger{balance: 10 * usd}, testPricer(), "",

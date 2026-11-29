@@ -37,24 +37,32 @@ import {
 import { api } from "~/lib/api/client";
 import { formatMicroSar, MICRO_SAR } from "~/modules/keys/money";
 
+import type { ActivityFilter } from "~/modules/activity/activity-filters";
+
 const PAGE_SIZE = 25;
 
 interface RecentRequestsProps {
   readonly organizationId: string;
+  /** Whose requests (SPEC B2): a workspace, a member, or everything. */
+  readonly filter?: ActivityFilter;
 }
 
 /** The latest charged requests; one opens its record (step 9.2). */
-export const RecentRequests = ({ organizationId }: RecentRequestsProps) => {
+export const RecentRequests = ({
+  organizationId,
+  filter = {},
+}: RecentRequestsProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const requests = useInfiniteQuery({
-    queryKey: ["activity", organizationId, "requests"],
+    queryKey: ["activity", organizationId, "requests", filter],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       handle(api.activity[":organizationId"].requests.$get)({
         param: { organizationId },
         query: {
+          ...filter,
           limit: String(PAGE_SIZE),
           ...(pageParam ? { before: pageParam } : {}),
         },

@@ -38,6 +38,7 @@ import { keys } from "~/modules/keys/lib/api";
 import { formatMicroSar, formatUsage } from "~/modules/keys/money";
 import { useNow } from "~/modules/keys/use-now";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { workspaces } from "~/modules/workspaces/lib/api";
 
 import type { KeyAction } from "~/modules/keys/key-dialogs";
 import type { CreateKeyResult } from "~/modules/keys/key-form";
@@ -65,9 +66,12 @@ export const KeysPage = ({
   const { activeMember } = useActiveOrganization();
   const list = useQuery(keys.queries.list(organizationId));
   const settings = useQuery(keys.queries.settings(organizationId));
+  const workspaceList = useQuery(workspaces.queries.list(organizationId));
+  const workspaceName = (id: string) =>
+    workspaceList.data?.find((workspace) => workspace.id === id)?.name ?? "";
   const paths = pathsConfig.dashboard.organization(organizationSlug);
 
-  // members see keys; owners and admins manage them (ADR 0004). The API checks the same.
+  // every member makes and manages keys; a member sees only their own (SPEC B2). The API checks the same.
   const canManage = authClient.organization.checkRolePermission({
     permissions: { apiKey: ["create"] },
     role: toMemberRole(activeMember?.role),
@@ -197,6 +201,7 @@ export const KeysPage = ({
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("organization:keys.list.key")}</TableHead>
+                  <TableHead>{t("organization:keys.list.workspace")}</TableHead>
                   <TableHead>{t("organization:keys.list.lastUsed")}</TableHead>
                   <TableHead className="text-right">
                     {t("organization:keys.list.total")}
@@ -219,6 +224,14 @@ export const KeysPage = ({
                       <div className="text-muted-foreground font-mono text-xs">
                         {row.prefix}…
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      <TurboLink
+                        href={paths.workspace(row.workspaceId)}
+                        className="hover:underline"
+                      >
+                        {workspaceName(row.workspaceId)}
+                      </TurboLink>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <div>
@@ -316,6 +329,7 @@ export const KeysPage = ({
         open={isCreating}
         onOpenChange={setIsCreating}
         settings={settings.data}
+        workspaces={workspaceList.data}
         onSubmit={handleCreate}
       />
       <SecretModal secret={secret} onClose={() => setSecret(null)} />

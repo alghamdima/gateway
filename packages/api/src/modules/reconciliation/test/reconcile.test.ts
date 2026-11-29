@@ -37,6 +37,9 @@ const gatewayReporting = (
   costs: CustomerCost[],
   options: { isDown?: boolean } = {},
 ): GatewayClient => ({
+  createTeam: async () => ({ id: "team" }),
+  deleteTeam: async () => {},
+  moveVirtualKeyToTeam: async () => {},
   createCustomer: async () => ({ id: "c" }),
   deleteCustomer: async () => {},
   createVirtualKey: async () => ({ id: "vk", value: "v" }),

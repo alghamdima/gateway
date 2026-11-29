@@ -18,7 +18,8 @@ export interface GatewayClientOptions {
 
 export interface CreateVirtualKeyInput {
   name: string;
-  customerId: string;
+  /** The team of the key's workspace (docs/platform/plans/workspaces.md); the team belongs to the organization's customer. */
+  teamId: string;
   expiresAt?: Date | null;
   /** Default: everything. */
   access?: VirtualKeyAccess;
@@ -341,6 +342,10 @@ interface CustomerResponse {
   customer: { id: string };
 }
 
+interface TeamResponse {
+  team: { id: string };
+}
+
 interface VirtualKeyResponse {
   virtual_key: { id: string; value: string };
 }
@@ -601,6 +606,33 @@ export const createGatewayClient = ({
       return { id: created.customer.id };
     },
 
+    /**
+     * A workspace's team (docs/platform/plans/workspaces.md), under the
+     * organization's customer, so its keys still reach who pays. No gateway
+     * budget: the workspace's budgets are enforced on what the ledger charges.
+     */
+    createTeam: async (name: string, customerId: string) => {
+      const created = await call<TeamResponse>(
+        "POST",
+        "/api/governance/teams",
+        { name, customer_id: customerId },
+      );
+      if (!created?.team.id) {
+        throw new GatewayError("gateway created a team without an id");
+      }
+      return { id: created.team.id };
+    },
+
+    /** A team that is already gone counts as deleted. */
+    deleteTeam: async (id: string) => {
+      await call(
+        "DELETE",
+        `/api/governance/teams/${encodeURIComponent(id)}`,
+        undefined,
+        { allowNotFound: true },
+      );
+    },
+
     /** A customer that is already gone counts as deleted. */
     deleteCustomer: async (id: string) => {
       await call(
@@ -619,7 +651,7 @@ export const createGatewayClient = ({
      */
     createVirtualKey: async ({
       name,
-      customerId,
+      teamId,
       expiresAt,
       access = { allowAll: true },
     }: CreateVirtualKeyInput): Promise<CreatedVirtualKey> => {
@@ -628,7 +660,7 @@ export const createGatewayClient = ({
         "/api/governance/virtual-keys",
         {
           name,
-          customer_id: customerId,
+          team_id: teamId,
           ...accessBody(access),
           is_active: true,
           ...(expiresAt ? { expires_at: expiresAt.toISOString() } : {}),
@@ -656,6 +688,18 @@ export const createGatewayClient = ({
             ? {}
             : { expires_at: input.expiresAt.toISOString() }),
         },
+      );
+    },
+
+    /**
+     * Moves a key to a team: the gateway takes it off its customer, as a key
+     * belongs to one team or one customer. The team's customer pays, as before.
+     */
+    moveVirtualKeyToTeam: async (id: string, teamId: string) => {
+      await call(
+        "PUT",
+        `/api/governance/virtual-keys/${encodeURIComponent(id)}`,
+        { team_id: teamId },
       );
     },
 
@@ -700,17 +744,29 @@ export const createGatewayClient = ({
         { allowNotFound: true },
       ),
 
-    /** One customer's generations, refusals and timings in [from, to). */
+    /**
+     * One customer's generations, refusals and timings in [from, to),
+     * optionally narrowed to some of its keys (a member's own; an empty list
+     * counts nothing) or to one team (a workspace), as each request recorded
+     * them (SPEC B2).
+     */
     getGenerationSummary: async (
       customerId: string,
       from: Date,
       to: Date,
+      narrow: { virtualKeyIds?: string[]; teamId?: string } = {},
     ): Promise<GatewayGenerationSummary> => {
       const query = new URLSearchParams({
         customer_id: customerId,
         start_time: from.toISOString(),
         end_time: to.toISOString(),
       });
+      if (narrow.virtualKeyIds) {
+        query.set("virtual_key_ids", narrow.virtualKeyIds.join(","));
+      }
+      if (narrow.teamId) {
+        query.set("team_id", narrow.teamId);
+      }
       const summary = await call<GatewayGenerationSummary>(
         "GET",
         `/api/logs/generations/summary?${query.toString()}`,

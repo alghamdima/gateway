@@ -215,6 +215,7 @@
   "audit": "Audit log",
   "requests": "Requests",
   "apiKeys": "API keys",
+  "workspaces": "Workspaces",
   "credits": "Credits",
   "rateLimit": "Rate limit",
   "topupFee": "Top-up fee",

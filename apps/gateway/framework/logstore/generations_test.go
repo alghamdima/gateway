@@ -75,11 +75,11 @@ func checkGenerationSummary(t *testing.T, db *gorm.DB) {
 		// refused before any provider: not a generation
 		row(Log{ID: "d", Status: "error", VirtualKeyID: str("vk_1"), ErrorDetails: refusal}),
 		// a stream, timed to its first chunk
-		row(Log{ID: "e", Status: "success", VirtualKeyID: str("vk_2"), Stream: true, TimeToFirstToken: ms(300), Latency: ms(1000), UpstreamLatency: ms(900), CompletionTokens: 450}),
+		row(Log{ID: "e", Status: "success", VirtualKeyID: str("vk_2"), TeamID: str("team_b"), Stream: true, TimeToFirstToken: ms(300), Latency: ms(1000), UpstreamLatency: ms(900), CompletionTokens: 450}),
 		// a first attempt whose parent the client set from its session baggage is still a request
-		row(Log{ID: "h", ParentRequestID: str("client-session-1"), Status: "success", VirtualKeyID: str("vk_2"), Latency: ms(200), UpstreamLatency: ms(100), CompletionTokens: 100}),
+		row(Log{ID: "h", ParentRequestID: str("client-session-1"), Status: "success", VirtualKeyID: str("vk_2"), TeamID: str("team_b"), Latency: ms(200), UpstreamLatency: ms(100), CompletionTokens: 100}),
 		// the day before, inside the window
-		row(Log{ID: "i", Status: "success", VirtualKeyID: str("vk_2"), Timestamp: day.Add(-24 * time.Hour), Latency: ms(400), UpstreamLatency: ms(200), CompletionTokens: 100}),
+		row(Log{ID: "i", Status: "success", VirtualKeyID: str("vk_2"), TeamID: str("team_b"), Timestamp: day.Add(-24 * time.Hour), Latency: ms(400), UpstreamLatency: ms(200), CompletionTokens: 100}),
 		// not counted: a model listing, a request still running, another customer, outside the window
 		row(Log{ID: "f", Status: "success", Object: "list_models"}),
 		row(Log{ID: "g", Status: "processing"}),
@@ -91,7 +91,7 @@ func checkGenerationSummary(t *testing.T, db *gorm.DB) {
 	}
 
 	start, end := day.Add(-7*24*time.Hour), day.Add(time.Hour)
-	got, err := store.GetGenerationSummary(context.Background(), "cus_1", start, end)
+	got, err := store.GetGenerationSummary(context.Background(), GenerationScope{CustomerID: "cus_1"}, start, end)
 	require.NoError(t, err)
 
 	require.Equal(t, []GenerationDay{
@@ -117,8 +117,26 @@ func checkGenerationSummary(t *testing.T, db *gorm.DB) {
 	require.InDelta(t, (80+40+900+100+200)/5.0, timings.GenerationTimeAvg, 1e-9)
 	require.InDelta(t, (500/0.08+200/0.04+450/0.9+100/0.1+100/0.2)/5, timings.ThroughputAvg, 1e-6)
 
+	// narrowed to some keys (a member's own) or one team (a workspace), as each row recorded them
+	for name, scope := range map[string]GenerationScope{
+		"keys": {CustomerID: "cus_1", VirtualKeyIDs: []string{"vk_2"}},
+		"team": {CustomerID: "cus_1", TeamID: "team_b"},
+	} {
+		narrowed, err := store.GetGenerationSummary(context.Background(), scope, start, end)
+		require.NoError(t, err, name)
+		require.Equal(t, []GenerationDay{{Day: "2026-11-26", Generations: 1}, {Day: "2026-11-27", Generations: 2}}, narrowed.ByDay, name)
+		require.Equal(t, []GenerationKey{{VirtualKeyID: "vk_2", Generations: 3}}, narrowed.ByKey, name)
+		require.Empty(t, narrowed.Refusals, name)
+	}
+	// a member with no key counts nothing, not the whole customer
+	none, err := store.GetGenerationSummary(context.Background(), GenerationScope{CustomerID: "cus_1", VirtualKeyIDs: []string{}}, start, end)
+	require.NoError(t, err)
+	require.NotNil(t, none.ByDay)
+	require.Empty(t, none.ByDay)
+	require.Empty(t, none.ByKey)
+
 	// an empty window answers with empty lists, not nulls
-	empty, err := store.GetGenerationSummary(context.Background(), "cus_none", start, end)
+	empty, err := store.GetGenerationSummary(context.Background(), GenerationScope{CustomerID: "cus_none"}, start, end)
 	require.NoError(t, err)
 	require.NotNil(t, empty.ByDay)
 	require.Empty(t, empty.ByDay)

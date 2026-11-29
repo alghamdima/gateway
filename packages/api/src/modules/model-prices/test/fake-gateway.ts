@@ -41,6 +41,9 @@ export const fakeGateway = (): FakeGateway => {
       failure = status;
     },
     client: {
+      createTeam: async () => ({ id: "team" }),
+      deleteTeam: async () => {},
+      moveVirtualKeyToTeam: async () => {},
       createCustomer: notUsed,
       deleteCustomer: notUsed,
       createVirtualKey: notUsed,

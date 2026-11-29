@@ -39,6 +39,7 @@ import {
   MonitorSmartphone,
   Key,
   TrendingUp,
+  Layers,
   PaintBucket,
   ChartNoAxesGantt,
   BookOpen,
@@ -177,6 +178,7 @@ export const Icons = {
   Percent,
   ScrollText,
   TrendingUp,
+  Layers,
   MoreHorizontal,
   Circle,
 };

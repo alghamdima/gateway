@@ -36,6 +36,9 @@ const fakeGateway = (
     }
   };
   const client: GatewayClient = {
+    createTeam: async () => ({ id: "team" }),
+    deleteTeam: async () => {},
+    moveVirtualKeyToTeam: async () => {},
     createCustomer: async () => ({ id: "cust" }),
     deleteCustomer: async () => {},
     createVirtualKey: async () => ({ id: "vk", value: "v" }),

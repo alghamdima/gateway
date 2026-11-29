@@ -351,6 +351,13 @@
       "when": 1795900019490,
       "tag": "0049_catalog_model",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795931804513,
+      "tag": "0050_workspaces",
+      "breakpoints": true
     }
   ]
 }

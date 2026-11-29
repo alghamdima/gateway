@@ -27,6 +27,9 @@ const fakeGateway = () => {
     isDown: false,
   };
   const client: GatewayClient = {
+    createTeam: async () => ({ id: "team" }),
+    deleteTeam: async () => {},
+    moveVirtualKeyToTeam: async () => {},
     createCustomer: async () => {
       if (state.isDown) {
         throw await down();

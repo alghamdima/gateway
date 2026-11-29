@@ -32,6 +32,13 @@ import {
 } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui-web/select";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
@@ -51,6 +58,7 @@ import {
 } from "~/modules/keys/limit-fields";
 import { formatMicroSar, formatUsage, MICRO_SAR } from "~/modules/keys/money";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { workspaces } from "~/modules/workspaces/lib/api";
 
 import type { ChartConfig } from "@workspace/ui-web/chart";
 import type { KeyAction } from "~/modules/keys/key-dialogs";
@@ -81,13 +89,10 @@ export const KeyPage = ({
   const paths = pathsConfig.dashboard.organization(organizationSlug);
   const role = toMemberRole(activeMember?.role);
 
-  // the same rules as the API: members read, owners and admins manage (ADR 0004)
+  // the same rules as the API: every member manages the keys they can see,
+  // which for a member are their own (SPEC B2, ORG-02)
   const canManage = authClient.organization.checkRolePermission({
     permissions: { apiKey: ["update"] },
-    role,
-  });
-  const canSeeActivity = authClient.organization.checkRolePermission({
-    permissions: { billing: ["read"] },
     role,
   });
 
@@ -176,15 +181,13 @@ export const KeyPage = ({
             </span>
           </div>
         </div>
-        {canSeeActivity && (
-          <TurboLink
-            href={paths.activity}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            <Icons.TrendingUp className="size-4" />
-            {t("organization:keys.page.activity")}
-          </TurboLink>
-        )}
+        <TurboLink
+          href={paths.activity}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          <Icons.TrendingUp className="size-4" />
+          {t("organization:keys.page.activity")}
+        </TurboLink>
       </div>
 
       {key.status === "expired" && (
@@ -234,7 +237,18 @@ export const KeyPage = ({
               <h3 className="mb-2 text-sm font-medium">
                 {t("organization:keys.page.metadata")}
               </h3>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1 text-sm">
+                <dt className="text-muted-foreground">
+                  {t("organization:keys.page.workspace")}
+                </dt>
+                <dd>
+                  <KeyWorkspace
+                    organizationId={organizationId}
+                    organizationSlug={organizationSlug}
+                    apiKey={key}
+                    canManage={canManage}
+                  />
+                </dd>
                 <dt className="text-muted-foreground">
                   {t("organization:keys.page.createdAt")}
                 </dt>
@@ -653,5 +667,78 @@ const BudgetRing = ({ share }: { readonly share: number }) => {
         {percent}
       </text>
     </svg>
+  );
+};
+
+/**
+ * The workspace the key is in, and moving it to another the user may use
+ * (SPEC B2): its spend counts against the new workspace's budgets from then on.
+ */
+const KeyWorkspace = ({
+  organizationId,
+  organizationSlug,
+  apiKey,
+  canManage,
+}: {
+  readonly organizationId: string;
+  readonly organizationSlug: string;
+  readonly apiKey: KeyDetail;
+  readonly canManage: boolean;
+}) => {
+  const { t } = useTranslation("organization");
+  const queryClient = useQueryClient();
+  const list = useQuery(workspaces.queries.list(organizationId));
+  const move = useMutation({
+    ...workspaces.mutations.moveKey,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["keys", organizationId],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: workspaces.queries.list(organizationId).queryKey,
+      });
+      toast.add({ title: t("keys.page.moved"), type: "success" });
+    },
+  });
+  const items = (list.data ?? []).map((workspace) => ({
+    value: workspace.id,
+    label: workspace.name,
+  }));
+  const current = items.find((item) => item.value === apiKey.workspaceId);
+
+  if (!canManage || items.length < 2) {
+    return (
+      <TurboLink
+        href={pathsConfig.dashboard
+          .organization(organizationSlug)
+          .workspace(apiKey.workspaceId)}
+        className="hover:underline"
+      >
+        {current?.label ?? ""}
+      </TurboLink>
+    );
+  }
+  return (
+    <Select
+      items={items}
+      value={apiKey.workspaceId}
+      onValueChange={(value) =>
+        value &&
+        value !== apiKey.workspaceId &&
+        move.mutate({ organizationId, keyId: apiKey.id, workspaceId: value })
+      }
+      disabled={move.isPending}
+    >
+      <SelectTrigger className="h-8 w-56" aria-label={t("keys.page.workspace")}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 };

@@ -206,7 +206,7 @@
   },
   "keys": {
     "title": "API keys",
-    "description": "Keys call the models through the API and spend this organization's credits. Owners and admins manage them.",
+    "description": "Keys call the models through the API and spend this organization's credits. Each member manages the keys they made; owners and admins see and manage every key.",
     "search": {
       "placeholder": "Search by name or paste a key…",
       "label": "Search keys",
@@ -303,6 +303,10 @@
           "weekly": "Weekly",
           "monthly": "Monthly"
         }
+      },
+      "workspace": {
+        "label": "Workspace",
+        "description": "The key's spending counts against this workspace's budgets."
       }
     },
     "list": {
@@ -319,7 +323,8 @@
       "actions": "Actions for {{name}}",
       "open": "Open",
       "count_one": "{{count}} key",
-      "count_other": "{{count}} keys"
+      "count_other": "{{count}} keys",
+      "workspace": "Workspace"
     },
     "page": {
       "back": "API keys",
@@ -352,7 +357,9 @@
       "enableDescription": "Let this key be used again.",
       "deleteTitle": "Delete key",
       "deleteDescription": "Permanently delete this key. This action cannot be undone.",
-      "expiredNote": "This key has expired. Create a new key to keep calling models."
+      "expiredNote": "This key has expired. Create a new key to keep calling models.",
+      "workspace": "Workspace",
+      "moved": "Key moved to the workspace."
     }
   },
   "credits": {
@@ -641,6 +648,112 @@
     "model": "Model",
     "key": "Key",
     "deletedKey": "Deleted key",
-    "empty": "No requests in this period."
+    "empty": "No requests in this period.",
+    "filter": {
+      "workspace": "Workspace",
+      "member": "Member",
+      "allWorkspaces": "All workspaces",
+      "allMembers": "All members"
+    }
+  },
+  "workspaces": {
+    "title": "Workspaces",
+    "description": "Group keys by team or project, choose who may use each group, and cap what it may spend. Every member is in the Default workspace.",
+    "default": "Default",
+    "notFound": "This workspace does not exist, or you are not a member of it.",
+    "keyCount_one": "{{count}} key",
+    "keyCount_other": "{{count}} keys",
+    "list": {
+      "name": "Name",
+      "members": "Members",
+      "keys": "Keys",
+      "budgets": "Budgets",
+      "noBudget": "No budget",
+      "empty": "You are not a member of any workspace yet."
+    },
+    "create": {
+      "cta": "New workspace",
+      "title": "Create a workspace",
+      "description": "You can add members and budgets after it is made.",
+      "success": "Workspace created."
+    },
+    "form": {
+      "name": {
+        "label": "Name",
+        "placeholder": "Research"
+      },
+      "slug": {
+        "label": "Short name",
+        "description": "Lowercase letters, numbers and hyphens, unique in this organization.",
+        "invalid": "Use lowercase English letters, numbers and single hyphens, for example research-team."
+      },
+      "description": {
+        "label": "Description"
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "saved": "Workspace saved."
+    },
+    "budgets": {
+      "title": "Budgets",
+      "description": "The most this workspace's keys may spend together, in SAR. A request that would go over any budget is refused. Daily, weekly and monthly budgets start again at midnight UTC.",
+      "windowLabel": "Period",
+      "limit": "Budget (SAR)",
+      "none": "No budget",
+      "window": {
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "lifetime": "All time"
+      },
+      "invalid": "Enter an amount above zero.",
+      "saved": "Budget saved.",
+      "removed": "Budget removed.",
+      "remove": "Remove budget"
+    },
+    "members": {
+      "title": "Members",
+      "description": "Members of this workspace can make keys in it.",
+      "defaultDescription": "Every member of the organization is in the Default workspace.",
+      "pick": "Choose a member",
+      "add": "Add",
+      "added": "Member added.",
+      "remove": "Remove from workspace",
+      "name": "Member",
+      "addedAt": "Added"
+    },
+    "history": {
+      "title": "History",
+      "empty": "No changes yet.",
+      "system": "Lemru",
+      "kind": {
+        "created": "Workspace created",
+        "updated": "Settings changed",
+        "deleted": "Workspace deleted",
+        "member_added": "Member added",
+        "member_removed": "Member removed",
+        "budget_set": "Budget set",
+        "budget_removed": "Budget removed",
+        "key_moved": "Key moved in"
+      }
+    },
+    "delete": {
+      "title": "Delete workspace",
+      "cta": "Delete workspace",
+      "description": "Deleting a workspace cannot be undone. Its history is kept.",
+      "hasKeys_one": "Move its {{count}} key to another workspace before deleting it.",
+      "hasKeys_other": "Move its {{count}} keys to another workspace before deleting it.",
+      "confirm": "Are you sure you want to delete {{name}}? This cannot be undone.",
+      "success": "Workspace deleted."
+    },
+    "error": {
+      "notFound": "This workspace does not exist, or you are not a member of it.",
+      "slugTaken": "Another workspace in this organization already uses this short name.",
+      "defaultCannotBeDeleted": "The Default workspace cannot be deleted.",
+      "hasKeys": "Move this workspace's keys to another workspace before deleting it.",
+      "notAMember": "This person is not a member of the organization.",
+      "keyNotFound": "This key does not exist, or you cannot move it."
+    }
   }
 }

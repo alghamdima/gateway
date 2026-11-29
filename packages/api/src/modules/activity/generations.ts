@@ -15,8 +15,10 @@ import { CURRENCY, MICRO_USD, RATE_E6 } from "@workspace/shared/utils";
 
 import { MICRO_SAR } from "../credits/ledger";
 import { getDataEvidence } from "../data-policy/evidence";
+import { keyInScope, ledgerScope } from "./scope";
 
 import type { DataEvidence } from "../data-policy/evidence";
+import type { ActivityScope } from "./scope";
 import type {
   GatewayAttempt,
   GatewayClient,
@@ -147,15 +149,30 @@ export const getGeneration = async (
   organizationId: string,
   id: string,
   gateway?: GatewayClient,
+  /** Whose requests may be read (SPEC B2): a member reads only their own keys'. */
+  scope: ActivityScope = {},
 ): Promise<Generation | undefined> => {
   const [attempts, logged] = await Promise.all([
     selectAttempts()
-      .where(and(usageOf(organizationId), eq(creditLedgerEntry.reference, id)))
+      .where(
+        and(
+          usageOf(organizationId),
+          ledgerScope(organizationId, scope),
+          eq(creditLedgerEntry.reference, id),
+        ),
+      )
       .orderBy(creditLedgerEntry.createdAt),
     organizationLog(organizationId, id, gateway),
   ]);
   const log = logged?.root;
   if (attempts.length === 0 && !log) {
+    return undefined;
+  }
+  // a request nothing charged is read from the log alone: its key says whose it is
+  if (
+    attempts.length === 0 &&
+    !(await keyInScope(organizationId, scope, log?.virtual_key_id))
+  ) {
     return undefined;
   }
 
@@ -381,10 +398,13 @@ export const listRecentRequests = async ({
   organizationId,
   limit,
   before,
+  scope = {},
 }: {
   organizationId: string;
   limit: number;
   before?: Date;
+  /** Whose requests (SPEC B2): everything by default. */
+  scope?: ActivityScope;
 }): Promise<RecentRequest[]> => {
   const createdAt = sql<Date>`max(${creditLedgerEntry.createdAt})`;
   const rows = await db
@@ -403,7 +423,7 @@ export const listRecentRequests = async ({
     })
     .from(creditLedgerEntry)
     .leftJoin(apiKey, eq(apiKey.virtualKeyId, creditLedgerEntry.virtualKeyId))
-    .where(usageOf(organizationId))
+    .where(and(usageOf(organizationId), ledgerScope(organizationId, scope)))
     .groupBy(creditLedgerEntry.reference, apiKey.name, apiKey.prefix)
     .having(before ? sql`${createdAt} < ${before.toISOString()}` : undefined)
     .orderBy(desc(createdAt))

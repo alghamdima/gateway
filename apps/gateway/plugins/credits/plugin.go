@@ -43,6 +43,7 @@ const (
 	ErrorTypeNotOffered          = "credits_model_not_offered"
 	ErrorTypeLedgerUnavailable   = "credits_ledger_unavailable"
 	ErrorTypeKeyLimit            = "credits_key_limit"
+	ErrorTypeWorkspaceBudget     = "credits_workspace_budget"
 )
 
 // Config is the plugin's entry in the gateway config.

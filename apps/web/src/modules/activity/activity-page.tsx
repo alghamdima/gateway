@@ -30,6 +30,10 @@ import {
 } from "@workspace/ui-web/table";
 
 import { api } from "~/lib/api/client";
+import {
+  ActivityFilters,
+  useActivityFilter,
+} from "~/modules/activity/activity-filters";
 import { RecentRequests } from "~/modules/activity/recent-requests";
 import { formatMicroSar, MICRO_SAR } from "~/modules/keys/money";
 
@@ -51,13 +55,18 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
   const [days, setDays] = useQueryState("days", parseAsInteger.withDefault(30));
   const window = WINDOWS.find((value) => value === days) ?? 30;
+  const { workspace, member } = useActivityFilter();
+  const filter = {
+    ...(workspace ? { workspace } : {}),
+    ...(member ? { member } : {}),
+  };
 
   const activity = useQuery({
-    queryKey: ["activity", organizationId, window],
+    queryKey: ["activity", organizationId, window, filter],
     queryFn: () =>
       handle(api.activity[":organizationId"].$get)({
         param: { organizationId },
-        query: { days: String(window) },
+        query: { days: String(window), ...filter },
       }),
   });
 
@@ -135,6 +144,7 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
         <p className="text-muted-foreground text-sm">
           {t("organization:activity.description")}
         </p>
+        <ActivityFilters organizationId={organizationId} />
         <div
           className="flex gap-2"
           role="group"
@@ -276,7 +286,7 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
         />
       </div>
 
-      <RecentRequests organizationId={organizationId} />
+      <RecentRequests organizationId={organizationId} filter={filter} />
     </div>
   );
 };

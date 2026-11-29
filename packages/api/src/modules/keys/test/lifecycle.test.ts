@@ -122,9 +122,17 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
   let schema: typeof import("../../../schema");
   let seq = 0;
 
+  /** An organization whose owner, admin and member are the users the mocked session names. */
   const createOrganization = async () => {
     const id = `org_lifecycle_${++seq}`;
     await sql`insert into organization (id, name, slug, created_at) values (${id}, ${id}, ${id}, now())`;
+    for (const role of ["owner", "admin", "member"]) {
+      const userId = `user_${role}`;
+      await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
+        values (${userId}, ${role}, ${`${userId}@example.com`}, true, now(), now()) on conflict do nothing`;
+      await sql`insert into member (id, organization_id, user_id, role, created_at)
+        values (${`m_${id}_${role}`}, ${id}, ${userId}, ${role}, now())`;
+    }
     return id;
   };
 
@@ -235,7 +243,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
 
       // the create form reads the same defaults; a member may read them
       const response = await call("GET", `/${org}/settings`, {
-        role: "member",
+        role: "admin",
       });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
@@ -487,7 +495,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       await create(org, { name: "Staging 100%", expiry: "30d" });
       const search = async (organizationId: string, query: string) => {
         const response = await call("POST", `/${organizationId}/search`, {
-          role: "member",
+          role: "admin",
           json: { query },
         });
         expect(response.status).toBe(200);
@@ -517,7 +525,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       const list = await call(
         "GET",
         `/${org}?search=${encodeURIComponent(prod.body.key)}`,
-        { role: "member" },
+        { role: "admin" },
       );
       expect(((await list.json()) as KeyBody[]).length).toBe(2);
     });
@@ -534,7 +542,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       await sql`update api_key set created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour',
                 disabled_at = now() where id = ${expired.body.apiKey.id}`;
       const list = (await (
-        await call("GET", `/${org}`, { role: "member" })
+        await call("GET", `/${org}`, { role: "admin" })
       ).json()) as KeyBody[];
       const statusOf = (id: string) => list.find((k) => k.id === id)?.status;
       expect(statusOf(enabled.body.apiKey.id)).toBe("enabled");
@@ -547,7 +555,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       });
       const page = (await (
         await call("GET", `/${org}/${disabled.body.apiKey.id}`, {
-          role: "member",
+          role: "admin",
         })
       ).json()) as KeyBody;
       expect(page.status).toBe("enabled");
@@ -626,7 +634,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       expect(want.daily).toBe(SAR);
 
       const page = (await (
-        await call("GET", `/${org}/${body.apiKey.id}`, { role: "member" })
+        await call("GET", `/${org}/${body.apiKey.id}`, { role: "admin" })
       ).json()) as KeyBody & {
         usage: {
           total: number;
@@ -659,7 +667,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       );
 
       const list = (await (
-        await call("GET", `/${org}`, { role: "member" })
+        await call("GET", `/${org}`, { role: "admin" })
       ).json()) as (KeyBody & {
         usage: {
           total: number;
@@ -710,42 +718,72 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       const org = await createOrganization();
       const { body } = await create(org, { name: "fresh", expiry: "1d" });
       const page = (await (
-        await call("GET", `/${org}/${body.apiKey.id}`, { role: "member" })
+        await call("GET", `/${org}/${body.apiKey.id}`, { role: "admin" })
       ).json()) as { usage: { lastUsedAt: string | null; total: number } };
       expect(page.usage).toMatchObject({ lastUsedAt: null, total: 0 });
     });
   });
 
-  describe("who may do what (unchanged: members read, owners and admins manage)", () => {
-    it("lets a member read, search and open keys, and refuses them every change", async () => {
+  describe("who may do what (SPEC B2, ORG-02: a member manages only their own keys)", () => {
+    it("lets a member make and manage their own keys, and see no one else's", async () => {
       const org = await createOrganization();
-      const { body } = await create(org, { name: "k", expiry: "1d" });
-      const id = body.apiKey.id;
-      for (const [method, path, json] of [
-        ["GET", `/${org}`],
-        ["GET", `/${org}/settings`],
-        ["GET", `/${org}/${id}`],
-        ["POST", `/${org}/search`, { query: "k" }],
-      ] as const) {
-        expect(
-          (await call(method, path, { role: "member", json })).status,
-        ).toBe(200);
-      }
-      for (const [method, path, json] of [
-        ["POST", `/${org}`, { name: "m", expiry: "1d" }],
-        ["PATCH", `/${org}/${id}`, { disabled: true }],
-        ["DELETE", `/${org}/${id}`],
-      ] as const) {
-        expect(
-          (await call(method, path, { role: "member", json })).status,
-        ).toBe(403);
-      }
+      const { body } = await create(org, { name: "owners", expiry: "1d" });
+      const ownersKey = body.apiKey.id;
+      const made = await call("POST", `/${org}`, {
+        role: "member",
+        json: { name: "mine", expiry: "1d" },
+      });
+      expect(made.status).toBe(201);
+      const mine = ((await made.json()) as { apiKey: { id: string } }).apiKey
+        .id;
+
+      // the list, the search and the page show the member their own key only
+      const list = await call("GET", `/${org}`, { role: "member" });
+      expect(
+        ((await list.json()) as { id: string }[]).map((key) => key.id),
+      ).toEqual([mine]);
+      const found = await call("POST", `/${org}/search`, {
+        role: "member",
+        json: { query: "n" },
+      });
+      expect(
+        ((await found.json()) as { id: string }[]).map((key) => key.id),
+      ).toEqual([mine]);
+      expect(
+        (await call("GET", `/${org}/${ownersKey}`, { role: "member" })).status,
+      ).toBe(404);
+      // another member's key cannot be changed or deleted: it is not theirs to find
+      expect(
+        (
+          await call("PATCH", `/${org}/${ownersKey}`, {
+            role: "member",
+            json: { disabled: true },
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (await call("DELETE", `/${org}/${ownersKey}`, { role: "member" }))
+          .status,
+      ).toBe(404);
+      // their own they can
+      expect(
+        (
+          await call("PATCH", `/${org}/${mine}`, {
+            role: "member",
+            json: { name: "renamed" },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (await call("DELETE", `/${org}/${mine}`, { role: "member" })).status,
+      ).toBe(200);
+
+      // the owner and admins see and manage every key
       for (const role of ["owner", "admin"]) {
-        const made = await call("POST", `/${org}`, {
-          role,
-          json: { name: role, expiry: "1d" },
-        });
-        expect(made.status).toBe(201);
+        const all = await call("GET", `/${org}`, { role });
+        expect(
+          ((await all.json()) as { id: string }[]).map((key) => key.id),
+        ).toContain(ownersKey);
       }
     });
 
@@ -754,7 +792,7 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       const other = await createOrganization();
       const { body } = await create(org, { name: "mine", expiry: "1d" });
       expect(
-        (await call("GET", `/${other}/${body.apiKey.id}`, { role: "member" }))
+        (await call("GET", `/${other}/${body.apiKey.id}`, { role: "admin" }))
           .status,
       ).toBe(404);
     });

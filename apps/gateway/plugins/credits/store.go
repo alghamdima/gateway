@@ -39,6 +39,9 @@ const (
 	// KeyLimitReached means the API key's spending limit for its current window does not
 	// cover it (docs/platform/adr/0013-key-limits-in-the-ledger.md).
 	KeyLimitReached
+	// WorkspaceBudgetReached means a budget of the key's workspace for its current window
+	// does not cover it (docs/platform/plans/workspaces.md).
+	WorkspaceBudgetReached
 )
 
 // reserveSQL raises held only if the spendable balance covers the amount, and records
@@ -52,14 +55,64 @@ WITH hold AS (
   RETURNING organization_id
 )
 INSERT INTO credit_reservation (id, organization_id, amount, expires_at, virtual_key_id,
-                                usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
-SELECT $1, organization_id, $3, now() + make_interval(secs => $4), nullif($5, ''), $6, $7, $8
+                                usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6, workspace_id)
+SELECT $1, organization_id, $3, now() + make_interval(secs => $4), nullif($5, ''), $6, $7, $8, nullif($9, '')
   FROM hold
 RETURNING id`
 
-// keyLimitSQL reads the limit the control plane stored for a virtual key. No row: the
-// key was not made by the control plane, and only the balance applies.
-const keyLimitSQL = `SELECT limit_micro_sar, limit_reset FROM api_key WHERE virtual_key_id = $1`
+// keyLimitSQL reads the limit the control plane stored for a virtual key, and the workspace
+// the key is in. No row: the key was not made by the control plane, and only the balance
+// applies.
+const keyLimitSQL = `SELECT limit_micro_sar, limit_reset, workspace_id FROM api_key WHERE virtual_key_id = $1`
+
+// workspaceBudgetsSQL reads the budgets of a workspace, at most one per window.
+const workspaceBudgetsSQL = `SELECT "window", limit_micro_sar FROM workspace_budget WHERE workspace_id = $1`
+
+// workspaceLockSQL serializes the budget check of one workspace, as keyLockSQL does for a
+// key. A hold always takes the key's lock before the workspace's, so two holds cannot wait
+// on each other.
+const workspaceLockSQL = `SELECT pg_advisory_xact_lock(hashtextextended('credits:workspace:' || $1, 0))`
+
+// workspaceSpendSQL is what a workspace's keys have spent in a window, plus what its open
+// holds may still spend: the key spend's rule, by workspace. 'lifetime' counts from the start
+// (key_limit_window_start gives -infinity for any window it does not name).
+const workspaceSpendSQL = `
+SELECT coalesce((
+         SELECT -sum(amount) FROM credit_ledger_entry
+          WHERE workspace_id = $1 AND kind = 'usage'
+            AND created_at >= key_limit_window_start($2::text, now() AT TIME ZONE 'UTC')), 0)
+     + coalesce((
+         SELECT sum(amount) FROM credit_reservation
+          WHERE workspace_id = $1 AND settled_at IS NULL), 0)`
+
+// workspaceBudget is one window's cap on a workspace, in micro-SAR.
+type workspaceBudget struct {
+	window string
+	limit  int64
+}
+
+func (s *Store) workspaceBudgets(ctx context.Context, q querier, workspaceID string) ([]workspaceBudget, error) {
+	if workspaceID == "" {
+		return nil, nil
+	}
+	rows, err := q.Query(ctx, workspaceBudgetsSQL, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("credits: read workspace budgets: %w", err)
+	}
+	defer rows.Close()
+	var budgets []workspaceBudget
+	for rows.Next() {
+		var budget workspaceBudget
+		if err := rows.Scan(&budget.window, &budget.limit); err != nil {
+			return nil, fmt.Errorf("credits: scan workspace budget: %w", err)
+		}
+		budgets = append(budgets, budget)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("credits: read workspace budgets: %w", err)
+	}
+	return budgets, nil
+}
 
 // keyLockSQL serializes the limit check of one key: two holds checked at once would both
 // see the same spend. The lock ends with the transaction.
@@ -83,7 +136,9 @@ SELECT coalesce((
 const keyWindowEndSQL = `SELECT key_limit_window_end($1::text, now() AT TIME ZONE 'UTC')`
 
 // Reserve holds amount (micro-SAR) against the organization's balance and, when virtualKeyID
-// names a key with a spending limit, against that limit too. amount must be positive.
+// names a key with a spending limit, against that limit too, and against every budget of the
+// key's workspace. The hold records the workspace, so its charge counts there even if the key
+// moves later. amount must be positive.
 // fx is the rate the amount was converted at; the hold keeps it, so its charge is converted
 // at the same rate and reports can show it.
 func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string, amount int64, fx fxRate, ttl time.Duration) (string, ReserveOutcome, error) {
@@ -95,18 +150,26 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 	}
 	id := uuid.NewString()
 	if virtualKeyID == "" {
-		return s.hold(ctx, s.pool, id, organizationID, "", amount, fx, ttl)
+		return s.hold(ctx, s.pool, id, organizationID, "", "", amount, fx, ttl)
 	}
 
 	var limit *int64
-	var reset *string
-	err := s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&limit, &reset)
+	var reset, workspace *string
+	err := s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&limit, &reset, &workspace)
 	if err != nil && err != pgx.ErrNoRows {
 		return "", InsufficientCredits, fmt.Errorf("credits: read key limit: %w", err)
 	}
-	if limit == nil {
-		// no limit: the common case pays nothing more than the balance check
-		return s.hold(ctx, s.pool, id, organizationID, virtualKeyID, amount, fx, ttl)
+	workspaceID := ""
+	if workspace != nil {
+		workspaceID = *workspace
+	}
+	budgets, err := s.workspaceBudgets(ctx, s.pool, workspaceID)
+	if err != nil {
+		return "", InsufficientCredits, err
+	}
+	if limit == nil && len(budgets) == 0 {
+		// no limit and no budget: the common case pays nothing more than the balance check
+		return s.hold(ctx, s.pool, id, organizationID, virtualKeyID, workspaceID, amount, fx, ttl)
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -114,18 +177,38 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 		return "", InsufficientCredits, fmt.Errorf("credits: reserve: %w", err)
 	}
 	defer tx.Rollback(context.Background()) //nolint:errcheck // a committed transaction ignores it
-	if _, err := tx.Exec(ctx, keyLockSQL, virtualKeyID); err != nil {
-		return "", InsufficientCredits, fmt.Errorf("credits: lock key: %w", err)
+	if limit != nil {
+		if _, err := tx.Exec(ctx, keyLockSQL, virtualKeyID); err != nil {
+			return "", InsufficientCredits, fmt.Errorf("credits: lock key: %w", err)
+		}
+		// read after the lock, so holds committed by the previous holder are counted
+		var spent int64
+		if err := tx.QueryRow(ctx, keySpendSQL, virtualKeyID, reset).Scan(&spent); err != nil {
+			return "", InsufficientCredits, fmt.Errorf("credits: key spend: %w", err)
+		}
+		if spent+amount > *limit {
+			return "", KeyLimitReached, nil
+		}
 	}
-	// read after the lock, so holds committed by the previous holder are counted
-	var spent int64
-	if err := tx.QueryRow(ctx, keySpendSQL, virtualKeyID, reset).Scan(&spent); err != nil {
-		return "", InsufficientCredits, fmt.Errorf("credits: key spend: %w", err)
+	if len(budgets) > 0 {
+		if _, err := tx.Exec(ctx, workspaceLockSQL, workspaceID); err != nil {
+			return "", InsufficientCredits, fmt.Errorf("credits: lock workspace: %w", err)
+		}
+		// read again under the lock: a budget staff changed meanwhile applies to this hold
+		if budgets, err = s.workspaceBudgets(ctx, tx, workspaceID); err != nil {
+			return "", InsufficientCredits, err
+		}
+		for _, budget := range budgets {
+			var spent int64
+			if err := tx.QueryRow(ctx, workspaceSpendSQL, workspaceID, budget.window).Scan(&spent); err != nil {
+				return "", InsufficientCredits, fmt.Errorf("credits: workspace spend: %w", err)
+			}
+			if spent+amount > budget.limit {
+				return "", WorkspaceBudgetReached, nil
+			}
+		}
 	}
-	if spent+amount > *limit {
-		return "", KeyLimitReached, nil
-	}
-	got, outcome, err := s.hold(ctx, tx, id, organizationID, virtualKeyID, amount, fx, ttl)
+	got, outcome, err := s.hold(ctx, tx, id, organizationID, virtualKeyID, workspaceID, amount, fx, ttl)
 	if err != nil || outcome != Reserved {
 		return got, outcome, err
 	}
@@ -152,6 +235,15 @@ type Shortfall struct {
 	KeySpent int64
 	// KeyResetsAt is when the key's window starts again (UTC); nil when it never resets.
 	KeyResetsAt *time.Time
+	// WorkspaceLimit is the budget of the key's workspace with the least room left, in
+	// micro-SAR; nil when the workspace has no budget.
+	WorkspaceLimit *int64
+	// WorkspaceWindow is that budget's window: daily, weekly, monthly or lifetime.
+	WorkspaceWindow string
+	// WorkspaceSpent is what the workspace spent in that window plus what its open holds may spend.
+	WorkspaceSpent int64
+	// WorkspaceResetsAt is when that window starts again (UTC); nil for a lifetime budget.
+	WorkspaceResetsAt *time.Time
 }
 
 const accountSQL = `SELECT balance, held FROM credit_account WHERE organization_id = $1`
@@ -169,10 +261,15 @@ func (s *Store) Shortfall(ctx context.Context, organizationID, virtualKeyID stri
 	if virtualKeyID == "" {
 		return out, nil
 	}
-	var reset *string
-	err = s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&out.KeyLimit, &reset)
+	var reset, workspace *string
+	err = s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&out.KeyLimit, &reset, &workspace)
 	if err != nil && err != pgx.ErrNoRows {
 		return out, fmt.Errorf("credits: read key limit: %w", err)
+	}
+	if workspace != nil {
+		if err := s.workspaceShortfall(ctx, *workspace, &out); err != nil {
+			return out, err
+		}
 	}
 	if out.KeyLimit == nil {
 		return out, nil
@@ -196,15 +293,47 @@ func (s *Store) Shortfall(ctx context.Context, organizationID, virtualKeyID stri
 	return out, nil
 }
 
+// workspaceShortfall fills in the workspace budget with the least room left.
+func (s *Store) workspaceShortfall(ctx context.Context, workspaceID string, out *Shortfall) error {
+	budgets, err := s.workspaceBudgets(ctx, s.pool, workspaceID)
+	if err != nil {
+		return err
+	}
+	for _, budget := range budgets {
+		var spent int64
+		if err := s.pool.QueryRow(ctx, workspaceSpendSQL, workspaceID, budget.window).Scan(&spent); err != nil {
+			return fmt.Errorf("credits: workspace spend: %w", err)
+		}
+		if out.WorkspaceLimit != nil && budget.limit-spent >= *out.WorkspaceLimit-out.WorkspaceSpent {
+			continue
+		}
+		limit := budget.limit
+		out.WorkspaceLimit, out.WorkspaceWindow, out.WorkspaceSpent = &limit, budget.window, spent
+	}
+	if out.WorkspaceLimit == nil || out.WorkspaceWindow == "lifetime" {
+		return nil
+	}
+	var end *time.Time
+	if err := s.pool.QueryRow(ctx, keyWindowEndSQL, out.WorkspaceWindow).Scan(&end); err != nil {
+		return fmt.Errorf("credits: workspace window end: %w", err)
+	}
+	if end != nil {
+		utc := end.UTC()
+		out.WorkspaceResetsAt = &utc
+	}
+	return nil
+}
+
 // querier is a pool or a transaction.
 type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-func (s *Store) hold(ctx context.Context, q querier, id, organizationID, virtualKeyID string, amount int64, fx fxRate, ttl time.Duration) (string, ReserveOutcome, error) {
+func (s *Store) hold(ctx context.Context, q querier, id, organizationID, virtualKeyID, workspaceID string, amount int64, fx fxRate, ttl time.Duration) (string, ReserveOutcome, error) {
 	var got string
 	err := q.QueryRow(ctx, reserveSQL, id, organizationID, amount, ttl.Seconds(), virtualKeyID,
-		fx.officialE6, fx.spreadBps, fx.effectiveE6).Scan(&got)
+		fx.officialE6, fx.spreadBps, fx.effectiveE6, workspaceID).Scan(&got)
 	if err == pgx.ErrNoRows {
 		return "", InsufficientCredits, nil
 	}
@@ -269,10 +398,11 @@ WITH released AS (
 ), charged AS (
   INSERT INTO credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, reference, metadata, virtual_key_id,
                                    cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6,
-                                   cached_tokens, cache_write_tokens, reasoning_tokens)
+                                   cached_tokens, cache_write_tokens, reasoning_tokens, workspace_id)
   SELECT $3, $2, -$4::bigint, 'usage', $5, $6, $7::jsonb,
          (SELECT virtual_key_id FROM credit_reservation WHERE id = $1), $8, $9, $10, $11,
-         $12::bigint, $13::bigint, $14::bigint
+         $12::bigint, $13::bigint, $14::bigint,
+         (SELECT workspace_id FROM credit_reservation WHERE id = $1)
    WHERE $4::bigint > 0
   ON CONFLICT (idempotency_key) DO NOTHING
   RETURNING amount

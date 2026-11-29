@@ -5,3 +5,4 @@ export * from "./data-policy";
 export * from "./accounts";
 export * from "./catalog";
 export * from "./site";
+export * from "./workspaces";
