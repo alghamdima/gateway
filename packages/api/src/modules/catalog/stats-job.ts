@@ -65,6 +65,11 @@ const toRow = (hour: GatewayEndpointHour) => ({
   completionTokens: hour.completion_tokens,
   reasoningTokens: hour.reasoning_tokens,
   cachedReadTokens: hour.cached_read_tokens,
+  // an older gateway answers without them: 0 checked, which shows as no data
+  toolCallsChecked: hour.tool_calls_checked ?? 0,
+  toolCallsInvalid: hour.tool_calls_invalid ?? 0,
+  structuredChecked: hour.structured_checked ?? 0,
+  structuredInvalid: hour.structured_invalid ?? 0,
   inputCostUsd: hour.input_cost_usd,
   outputCostUsd: hour.output_cost_usd,
   costUsd: hour.cost_usd,

@@ -127,11 +127,13 @@
       },
       "performance": {
         "title": "Performance",
-        "description": "How fast this model answered, each provider on its own, day by day.",
+        "description": "How fast this model answered, and how often its tool calls or asked-for JSON came out malformed, each provider on its own, day by day.",
         "throughput": "Throughput",
         "latency": "Latency (time to first token)",
         "endToEnd": "End-to-end latency",
-        "cacheHitRate": "Cache hit rate"
+        "cacheHitRate": "Cache hit rate",
+        "toolCallErrors": "Tool call error rate",
+        "structuredOutputErrors": "Structured output error rate"
       },
       "uptime": {
         "title": "Uptime",

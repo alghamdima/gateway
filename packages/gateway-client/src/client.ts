@@ -159,6 +159,12 @@ export interface GatewayEndpointHour {
   completion_tokens: number;
   reasoning_tokens: number;
   cached_read_tokens: number;
+  /** Model page stage 8: answered calls that made a tool call, and how many were malformed. */
+  tool_calls_checked?: number;
+  tool_calls_invalid?: number;
+  /** Answered calls that asked for JSON, and how many replies did not parse. */
+  structured_checked?: number;
+  structured_invalid?: number;
   input_cost_usd: number;
   output_cost_usd: number;
   cost_usd: number;

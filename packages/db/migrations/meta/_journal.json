@@ -379,6 +379,13 @@
       "when": 1795948743875,
       "tag": "0053_catalog_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795950715882,
+      "tag": "0054_endpoint_outcomes",
+      "breakpoints": true
     }
   ]
 }

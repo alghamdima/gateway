@@ -77,6 +77,16 @@ export const modelEndpointStatHourly = pgTable(
     reasoningTokens: count(),
     /** Part of the prompt tokens. */
     cachedReadTokens: count(),
+    /**
+     * Of the answered calls (stage 8): those that made a tool call and how
+     * many of those calls were malformed, and those that asked for JSON and
+     * how many replies did not parse. Hours before the gateway counted them
+     * have 0 checked, which shows as no data, never as 0%.
+     */
+    toolCallsChecked: count(),
+    toolCallsInvalid: count(),
+    structuredChecked: count(),
+    structuredInvalid: count(),
     /** What the answered calls cost at the provider, USD, split as the catalog priced them. */
     inputCostUsd: usd(),
     outputCostUsd: usd(),

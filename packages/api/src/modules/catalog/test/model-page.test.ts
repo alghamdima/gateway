@@ -102,6 +102,8 @@ describe.skipIf(!adminUrl)("the model page", () => {
       outputCost?: number;
       ttftBucket?: number;
       throughputBucket?: number;
+      tools?: [checked: number, invalid: number];
+      structured?: [checked: number, invalid: number];
     },
   ) => {
     const hour = new Date(
@@ -110,13 +112,15 @@ describe.skipIf(!adminUrl)("the model page", () => {
     );
     await sql`insert into model_endpoint_stat_hourly (hour, provider, model, provider_key_id, service_tier,
         attempts, succeeded, streamed, prompt_tokens, completion_tokens, reasoning_tokens, cached_read_tokens,
-        input_cost_usd, output_cost_usd, cost_usd, latency_ms, time_to_first_token_ms, throughput)
+        input_cost_usd, output_cost_usd, cost_usd, latency_ms, time_to_first_token_ms, throughput,
+        tool_calls_checked, tool_calls_invalid, structured_checked, structured_invalid)
       values (${hour}, 'openai', 'gpt-page', 'k1', ${fields.tier ?? ""},
         ${fields.attempts}, ${fields.succeeded}, 0, ${fields.prompt ?? 0}, ${fields.completion ?? 0},
         ${fields.reasoning ?? 0}, ${fields.cached ?? 0}, ${fields.inputCost ?? 0}, ${fields.outputCost ?? 0},
         ${(fields.inputCost ?? 0) + (fields.outputCost ?? 0)},
         ${inBucket(20, fields.succeeded)}, ${inBucket(fields.ttftBucket ?? 10, fields.succeeded)},
-        ${inBucket(fields.throughputBucket ?? 30, fields.succeeded)})`;
+        ${inBucket(fields.throughputBucket ?? 30, fields.succeeded)},
+        ${fields.tools?.[0] ?? 0}, ${fields.tools?.[1] ?? 0}, ${fields.structured?.[0] ?? 0}, ${fields.structured?.[1] ?? 0})`;
   };
 
   beforeAll(async () => {
@@ -150,6 +154,8 @@ describe.skipIf(!adminUrl)("the model page", () => {
       cached: 250,
       inputCost: 0.002,
       outputCost: 0.004,
+      tools: [25, 5],
+      structured: [10, 1],
     });
     // a flex tier with too few calls to show anything
     await stat(1, { tier: "flex", attempts: 5, succeeded: 5, prompt: 10 });
@@ -195,6 +201,9 @@ describe.skipIf(!adminUrl)("the model page", () => {
     expect(summary?.throughput).toBeGreaterThanOrEqual(
       throughputBounds[29] ?? 0,
     );
+    // stage 8: 5 of 25 tool calls malformed; only 10 asked for JSON, under the minimum of 20
+    expect(summary?.toolCallErrorRate).toBeCloseTo(0.2, 9);
+    expect(summary?.structuredOutputErrorRate).toBeNull();
     // what was paid: 0.002 USD for 1,000 prompt tokens
     expect(summary?.effectiveInputSarPerMillion).toBeCloseTo(2 * rate, 6);
 

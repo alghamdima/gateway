@@ -87,19 +87,24 @@ func checkEndpointStats(t *testing.T, db *gorm.DB) {
 		}
 		return l
 	}
+	yes, no := new(true), new(false)
 	seed := []Log{
 		// two answers on the same endpoint and hour, one of them a stream
 		row(Log{ID: "a", Status: "success", Latency: ms(1000), UpstreamLatency: ms(800), PromptTokens: 1000, CompletionTokens: 400,
-			CachedReadTokens: 600, TokenUsage: usage, InputCost: 0.002, OutputCost: 0.004, Cost: usd(0.006)}),
+			CachedReadTokens: 600, TokenUsage: usage, InputCost: 0.002, OutputCost: 0.004, Cost: usd(0.006),
+			ToolCallInvalid: no, StructuredOutputInvalid: no}),
 		row(Log{ID: "b", Status: "success", Stream: true, TimeToFirstToken: ms(300), Latency: ms(4000), UpstreamLatency: ms(2000),
-			PromptTokens: 500, CompletionTokens: 100, InputCost: 0.001, OutputCost: 0.001, Cost: usd(0.002)}),
+			PromptTokens: 500, CompletionTokens: 100, InputCost: 0.001, OutputCost: 0.001, Cost: usd(0.002),
+			ToolCallInvalid: yes}),
 		// the provider failed: an attempt, not an answer, and none of its tokens or timings. Core
 		// keeps selected_key_id for answers only: a failure's key is the last one of its trail, and
 		// "auto" is the tier the request asked for, the provider's standard tier
 		row(Log{ID: "c", Status: "error", ErrorDetails: providerError, Latency: ms(50), PromptTokens: 999, SelectedKeyID: "-",
+			ToolCallInvalid: yes, StructuredOutputInvalid: yes,
 			ServiceTier: str("auto"), AttemptTrailParsed: []schemas.KeyAttemptRecord{{Attempt: 0, KeyID: "key_a", KeyName: "a", FailReason: str("server_error")}}}),
 		// answered on key_a after key_c failed and the gateway moved on: one failed attempt on key_c
 		row(Log{ID: "k", Status: "success", ServiceTier: str("default"), Latency: ms(1000), UpstreamLatency: ms(1000),
+			StructuredOutputInvalid: yes,
 			AttemptTrailParsed: []schemas.KeyAttemptRecord{
 				{Attempt: 0, KeyID: "key_c", KeyName: "c", FailReason: str("rate_limited"), TriggeredRotation: true},
 				{Attempt: 1, KeyID: "key_a", KeyName: "a"},
@@ -148,6 +153,11 @@ func checkEndpointStats(t *testing.T, db *gorm.DB) {
 	require.Equal(t, int64(0), rotatedAway.Succeeded)
 	require.Equal(t, int64(1), main.Streamed)
 	require.Equal(t, int64(1500), main.PromptTokens, "the failed attempt's tokens are not counted")
+	// Lemru, model page stage 8: outcomes count on answered calls only (c's flags are not counted)
+	require.Equal(t, int64(2), main.ToolCallsChecked, "a and b called a tool")
+	require.Equal(t, int64(1), main.ToolCallsInvalid, "b's call was malformed")
+	require.Equal(t, int64(2), main.StructuredChecked, "a and k asked for JSON")
+	require.Equal(t, int64(1), main.StructuredInvalid, "k's reply did not parse")
 	require.Equal(t, int64(500), main.CompletionTokens)
 	require.Equal(t, int64(150), main.ReasoningTokens)
 	require.Equal(t, int64(600), main.CachedReadTokens)

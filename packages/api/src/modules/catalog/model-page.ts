@@ -45,6 +45,10 @@ interface Totals {
   cachedReadTokens: number;
   inputCostUsd: number;
   outputCostUsd: number;
+  toolCallsChecked: number;
+  toolCallsInvalid: number;
+  structuredChecked: number;
+  structuredInvalid: number;
   timeToFirstTokenMs: number[];
   latencyMs: number[];
   throughput: number[];
@@ -59,6 +63,10 @@ const emptyTotals = (): Totals => ({
   cachedReadTokens: 0,
   inputCostUsd: 0,
   outputCostUsd: 0,
+  toolCallsChecked: 0,
+  toolCallsInvalid: 0,
+  structuredChecked: 0,
+  structuredInvalid: 0,
   timeToFirstTokenMs: [],
   latencyMs: [],
   throughput: [],
@@ -75,6 +83,10 @@ const add = (totals: Totals, row: StatRow) => {
   totals.cachedReadTokens += row.cachedReadTokens;
   totals.inputCostUsd += row.inputCostUsd;
   totals.outputCostUsd += row.outputCostUsd;
+  totals.toolCallsChecked += row.toolCallsChecked;
+  totals.toolCallsInvalid += row.toolCallsInvalid;
+  totals.structuredChecked += row.structuredChecked;
+  totals.structuredInvalid += row.structuredInvalid;
   addCounts(totals.timeToFirstTokenMs, row.timeToFirstTokenMs);
   addCounts(totals.latencyMs, row.latencyMs);
   addCounts(totals.throughput, row.throughput);
@@ -131,6 +143,19 @@ export const figuresOf = (totals: Totals, context: FigureContext) => {
             totals.outputCostUsd / totals.completionTokens,
             context.rate,
           )
+        : null,
+    /**
+     * Malformed tool calls over the answered calls that made one (stage 8),
+     * 0 to 1; the minimum counts the calls that could fail, not all calls.
+     */
+    toolCallErrorRate:
+      totals.toolCallsChecked >= context.minCalls
+        ? totals.toolCallsInvalid / totals.toolCallsChecked
+        : null,
+    /** Replies that did not parse over the answered calls that asked for JSON. */
+    structuredOutputErrorRate:
+      totals.structuredChecked >= context.minCalls
+        ? totals.structuredInvalid / totals.structuredChecked
         : null,
     promptTokens: totals.promptTokens,
     completionTokens: totals.completionTokens,

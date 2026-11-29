@@ -424,15 +424,20 @@ type Log struct {
 	VideoDeleteOutput       string    `gorm:"type:text" json:"-"`                                                      // JSON serialized *schemas.BifrostVideoDeleteResponse
 	LiveSession             string    `gorm:"type:text" json:"-"`                                                      // JSON serialized *schemas.LiveSessionLog
 	// Debug spelling is retained for the persisted cache and guardrail columns.
-	CacheDebug        string   `gorm:"type:text" json:"-"` // JSON serialized *schemas.BifrostCacheMetadata
-	GuardrailDebug    string   `gorm:"type:text" json:"-"` // JSON serialized *schemas.BifrostGuardrailMetadata
-	RoutingMetadata   string   `gorm:"type:text" json:"-"` // JSON serialized *schemas.BifrostRoutingMetadata
-	Latency           *float64 `gorm:"index:idx_logs_latency" json:"latency,omitempty"`
-	UpstreamLatency   *float64 `gorm:"index:idx_logs_upstream_latency" json:"upstream_latency,omitempty"` // Provider socket time for this row's call (with its retries), ms; nil = unmeasured
-	OverheadLatency   *float64 `gorm:"index:idx_logs_overhead_latency" json:"overhead_latency,omitempty"` // Bifrost overhead (total minus upstream), ms; nil = unmeasured
-	TimeToFirstToken  *float64 `gorm:"column:time_to_first_token" json:"time_to_first_token,omitempty"`   // Streams: request received to first chunk, ms; nil when not streamed or not timed (Lemru, ACT-02)
-	OverheadBreakdown string   `gorm:"type:text" json:"-"`                                                // JSON serialized []OverheadBucket: per-span self-time decomposition of overhead
-	TokenUsage        string   `gorm:"type:text" json:"-"`                                                // JSON serialized *schemas.LLMUsage
+	CacheDebug       string   `gorm:"type:text" json:"-"` // JSON serialized *schemas.BifrostCacheMetadata
+	GuardrailDebug   string   `gorm:"type:text" json:"-"` // JSON serialized *schemas.BifrostGuardrailMetadata
+	RoutingMetadata  string   `gorm:"type:text" json:"-"` // JSON serialized *schemas.BifrostRoutingMetadata
+	Latency          *float64 `gorm:"index:idx_logs_latency" json:"latency,omitempty"`
+	UpstreamLatency  *float64 `gorm:"index:idx_logs_upstream_latency" json:"upstream_latency,omitempty"` // Provider socket time for this row's call (with its retries), ms; nil = unmeasured
+	OverheadLatency  *float64 `gorm:"index:idx_logs_overhead_latency" json:"overhead_latency,omitempty"` // Bifrost overhead (total minus upstream), ms; nil = unmeasured
+	TimeToFirstToken *float64 `gorm:"column:time_to_first_token" json:"time_to_first_token,omitempty"`   // Streams: request received to first chunk, ms; nil when not streamed or not timed (Lemru, ACT-02)
+	// Lemru (model page stage 8): nil when the attempt made no tool call; true when a call named a tool
+	// the request did not offer or carried arguments that are not JSON. Decided in flight (plugins/logging/outcomes.go).
+	ToolCallInvalid *bool `gorm:"column:tool_call_invalid" json:"tool_call_invalid,omitempty"`
+	// Lemru (model page stage 8): nil when the request asked for no JSON; true when the reply's text did not parse as JSON.
+	StructuredOutputInvalid *bool  `gorm:"column:structured_output_invalid" json:"structured_output_invalid,omitempty"`
+	OverheadBreakdown       string `gorm:"type:text" json:"-"` // JSON serialized []OverheadBucket: per-span self-time decomposition of overhead
+	TokenUsage              string `gorm:"type:text" json:"-"` // JSON serialized *schemas.LLMUsage
 	// Denormalized cost split for per-category quota aggregation. input + output +
 	// additional reconcile to the cost column. Additional holds internal sidecar
 	// costs with no input/output token category (guardrail).

@@ -315,6 +315,7 @@ var logstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"logs_tune_retention_autovacuum"}, run: migrationTuneRetentionAutovacuum},
 	{IDs: []string{"logs_add_time_to_first_token_column"}, run: migrationAddTimeToFirstTokenColumn},
 	{IDs: []string{"logs_drop_business_unit_and_project_columns"}, run: migrationDropBusinessUnitAndProjectColumns},
+	{IDs: []string{"logs_add_outcome_columns"}, run: migrationAddOutcomeColumns},
 }
 
 // areThereAnyPendingMigrations returns true if there are any pending migrations to be applied.
@@ -4631,6 +4632,37 @@ func migrationAddTimeToFirstTokenColumn(ctx context.Context, db *gorm.DB, logger
 				return err
 			}
 			return dropColumnIfExists(tx, logger, &Log{}, "TimeToFirstToken")
+		},
+	}}).Migrate()
+}
+
+// migrationAddOutcomeColumns adds tool_call_invalid and structured_output_invalid to logs (Lemru,
+// model page stage 8): whether an attempt's tool calls or its asked JSON were malformed. Nullable
+// and unindexed: rows written before it, and attempts that did not count, have none.
+func migrationAddOutcomeColumns(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
+	opts := *migrator.DefaultOptions
+	opts.UseTransaction = true
+	return migrator.New(db, &opts, []*migrator.Migration{{
+		ID: "logs_add_outcome_columns",
+		Migrate: func(tx *gorm.DB) error {
+			tx = tx.WithContext(ctx)
+			if err := boundDDLLockWait(tx); err != nil {
+				return err
+			}
+			if err := addColumnIfNotExists(tx, logger, &Log{}, "ToolCallInvalid"); err != nil {
+				return err
+			}
+			return addColumnIfNotExists(tx, logger, &Log{}, "StructuredOutputInvalid")
+		},
+		Rollback: func(tx *gorm.DB) error {
+			tx = tx.WithContext(ctx)
+			if err := boundDDLLockWait(tx); err != nil {
+				return err
+			}
+			if err := dropColumnIfExists(tx, logger, &Log{}, "ToolCallInvalid"); err != nil {
+				return err
+			}
+			return dropColumnIfExists(tx, logger, &Log{}, "StructuredOutputInvalid")
 		},
 	}}).Migrate()
 }

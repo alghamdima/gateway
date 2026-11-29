@@ -333,6 +333,18 @@ console.log(completion.choices[0].message.content);`,
             series={series((day) => day.cacheHitRate)}
             format="percent"
           />
+          <SeriesChart
+            title={t("models.page.performance.toolCallErrors")}
+            days={data.days}
+            series={series((day) => day.toolCallErrorRate)}
+            format="percent"
+          />
+          <SeriesChart
+            title={t("models.page.performance.structuredOutputErrors")}
+            days={data.days}
+            series={series((day) => day.structuredOutputErrorRate)}
+            format="percent"
+          />
         </div>
       </section>
 

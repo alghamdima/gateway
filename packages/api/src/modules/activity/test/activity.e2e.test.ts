@@ -48,6 +48,30 @@ const freePort = () =>
     });
   });
 
+const toolCall = (name: string) => ({
+  role: "assistant",
+  content: null,
+  tool_calls: [
+    {
+      id: "call_1",
+      type: "function",
+      function: { name, arguments: '{"city":"Riyadh"}' },
+    },
+  ],
+});
+
+/**
+ * The mock's non-streamed reply: "tool-ok" calls the offered tool, "tool-bad"
+ * a tool nobody offered, "json-ok" answers JSON; anything else says hello.
+ */
+const replyTo = (content = "") => {
+  if (content === "tool-ok") return toolCall("get_weather");
+  if (content === "tool-bad") return toolCall("delete_all");
+  if (content === "json-ok")
+    return { role: "assistant", content: '{"ok":true}' };
+  return { role: "assistant", content: "hello" };
+};
+
 describe.skipIf(!adminUrl || !binary)(
   "activity and generation records through the real gateway",
   () => {
@@ -159,8 +183,10 @@ describe.skipIf(!adminUrl || !binary)(
                 choices: [
                   {
                     index: 0,
-                    message: { role: "assistant", content: "hello" },
-                    finish_reason: "stop",
+                    message: replyTo(body.messages[0]?.content),
+                    finish_reason: body.messages[0]?.content.startsWith("tool")
+                      ? "tool_calls"
+                      : "stop",
                   },
                 ],
                 usage: USAGE,
@@ -563,5 +589,65 @@ describe.skipIf(!adminUrl || !binary)(
         provider_responses: [{ status_code: 200, cost: 0 }],
       });
     });
+
+    it("counts malformed tool calls and unparsable JSON per endpoint, only among the calls that could fail (model page stage 8)", async () => {
+      const tools = [
+        {
+          type: "function",
+          function: {
+            name: "get_weather",
+            parameters: { type: "object", properties: {} },
+          },
+        },
+      ];
+      const json = { response_format: { type: "json_object" } };
+      const outcome = {
+        toolOk: await chat(key, {
+          model: "openai/gpt-4o",
+          tools,
+          messages: [{ role: "user", content: "tool-ok" }],
+        }),
+        toolBad: await chat(key, {
+          model: "openai/gpt-4o",
+          tools,
+          messages: [{ role: "user", content: "tool-bad" }],
+        }),
+        jsonOk: await chat(key, {
+          model: "openai/gpt-4o",
+          ...json,
+          messages: [{ role: "user", content: "json-ok" }],
+        }),
+        // streamed, and the mock streams "hello": not JSON
+        jsonBad: await chat(key, {
+          model: "openai/gpt-4o",
+          ...json,
+          stream: true,
+        }),
+      };
+      expect(Object.values(outcome).map((r) => r.status)).toEqual([
+        200, 200, 200, 200,
+      ]);
+      await settled();
+
+      const { getGateway } = await import("@workspace/gateway-client/server");
+      const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+      const sum = { tc: 0, ti: 0, sc: 0, si: 0 };
+      // the log is written after the answer: wait for the four calls
+      for (let i = 0; i < 100; i++) {
+        const { hours } = await getGateway().getEndpointStats(
+          hour,
+          new Date(hour.getTime() + 3_600_000),
+        );
+        const mine = hours.filter((h) => h.model === "gpt-4o");
+        sum.tc = mine.reduce((n, h) => n + (h.tool_calls_checked ?? 0), 0);
+        sum.ti = mine.reduce((n, h) => n + (h.tool_calls_invalid ?? 0), 0);
+        sum.sc = mine.reduce((n, h) => n + (h.structured_checked ?? 0), 0);
+        sum.si = mine.reduce((n, h) => n + (h.structured_invalid ?? 0), 0);
+        if (sum.tc + sum.sc >= 4) break;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      // the fallback earlier also answered on gpt-4o, with no tools and no JSON: not counted
+      expect(sum).toEqual({ tc: 2, ti: 1, sc: 2, si: 1 });
+    }, 60_000);
   },
 );

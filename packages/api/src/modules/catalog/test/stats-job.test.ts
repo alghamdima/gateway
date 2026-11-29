@@ -117,7 +117,12 @@ describe.skipIf(!adminUrl)("endpoint statistics job (CAT-11, CAT-12)", () => {
         attempts: 1,
         succeeded: 1,
       }),
-      endpointHour(ten),
+      endpointHour(ten, {
+        tool_calls_checked: 2,
+        tool_calls_invalid: 1,
+        structured_checked: 1,
+        structured_invalid: 0,
+      }),
     ];
 
     const result = await job.runEndpointStatsJob(gateway, now);
@@ -140,7 +145,9 @@ describe.skipIf(!adminUrl)("endpoint statistics job (CAT-11, CAT-12)", () => {
     ]);
     const [row] = await sql`
       select prompt_tokens::int as prompt, reasoning_tokens::int as reasoning, cost_usd::float8 as cost,
-             latency_ms[21]::int as latency_slot, cardinality(throughput) as buckets
+             latency_ms[21]::int as latency_slot, cardinality(throughput) as buckets,
+             tool_calls_checked::int as tc, tool_calls_invalid::int as ti,
+             structured_checked::int as sc, structured_invalid::int as si
         from model_endpoint_stat_hourly where hour = ${ten}`;
     expect(row).toEqual({
       prompt: 1500,
@@ -148,6 +155,11 @@ describe.skipIf(!adminUrl)("endpoint statistics job (CAT-11, CAT-12)", () => {
       cost: 0.008,
       latency_slot: 2,
       buckets: BUCKETS,
+      // stage 8's outcome counts are stored as the gateway sums them
+      tc: 2,
+      ti: 1,
+      sc: 1,
+      si: 0,
     });
     // the hour in progress is stored, and does not count as filled
     expect(await filledThrough()).toBe("2026-11-27T10:00:00.000Z");

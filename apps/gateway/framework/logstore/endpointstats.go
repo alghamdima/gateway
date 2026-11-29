@@ -87,6 +87,14 @@ type EndpointHour struct {
 	ReasoningTokens  int64 `json:"reasoning_tokens"`   // part of the completion tokens
 	CachedReadTokens int64 `json:"cached_read_tokens"` // part of the prompt tokens
 
+	// Lemru (model page stage 8): of the answered calls, those that made a tool call and how many of
+	// those calls were malformed, and those that asked for JSON and how many replies did not parse
+	// (plugins/logging/outcomes.go). The rates are invalid over checked.
+	ToolCallsChecked  int64 `json:"tool_calls_checked"`
+	ToolCallsInvalid  int64 `json:"tool_calls_invalid"`
+	StructuredChecked int64 `json:"structured_checked"`
+	StructuredInvalid int64 `json:"structured_invalid"`
+
 	// What the answered calls cost at the provider, in USD, split as the catalog priced them.
 	InputCostUSD  float64 `json:"input_cost_usd"`
 	OutputCostUSD float64 `json:"output_cost_usd"`
@@ -216,6 +224,10 @@ func (s *RDBLogStore) GetEndpointStats(ctx context.Context, start, end time.Time
 		CompletionTokens int64   `gorm:"column:completion_tokens"`
 		ReasoningTokens  int64   `gorm:"column:reasoning_tokens"`
 		CachedReadTokens int64   `gorm:"column:cached_read_tokens"`
+		ToolsChecked     int64   `gorm:"column:tools_checked"`
+		ToolsInvalid     int64   `gorm:"column:tools_invalid"`
+		JSONChecked      int64   `gorm:"column:json_checked"`
+		JSONInvalid      int64   `gorm:"column:json_invalid"`
 		InputCost        float64 `gorm:"column:input_cost"`
 		OutputCost       float64 `gorm:"column:output_cost"`
 		Cost             float64 `gorm:"column:cost"`
@@ -228,11 +240,14 @@ func (s *RDBLogStore) GetEndpointStats(ctx context.Context, start, end time.Time
 			%[13]s AS key_id, %[14]s AS service_tier,
 			COUNT(*) AS attempts, %[3]s AS succeeded, %[4]s AS streamed,
 			%[5]s AS prompt_tokens, %[6]s AS completion_tokens, %[7]s AS reasoning_tokens, %[8]s AS cached_read_tokens,
-			%[9]s AS input_cost, %[10]s AS output_cost, %[11]s AS cost
+			%[9]s AS input_cost, %[10]s AS output_cost, %[11]s AS cost,
+			%[15]s AS tools_checked, %[16]s AS tools_invalid, %[17]s AS json_checked, %[18]s AS json_invalid
 		  FROM logs l WHERE %[2]s GROUP BY %[1]s, %[12]s`,
 		hour, scope, sumAnswered("1"), sumAnswered("CASE WHEN l.stream THEN 1 ELSE 0 END"),
 		sumAnswered("l.prompt_tokens"), sumAnswered("l.completion_tokens"), sumAnswered(reasoning), sumAnswered("l.cached_read_tokens"),
-		sumAnswered("l.input_cost"), sumAnswered("l.output_cost"), sumAnswered("COALESCE(l.cost, 0)"), endpoint, keyID, endpointTierExpr),
+		sumAnswered("l.input_cost"), sumAnswered("l.output_cost"), sumAnswered("COALESCE(l.cost, 0)"), endpoint, keyID, endpointTierExpr,
+		sumAnswered("CASE WHEN l.tool_call_invalid IS NOT NULL THEN 1 ELSE 0 END"), sumAnswered("CASE WHEN l.tool_call_invalid THEN 1 ELSE 0 END"),
+		sumAnswered("CASE WHEN l.structured_output_invalid IS NOT NULL THEN 1 ELSE 0 END"), sumAnswered("CASE WHEN l.structured_output_invalid THEN 1 ELSE 0 END")),
 		args...).Scan(&totals).Error; err != nil {
 		return nil, fmt.Errorf("endpoint statistics totals: %w", err)
 	}
@@ -246,6 +261,8 @@ func (s *RDBLogStore) GetEndpointStats(ctx context.Context, start, end time.Time
 			PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens,
 			ReasoningTokens: row.ReasoningTokens, CachedReadTokens: row.CachedReadTokens,
 			InputCostUSD: row.InputCost, OutputCostUSD: row.OutputCost, CostUSD: row.Cost,
+			ToolCallsChecked: row.ToolsChecked, ToolCallsInvalid: row.ToolsInvalid,
+			StructuredChecked: row.JSONChecked, StructuredInvalid: row.JSONInvalid,
 			LatencyMs:          make([]int64, EndpointStatsBuckets),
 			TimeToFirstTokenMs: make([]int64, EndpointStatsBuckets),
 			Throughput:         make([]int64, EndpointStatsBuckets),

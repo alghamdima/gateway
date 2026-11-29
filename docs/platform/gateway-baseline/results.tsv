@@ -2660,7 +2660,6 @@ core	github.com/maximhq/bifrost/core/providers/gemini	TestNonStreamSignatureOnTo
 core	github.com/maximhq/bifrost/core/providers/gemini	TestNonStreamThoughtTextRendersOnceInGenAIOutput	pass
 core	github.com/maximhq/bifrost/core/providers/gemini	TestNormalizeModelName	pass
 core	github.com/maximhq/bifrost/core/providers/gemini	TestNormalizeRawGenerateContentRequestForCompatibility	pass
-core	github.com/maximhq/bifrost/core/providers/gemini	TestNormalizeRawGenerateContentRequestForCompatibility	pass
 core	github.com/maximhq/bifrost/core/providers/gemini	TestNotEveryDocumentedGemini3ModelAcceptsLow	pass
 core	github.com/maximhq/bifrost/core/providers/gemini	TestNullableTypeKeepsRawSchemaFastPath	pass
 core	github.com/maximhq/bifrost/core/providers/gemini	TestParallelFunctionCallingConversion	pass
@@ -8270,6 +8269,7 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestLogStatusForError
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestLogSubscribersComposeAndUnsubscribe	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestMergeLoadBalancerMetadata	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestMergeVirtualKeyMetadata	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestNonStreamingText_ReadsChatAndResponsesReplies	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestOmitBinaryBody	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestPassthroughErrorWithoutPendingEntryIsTagged	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestPassthroughLogParsesAnthropicMessages	pass
@@ -8379,6 +8379,7 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestRunCostRecalcJob_
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestRunCostRecalcJob_SkipCountNotInflatedOnRetry	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSanitizeErrorForLoggingNilError	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSanitizedErrorDetailsSurviveSerializeFields	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestShapeOf_ReadsTheOfferedToolsAndTheAskedFormat	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSplitTraceLatency_BreakdownClippedToRowWindow	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSplitTraceLatency_BreakdownFollowsRowWindows	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestSplitTraceLatency_LastStreamRowExcludesEarlierAttempts	pass
@@ -8398,7 +8399,9 @@ plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializab
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializablePayloadsNilAndClean	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializablePayloadsSliceElement	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStripUnserializablePayloadsStructField	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestStructuredOutputInvalid_CountsOnlyRequestsThatAskedForJSON	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestTagPassthroughEntry	pass
+plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestToolCallInvalid_CountsOnlyAttemptsThatCalledATool	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestToolCallNames	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestTypedPassthroughRowRepricesAsItsType	pass
 plugins/logging	github.com/maximhq/bifrost/plugins/logging	TestUserAgentFromContextFallsBackToUserAgentKey	pass

@@ -1136,7 +1136,10 @@ type InitialLogData struct {
 	PassthroughPath        string
 	UserAgent              string // Raw HTTP User-Agent of the calling client; mapped to a client app in the UI
 	App                    string // Backend-detected client app derived from UserAgent
-	ClientIP               string // Caller IP: leftmost X-Forwarded-For, else X-Real-IP, else the TCP peer
+	// Lemru (model page stage 8): the offered tool names and whether JSON was asked, captured whatever
+	// the content policy (metadata only) so the attempt's outcomes can be decided (outcomes.go)
+	Shape    requestShape
+	ClientIP string // Caller IP: leftmost X-Forwarded-For, else X-Real-IP, else the TCP peer
 }
 
 // LogCallback is a function that gets called when a new log entry is created
@@ -1898,6 +1901,7 @@ func (p *LoggerPlugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.Bifr
 	initialData.ClientIP = p.clientIPFromContext(ctx)
 	initialData.AgentCorrelationID = requestHeaderFromContext(ctx, "x-bf-agent-correlation-id")
 	initialData.App = p.detectAppFromUserAgent(initialData.UserAgent)
+	initialData.Shape = shapeOf(req)
 	if appKey := schemas.AppKeyFromName(initialData.App); appKey != "" {
 		ctx.SetValue(schemas.BifrostContextKeyApp, appKey)
 	}
@@ -2459,6 +2463,11 @@ func (p *LoggerPlugin) PostLLMHook(ctx *schemas.BifrostContext, result *schemas.
 			// Apply streaming output fields to the entry
 			entry.Stream = true
 			p.applyStreamingOutputToEntry(entry, streamResponse, shouldStoreRaw, contentLoggingEnabled)
+			if streamResponse.Data != nil {
+				applyOutcomes(entry, pending.InitialData.Shape,
+					collectToolCalls(streamResponse.Data.OutputMessage, streamResponse.Data.OutputMessages),
+					chatText(streamResponse.Data.OutputMessage)+responsesText(streamResponse.Data.OutputMessages))
+			}
 			// Read off the raw final-chunk ExtraFields, not the rebuilt streamResponse.
 			if result != nil {
 				applyUpstreamOverheadToEntry(entry, result.GetExtraFields())
@@ -2529,6 +2538,7 @@ func (p *LoggerPlugin) PostLLMHook(ctx *schemas.BifrostContext, result *schemas.
 			p.applyRealtimeOutputToEntry(entry, result, shouldStoreRaw, contentLoggingEnabled)
 		} else {
 			p.applyNonStreamingOutputToEntry(entry, result, shouldStoreRaw, contentLoggingEnabled)
+			applyOutcomes(entry, pending.InitialData.Shape, nonStreamingToolCalls(result), nonStreamingText(result))
 		}
 		applyServedModel(entry, result)
 		// Flip status for passthrough error responses (4xx/5xx from provider)

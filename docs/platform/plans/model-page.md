@@ -1,6 +1,6 @@
 # Plan: the model page as OpenRouter's, with everything behind it
 
-Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stages 1, 2 and 9 are on staging (2 and 9 on 2026-11-29); stage 8 is next (C1).
+Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stages 1, 2 and 9 are on staging (2 and 9 on 2026-11-29); stage 8 is in progress (C1): error rates built, apps next.
 
 Source: 23 screenshots of OpenRouter's model page the owner took on 2026-11-28 (`docs/platform/research/openrouter/model-page-2026-11-28/`), and the earlier captures (`research/openrouter/openrouter-flows.md` §2 and §3, `openrouter-flows-personal-2.md` §6).
 
@@ -118,6 +118,14 @@ Batch is not a mode of the chat route: it has its own endpoints (`POST /v1/batch
 - Location filter: the gateway records the caller's region (not the address).
 - Apps: attribution from `HTTP-Referer` and `X-Title`, an opt-in public list.
 - Activity volume public, when the owner switches it on.
+
+**Error rates built 2026-11-29.** The logging plugin decides two outcomes per answered attempt while the request and reply are in memory (`plugins/logging/outcomes.go`), and only a yes or no reaches the log (`tool_call_invalid`, `structured_output_invalid`, nullable; ADR 0014: nothing of the content is stored for them). A tool call is malformed when a function or custom call names a tool the request did not offer, or a function call's arguments are not JSON (no arguments at all is a valid call; the provider's built-in tools are not counted). A structured output is malformed when the request asked for JSON (`response_format` `json_object` or `json_schema`, or the Responses `text.format`) and the reply text does not parse. Whether it matches the schema is not checked: that needs a JSON Schema library the engine holds only as an indirect dependency, and adding one waits on the owner. The gateway sums both per endpoint and hour with their denominators (`tool_calls_checked` and `structured_checked`: the answered calls that could fail), the statistics job stores them (migration 0054), and the model page shows each as a daily chart per provider. The staff's minimum of calls applies to the denominator, and hours before the change have 0 checked, so they show as no data, never 0%. Proved with the real gateway binary (`activity.e2e.test.ts`: a tool nobody offered, an unparsable streamed JSON reply, against a Postgres log store).
+
+**Activity volume public:** already done in stage 2 (the staff setting `is_traffic_public`).
+
+**Location: deferred by the owner on 2026-11-29.** `capture_client_ip` stays off; nothing about the caller's place is recorded.
+
+**Apps: public after staff approval (owner, 2026-11-29).** Being built: see below.
 
 ### Stage 9: the catalog list (M)
 
