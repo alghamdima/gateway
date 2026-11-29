@@ -71,6 +71,22 @@ export const CatalogSettings = () => {
       typeof values.isTrafficPublic === "boolean"
         ? `${t("admin:catalogSettings.changes.fields.isTrafficPublic")}: ${t(values.isTrafficPublic ? "admin:catalogSettings.changes.public" : "admin:catalogSettings.changes.hidden")}`
         : null,
+      // free models (SPEC C3): shown once a change recorded them
+      typeof values.isFreeModelsEnabled === "boolean"
+        ? `${t("admin:catalogSettings.changes.fields.isFreeModelsEnabled")}: ${t(values.isFreeModelsEnabled ? "admin:catalogSettings.changes.on" : "admin:catalogSettings.changes.off")}`
+        : null,
+      typeof values.freeDailyRequests === "number"
+        ? `${t("admin:catalogSettings.changes.fields.freeDailyRequests")}: ${values.freeDailyRequests}`
+        : null,
+      typeof values.freeDailyRequestsBought === "number"
+        ? `${t("admin:catalogSettings.changes.fields.freeDailyRequestsBought")}: ${values.freeDailyRequestsBought}`
+        : null,
+      typeof values.freeBoughtThresholdMicroSar === "number"
+        ? `${t("admin:catalogSettings.changes.fields.freeBoughtThresholdMicroSar")}: SAR ${values.freeBoughtThresholdMicroSar / 1_000_000}`
+        : null,
+      typeof values.freeMaxOutputTokens === "number"
+        ? `${t("admin:catalogSettings.changes.fields.freeMaxOutputTokens")}: ${values.freeMaxOutputTokens}`
+        : null,
     ]
       .filter(Boolean)
       .join(", ");

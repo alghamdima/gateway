@@ -889,10 +889,17 @@
       "empty": "No changes yet.",
       "fields": {
         "minCallsForStats": "Answered requests needed",
-        "isTrafficPublic": "Traffic volume"
+        "isTrafficPublic": "Traffic volume",
+        "isFreeModelsEnabled": "Free models",
+        "freeDailyRequests": "Free requests a day",
+        "freeDailyRequestsBought": "Once credit is bought",
+        "freeBoughtThresholdMicroSar": "Credit for the higher limit",
+        "freeMaxOutputTokens": "Most tokens in a free reply"
       },
       "public": "shown",
-      "hidden": "hidden"
+      "hidden": "hidden",
+      "on": "on",
+      "off": "off"
     },
     "free": {
       "title": "Free models",
