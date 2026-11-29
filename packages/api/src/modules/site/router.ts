@@ -7,6 +7,7 @@ import { logger } from "@workspace/shared/logger";
 
 import { validate } from "../../middleware";
 import { contactRequestSchema } from "../../schema";
+import { getPlatformTimeZone } from "../accounts/time-zone";
 import { getAppearance } from "./appearance";
 import { countContactAttempt, createContactRequest } from "./contact";
 import { getPublicSiteSettings, getSiteSettings } from "./settings";
@@ -47,7 +48,13 @@ const notifyStaff = async (input: ContactRequestInput) => {
 export const siteRouter = new Hono()
   .get("/settings", async (c) => c.json(await getPublicSiteSettings()))
   // how every page draws itself (owner, 2026-11-29); public, as the pages are
-  .get("/appearance", async (c) => c.json(await getAppearance()))
+  .get("/appearance", async (c) =>
+    c.json({
+      ...(await getAppearance()),
+      // the zone the platform's days start in, so a page can name it (owner, 2026-11-29)
+      timeZone: await getPlatformTimeZone(),
+    }),
+  )
   .post("/contact", validate("json", contactRequestSchema), async (c) => {
     const input = c.req.valid("json");
     await countContactAttempt(

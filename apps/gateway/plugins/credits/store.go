@@ -686,6 +686,8 @@ type FreeCount struct {
 	MaxOutputTokens int
 	// MaxInputTokens is the most input a free request may carry, as the plugin estimates it.
 	MaxInputTokens int
+	// ResetsAt is when the day's count starts again: midnight in the platform's time zone.
+	ResetsAt time.Time
 }
 
 // countFreeSQL decides a free request in one statement: whether free models are on, whether the
@@ -707,7 +709,7 @@ WITH s AS (
     FROM s
 ), counted AS (
   INSERT INTO free_request_day AS d (organization_id, day, requests)
-  SELECT $1, (now() AT TIME ZONE 'UTC')::date, 1
+  SELECT $1, (now() AT TIME ZONE platform_time_zone())::date, 1
     FROM s, k, lim
    WHERE s.enabled AND NOT k.stopping AND NOT s.too_large AND lim.n > 0
   ON CONFLICT (organization_id, day) DO UPDATE SET requests = d.requests + 1
@@ -715,7 +717,8 @@ WITH s AS (
   RETURNING requests
 )
 SELECT s.enabled, k.stopping, s.too_large, lim.n, s.free_max_output_tokens, s.free_max_input_tokens,
-       EXISTS (SELECT 1 FROM counted)
+       EXISTS (SELECT 1 FROM counted),
+       key_limit_window_end('daily', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
   FROM s, k, lim`
 
 // CountFree counts a free request of the organization carrying inputTokens, or says why it may
@@ -724,7 +727,7 @@ func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID stri
 	var enabled, stopping, tooLarge, counted bool
 	var out FreeCount
 	err := s.pool.QueryRow(ctx, countFreeSQL, organizationID, virtualKeyID, inputTokens).
-		Scan(&enabled, &stopping, &tooLarge, &out.Limit, &out.MaxOutputTokens, &out.MaxInputTokens, &counted)
+		Scan(&enabled, &stopping, &tooLarge, &out.Limit, &out.MaxOutputTokens, &out.MaxInputTokens, &counted, &out.ResetsAt)
 	if err != nil {
 		return out, fmt.Errorf("credits: count free request: %w", err)
 	}

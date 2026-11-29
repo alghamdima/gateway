@@ -777,7 +777,12 @@ export const createGatewayClient = ({
       customerId: string,
       from: Date,
       to: Date,
-      narrow: { virtualKeyIds?: string[]; teamId?: string } = {},
+      narrow: {
+        virtualKeyIds?: string[];
+        teamId?: string;
+        /** The zone the days are counted in, as seconds ahead of UTC (Lemru: the platform's). */
+        utcOffsetSeconds?: number;
+      } = {},
     ): Promise<GatewayGenerationSummary> => {
       const query = new URLSearchParams({
         customer_id: customerId,
@@ -789,6 +794,9 @@ export const createGatewayClient = ({
       }
       if (narrow.teamId) {
         query.set("team_id", narrow.teamId);
+      }
+      if (narrow.utcOffsetSeconds) {
+        query.set("utc_offset", String(Math.round(narrow.utcOffsetSeconds)));
       }
       const summary = await call<GatewayGenerationSummary>(
         "GET",

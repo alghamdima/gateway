@@ -298,5 +298,14 @@
   },
   "plans": "Plans",
   "plan": "Plan",
-  "appearance": "Appearance"
+  "appearance": "Appearance",
+  "timeZones": {
+    "Asia_Riyadh": "Saudi time",
+    "UTC": "UTC",
+    "Asia_Dubai": "UAE time",
+    "Asia_Kuwait": "Kuwait time",
+    "Asia_Bahrain": "Bahrain time",
+    "Asia_Qatar": "Qatar time",
+    "Africa_Cairo": "Egypt time"
+  }
 }

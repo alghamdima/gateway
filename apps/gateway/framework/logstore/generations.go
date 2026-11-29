@@ -27,9 +27,9 @@ import (
 // ErrGenerationSummaryUnsupported is returned on a store whose dialect the summary has no SQL for.
 var ErrGenerationSummaryUnsupported = errors.New("generation summary is not supported on this log store")
 
-// GenerationDay is one UTC day of a customer's requests.
+// GenerationDay is one day of a customer's requests, in the zone the summary was asked for.
 type GenerationDay struct {
-	Day         string `json:"day"` // YYYY-MM-DD, UTC
+	Day         string `json:"day"` // YYYY-MM-DD, in the asked zone (UTC by default)
 	Generations int64  `json:"generations"`
 	Failed      int64  `json:"failed"` // generations no attempt of which succeeded
 	Refused     int64  `json:"refused"`
@@ -155,6 +155,9 @@ type GenerationScope struct {
 	CustomerID    string
 	VirtualKeyIDs []string
 	TeamID        string
+	// UTCOffsetSeconds is the zone the days are counted in, as its offset from UTC (Lemru: the
+	// platform's time zone, Saudi time to start); 0 counts UTC days.
+	UTCOffsetSeconds int
 }
 
 func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, scope GenerationScope, start, end time.Time) (*GenerationSummary, error) {
@@ -165,7 +168,7 @@ func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, scope Generation
 	}
 	reason, _ := errorPathExpr(dialect, "l", "reason", true)
 	statusCode, _ := statusCodeExpr(dialect, "l")
-	day := dayBucketExpr(dialect)
+	day := dayBucketExpr(dialect, scope.UTCOffsetSeconds)
 
 	// rows of this customer and window that ended, outside the excluded objects, narrowed to the
 	// keys or the team the scope names
@@ -299,12 +302,14 @@ func (s *RDBLogStore) GetGenerationSummary(ctx context.Context, scope Generation
 	return out, nil
 }
 
-// dayBucketExpr is the UTC day of l.timestamp as unix seconds (unixBucketExpr, on the l alias).
-func dayBucketExpr(dialect string) string {
+// dayBucketExpr is the day of l.timestamp, in a zone offsetSeconds ahead of UTC, as the unix
+// seconds of that day's midnight read as UTC (so time.Unix(bucket).UTC() formats the local date).
+// The offset is an int the handler bounds, so formatting it into the SQL is safe.
+func dayBucketExpr(dialect string, offsetSeconds int) string {
 	if dialect == "sqlite" {
-		return "(CAST(strftime('%s', l.timestamp) AS INTEGER) / 86400) * 86400"
+		return fmt.Sprintf("((CAST(strftime('%%s', l.timestamp) AS INTEGER) + %d) / 86400) * 86400", offsetSeconds)
 	}
-	return "CAST(FLOOR(EXTRACT(EPOCH FROM l.timestamp) / 86400) * 86400 AS BIGINT)"
+	return fmt.Sprintf("CAST(FLOOR((EXTRACT(EPOCH FROM l.timestamp) + %d) / 86400) * 86400 AS BIGINT)", offsetSeconds)
 }
 
 // timing expressions over a successful generation's row: time to first token falls back to the

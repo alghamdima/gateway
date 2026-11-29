@@ -3,6 +3,7 @@ import * as z from "zod";
 import {
   MAX_OWNED_ORGANIZATIONS_CEILING,
   MAX_PLAN_CHANGE_WAIT_DAYS,
+  PLATFORM_TIME_ZONES,
   MAX_TRANSFER_WAIT_HOURS,
 } from "@workspace/db/schema";
 
@@ -10,6 +11,7 @@ export {
   MAX_OWNED_ORGANIZATIONS_CEILING,
   MAX_PLAN_CHANGE_WAIT_DAYS,
   MAX_TRANSFER_WAIT_HOURS,
+  PLATFORM_TIME_ZONES,
 };
 
 const ownedOrganizationsSchema = z
@@ -32,6 +34,8 @@ export const updateAccountSettingsSchema = z.object({
   transferCooldownHours: transferWaitHoursSchema,
   /** Days between plan changes an account makes itself (SPEC C3); 0 is no wait. */
   planChangeWaitDays: z.number().int().min(0).max(MAX_PLAN_CHANGE_WAIT_DAYS),
+  /** The platform's time zone: every limit's window and the activity's days (owner, 2026-11-29). */
+  timeZone: z.enum(PLATFORM_TIME_ZONES),
 });
 
 /** One user's own limit; null: the general limit applies. */

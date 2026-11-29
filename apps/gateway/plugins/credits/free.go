@@ -11,7 +11,7 @@ import (
 // Free models (docs/platform/plans/plans-to-customer.md, SPEC C3, PLANS-03, D8). A request whose
 // most it can cost is 0 is free only when staff marked its model free: a price of 0 without the
 // mark is refused, so a mistyped price never gives a model away. A free request takes no hold and
-// writes no ledger entry; it is counted per account and UTC day, against a staff-set limit, and its
+// writes no ledger entry; it is counted per account and day in the platform's time zone (Saudi time to start), against a staff-set limit, and its
 // reply is capped at a staff-set number of tokens, since every free request is the platform's cost.
 // Each attempt the gateway sends counts (a fallback to a free model is one more), and a failed one
 // is not given back, as OpenRouter counts requests to free models.
@@ -69,7 +69,7 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 	case FreeKeyStopping:
 		return req, keyStoppingRefusal(), nil
 	case FreeDailyLimitReached:
-		return req, freeDailyLimitRefusal(count.Limit, time.Now()), nil
+		return req, freeDailyLimitRefusal(count.Limit, count.ResetsAt, time.Now()), nil
 	case FreeTooLarge:
 		return req, refuse(400, ErrorTypeFreeModels, fmt.Sprintf("A free request may carry about %d tokens of input; this one carries more.", count.MaxInputTokens), schemas.Refusal{
 			LimitSource: schemas.LimitSourceCredits,
@@ -82,15 +82,15 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 	return req, nil, nil
 }
 
-// freeDailyLimitRefusal is 429 with the day's limit and when it starts again (00:00 UTC).
-func freeDailyLimitRefusal(limit int, now time.Time) *schemas.LLMPluginShortCircuit {
-	utc := now.UTC()
-	resetsAt := time.Date(utc.Year(), utc.Month(), utc.Day()+1, 0, 0, 0, 0, time.UTC)
+// freeDailyLimitRefusal is 429 with the day's limit and when it starts again: midnight in the
+// platform's time zone (Saudi time to start, owner 2026-11-29), as the database counts the day.
+func freeDailyLimitRefusal(limit int, resetsAt, now time.Time) *schemas.LLMPluginShortCircuit {
+	resetsAt = resetsAt.UTC()
 	return refuse(429, ErrorTypeFreeModels, fmt.Sprintf("This account has used its %d free-model requests for today.", limit), schemas.Refusal{
 		LimitSource: schemas.LimitSourceCredits,
 		Reason:      ReasonFreeDailyLimit,
-		RemedyHint:  "Wait until the limit resets at 00:00 UTC, buy credit for a higher daily limit, or use a paid model.",
-		RetryAfter:  resetsAt.Sub(utc),
+		RemedyHint:  "Wait until the daily limit resets (resets_at), buy credit for a higher daily limit, or use a paid model.",
+		RetryAfter:  resetsAt.Sub(now),
 		Details: map[string]any{
 			"limit":       limit,
 			"limit_reset": "daily",

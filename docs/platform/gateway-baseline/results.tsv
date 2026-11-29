@@ -6134,6 +6134,7 @@ framework	github.com/maximhq/bifrost/framework/logstore	TestGetDistinctStopReaso
 framework	github.com/maximhq/bifrost/framework/logstore	TestGetDistinctToolCallNames	pass
 framework	github.com/maximhq/bifrost/framework/logstore	TestGetEndpointStats_CountsAttemptsByEndpointAndHour	pass
 framework	github.com/maximhq/bifrost/framework/logstore	TestGetEndpointStats_Postgres	skip
+framework	github.com/maximhq/bifrost/framework/logstore	TestGetGenerationSummary_CountsDaysInTheAskedZone	pass
 framework	github.com/maximhq/bifrost/framework/logstore	TestGetGenerationSummary_CountsEachRequestOnceAndRefusalsApart	pass
 framework	github.com/maximhq/bifrost/framework/logstore	TestGetGenerationSummary_Postgres	skip
 framework	github.com/maximhq/bifrost/framework/logstore	TestGetHistogramMatViewTrimsBoundaryBuckets	skip
@@ -7649,7 +7650,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_HoldAndChar
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_AMisconfiguredPluginLoadsAndRefuses	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_LoadsTheRateBeforeServing	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestKeyLimitRefusal_GivesTheNumbersAndTheReset	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestKeyLimitWindowFunctions_UTCBoundaries	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestKeyLimitWindowFunctions_PlatformTimeZoneBoundaries	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestKeyStoppingRefusal_IsTheGatewaysDisabledKey	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLatency_Report	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLoadOffered_ReadsOnlyPublishedModelsAsTheLedgerRole	skip
@@ -7706,7 +7707,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_EveryWork
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_HoldsWhenTheBalanceCovers	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_KeyLimitAndWorkspaceBudgetBothApply	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_KeyLimitCountsSpendAndOpenHolds	skip
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_KeyLimitWindowStartsAtTheUTCBoundary	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_KeyLimitWindowStartsAtThePlatformBoundary	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_KeyWithoutLimitOrUnknownOnlyNeedsTheBalance	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_MemberBudgetCountsEveryKeyOfTheMemberAndOutlivesTheKey	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_MemberBudgetIsPerOrganization	skip

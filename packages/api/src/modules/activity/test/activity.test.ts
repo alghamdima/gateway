@@ -14,7 +14,11 @@ const gatewayWithSummary = (
   calls: {
     from: Date;
     to: Date;
-    narrow?: { virtualKeyIds?: string[]; teamId?: string };
+    narrow?: {
+      virtualKeyIds?: string[];
+      teamId?: string;
+      utcOffsetSeconds?: number;
+    };
   }[] = [],
 ): GatewayClient =>
   ({
@@ -139,14 +143,16 @@ describe.skipIf(!adminUrl)("activity", () => {
     });
     await usage(org, {
       amount: 100,
-      at: "2026-11-20T23:59:00Z",
+      // the last minute of Nov 20 in Saudi time
+      at: "2026-11-20T20:59:00Z",
       virtualKeyId: "vk_deleted",
       prompt: 50,
       completion: 50,
     });
     await usage(org, {
       amount: 50,
-      at: "2026-11-18T00:00:00Z",
+      // the first moment of the window: midnight Nov 18 in Saudi time
+      at: "2026-11-17T21:00:00Z",
       virtualKeyId: "vk_prod",
       prompt: 10,
       completion: 5,
@@ -154,7 +160,8 @@ describe.skipIf(!adminUrl)("activity", () => {
     // outside it, not usage, or not this organization
     await usage(org, {
       amount: 999,
-      at: "2026-11-17T23:59:59Z",
+      // a second before the window: midnight in Saudi time is 21:00 UTC
+      at: "2026-11-17T20:59:59Z",
       virtualKeyId: "vk_prod",
     });
     await usage(org, {
@@ -212,10 +219,15 @@ describe.skipIf(!adminUrl)("activity", () => {
       gateway: gatewayWithSummary("cus_act", summary, calls),
     });
 
-    expect(result.from).toBe("2026-11-18T00:00:00.000Z");
+    // the window starts at midnight in the platform's zone: Saudi time, 21:00 UTC the day before
+    expect(result.from).toBe("2026-11-17T21:00:00.000Z");
     // the gateway is asked for the same window
     expect(calls).toEqual([
-      { from: new Date("2026-11-18T00:00:00Z"), to: NOW },
+      {
+        from: new Date("2026-11-17T21:00:00Z"),
+        to: NOW,
+        narrow: { utcOffsetSeconds: 3 * 3600 },
+      },
     ]);
     expect(result.requestLogAvailable).toBe(true);
     expect(result.totals).toEqual({
@@ -245,7 +257,7 @@ describe.skipIf(!adminUrl)("activity", () => {
         sum((metadata->>'completion_tokens')::bigint) as completion,
         coalesce(sum(cached_tokens), 0) as cached, coalesce(sum(reasoning_tokens), 0) as reasoning
       from credit_ledger_entry
-      where organization_id = ${org} and kind = 'usage' and created_at >= '2026-11-18'`;
+      where organization_id = ${org} and kind = 'usage' and created_at >= '2026-11-17 21:00'`;
     expect(result.totals.spend).toBe(Number(ledger?.spend));
     expect(result.totals.promptTokens).toBe(Number(ledger?.prompt));
     expect(result.totals.completionTokens).toBe(Number(ledger?.completion));
@@ -464,19 +476,21 @@ describe.skipIf(!adminUrl)("activity", () => {
       return { spend: result.totals.spend, narrow: calls[0]?.narrow };
     };
 
-    expect(await run({})).toEqual({ spend: 300, narrow: undefined });
+    // the log counts its days in Saudi time too: three hours ahead of UTC
+    const zone = { utcOffsetSeconds: 3 * 3600 };
+    expect(await run({})).toEqual({ spend: 300, narrow: zone });
     expect(await run({ createdBy: "u_a" })).toEqual({
       spend: 100,
-      narrow: { virtualKeyIds: [`vk_${org}_a`] },
+      narrow: { virtualKeyIds: [`vk_${org}_a`], ...zone },
     });
     expect(await run({ workspaceId: research })).toEqual({
       spend: 200,
-      narrow: { teamId: `team_${org}` },
+      narrow: { teamId: `team_${org}`, ...zone },
     });
     // a member with no key sees nothing, and the log is asked for no key, not for everything
     expect(await run({ createdBy: "u_none" })).toEqual({
       spend: 0,
-      narrow: { virtualKeyIds: [] },
+      narrow: { virtualKeyIds: [], ...zone },
     });
   });
 

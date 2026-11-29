@@ -87,11 +87,15 @@ export const FooterNavigation = ({ site }: { site: SiteSettings }) => {
                     className="text-muted-foreground hover:text-foreground relative text-sm transition-colors"
                   >
                     {"component" in item ? (
-                      <item.component className="cursor-pointer">
+                      // a taller tap target on a phone, the same line height on screen
+                      <item.component className="-my-2 cursor-pointer py-2 text-start">
                         {t(item.title)}
                       </item.component>
                     ) : (
-                      <TurboLink href={item.href}>
+                      <TurboLink
+                        href={item.href}
+                        className="-my-2 inline-block py-2"
+                      >
                         {t(item.title)}
                         {isExternal(item.href) && (
                           <Icons.ArrowUpRight className="-mt-1 inline size-2.5" />

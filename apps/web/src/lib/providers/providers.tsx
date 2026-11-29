@@ -4,6 +4,7 @@ import { I18nProvider, loadLocaleResources } from "@workspace/i18n";
 
 import { appConfig } from "~/config/app";
 import { QueryClientProvider } from "~/lib/query/client";
+import { PlatformTimeZoneProvider } from "~/modules/common/time-zone";
 
 import { AnalyticsProvider } from "./analytics";
 import { ConsentProvider } from "./consent";
@@ -17,12 +18,14 @@ interface ProvidersProps {
   readonly children: React.ReactNode;
   readonly locale: string;
   readonly defaultMode: Appearance["defaultMode"];
+  readonly timeZone: string;
 }
 
 export const Providers = async ({
   children,
   locale,
   defaultMode,
+  timeZone,
 }: ProvidersProps) => {
   const resources = await loadLocaleResources(locale);
 
@@ -38,7 +41,11 @@ export const Providers = async ({
             <AnalyticsProvider>
               <MonitoringProvider>
                 <ThemeProvider defaultMode={defaultMode}>
-                  <MotionProvider>{children}</MotionProvider>
+                  <MotionProvider>
+                    <PlatformTimeZoneProvider timeZone={timeZone}>
+                      {children}
+                    </PlatformTimeZoneProvider>
+                  </MotionProvider>
                 </ThemeProvider>
               </MonitoringProvider>
             </AnalyticsProvider>

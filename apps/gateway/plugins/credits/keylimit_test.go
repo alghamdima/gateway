@@ -63,7 +63,7 @@ func TestReserve_KeyLimitCountsSpendAndOpenHolds(t *testing.T) {
 	}
 }
 
-func TestReserve_KeyLimitWindowStartsAtTheUTCBoundary(t *testing.T) {
+func TestReserve_KeyLimitWindowStartsAtThePlatformBoundary(t *testing.T) {
 	db := newTestDB(t)
 	store := NewStore(db.ledger)
 	ctx := context.Background()
@@ -74,9 +74,10 @@ func TestReserve_KeyLimitWindowStartsAtTheUTCBoundary(t *testing.T) {
 		before string // a moment just before the current window
 		inside string // a moment inside it
 	}{
-		{ptr("daily"), "date_trunc('day', now() AT TIME ZONE 'UTC') - interval '1 second'", "date_trunc('day', now() AT TIME ZONE 'UTC')"},
-		{ptr("weekly"), "date_trunc('week', now() AT TIME ZONE 'UTC') - interval '1 second'", "date_trunc('week', now() AT TIME ZONE 'UTC')"},
-		{ptr("monthly"), "date_trunc('month', now() AT TIME ZONE 'UTC') - interval '1 second'", "date_trunc('month', now() AT TIME ZONE 'UTC')"},
+		// the windows are cut in the platform's zone (Saudi time to start), held as UTC wall-clock times
+		{ptr("daily"), "(date_trunc('day', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC' - interval '1 second'", "(date_trunc('day', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC'"},
+		{ptr("weekly"), "(date_trunc('week', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC' - interval '1 second'", "(date_trunc('week', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC'"},
+		{ptr("monthly"), "(date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC' - interval '1 second'", "(date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC'"},
 		{nil, "'2000-01-01'::timestamp", "'2000-01-01'::timestamp"},
 	} {
 		name := "never"
@@ -203,12 +204,12 @@ func TestShortfall_ReadsTheBalanceAndTheKeysWindow(t *testing.T) {
 	if !got.HasAccount || got.Balance != 9*usd || got.Held != 2*usd || got.KeyLimit == nil || *got.KeyLimit != 5*usd || got.KeySpent != 3*usd || got.KeyReset != "weekly" {
 		t.Fatalf("shortfall %+v", got)
 	}
-	// the reset is the next Monday at 00:00 UTC, read from the database's key_limit_window_end
+	// the reset is next Monday at 00:00 in Riyadh (Sunday 21:00 UTC), read from key_limit_window_end
 	var monday time.Time
-	if err := db.admin.QueryRow(ctx, `SELECT date_trunc('week', now() AT TIME ZONE 'UTC') + interval '1 week'`).Scan(&monday); err != nil {
+	if err := db.admin.QueryRow(ctx, `SELECT ((date_trunc('week', now() AT TIME ZONE 'Asia/Riyadh') + interval '1 week') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC'`).Scan(&monday); err != nil {
 		t.Fatal(err)
 	}
-	if got.KeyResetsAt == nil || !got.KeyResetsAt.Equal(monday) || got.KeyResetsAt.Weekday() != time.Monday {
+	if got.KeyResetsAt == nil || !got.KeyResetsAt.Equal(monday) || got.KeyResetsAt.In(riyadh).Weekday() != time.Monday {
 		t.Fatalf("resets at %v, want %v", got.KeyResetsAt, monday)
 	}
 	if open, err := store.Shortfall(ctx, org, "vk_open"); err != nil || open.KeyLimit != nil || open.KeySpent != 0 {
@@ -219,30 +220,47 @@ func TestShortfall_ReadsTheBalanceAndTheKeysWindow(t *testing.T) {
 	}
 }
 
-// The windows are defined once, in the database (migration 0040), for the plugin and the control
-// plane alike: these are their boundaries, in UTC, called as the gateway_ledger role.
-func TestKeyLimitWindowFunctions_UTCBoundaries(t *testing.T) {
+// The windows are defined once, in the database (migrations 0040 and 0068), for the plugin and the
+// control plane alike: these are their boundaries, called as the gateway_ledger role. They are cut
+// in the platform's zone, Saudi time to start (owner, 2026-11-29: midnight there is 21:00 UTC),
+// and follow a change of zone at once.
+func TestKeyLimitWindowFunctions_PlatformTimeZoneBoundaries(t *testing.T) {
 	db := newTestDB(t)
 	ctx := context.Background()
-	for _, tc := range []struct {
-		reset, at, start, end string
-	}{
-		{"daily", "2026-11-27 23:59:59.999999", "2026-11-27T00:00:00Z", "2026-11-28T00:00:00Z"},
+	check := func(cases []struct{ reset, at, start, end string }) {
+		t.Helper()
+		for _, tc := range cases {
+			var start, end time.Time
+			if err := db.ledger.QueryRow(ctx, `SELECT key_limit_window_start($1, $2::timestamp), key_limit_window_end($1, $2::timestamp)`, tc.reset, tc.at).Scan(&start, &end); err != nil {
+				t.Fatal(err)
+			}
+			if start.Format(time.RFC3339) != tc.start || end.Format(time.RFC3339) != tc.end {
+				t.Errorf("%s at %s: [%s, %s), want [%s, %s)", tc.reset, tc.at, start.Format(time.RFC3339), end.Format(time.RFC3339), tc.start, tc.end)
+			}
+		}
+	}
+	// `at` and the results are UTC wall-clock times; Riyadh is UTC+3, with no daylight saving
+	check([]struct{ reset, at, start, end string }{
+		{"daily", "2026-11-27 20:59:59.999999", "2026-11-26T21:00:00Z", "2026-11-27T21:00:00Z"},
+		{"daily", "2026-11-27 21:00:00", "2026-11-27T21:00:00Z", "2026-11-28T21:00:00Z"},
+		// Sunday 20:59 UTC is still Sunday in Riyadh; 21:00 UTC is Monday 00:00 there
+		{"weekly", "2026-11-29 20:59:59", "2026-11-22T21:00:00Z", "2026-11-29T21:00:00Z"},
+		{"weekly", "2026-11-29 21:00:00", "2026-11-29T21:00:00Z", "2026-12-06T21:00:00Z"},
+		{"monthly", "2026-12-31 20:59:59", "2026-11-30T21:00:00Z", "2026-12-31T21:00:00Z"},
+		{"monthly", "2026-12-31 21:00:00", "2026-12-31T21:00:00Z", "2027-01-31T21:00:00Z"},
+		{"monthly", "2028-02-29 12:00:00", "2028-01-31T21:00:00Z", "2028-02-29T21:00:00Z"},
+	})
+	// staff move the platform to UTC: the same windows follow at once
+	if _, err := db.admin.Exec(ctx, `UPDATE account_settings SET time_zone = 'UTC' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	check([]struct{ reset, at, start, end string }{
 		{"daily", "2026-11-28 00:00:00", "2026-11-28T00:00:00Z", "2026-11-29T00:00:00Z"},
-		// Sunday night is still last week; Monday 00:00 starts the next one
 		{"weekly", "2026-11-29 23:59:59", "2026-11-23T00:00:00Z", "2026-11-30T00:00:00Z"},
-		{"weekly", "2026-11-30 00:00:00", "2026-11-30T00:00:00Z", "2026-12-07T00:00:00Z"},
-		{"monthly", "2026-12-31 23:59:59", "2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z"},
 		{"monthly", "2027-01-01 00:00:00", "2027-01-01T00:00:00Z", "2027-02-01T00:00:00Z"},
-		{"monthly", "2028-02-29 12:00:00", "2028-02-01T00:00:00Z", "2028-03-01T00:00:00Z"},
-	} {
-		var start, end time.Time
-		if err := db.ledger.QueryRow(ctx, `SELECT key_limit_window_start($1, $2::timestamp), key_limit_window_end($1, $2::timestamp)`, tc.reset, tc.at).Scan(&start, &end); err != nil {
-			t.Fatal(err)
-		}
-		if start.Format(time.RFC3339) != tc.start || end.Format(time.RFC3339) != tc.end {
-			t.Errorf("%s at %s: [%s, %s), want [%s, %s)", tc.reset, tc.at, start.Format(time.RFC3339), end.Format(time.RFC3339), tc.start, tc.end)
-		}
+	})
+	if _, err := db.admin.Exec(ctx, `UPDATE account_settings SET time_zone = 'Asia/Riyadh' WHERE id = 1`); err != nil {
+		t.Fatal(err)
 	}
 	// a limit that never resets counts all time and never ends
 	var infinite bool
@@ -403,3 +421,6 @@ func TestReserve_TheGatewayRoleReadsOnlyTheBudgetColumnsItNeeds(t *testing.T) {
 		t.Fatal("the gateway role read the workspace table")
 	}
 }
+
+// riyadh is Saudi time: UTC+3 all year, so a fixed zone needs no time zone database.
+var riyadh = time.FixedZone("AST", 3*60*60)

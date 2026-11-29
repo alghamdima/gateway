@@ -59,6 +59,22 @@ export const MAX_TRANSFER_WAIT_HOURS = 8760;
 export const MAX_PLAN_CHANGE_WAIT_DAYS = 365;
 
 /**
+ * The time zones the platform may keep its days, weeks and months in (owner,
+ * 2026-11-29: Saudi time, as the platform is in Saudi Arabia). Every limit's
+ * window, the free daily limit and the activity's days follow it.
+ */
+export const PLATFORM_TIME_ZONES = [
+  "Asia/Riyadh",
+  "UTC",
+  "Asia/Dubai",
+  "Asia/Kuwait",
+  "Asia/Bahrain",
+  "Asia/Qatar",
+  "Africa/Cairo",
+] as const;
+export type PlatformTimeZone = (typeof PLATFORM_TIME_ZONES)[number];
+
+/**
  * What staff set about accounts (ADR 0020, SPEC rule 6). A single row
  * (id = 1), seeded by migration 0043; each change is recorded in
  * account_settings_change.
@@ -86,6 +102,8 @@ export const accountSettings = pgTable(
      * a Free account's first credit, does not count.
      */
     planChangeWaitDays: integer().notNull().default(30),
+    /** The zone a day, a week and a month start in, for every limit and the activity. */
+    timeZone: text().$type<PlatformTimeZone>().notNull().default("Asia/Riyadh"),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedBy: text(),
   },
@@ -98,6 +116,10 @@ export const accountSettings = pgTable(
     check(
       "account_settings_transfer_waits_range",
       sql`${t.transferMemberTenureHours} between 0 and ${sql.raw(String(MAX_TRANSFER_WAIT_HOURS))} and ${t.transferCooldownHours} between 0 and ${sql.raw(String(MAX_TRANSFER_WAIT_HOURS))}`,
+    ),
+    check(
+      "account_settings_time_zone",
+      sql`${t.timeZone} in (${sql.raw(PLATFORM_TIME_ZONES.map((zone) => `'${zone}'`).join(", "))})`,
     ),
     check(
       "account_settings_max_owned_organizations_range",

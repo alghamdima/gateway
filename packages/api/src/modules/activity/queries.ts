@@ -12,6 +12,13 @@ import {
 } from "@workspace/gateway-client/server";
 import { logger } from "@workspace/shared/logger";
 
+import {
+  getPlatformTimeZone,
+  lastLocalDays,
+  localDay,
+  startOfLocalDay,
+  utcOffsetSeconds,
+} from "../accounts/time-zone";
 import { ledgerScope, logScope } from "./scope";
 
 import type { ActivityScope } from "./scope";
@@ -102,8 +109,6 @@ export interface Activity {
   requestLogAvailable: boolean;
 }
 
-const DAY_MS = 86_400_000;
-
 const tokenSum = (column: unknown) => sql<string>`coalesce(sum(${column}), 0)`;
 const metadataTokens = (key: string) =>
   sql<string>`coalesce(sum((${creditLedgerEntry.metadata}->>${key})::bigint), 0)`;
@@ -132,7 +137,7 @@ const toFigures = (
   cacheWriteTokens: Number(row?.cacheWriteTokens ?? 0),
 });
 
-/** The last `days` UTC days, today included. */
+/** The last `days` days in the platform's time zone (Saudi time to start), today included. */
 export const getActivity = async ({
   organizationId,
   days,
@@ -147,19 +152,17 @@ export const getActivity = async ({
   now?: Date;
   gateway?: GatewayClient;
 }): Promise<Activity> => {
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
-  const from = new Date(today - (days - 1) * DAY_MS);
+  const timeZone = await getPlatformTimeZone();
+  const dayList = lastLocalDays(days, now, timeZone);
+  const from = startOfLocalDay(dayList[0] ?? localDay(now, timeZone), timeZone);
   const usage = and(
     eq(creditLedgerEntry.organizationId, organizationId),
     eq(creditLedgerEntry.kind, "usage"),
     gte(creditLedgerEntry.createdAt, from),
     ledgerScope(organizationId, scope),
   );
-  const day = sql<string>`to_char(date_trunc('day', ${creditLedgerEntry.createdAt}), 'YYYY-MM-DD')`;
+  // created_at is a UTC wall-clock time; the day is the platform's
+  const day = sql<string>`to_char(date_trunc('day', (${creditLedgerEntry.createdAt} at time zone 'UTC') at time zone platform_time_zone()), 'YYYY-MM-DD')`;
   const model = sql<string>`coalesce(${creditLedgerEntry.metadata}->>'model', '')`;
   const provider = sql<string>`coalesce(${creditLedgerEntry.metadata}->>'provider', '')`;
 
@@ -196,10 +199,7 @@ export const getActivity = async ({
   // every day of the window, zero where nothing ran, so a chart has no gaps
   const ledgerByDay = new Map(daily.map((row) => [row.day, row]));
   const logByDay = new Map((summary?.by_day ?? []).map((d) => [d.day, d]));
-  const byDay = Array.from({ length: days }, (_, i) => {
-    const date = new Date(from.getTime() + i * DAY_MS)
-      .toISOString()
-      .slice(0, 10);
+  const byDay = dayList.map((date) => {
     const log = logByDay.get(date);
     return {
       day: date,
@@ -384,7 +384,11 @@ const organizationSummary = async (
       mapping.customerId,
       from,
       to,
-      await logScope(organizationId, scope),
+      {
+        ...(await logScope(organizationId, scope)),
+        // the gateway counts the days in the platform's zone, as the ledger's are here
+        utcOffsetSeconds: utcOffsetSeconds(to, await getPlatformTimeZone()),
+      },
     );
   } catch (error) {
     if (

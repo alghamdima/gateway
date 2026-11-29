@@ -31,7 +31,10 @@ import {
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 
-import type { Appearance } from "~/lib/appearance";
+import type { Appearance as PublicAppearance } from "~/lib/appearance";
+
+/** What staff set here; the time zone is set in the account settings. */
+type Appearance = Omit<PublicAppearance, "timeZone">;
 
 /** The settings a change can touch, in the order the history lists them. */
 const HISTORY_FIELDS = [

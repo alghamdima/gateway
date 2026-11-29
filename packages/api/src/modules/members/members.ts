@@ -23,6 +23,12 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import {
+  getPlatformTimeZone,
+  lastLocalDays,
+  localDay,
+  startOfLocalDay,
+} from "../accounts/time-zone";
 import { getActivity } from "../activity/queries";
 import { modelAccessCounts } from "../data-policy/policy";
 import { requireFeature } from "../plans/plans";
@@ -39,8 +45,6 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
  * the key exists. The owner and admins see everyone's figures and set budgets
  * on anyone; a member sees their own (ORG-02).
  */
-
-const DAY_MS = 86_400_000;
 
 const error = (status: HttpStatusCode, reason: string) =>
   new HttpException(status, { code: `organization:members.error.${reason}` });
@@ -145,13 +149,13 @@ const spendByMember = async (organizationId: string, from: Date | null) => {
   return { byUser, unattributed: Number(orphaned?.spend ?? 0) };
 };
 
-const windowStart = (days: number | null, now: Date) =>
-  days === null
-    ? null
-    : new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
-          (days - 1) * DAY_MS,
-      );
+// the period starts at midnight of its first day in the platform's zone (Saudi time to start)
+const windowStart = async (days: number | null, now: Date) => {
+  if (days === null) return null;
+  const timeZone = await getPlatformTimeZone();
+  const [first] = lastLocalDays(days, now, timeZone);
+  return startOfLocalDay(first ?? localDay(now, timeZone), timeZone);
+};
 
 /** One member's figures on the members page (SPEC ORG-06). */
 export interface MemberFigures {
@@ -192,7 +196,7 @@ export const memberFigures = async ({
       .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
       .where(eq(workspace.organizationId, organizationId))
       .groupBy(workspaceMember.userId),
-    spendByMember(organizationId, windowStart(days, now)),
+    windowStart(days, now).then((from) => spendByMember(organizationId, from)),
   ]);
   const keysOf = new Map(keys.map((row) => [row.userId, row.keys]));
   const workspacesOf = new Map(

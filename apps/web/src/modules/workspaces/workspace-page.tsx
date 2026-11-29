@@ -48,6 +48,7 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
+import { useTimeZoneName } from "~/modules/common/time-zone";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { formatMicroSar, MICRO_SAR } from "~/modules/keys/money";
 import { LockedFeature } from "~/modules/plans/locked-feature";
@@ -162,6 +163,7 @@ const BudgetsCard = ({
   canManage,
 }: SectionProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
+  const zoneName = useTimeZoneName();
   const refresh = useRefresh(organizationId);
   const set = useMutation({
     ...workspaces.mutations.setBudget,
@@ -218,7 +220,7 @@ const BudgetsCard = ({
       <CardHeader>
         <CardTitle>{t("organization:workspaces.budgets.title")}</CardTitle>
         <CardDescription>
-          {t("organization:workspaces.budgets.description")}
+          {t("organization:workspaces.budgets.description", { zone: zoneName })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

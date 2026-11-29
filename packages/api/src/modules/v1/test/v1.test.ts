@@ -275,8 +275,9 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       // last month: counts in usage, not in usage_monthly or against a monthly limit
       await entry(org, "usage", -3 * SAR, {
         virtualKeyId,
+        // the month starts in the platform's zone, Saudi time
         createdAt:
-          "date_trunc('month', now() AT TIME ZONE 'UTC') - interval '1 day'",
+          "(date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC' - interval '1 day'",
       });
       // another key of the same organization: not this key's usage
       await entry(org, "usage", -7 * SAR, { virtualKeyId: other.virtualKeyId });
@@ -292,13 +293,14 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         label: "sk-bf-v1-tes…",
         limit: 10,
         limit_reset: "monthly",
-        // the first of next month, 00:00 UTC
+        // the first of next month, 00:00 in Saudi time (UTC+3 all year): 21:00 UTC the day before
         limit_resets_at: new Date(
           Date.UTC(
-            new Date().getUTCFullYear(),
-            new Date().getUTCMonth() + 1,
+            new Date(Date.now() + 3 * 3_600_000).getUTCFullYear(),
+            new Date(Date.now() + 3 * 3_600_000).getUTCMonth() + 1,
             1,
-          ),
+          ) -
+            3 * 3_600_000,
         ).toISOString(),
         limit_remaining: 7, // 10 - 2 this month - 1 held
         usage: 5,
@@ -327,20 +329,21 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       });
     });
 
-    it("says when each limit window starts again, in UTC, with the functions the credits plugin counts by", async () => {
-      // a Friday afternoon; the windows are the database's (migration 0040)
+    it("says when each limit window starts again, in the platform's zone, with the functions the credits plugin counts by", async () => {
+      // a Friday afternoon (UTC wall-clock); the windows are the database's (migrations 0040, 0068),
+      // cut in Saudi time: midnight there is 21:00 UTC
       const [ends] = await sql<
         { daily: string; weekly: string; monthly: string; monday: string }[]
       >`select key_limit_window_end('daily', '2026-11-27 15:00')::text as daily,
                key_limit_window_end('weekly', '2026-11-27 15:00')::text as weekly,
                key_limit_window_end('monthly', '2026-11-27 15:00')::text as monthly,
-               key_limit_window_end('weekly', '2026-11-30 00:00')::text as monday`;
+               key_limit_window_end('weekly', '2026-11-29 21:00')::text as monday`;
       expect(ends).toEqual({
-        daily: "2026-11-28 00:00:00",
-        weekly: "2026-11-30 00:00:00",
-        monthly: "2026-12-01 00:00:00",
-        // on a Monday the week ends a week later
-        monday: "2026-12-07 00:00:00",
+        daily: "2026-11-27 21:00:00",
+        weekly: "2026-11-29 21:00:00",
+        monthly: "2026-11-30 21:00:00",
+        // Monday 00:00 in Riyadh (Sunday 21:00 UTC): the week ends a week later
+        monday: "2026-12-06 21:00:00",
       });
     });
   });

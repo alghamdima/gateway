@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,6 +45,15 @@ func (h *LoggingHandler) getGenerationSummary(ctx *fasthttp.RequestCtx) {
 				scope.VirtualKeyIDs = append(scope.VirtualKeyIDs, id)
 			}
 		}
+	}
+	// the days are counted in the caller's zone (Lemru: the platform's), given as seconds from UTC
+	if raw := ctx.QueryArgs().Peek("utc_offset"); len(raw) > 0 {
+		offset, err := strconv.Atoi(string(raw))
+		if err != nil || offset < -14*3600 || offset > 14*3600 {
+			SendError(ctx, fasthttp.StatusBadRequest, "utc_offset must be whole seconds between -50400 and 50400")
+			return
+		}
+		scope.UTCOffsetSeconds = offset
 	}
 	summary, err := summarizer.GetGenerationSummary(ctx, scope, start.UTC(), end.UTC())
 	if errors.Is(err, logstore.ErrGenerationSummaryUnsupported) {

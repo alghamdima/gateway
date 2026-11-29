@@ -5,8 +5,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   MAX_PLAN_CHANGE_WAIT_DAYS,
   MAX_TRANSFER_WAIT_HOURS,
+  PLATFORM_TIME_ZONES,
 } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
+import { Button } from "@workspace/ui-web/button";
 import {
   Card,
   CardContent,
@@ -50,6 +52,7 @@ export const AccountSettings = () => {
     transferMemberTenureHours: settings.data?.transferMemberTenureHours ?? 0,
     transferCooldownHours: settings.data?.transferCooldownHours ?? 0,
     planChangeWaitDays: settings.data?.planChangeWaitDays ?? 0,
+    timeZone: settings.data?.timeZone ?? "Asia/Riyadh",
   };
 
   const save = useMutation({
@@ -64,12 +67,17 @@ export const AccountSettings = () => {
 
   // each change records the fields it names; older ones name only the limit
   const describe = (values: Record<string, unknown>) =>
-    FIELDS.filter((field) => typeof values[field] === "number")
-      .map(
+    [
+      ...FIELDS.filter((field) => typeof values[field] === "number").map(
         (field) =>
           `${t(`admin:accountSettings.changes.fields.${field}`)}: ${String(values[field])}`,
-      )
-      .join(", ");
+      ),
+      ...(typeof values.timeZone === "string"
+        ? [
+            `${t("admin:accountSettings.changes.fields.timeZone")}: ${values.timeZone}`,
+          ]
+        : []),
+    ].join(", ");
 
   return (
     <div className="@container flex w-full flex-col gap-6">
@@ -190,6 +198,38 @@ export const AccountSettings = () => {
             </div>
           ) : (
             <Skeleton className="h-24 w-full" />
+          )}
+        </CardContent>
+      </Card>
+      {/* the platform's time zone (owner, 2026-11-29: Saudi time) */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("admin:accountSettings.timeZone.title")}</CardTitle>
+          <CardDescription>
+            {t("admin:accountSettings.timeZone.description")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {settings.data ? (
+            <div className="flex flex-wrap gap-2">
+              {PLATFORM_TIME_ZONES.map((zone) => (
+                <Button
+                  key={zone}
+                  size="sm"
+                  disabled={!canEdit || save.isPending}
+                  variant={
+                    settings.data.timeZone === zone ? "default" : "outline"
+                  }
+                  onClick={() => save.mutate({ ...current, timeZone: zone })}
+                >
+                  {t(`common:timeZones.${zone.replace("/", "_")}`, {
+                    defaultValue: zone,
+                  })}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <Skeleton className="h-10 w-full" />
           )}
         </CardContent>
       </Card>

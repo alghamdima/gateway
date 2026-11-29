@@ -495,9 +495,10 @@ func TestPreLLMHook_RefusesAFreeRequestOffOverTheLimitOrThroughAStoppingKey(t *t
 }
 
 func TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets(t *testing.T) {
-	sc := freeDailyLimitRefusal(50, time.Date(2026, 11, 29, 22, 30, 0, 0, time.UTC))
+	// midnight in Riyadh is 21:00 UTC
+	sc := freeDailyLimitRefusal(50, time.Date(2026, 11, 29, 21, 0, 0, 0, time.UTC), time.Date(2026, 11, 29, 19, 30, 0, 0, time.UTC))
 	refusal := sc.Error.Error.Refusal
-	if refusal.Details["limit"] != 50 || refusal.Details["resets_at"] != "2026-11-30T00:00:00Z" || refusal.RetryAfterSeconds() != 5400 {
+	if refusal.Details["limit"] != 50 || refusal.Details["resets_at"] != "2026-11-29T21:00:00Z" || refusal.RetryAfterSeconds() != 5400 {
 		t.Fatalf("refusal %+v, retry after %d", refusal, refusal.RetryAfterSeconds())
 	}
 }

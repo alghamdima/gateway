@@ -18,6 +18,7 @@ export default function GlobalNotFound() {
       <Providers
         locale={appConfig.locale}
         defaultMode={DEFAULT_APPEARANCE.defaultMode}
+        timeZone={DEFAULT_APPEARANCE.timeZone}
       >
         <NotFound locale={appConfig.locale} />
       </Providers>

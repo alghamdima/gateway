@@ -160,3 +160,25 @@ func checkGenerationSummary(t *testing.T, db *gorm.DB) {
 	require.Equal(t, "insufficient_balance", refused[0].Reason)
 	require.Equal(t, 402, *refused[0].StatusCode)
 }
+
+// Lemru counts a customer's days in the platform's zone (Saudi time, UTC+3, owner 2026-11-29): a
+// request at 22:00 UTC is already the next day there.
+func TestGetGenerationSummary_CountsDaysInTheAskedZone(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	require.NoError(t, db.AutoMigrate(&Log{}))
+	customer := "cus_zone"
+	require.NoError(t, db.Create(&Log{ID: "z", Status: "success", CustomerID: &customer, Object: "chat_completion", Provider: "openai", Model: "gpt-4o-mini", Timestamp: time.Date(2026, 11, 27, 22, 0, 0, 0, time.UTC)}).Error)
+	store := &RDBLogStore{db: db}
+	start, end := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+
+	utc, err := store.GetGenerationSummary(context.Background(), GenerationScope{CustomerID: customer}, start, end)
+	require.NoError(t, err)
+	require.Equal(t, []GenerationDay{{Day: "2026-11-27", Generations: 1}}, utc.ByDay)
+	riyadh, err := store.GetGenerationSummary(context.Background(), GenerationScope{CustomerID: customer, UTCOffsetSeconds: 3 * 3600}, start, end)
+	require.NoError(t, err)
+	require.Equal(t, []GenerationDay{{Day: "2026-11-28", Generations: 1}}, riyadh.ByDay)
+}

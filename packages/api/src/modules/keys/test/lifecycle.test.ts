@@ -14,6 +14,10 @@ import type { TestDatabase } from "@workspace/db/testing";
 import type { GatewayClient } from "@workspace/gateway-client/server";
 import type postgres from "postgres";
 
+/** A window's start in the platform's zone (Saudi time), as a UTC wall-clock time, in SQL. */
+const windowStartSql = (unit: "day" | "week" | "month") =>
+  `(date_trunc('${unit}', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC'`;
+
 // The key lifecycle (KEYS-03, -04, -05, -06, -11) and the key defaults
 // (ADMIN-12), through the keys router as the web app calls it, against real
 // Postgres, with an in-memory gateway. Skips without DATABASE_URL.
@@ -581,19 +585,19 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
         org,
         vk,
         2 * SAR,
-        `date_trunc('day', ${utcNow}) - interval '1 second'`,
+        `${windowStartSql("day")} - interval '1 second'`,
       );
       await usage(
         org,
         vk,
         3 * SAR,
-        `date_trunc('week', ${utcNow}) - interval '1 second'`,
+        `${windowStartSql("week")} - interval '1 second'`,
       );
       await usage(
         org,
         vk,
         4 * SAR,
-        `date_trunc('month', ${utcNow}) - interval '1 second'`,
+        `${windowStartSql("month")} - interval '1 second'`,
       );
       await usage(org, vk, 5 * SAR, `${utcNow} - interval '60 days'`);
       // an open hold counts against the limit, not as usage
@@ -619,9 +623,9 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
           last: Date;
         }[]
       >`select -sum(amount) as total,
-               coalesce(-sum(amount) filter (where created_at >= date_trunc('day', now() at time zone 'UTC')), 0) as daily,
-               coalesce(-sum(amount) filter (where created_at >= date_trunc('week', now() at time zone 'UTC')), 0) as weekly,
-               coalesce(-sum(amount) filter (where created_at >= date_trunc('month', now() at time zone 'UTC')), 0) as monthly,
+               coalesce(-sum(amount) filter (where created_at >= (date_trunc('day', now() at time zone 'Asia/Riyadh') at time zone 'Asia/Riyadh') at time zone 'UTC'), 0) as daily,
+               coalesce(-sum(amount) filter (where created_at >= (date_trunc('week', now() at time zone 'Asia/Riyadh') at time zone 'Asia/Riyadh') at time zone 'UTC'), 0) as weekly,
+               coalesce(-sum(amount) filter (where created_at >= (date_trunc('month', now() at time zone 'Asia/Riyadh') at time zone 'Asia/Riyadh') at time zone 'UTC'), 0) as monthly,
                max(created_at) as last
           from credit_ledger_entry where virtual_key_id = ${vk} and kind = 'usage'`;
       const want = {
@@ -662,8 +666,13 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       // the 30-day chart: every day, each day's charges, nothing from 60 days back
       expect(page.spendByDay).toHaveLength(30);
       expect(page.spendByDay.at(-1)?.spend).toBe(SAR);
+      // the chart's window: 30 of the platform's days, today included, summed independently
+      const [inChart] = await sql<{ spend: string }[]>`
+        select coalesce(-sum(amount), 0) as spend from credit_ledger_entry
+         where virtual_key_id = ${vk} and kind = 'usage'
+           and created_at >= ${sql.unsafe(windowStartSql("day"))} - interval '29 days'`;
       expect(page.spendByDay.reduce((sum, day) => sum + day.spend, 0)).toBe(
-        10 * SAR,
+        Number(inChart?.spend),
       );
 
       const list = (await (

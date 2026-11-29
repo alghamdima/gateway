@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@workspace/ui-web/select";
 
+import { useTimeZoneName } from "~/modules/common/time-zone";
 import { formatMicroSar, MICRO_SAR, sarToMicroSar } from "~/modules/keys/money";
 
 import type { ApiKeyLimitReset } from "@workspace/api/schema";
@@ -125,6 +126,7 @@ export const LimitFields = ({
   idPrefix,
 }: LimitFieldsProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
+  const zoneName = useTimeZoneName();
   const amount = limitMicroSarOf(value);
   const set = (change: Partial<LimitValues>) =>
     onChange({ ...value, ...change });
@@ -151,7 +153,9 @@ export const LimitFields = ({
           })
         : t("organization:keys.form.limit.helperReset", {
             amount: formatMicroSar(amount, i18n.language),
-            window: t(`organization:keys.form.reset.window.${value.reset}`),
+            window: t(`organization:keys.form.reset.window.${value.reset}`, {
+              zone: zoneName,
+            }),
           });
 
   return (
@@ -225,7 +229,7 @@ export const LimitFields = ({
           </SelectContent>
         </Select>
         <FieldDescription>
-          {t("organization:keys.form.reset.description")}
+          {t("organization:keys.form.reset.description", { zone: zoneName })}
         </FieldDescription>
       </Field>
     </div>

@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+/** Saudi time, the platform's zone (owner, 2026-11-29): UTC+3, with no daylight saving. */
+const RIYADH_MS = 3 * 3_600_000;
+
 import type { TestDatabase } from "@workspace/db/testing";
 import type { ChildProcess } from "node:child_process";
 import type { Server } from "node:http";
@@ -358,7 +361,8 @@ describe.skipIf(!adminUrl || !binary)(
       });
       expect(metadata.resets_at).toBe(
         new Date(
-          new Date().setUTCHours(24, 0, 0, 0), // the next UTC midnight
+          // the next midnight in Saudi time (UTC+3 all year), the platform's zone
+          new Date(Date.now() + RIYADH_MS).setUTCHours(24, 0, 0, 0) - RIYADH_MS,
         )
           .toISOString()
           .replace(".000Z", "Z"),
@@ -691,12 +695,11 @@ describe.skipIf(!adminUrl || !binary)(
         kind: "top_up",
         idempotencyKey: "seed_windows",
       });
-      const now = new Date();
-      const midnight = Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate(),
-      );
+      // the platform's days are Saudi time (UTC+3 all year): read the clock there
+      const now = new Date(Date.now() + RIYADH_MS);
+      const midnight =
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+        RIYADH_MS;
       // when each window starts again, worked out here, apart from the database's functions
       const nextReset = {
         daily: new Date(midnight + 86_400_000),
@@ -704,7 +707,7 @@ describe.skipIf(!adminUrl || !binary)(
           midnight + (7 - ((now.getUTCDay() + 6) % 7)) * 86_400_000,
         ),
         monthly: new Date(
-          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) - RIYADH_MS,
         ),
       } as const;
 

@@ -804,7 +804,7 @@
       },
       "defaultReset": {
         "label": "Default reset",
-        "description": "Needs a default limit. Daily at midnight UTC, weekly on Monday, monthly on the 1st."
+        "description": "Needs a default limit. Daily at midnight {{zone}}, weekly on Monday, monthly on the 1st."
       },
       "defaultExpiry": {
         "label": "Default expiration",
@@ -861,7 +861,8 @@
         "maxOwnedOrganizations": "Organizations per user",
         "transferMemberTenureHours": "New member waits (hours)",
         "transferCooldownHours": "Between transfers (hours)",
-        "planChangeWaitDays": "Days between plan changes"
+        "planChangeWaitDays": "Days between plan changes",
+        "timeZone": "Time zone"
       }
     },
     "user": {
@@ -895,6 +896,10 @@
       "label": "Days between plan changes",
       "help": "0: an account may change plan at any time.",
       "invalid": "Use a whole number of days from 0 to 365."
+    },
+    "timeZone": {
+      "title": "Time zone",
+      "description": "The zone the platform's days, weeks and months start in: every key, workspace and member limit resets at midnight here, the free daily limit counts its day here, and customers' activity is shown by its days. Saudi time to start, as the platform is in Saudi Arabia."
     }
   },
   "catalogSettings": {
@@ -936,7 +941,7 @@
     },
     "free": {
       "title": "Free models",
-      "description": "Models you mark free in the catalog are served at no charge while their price is 0; every free request is the platform's cost. Each account may make a number of free requests a day (UTC), more once it has bought credit; a free request gets one answer, its input and its reply are capped. Mark a model free first, then set its price to 0.",
+      "description": "Models you mark free in the catalog are served at no charge while their price is 0; every free request is the platform's cost. Each account may make a number of free requests a day ({{zone}}), more once it has bought credit; a free request gets one answer, its input and its reply are capped. Mark a model free first, then set its price to 0.",
       "enabled": "Free models are offered (off: hidden and refused)",
       "freeDailyRequests": "Free requests a day",
       "freeDailyRequestsBought": "Free requests a day once credit is bought",

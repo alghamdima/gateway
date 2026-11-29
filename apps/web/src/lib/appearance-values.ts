@@ -12,6 +12,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   radius: "medium",
   defaultMode: "system",
   adminColor: null,
+  timeZone: "Asia/Riyadh",
 };
 
 /** Each font pair as a CSS stack: the Latin face first, then the Arabic one (variables from base.tsx). */

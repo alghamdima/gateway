@@ -54,6 +54,7 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
       transferMemberTenureHours: 24,
       transferCooldownHours: 1,
       planChangeWaitDays: 30,
+      timeZone: "Asia/Riyadh" as const,
     });
   });
 
@@ -63,6 +64,7 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
       transferMemberTenureHours: 48,
       transferCooldownHours: 0,
       planChangeWaitDays: 7,
+      timeZone: "Asia/Riyadh" as const,
       staffId: "staff",
     });
 
@@ -71,12 +73,14 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
       transferMemberTenureHours: 24,
       transferCooldownHours: 1,
       planChangeWaitDays: 30,
+      timeZone: "Asia/Riyadh" as const,
     };
     const after = {
       maxOwnedOrganizations: 3,
       transferMemberTenureHours: 48,
       transferCooldownHours: 0,
       planChangeWaitDays: 7,
+      timeZone: "Asia/Riyadh" as const,
     };
     expect(change.before).toEqual(before);
     expect(change.after).toEqual(after);
@@ -103,6 +107,7 @@ describe.skipIf(!adminUrl)("account settings (ADR 0020)", () => {
         transferMemberTenureHours: 24,
         transferCooldownHours: 1,
         planChangeWaitDays: 30,
+        timeZone: "Asia/Riyadh" as const,
         staffId: "staff",
       }),
     ).rejects.toThrow(/account_settings/);

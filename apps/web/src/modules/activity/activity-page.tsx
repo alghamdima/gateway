@@ -35,6 +35,7 @@ import {
   useActivityFilter,
 } from "~/modules/activity/activity-filters";
 import { RecentRequests } from "~/modules/activity/recent-requests";
+import { useTimeZoneName } from "~/modules/common/time-zone";
 import { formatMicroSar, MICRO_SAR } from "~/modules/keys/money";
 
 import type { ChartConfig } from "@workspace/ui-web/chart";
@@ -53,6 +54,7 @@ interface ActivityPageProps {
  */
 export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
+  const zoneName = useTimeZoneName();
   const [days, setDays] = useQueryState("days", parseAsInteger.withDefault(30));
   const window = WINDOWS.find((value) => value === days) ?? 30;
   const { workspace, member } = useActivityFilter();
@@ -192,7 +194,9 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("organization:activity.byDay")}</CardTitle>
+          <CardTitle>
+            {t("organization:activity.byDay", { zone: zoneName })}
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {activity.isPending ? (

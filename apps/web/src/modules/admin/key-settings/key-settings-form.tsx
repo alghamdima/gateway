@@ -34,6 +34,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { useTimeZoneName } from "~/modules/common/time-zone";
 
 import type { ApiKeyLimitReset, KeyExpiry } from "@workspace/api/schema";
 
@@ -84,6 +85,7 @@ export const KeySettingsForm = ({
   settings,
 }: KeySettingsFormProps) => {
   const { t } = useTranslation(["common", "admin", "organization"]);
+  const zoneName = useTimeZoneName();
   const queryClient = useQueryClient();
 
   const schema = z
@@ -251,7 +253,9 @@ export const KeySettingsForm = ({
                 disabled={isDisabled || defaultLimitSar.trim() === ""}
               />
               <FieldDescription>
-                {t("admin:keySettings.form.defaultReset.description")}
+                {t("admin:keySettings.form.defaultReset.description", {
+                  zone: zoneName,
+                })}
               </FieldDescription>
             </Field>
           )}

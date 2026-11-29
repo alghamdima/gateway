@@ -347,15 +347,15 @@
       },
       "reset": {
         "label": "Reset limit every…",
-        "description": "When the credit limit resets: daily at midnight UTC, weekly on Monday, or monthly on the 1st.",
+        "description": "When the credit limit resets: daily at midnight {{zone}}, weekly on Monday, or monthly on the 1st.",
         "never": "N/A",
         "daily": "Daily",
         "weekly": "Weekly",
         "monthly": "Monthly",
         "window": {
-          "daily": "day (UTC)",
-          "weekly": "week (from Monday, UTC)",
-          "monthly": "month (from the 1st, UTC)"
+          "daily": "day ({{zone}})",
+          "weekly": "week (from Monday, {{zone}})",
+          "monthly": "month (from the 1st, {{zone}})"
         },
         "badge": {
           "never": "Total",
@@ -395,7 +395,7 @@
       "spend": "Spend in the last 30 days",
       "noSpend": "No spend in this window.",
       "usage": "Usage",
-      "usageDescription": "Charged requests, in SAR. Weeks start on Monday and every period is in UTC.",
+      "usageDescription": "Charged requests, in SAR. Weeks start on Monday and every period is in {{zone}}.",
       "total": "Total",
       "today": "Today",
       "week": "This week",
@@ -710,7 +710,7 @@
     "throughputValue": "{{value}} tokens/s",
     "milliseconds": "{{value}} ms",
     "failedRequests": "{{count}} failed on every provider",
-    "byDay": "Spend by day (UTC)",
+    "byDay": "Spend by day ({{zone}})",
     "byModel": "By model",
     "byKey": "By key",
     "model": "Model",
@@ -765,7 +765,7 @@
     },
     "budgets": {
       "title": "Budgets",
-      "description": "The most this workspace's keys may spend together, in SAR. A request that would go over any budget is refused. Daily, weekly and monthly budgets start again at midnight UTC.",
+      "description": "The most this workspace's keys may spend together, in SAR. A request that would go over any budget is refused. Daily, weekly and monthly budgets start again at midnight {{zone}}.",
       "windowLabel": "Period",
       "limit": "Budget (SAR)",
       "none": "No budget",

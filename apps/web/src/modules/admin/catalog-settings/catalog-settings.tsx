@@ -30,6 +30,7 @@ import { toast } from "@workspace/ui-web/toast";
 import { OrganizationLimitForm } from "~/modules/admin/account-settings/organization-limit-form";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
+import { useTimeZoneName } from "~/modules/common/time-zone";
 
 /**
  * What the catalog's figures need before they are shown, and whether traffic
@@ -240,6 +241,7 @@ const FreeModelsCard = ({
   readonly onSave: (values: FreeModelFields) => void;
 }) => {
   const { t } = useTranslation(["common", "admin"]);
+  const zoneName = useTimeZoneName();
   const [draft, setDraft] = useState({
     isFreeModelsEnabled: current.isFreeModelsEnabled,
     freeDailyRequests: String(current.freeDailyRequests),
@@ -291,7 +293,7 @@ const FreeModelsCard = ({
       <CardHeader>
         <CardTitle>{t("admin:catalogSettings.free.title")}</CardTitle>
         <CardDescription>
-          {t("admin:catalogSettings.free.description")}
+          {t("admin:catalogSettings.free.description", { zone: zoneName })}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

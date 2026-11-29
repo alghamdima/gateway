@@ -45,6 +45,7 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
+import { useTimeZoneName } from "~/modules/common/time-zone";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { ConfirmKeyDialog } from "~/modules/keys/key-dialogs";
 import { formatExpiry } from "~/modules/keys/key-form";
@@ -82,6 +83,7 @@ export const KeyPage = ({
   keyId,
 }: KeyPageProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
+  const zoneName = useTimeZoneName();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { activeMember } = useActiveOrganization();
@@ -211,7 +213,7 @@ export const KeyPage = ({
           <CardHeader>
             <CardTitle>{t("organization:keys.page.usage")}</CardTitle>
             <CardDescription>
-              {t("organization:keys.page.usageDescription")}
+              {t("organization:keys.page.usageDescription", { zone: zoneName })}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">

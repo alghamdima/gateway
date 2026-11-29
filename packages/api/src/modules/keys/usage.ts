@@ -6,6 +6,13 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import {
+  getPlatformTimeZone,
+  lastLocalDays,
+  localDay,
+  startOfLocalDay,
+} from "../accounts/time-zone";
+
 import type { ApiKeyLimitReset } from "@workspace/db/schema";
 
 /**
@@ -23,7 +30,6 @@ import type { ApiKeyLimitReset } from "@workspace/db/schema";
  * written on every request, so the gateway's hot path is unchanged.
  */
 
-const DAY_MS = 86_400_000;
 /** How many UTC days the spend chart covers, today included. */
 export const SPEND_CHART_DAYS = 30;
 
@@ -172,18 +178,19 @@ export const getOrganizationKeyUsage = async (organizationId: string) => {
   );
 };
 
-/** The key's spend per UTC day over the last 30 days, today included, zero where nothing ran. */
+/**
+ * The key's spend per day over the last 30 days, today included, zero where
+ * nothing ran; the days are the platform's (Saudi time to start), as its limits'.
+ */
 export const getKeySpendByDay = async (
   virtualKeyId: string,
   now = new Date(),
 ) => {
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
-  const from = new Date(today - (SPEND_CHART_DAYS - 1) * DAY_MS);
-  const day = sql<string>`to_char(date_trunc('day', ${creditLedgerEntry.createdAt}), 'YYYY-MM-DD')`;
+  const timeZone = await getPlatformTimeZone();
+  const days = lastLocalDays(SPEND_CHART_DAYS, now, timeZone);
+  const from = startOfLocalDay(days[0] ?? localDay(now, timeZone), timeZone);
+  // created_at is a UTC wall-clock time; the day is the platform's
+  const day = sql<string>`to_char(date_trunc('day', (${creditLedgerEntry.createdAt} at time zone 'UTC') at time zone platform_time_zone()), 'YYYY-MM-DD')`;
   const rows = await db
     .select({ day, spend: spent })
     .from(creditLedgerEntry)
@@ -196,10 +203,5 @@ export const getKeySpendByDay = async (
     )
     .groupBy(day);
   const byDate = new Map(rows.map((row) => [row.day, Number(row.spend)]));
-  return Array.from({ length: SPEND_CHART_DAYS }, (_, i) => {
-    const date = new Date(from.getTime() + i * DAY_MS)
-      .toISOString()
-      .slice(0, 10);
-    return { day: date, spend: byDate.get(date) ?? 0 };
-  });
+  return days.map((date) => ({ day: date, spend: byDate.get(date) ?? 0 }));
 };

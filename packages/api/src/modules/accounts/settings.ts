@@ -13,6 +13,8 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import type { PlatformTimeZone } from "@workspace/db/schema";
+
 /**
  * What staff set about accounts (ADR 0020): how many organizations a user
  * may own, for everyone and for one user, and the two waits on credit
@@ -31,6 +33,8 @@ export interface AccountSettings {
   transferCooldownHours: number;
   /** Days an account waits between plan changes it makes itself (SPEC C3). */
   planChangeWaitDays: number;
+  /** The zone days, weeks and months start in, for every limit and the activity (owner, 2026-11-29). */
+  timeZone: PlatformTimeZone;
 }
 
 const valuesOf = ({
@@ -38,11 +42,13 @@ const valuesOf = ({
   transferMemberTenureHours,
   transferCooldownHours,
   planChangeWaitDays,
+  timeZone,
 }: AccountSettings): AccountSettings => ({
   maxOwnedOrganizations,
   transferMemberTenureHours,
   transferCooldownHours,
   planChangeWaitDays,
+  timeZone,
 });
 
 const SETTINGS_ID = 1;
@@ -52,6 +58,7 @@ const columns = {
   transferMemberTenureHours: accountSettings.transferMemberTenureHours,
   transferCooldownHours: accountSettings.transferCooldownHours,
   planChangeWaitDays: accountSettings.planChangeWaitDays,
+  timeZone: accountSettings.timeZone,
   updatedAt: accountSettings.updatedAt,
   updatedBy: accountSettings.updatedBy,
 };

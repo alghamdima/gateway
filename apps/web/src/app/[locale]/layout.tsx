@@ -35,7 +35,11 @@ export default async function LocaleLayout({
 
   return (
     <BaseLayout locale={locale} appearance={appearance}>
-      <Providers locale={locale} defaultMode={appearance.defaultMode}>
+      <Providers
+        locale={locale}
+        defaultMode={appearance.defaultMode}
+        timeZone={appearance.timeZone}
+      >
         <OfflineBanner />
         <ImpersonatingBanner />
         {children}
