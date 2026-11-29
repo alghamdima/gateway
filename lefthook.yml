@@ -9,6 +9,7 @@ pre-commit:
       # keep in sync with .prettierignore: oxfmt exits non-zero when every file it is given is ignored
       exclude:
         - "apps/gateway/**"
+        - ".agents/**"
     lint:
       run: pnpm lint:fix {staged_files}
       stage_fixed: true
