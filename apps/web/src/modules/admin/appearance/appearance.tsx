@@ -23,7 +23,11 @@ import {
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
-import { FONT_STACKS, RADIUS_VALUES } from "~/lib/appearance-values";
+import {
+  FONT_STACKS,
+  FONT_WORD_SPACING,
+  RADIUS_VALUES,
+} from "~/lib/appearance-values";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 
@@ -353,6 +357,7 @@ const Preview = ({ appearance }: { readonly appearance: Appearance }) => {
         style={
           {
             fontFamily: FONT_STACKS[appearance.font],
+            wordSpacing: FONT_WORD_SPACING[appearance.font],
             "--radius": RADIUS_VALUES[appearance.radius],
           } as React.CSSProperties
         }

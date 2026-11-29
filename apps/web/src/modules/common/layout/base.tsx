@@ -17,6 +17,7 @@ import { cn } from "@workspace/ui";
 import {
   DEFAULT_APPEARANCE,
   FONT_STACKS,
+  FONT_WORD_SPACING,
   RADIUS_VALUES,
 } from "~/lib/appearance";
 
@@ -134,6 +135,7 @@ export const BaseLayout = ({
         {
           "--font-sans": FONT_STACKS[appearance.font],
           "--radius": RADIUS_VALUES[appearance.radius],
+          wordSpacing: FONT_WORD_SPACING[appearance.font],
         } as React.CSSProperties
       }
       suppressHydrationWarning

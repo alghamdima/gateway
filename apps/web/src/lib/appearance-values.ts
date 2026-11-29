@@ -27,6 +27,20 @@ export const FONT_STACKS: Record<Appearance["font"], string> = {
     "var(--font-geist), var(--font-plex-arabic), ui-sans-serif, sans-serif",
 };
 
+/**
+ * Space between words for each pair: Plus Jakarta Sans draws a narrow space,
+ * which runs small body text together, so it gets a little more (measured
+ * against Geist, 2026-11-29). The others are drawn as their designers set them.
+ */
+export const FONT_WORD_SPACING: Record<Appearance["font"], string> = {
+  "jakarta-kufi": "0.08em",
+  plex: "normal",
+  alexandria: "normal",
+  readex: "normal",
+  "manrope-tajawal": "normal",
+  "geist-plex": "normal",
+};
+
 export const RADIUS_VALUES: Record<Appearance["radius"], string> = {
   none: "0",
   small: "0.25rem",

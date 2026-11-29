@@ -13,6 +13,7 @@ import type { InferResponseType } from "hono/client";
 export {
   DEFAULT_APPEARANCE,
   FONT_STACKS,
+  FONT_WORD_SPACING,
   RADIUS_VALUES,
 } from "./appearance-values";
 
