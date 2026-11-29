@@ -191,6 +191,37 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: { action: "catalog.model-status", target: "catalog-model" },
   },
 
+  // plans (SPEC B3): what each includes is pricing, as the other values staff set about what
+  // customers get; which plan an account is on is the organization's
+  {
+    method: "GET",
+    path: /^\/plans$/,
+    needs: { pricing: ["read"] },
+  },
+  {
+    method: "GET",
+    path: new RegExp(`^/plans/accounts/${ID}$`),
+    needs: { organizations: ["read"] },
+  },
+  {
+    method: "PUT",
+    path: new RegExp(`^/plans/accounts/${ID}$`),
+    needs: { organizations: ["update"] },
+    audit: { action: "plan.account", target: "organization" },
+  },
+  {
+    method: "PUT",
+    path: /^\/plans\/starting$/,
+    needs: { pricing: ["update"] },
+    audit: { action: "plan.starting", target: "plan" },
+  },
+  {
+    method: "PUT",
+    path: new RegExp(`^/plans/${ID}$`),
+    needs: { pricing: ["update"] },
+    audit: { action: "plan.update", target: "plan" },
+  },
+
   // what is switched on the public site (SITE-01)
   {
     method: "GET",
@@ -433,7 +464,9 @@ export const auditTarget = (path: string) => {
     // /account-settings/users/u1 is about user u1
     segments[0] === "account-settings" ||
     segments[0] === "catalog-settings" ||
-    segments[0] === "site-settings"
+    segments[0] === "site-settings" ||
+    // /plans/standard is plan standard, /plans/accounts/o1 is account o1
+    segments[0] === "plans"
   ) {
     return segments.at(-1);
   }

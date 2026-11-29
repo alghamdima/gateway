@@ -1052,5 +1052,35 @@
         }
       }
     }
+  },
+  "plans": {
+    "header": {
+      "title": "Plans",
+      "description": "What each plan includes, and which plan new accounts start on."
+    },
+    "saved": "Plan saved.",
+    "name": "Name",
+    "description": "Description",
+    "startingBadge": "New accounts start here",
+    "starting": {
+      "title": "Starting plan",
+      "description": "The plan every new account starts on. Accounts that exist stay on their plan.",
+      "saved": "Starting plan saved."
+    },
+    "account": {
+      "plan": "Plan",
+      "note": "Note (why it moved)",
+      "saved": "Plan changed."
+    },
+    "history": {
+      "title": "History",
+      "empty": "No changes yet.",
+      "system": "Lemru",
+      "kind": {
+        "plan_updated": "{{plan}} edited",
+        "default_changed": "New accounts now start on {{plan}}",
+        "account_moved": "Moved to {{plan}}"
+      }
+    }
   }
 }

@@ -283,7 +283,8 @@
         "helper": "Requests are rejected once this key has used {{amount}} in total, until you raise its credit limit.",
         "helperReset": "Requests are rejected once this key has used {{amount}} in a {{window}}, until it resets or you raise its credit limit.",
         "helperNone": "No limit: this key can spend the organization's whole balance.",
-        "description": "Once the credits consumed by this key reach this amount, the key stops working. Leave blank for no limit."
+        "description": "Once the credits consumed by this key reach this amount, the key stops working. Leave blank for no limit.",
+        "byPlan": "Your plan uses the platform's default limit for every key."
       },
       "reset": {
         "label": "Reset limit every…",
@@ -754,6 +755,31 @@
       "hasKeys": "Move this workspace's keys to another workspace before deleting it.",
       "notAMember": "This person is not a member of the organization.",
       "keyNotFound": "This key does not exist, or you cannot move it."
+    }
+  },
+  "plans": {
+    "feature": {
+      "dataPolicy": "Data policy",
+      "workspaces": "More workspaces",
+      "workspaceBudgets": "Workspace budgets",
+      "keyLimits": "A spending limit per key"
+    },
+    "locked": {
+      "title": "{{feature}} is not included in your {{plan}} plan.",
+      "includedIn": "It is included in: {{plans}}.",
+      "nowhere": "No plan includes it right now.",
+      "contact": "Contact us to change your plan."
+    },
+    "card": {
+      "title": "Your plan: {{plan}}"
+    },
+    "error": {
+      "notInPlan": {
+        "dataPolicy": "Your plan does not include a data policy. You can still save an open policy. Contact us to change your plan.",
+        "workspaces": "Your plan does not include workspaces beyond Default. Contact us to change your plan.",
+        "workspaceBudgets": "Your plan does not include workspace budgets. You can still remove a budget. Contact us to change your plan.",
+        "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Contact us to change your plan."
+      }
     }
   }
 }

@@ -15,6 +15,7 @@ import { OrganizationDetails } from "~/modules/admin/organizations/organization/
 import { OrganizationHeader } from "~/modules/admin/organizations/organization/header";
 import { InvitationsDataTable } from "~/modules/admin/organizations/organization/invitations/data-table/invitations-data-table";
 import { MembersDataTable } from "~/modules/admin/organizations/organization/members/data-table/members-data-table";
+import { OrganizationPlan } from "~/modules/admin/organizations/organization/plan";
 import { OrganizationRateLimit } from "~/modules/admin/organizations/organization/rate-limit";
 import { OrganizationTopupFee } from "~/modules/admin/organizations/organization/topup-fee";
 
@@ -67,6 +68,10 @@ export default async function OrganizationPage({
     {
       label: t("credits"),
       component: <OrganizationCredits organizationId={id} />,
+    },
+    {
+      label: t("plan"),
+      component: <OrganizationPlan organizationId={id} />,
     },
     {
       label: t("topupFee"),

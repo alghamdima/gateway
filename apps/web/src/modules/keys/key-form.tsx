@@ -54,7 +54,8 @@ export interface CreateKeyResult {
   /** The workspace the key goes in; omitted: the Default workspace. */
   workspaceId?: string;
   expiry: KeyExpiryChoice;
-  limit: KeyLimitInput | null;
+  /** Omitted: the platform's default limit (a plan without key limits, SPEC B3). */
+  limit?: KeyLimitInput | null;
 }
 
 interface CreateKeyModalProps {
@@ -63,6 +64,8 @@ interface CreateKeyModalProps {
   readonly settings: KeyCreationSettings | undefined;
   /** The workspaces the user may put a key in, Default first (SPEC B2). */
   readonly workspaces?: readonly { id: string; name: string }[];
+  /** Whether the account's plan lets a key have its own limit (SPEC B3). */
+  readonly allowsLimit?: boolean;
   readonly onSubmit: (result: CreateKeyResult) => Promise<unknown>;
 }
 
@@ -100,6 +103,7 @@ export const CreateKeyModal = ({
   onOpenChange,
   settings,
   workspaces = [],
+  allowsLimit = true,
   onSubmit,
 }: CreateKeyModalProps) => {
   const { t, i18n } = useTranslation(["common", "organization"]);
@@ -144,7 +148,7 @@ export const CreateKeyModal = ({
       name: values.name,
       ...(values.workspaceId ? { workspaceId: values.workspaceId } : {}),
       expiry: values.expiry,
-      limit: toKeyLimit(values.limit),
+      ...(allowsLimit ? { limit: toKeyLimit(values.limit) } : {}),
     });
     form.reset();
   };
@@ -272,20 +276,27 @@ export const CreateKeyModal = ({
                 </Field>
               )}
             />
-            <Controller
-              name="limit"
-              control={form.control}
-              render={({ field }) => (
-                <LimitFields
-                  idPrefix="key-create"
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={form.formState.errors.limit?.limitSar?.message}
-                  presets={settings?.limitPresetsMicroSar ?? []}
-                  disabled={isDisabled}
-                />
-              )}
-            />
+            {!allowsLimit && (
+              <p className="text-muted-foreground text-sm">
+                {t("organization:keys.form.limit.byPlan")}
+              </p>
+            )}
+            {allowsLimit && (
+              <Controller
+                name="limit"
+                control={form.control}
+                render={({ field }) => (
+                  <LimitFields
+                    idPrefix="key-create"
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={form.formState.errors.limit?.limitSar?.message}
+                    presets={settings?.limitPresetsMicroSar ?? []}
+                    disabled={isDisabled}
+                  />
+                )}
+              />
+            )}
           </form>
         </ModalBody>
         <ModalFooter>

@@ -9,6 +9,7 @@ import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
 import { accessForOrganization } from "../data-policy/policy";
+import { requireFeature } from "../plans/plans";
 import {
   defaultWorkspaceId,
   ensureWorkspaceTeam,
@@ -118,6 +119,11 @@ export const createKey = async (
   }: CreateKeyInput,
   gateway: GatewayClient = getGateway(),
 ) => {
+  // a key's own limit, or none, is in the plan (SPEC B3); without it the key
+  // gets the platform's default limit below
+  if (limit !== undefined) {
+    await requireFeature(organizationId, "keyLimits");
+  }
   const settings = await getKeySettings();
   const now = new Date();
   const expiry =
@@ -330,6 +336,10 @@ export const updateKey = async (
   const found = await findKey(organizationId, keyId, scope);
   if (!found) {
     return undefined;
+  }
+  // setting a limit is in the plan (SPEC B3); removing one always works
+  if (input.limit) {
+    await requireFeature(organizationId, "keyLimits");
   }
   // the name lives only here (createKey): only disabling reaches the gateway
   if (input.disabled !== undefined) {

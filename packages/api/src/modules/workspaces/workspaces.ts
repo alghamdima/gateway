@@ -25,6 +25,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { ensureGatewayCustomer } from "../keys/customer";
+import { requireFeature } from "../plans/plans";
 
 import type {
   WorkspaceBudgetWindow,
@@ -297,6 +298,8 @@ export const createWorkspace = async ({
   ...fields
 }: WorkspaceFields & { organizationId: string; viewer: Viewer }) => {
   requireManager(viewer);
+  // workspaces beyond Default are in the plan (SPEC B3); deleting one always works
+  await requireFeature(organizationId, "workspaces");
   try {
     return await db.transaction(async (tx) => {
       const [created] = await tx
@@ -533,6 +536,8 @@ export const setWorkspaceBudget = async ({
 }) => {
   requireManager(viewer);
   await reachableWorkspace(organizationId, workspaceId, viewer);
+  // budgets are in the plan (SPEC B3); removing one always works, and those set keep holding
+  await requireFeature(organizationId, "workspaceBudgets");
   await db.transaction(async (tx) => {
     const [before] = await tx
       .select({ limitMicroSar: workspaceBudget.limitMicroSar })

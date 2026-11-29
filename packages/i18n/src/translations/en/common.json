@@ -308,5 +308,7 @@
       }
     },
     "back": "Back"
-  }
+  },
+  "plans": "Plans",
+  "plan": "Plan"
 }

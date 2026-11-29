@@ -9,6 +9,7 @@ import {
 import { keySettingsAdminRouter } from "../keys/admin-router";
 import { modelPricesAdminRouter } from "../model-prices/router";
 import { paymentsRouter } from "../payments/router";
+import { plansAdminRouter } from "../plans/admin-router";
 import { pricingRouter } from "../pricing/router";
 import { promoCodesAdminRouter } from "../promo-codes/router";
 import { listReconciliationRuns } from "../reconciliation/reconcile";
@@ -39,6 +40,7 @@ export const adminRouter = new Hono()
   .route("/account-settings", accountSettingsAdminRouter)
   .route("/catalog-settings", catalogSettingsAdminRouter)
   .route("/catalog/models", catalogModelsAdminRouter)
+  .route("/plans", plansAdminRouter)
   .route("/site-settings", siteSettingsAdminRouter)
   .route("/contact-requests", contactRequestsAdminRouter)
   .route("/model-prices", modelPricesAdminRouter)

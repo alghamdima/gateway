@@ -38,6 +38,7 @@ import { keys } from "~/modules/keys/lib/api";
 import { formatMicroSar, formatUsage } from "~/modules/keys/money";
 import { useNow } from "~/modules/keys/use-now";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { usePlan } from "~/modules/plans/use-plan";
 import { workspaces } from "~/modules/workspaces/lib/api";
 
 import type { KeyAction } from "~/modules/keys/key-dialogs";
@@ -67,6 +68,7 @@ export const KeysPage = ({
   const list = useQuery(keys.queries.list(organizationId));
   const settings = useQuery(keys.queries.settings(organizationId));
   const workspaceList = useQuery(workspaces.queries.list(organizationId));
+  const { allows } = usePlan(organizationId);
   const workspaceName = (id: string) =>
     workspaceList.data?.find((workspace) => workspace.id === id)?.name ?? "";
   const paths = pathsConfig.dashboard.organization(organizationSlug);
@@ -330,6 +332,7 @@ export const KeysPage = ({
         onOpenChange={setIsCreating}
         settings={settings.data}
         workspaces={workspaceList.data}
+        allowsLimit={allows("keyLimits")}
         onSubmit={handleCreate}
       />
       <SecretModal secret={secret} onClose={() => setSecret(null)} />

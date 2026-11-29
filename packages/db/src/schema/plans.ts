@@ -1,0 +1,168 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+import { organization } from "./auth";
+
+/**
+ * Plans (SPEC B3, PLANS-01, PLANS-05; docs/platform/plans/plans-foundation.md).
+ * Every account, personal or organization, is on one of four fixed plans.
+ * Staff edit what each plan includes and which one new accounts start on, and
+ * move an account between them; every change is in plan_change. What a plan
+ * costs and the free plan's own rules come with C3.
+ */
+
+const at = () => timestamp({ withTimezone: true, mode: "date" });
+
+/** The four plans, cheapest first. Fixed: staff edit their contents, not the list. */
+export const PLAN_IDS = ["free", "standard", "business", "enterprise"] as const;
+export type PlanId = (typeof PLAN_IDS)[number];
+
+/**
+ * What a plan can switch on or off, one name per feature that exists. A
+ * feature built later adds its name here, with its check and its test.
+ *
+ * - dataPolicy: restricting where requests may go (ADR 0015)
+ * - workspaces: workspaces beyond Default (ORG-14)
+ * - workspaceBudgets: budgets on a workspace (ORG-14)
+ * - keyLimits: a key's own spending limit (KEYS-06); without it a key gets
+ *   the platform's default limit
+ */
+export const PLAN_FEATURES = [
+  "dataPolicy",
+  "workspaces",
+  "workspaceBudgets",
+  "keyLimits",
+] as const;
+export type PlanFeature = (typeof PLAN_FEATURES)[number];
+
+export const MAX_PLAN_NAME_LENGTH = 50;
+export const MAX_PLAN_DESCRIPTION_LENGTH = 500;
+export const MAX_PLAN_NOTE_LENGTH = 500;
+
+const planIdList = sql.raw(PLAN_IDS.map((id) => `'${id}'`).join(", "));
+
+export const plan = pgTable(
+  "plan",
+  {
+    id: text().$type<PlanId>().primaryKey(),
+    name: text().notNull(),
+    description: text().notNull().default(""),
+    /** Cheapest first, as the plans are shown. */
+    sortOrder: smallint().notNull(),
+    /** The plan a new account starts on; exactly one. */
+    isDefault: boolean().notNull().default(false),
+    updatedAt: at().notNull().defaultNow(),
+    updatedBy: text(),
+  },
+  (t) => [
+    check("plan_id", sql`${t.id} in (${planIdList})`),
+    check(
+      "plan_name",
+      sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_PLAN_NAME_LENGTH))}`,
+    ),
+    check(
+      "plan_description",
+      sql`char_length(${t.description}) <= ${sql.raw(String(MAX_PLAN_DESCRIPTION_LENGTH))}`,
+    ),
+    uniqueIndex("plan_one_default_idx")
+      .on(t.isDefault)
+      .where(sql`${t.isDefault}`),
+  ],
+);
+
+/** Whether a plan includes a feature; every plan has a row for every feature (migration 0051). */
+export const planFeature = pgTable(
+  "plan_feature",
+  {
+    planId: text()
+      .$type<PlanId>()
+      .notNull()
+      .references(() => plan.id, { onDelete: "cascade" }),
+    feature: text().$type<PlanFeature>().notNull(),
+    isEnabled: boolean().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.planId, t.feature] }),
+    check(
+      "plan_feature_feature",
+      sql`${t.feature} in (${sql.raw(PLAN_FEATURES.map((feature) => `'${feature}'`).join(", "))})`,
+    ),
+  ],
+);
+
+/** The plan an account is on: one row per organization, made by a trigger with the organization. */
+export const accountPlan = pgTable(
+  "account_plan",
+  {
+    organizationId: text()
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    planId: text()
+      .$type<PlanId>()
+      .notNull()
+      .references(() => plan.id),
+    /** Why staff moved it, for the next person who looks. */
+    note: text().notNull().default(""),
+    updatedAt: at().notNull().defaultNow(),
+    /** Null: the database put it on the starting plan. */
+    updatedBy: text(),
+  },
+  (t) => [
+    index("account_plan_plan_idx").on(t.planId),
+    check(
+      "account_plan_note",
+      sql`char_length(${t.note}) <= ${sql.raw(String(MAX_PLAN_NOTE_LENGTH))}`,
+    ),
+  ],
+);
+
+export const PLAN_CHANGE_KINDS = [
+  /** A plan's name, description or features. */
+  "plan_updated",
+  /** Which plan new accounts start on. */
+  "default_changed",
+  /** An account moved to another plan. */
+  "account_moved",
+] as const;
+export type PlanChangeKind = (typeof PLAN_CHANGE_KINDS)[number];
+
+/**
+ * Every change to plans, append-only (a trigger rejects UPDATE and DELETE).
+ * No foreign key to organization, so an account's plan history outlives it.
+ */
+export const planChange = pgTable(
+  "plan_change",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    kind: text().$type<PlanChangeKind>().notNull(),
+    planId: text().$type<PlanId>(),
+    organizationId: text(),
+    before: jsonb().$type<Record<string, unknown>>(),
+    after: jsonb().$type<Record<string, unknown>>(),
+    /** Null: the database or a migration made the change. */
+    changedBy: text(),
+    changedAt: at().notNull().defaultNow(),
+  },
+  (t) => [
+    index("plan_change_plan_idx").on(t.planId, t.changedAt),
+    index("plan_change_organization_idx").on(t.organizationId, t.changedAt),
+    check(
+      "plan_change_kind",
+      sql`${t.kind} in (${sql.raw(PLAN_CHANGE_KINDS.map((kind) => `'${kind}'`).join(", "))})`,
+    ),
+  ],
+);
+
+export type SelectPlan = typeof plan.$inferSelect;

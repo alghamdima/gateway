@@ -358,6 +358,13 @@
       "when": 1795931804513,
       "tag": "0050_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795936966192,
+      "tag": "0051_plans",
+      "breakpoints": true
     }
   ]
 }

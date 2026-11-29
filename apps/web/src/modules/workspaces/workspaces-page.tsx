@@ -41,6 +41,8 @@ import { authClient } from "~/lib/auth/client";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { formatMicroSar } from "~/modules/keys/money";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { LockedFeature } from "~/modules/plans/locked-feature";
+import { usePlan } from "~/modules/plans/use-plan";
 import { workspaces } from "~/modules/workspaces/lib/api";
 import { WorkspaceForm } from "~/modules/workspaces/workspace-form";
 
@@ -73,6 +75,7 @@ export const WorkspacesPage = ({
   const queryClient = useQueryClient();
   const list = useQuery(workspaces.queries.list(organizationId));
   const canManage = useCanManageWorkspaces();
+  const { plan, allows } = usePlan(organizationId);
   const paths = pathsConfig.dashboard.organization(organizationSlug);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -102,14 +105,17 @@ export const WorkspacesPage = ({
             {t("organization:workspaces.description")}
           </CardDescription>
         </div>
-        {canManage && (
+        {canManage && allows("workspaces") && (
           <Button onClick={() => setIsCreating(true)}>
             <Icons.Plus className="size-4" />
             {t("organization:workspaces.create.cta")}
           </Button>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        {canManage && plan && !allows("workspaces") && (
+          <LockedFeature plan={plan} feature="workspaces" />
+        )}
         {list.isPending && <Skeleton className="h-32 w-full" />}
         {list.data && list.data.length === 0 && (
           <p className="text-muted-foreground text-sm">

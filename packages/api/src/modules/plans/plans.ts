@@ -1,0 +1,314 @@
+import { and, asc, desc, eq, sql } from "@workspace/db";
+import {
+  accountPlan,
+  PLAN_FEATURES,
+  plan,
+  planChange,
+  planFeature,
+  user,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+import { HttpStatusCode } from "@workspace/shared/constants";
+import { HttpException } from "@workspace/shared/utils";
+
+import type { PlanChangeKind, PlanFeature, PlanId } from "@workspace/db/schema";
+
+/**
+ * Plans (SPEC B3, PLANS-01, PLANS-05; docs/platform/plans/plans-foundation.md):
+ * the plan an account is on, and the one check a feature makes against it.
+ */
+
+export type PlanFeatures = Record<PlanFeature, boolean>;
+
+const noFeatures = (): PlanFeatures =>
+  Object.fromEntries(
+    PLAN_FEATURES.map((feature) => [feature, false]),
+  ) as Record<PlanFeature, boolean>;
+
+/** Every plan, cheapest first, with what it includes. */
+export const listPlans = async () => {
+  const [plans, features] = await Promise.all([
+    db.select().from(plan).orderBy(asc(plan.sortOrder)),
+    db.select().from(planFeature),
+  ]);
+  return plans.map((row) => {
+    const included = noFeatures();
+    for (const feature of features) {
+      if (feature.planId === row.id) {
+        included[feature.feature] = feature.isEnabled;
+      }
+    }
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      isDefault: row.isDefault,
+      features: included,
+      updatedAt: row.updatedAt,
+    };
+  });
+};
+
+/** The plan an account is on, with what it includes and the plans that include each feature. */
+export const getAccountPlan = async (organizationId: string) => {
+  const [row] = await db
+    .select({ planId: accountPlan.planId, note: accountPlan.note })
+    .from(accountPlan)
+    .where(eq(accountPlan.organizationId, organizationId));
+  if (!row) {
+    // every organization has one (trigger, migration 0051): its absence is a broken database
+    throw new Error(`organization ${organizationId} has no plan`);
+  }
+  const plans = await listPlans();
+  const current = plans.find((item) => item.id === row.planId);
+  if (!current) {
+    throw new Error(`plan ${row.planId} does not exist`);
+  }
+  return {
+    id: current.id,
+    name: current.name,
+    description: current.description,
+    features: current.features,
+    note: row.note,
+    /** For a locked feature: the plans that include it, cheapest first. */
+    includedIn: Object.fromEntries(
+      PLAN_FEATURES.map((feature) => [
+        feature,
+        plans
+          .filter((item) => item.features[feature])
+          .map(({ id, name }) => ({ id, name })),
+      ]),
+    ) as Record<PlanFeature, { id: PlanId; name: string }[]>,
+  };
+};
+
+/** Whether the account's plan includes the feature. One query: called on every guarded change. */
+export const planAllows = async (
+  organizationId: string,
+  feature: PlanFeature,
+) => {
+  const [row] = await db
+    .select({ isEnabled: planFeature.isEnabled })
+    .from(accountPlan)
+    .innerJoin(
+      planFeature,
+      and(
+        eq(planFeature.planId, accountPlan.planId),
+        eq(planFeature.feature, feature),
+      ),
+    )
+    .where(eq(accountPlan.organizationId, organizationId));
+  return row?.isEnabled ?? false;
+};
+
+/**
+ * Refuses, with 403 and the feature's own message, a change the account's plan
+ * does not include. Called only for setting or tightening: removing what the
+ * account set while on a richer plan is always allowed (plans-foundation.md).
+ */
+export const requireFeature = async (
+  organizationId: string,
+  feature: PlanFeature,
+) => {
+  if (!(await planAllows(organizationId, feature))) {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: `organization:plans.error.notInPlan.${feature}`,
+    });
+  }
+};
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+const record = (
+  tx: Tx,
+  change: {
+    kind: PlanChangeKind;
+    planId?: PlanId;
+    organizationId?: string;
+    before?: Record<string, unknown>;
+    after?: Record<string, unknown>;
+    changedBy: string;
+  },
+) =>
+  tx.insert(planChange).values({
+    kind: change.kind,
+    planId: change.planId ?? null,
+    organizationId: change.organizationId ?? null,
+    before: change.before ?? null,
+    after: change.after ?? null,
+    changedBy: change.changedBy,
+  });
+
+const notFound = () =>
+  new HttpException(HttpStatusCode.NOT_FOUND, { code: "error.notFound" });
+
+export interface UpdatePlanInput {
+  planId: PlanId;
+  name: string;
+  description: string;
+  features: PlanFeatures;
+  staffId: string;
+}
+
+/** Staff edit a plan's name, description and features; returns before and after for the audit log. */
+export const updatePlan = async ({
+  planId,
+  name,
+  description,
+  features,
+  staffId,
+}: UpdatePlanInput) =>
+  db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(plan)
+      .where(eq(plan.id, planId))
+      .for("update");
+    if (!current) {
+      throw notFound();
+    }
+    const currentFeatures = noFeatures();
+    for (const row of await tx
+      .select()
+      .from(planFeature)
+      .where(eq(planFeature.planId, planId))) {
+      currentFeatures[row.feature] = row.isEnabled;
+    }
+    const before = {
+      name: current.name,
+      description: current.description,
+      features: currentFeatures,
+    };
+    const after = { name, description, features };
+    await tx
+      .update(plan)
+      .set({ name, description, updatedAt: new Date(), updatedBy: staffId })
+      .where(eq(plan.id, planId));
+    await tx
+      .insert(planFeature)
+      .values(
+        PLAN_FEATURES.map((feature) => ({
+          planId,
+          feature,
+          isEnabled: features[feature],
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [planFeature.planId, planFeature.feature],
+        set: { isEnabled: sql`excluded.is_enabled` },
+      });
+    await record(tx, {
+      kind: "plan_updated",
+      planId,
+      before,
+      after,
+      changedBy: staffId,
+    });
+    return { before, after };
+  });
+
+/** Which plan new accounts start on. Existing accounts stay where they are. */
+export const setStartingPlan = async (planId: PlanId, staffId: string) =>
+  db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ id: plan.id })
+      .from(plan)
+      .where(eq(plan.isDefault, true))
+      .for("update");
+    const [target] = await tx
+      .select({ id: plan.id })
+      .from(plan)
+      .where(eq(plan.id, planId));
+    if (!target) {
+      throw notFound();
+    }
+    const before = { startingPlan: current?.id ?? null };
+    const after = { startingPlan: planId };
+    if (current?.id !== planId) {
+      // two statements: the unique index allows one default at a time
+      await tx
+        .update(plan)
+        .set({ isDefault: false })
+        .where(eq(plan.isDefault, true));
+      await tx
+        .update(plan)
+        .set({ isDefault: true, updatedAt: new Date(), updatedBy: staffId })
+        .where(eq(plan.id, planId));
+      await record(tx, {
+        kind: "default_changed",
+        planId,
+        before,
+        after,
+        changedBy: staffId,
+      });
+    }
+    return { before, after };
+  });
+
+/** Staff move an account to a plan, with a note; returns before and after for the audit log. */
+export const setAccountPlan = async ({
+  organizationId,
+  planId,
+  note,
+  staffId,
+}: {
+  organizationId: string;
+  planId: PlanId;
+  note: string;
+  staffId: string;
+}) =>
+  db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(accountPlan)
+      .where(eq(accountPlan.organizationId, organizationId))
+      .for("update");
+    const [target] = await tx
+      .select({ id: plan.id })
+      .from(plan)
+      .where(eq(plan.id, planId));
+    if (!current || !target) {
+      throw notFound();
+    }
+    const before = { planId: current.planId, note: current.note };
+    const after = { planId, note };
+    await tx
+      .update(accountPlan)
+      .set({ planId, note, updatedAt: new Date(), updatedBy: staffId })
+      .where(eq(accountPlan.organizationId, organizationId));
+    await record(tx, {
+      kind: "account_moved",
+      planId,
+      organizationId,
+      before,
+      after,
+      changedBy: staffId,
+    });
+    return { before, after };
+  });
+
+/** The history: a plan's (plan_updated, default_changed) or an account's (account_moved), newest first. */
+export const listPlanChanges = async (
+  filter: { organizationId: string } | { plans: true },
+) =>
+  db
+    .select({
+      id: planChange.id,
+      kind: planChange.kind,
+      planId: planChange.planId,
+      organizationId: planChange.organizationId,
+      before: planChange.before,
+      after: planChange.after,
+      changedBy: planChange.changedBy,
+      changedByName: user.name,
+      changedAt: planChange.changedAt,
+    })
+    .from(planChange)
+    .leftJoin(user, eq(user.id, planChange.changedBy))
+    .where(
+      "organizationId" in filter
+        ? eq(planChange.organizationId, filter.organizationId)
+        : sql`${planChange.organizationId} is null`,
+    )
+    .orderBy(desc(planChange.changedAt), desc(planChange.id))
+    .limit(200);

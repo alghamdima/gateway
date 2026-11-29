@@ -33,6 +33,8 @@ import { toast } from "@workspace/ui-web/toast";
 import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { LockedFeature } from "~/modules/plans/locked-feature";
+import { usePlan } from "~/modules/plans/use-plan";
 
 import type * as z from "zod";
 
@@ -79,6 +81,8 @@ export const DataPolicyPage = ({ organizationId }: DataPolicyPageProps) => {
     role: toMemberRole(activeMember?.role),
   });
   const queryKey = ["data-policy", organizationId];
+  const accountPlan = usePlan(organizationId);
+  const hasDataPolicy = accountPlan.allows("dataPolicy");
 
   const saved = useQuery({
     queryKey,
@@ -125,6 +129,13 @@ export const DataPolicyPage = ({ organizationId }: DataPolicyPageProps) => {
   const providers = [...new Set(endpoints.map((e) => e.provider))].sort();
   const matching = endpoints.filter((endpoint) => allows(policy, endpoint));
   const isValid = setDataPolicySchema.safeParse(policy).success;
+  // without the feature in the plan only an open policy can be saved (SPEC B3)
+  const isOpen =
+    !policy.requireZeroRetention &&
+    !policy.forbidTraining &&
+    policy.allowedRegions === null &&
+    policy.allowedProviders === null;
+  const isAllowedByPlan = hasDataPolicy || isOpen;
   const isDisabled = !canUpdate || save.isPending;
 
   return (
@@ -137,6 +148,9 @@ export const DataPolicyPage = ({ organizationId }: DataPolicyPageProps) => {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          {canUpdate && accountPlan.plan && !hasDataPolicy && (
+            <LockedFeature plan={accountPlan.plan} feature="dataPolicy" />
+          )}
           {!saved.data.isApplied && (
             <p role="alert" className="text-destructive text-sm">
               {t("organization:dataPolicy.notApplied")}
@@ -247,6 +261,7 @@ export const DataPolicyPage = ({ organizationId }: DataPolicyPageProps) => {
                 disabled={
                   save.isPending ||
                   !isValid ||
+                  !isAllowedByPlan ||
                   (draft === null && saved.data.isApplied)
                 }
                 onClick={() => save.mutate(policy)}

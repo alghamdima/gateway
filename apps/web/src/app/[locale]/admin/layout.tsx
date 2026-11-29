@@ -48,6 +48,11 @@ const menu = [
         icon: <Icons.Percent />,
       },
       {
+        title: "plans",
+        href: pathsConfig.admin.plans.index,
+        icon: <Icons.Layers />,
+      },
+      {
         title: "keySettings",
         href: pathsConfig.admin.keySettings.index,
         icon: <Icons.Key />,

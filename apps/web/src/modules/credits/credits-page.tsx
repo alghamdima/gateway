@@ -34,6 +34,7 @@ import { TopUp } from "~/modules/credits/top-up";
 import { TransferCredits } from "~/modules/credits/transfer-credits";
 import { formatMicroSar } from "~/modules/keys/money";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { PlanCard } from "~/modules/plans/plan-card";
 import { RedeemCode } from "~/modules/promo-codes/redeem-code";
 
 const PAGE_SIZE = 25;
@@ -147,6 +148,8 @@ export const CreditsPage = ({ organizationId }: CreditsPageProps) => {
           )}
         </CardContent>
       </Card>
+
+      <PlanCard organizationId={organizationId} />
 
       <CreditLots organizationId={organizationId} canRefund={canTopUp} />
 

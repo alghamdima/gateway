@@ -40,6 +40,9 @@ const pathsConfig = {
     catalogSettings: {
       index: `${ADMIN_PREFIX}/catalog-settings`,
     },
+    plans: {
+      index: `${ADMIN_PREFIX}/plans`,
+    },
     siteSettings: {
       index: `${ADMIN_PREFIX}/site-settings`,
     },

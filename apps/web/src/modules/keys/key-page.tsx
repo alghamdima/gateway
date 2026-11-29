@@ -58,6 +58,7 @@ import {
 } from "~/modules/keys/limit-fields";
 import { formatMicroSar, formatUsage, MICRO_SAR } from "~/modules/keys/money";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { usePlan } from "~/modules/plans/use-plan";
 import { workspaces } from "~/modules/workspaces/lib/api";
 
 import type { ChartConfig } from "@workspace/ui-web/chart";
@@ -374,6 +375,8 @@ const DetailsCard = ({
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: ["keys", organizationId] }),
   });
+  // a plan without key limits keeps the key's limit as it is: it is not sent (SPEC B3)
+  const allowsLimit = usePlan(organizationId).allows("keyLimits");
 
   const schema = z.object({
     name: z.string().trim().min(1).max(100),
@@ -392,7 +395,7 @@ const DetailsCard = ({
       organizationId,
       keyId: apiKey.id,
       name: values.name,
-      limit: toKeyLimit(values.limit),
+      ...(allowsLimit ? { limit: toKeyLimit(values.limit) } : {}),
     });
     toast.add({ title: t("organization:keys.edit.success"), type: "success" });
   };
@@ -465,10 +468,12 @@ const DetailsCard = ({
                   onChange={field.onChange}
                   error={form.formState.errors.limit?.limitSar?.message}
                   presets={presets}
-                  disabled={isDisabled}
+                  disabled={isDisabled || !allowsLimit}
                 />
                 <FieldDescription>
-                  {t("organization:keys.form.limit.description")}
+                  {allowsLimit
+                    ? t("organization:keys.form.limit.description")
+                    : t("organization:keys.form.limit.byPlan")}
                 </FieldDescription>
               </div>
             )}

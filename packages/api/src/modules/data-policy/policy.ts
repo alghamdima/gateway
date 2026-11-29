@@ -16,6 +16,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { getProviderCatalog } from "../admin/providers/providers";
+import { requireFeature } from "../plans/plans";
 import { accessFor, isOpen, OPEN_POLICY, satisfies } from "./eligibility";
 
 import type { ProviderCatalogEntry } from "../admin/providers/providers";
@@ -188,6 +189,11 @@ export const setDataPolicy = async (
     throw new HttpException(HttpStatusCode.NOT_FOUND, {
       code: "error.notFound",
     });
+  }
+  // restricting is in the plan (SPEC B3); an open policy can always be saved, so an
+  // account moved to a plan without it can still lift what it set
+  if (!isOpen(policy)) {
+    await requireFeature(organizationId, "dataPolicy");
   }
 
   // read first: with the gateway down, nothing is recorded that cannot be pushed

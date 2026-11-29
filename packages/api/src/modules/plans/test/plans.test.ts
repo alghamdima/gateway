@@ -1,0 +1,327 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { fakeGateway } from "../../keys/test/fake-gateway";
+
+import type { TestDatabase } from "@workspace/db/testing";
+import type postgres from "postgres";
+
+// Plans (SPEC B3, docs/platform/plans/plans-foundation.md) against real
+// Postgres: the plan every account is on, staff changes with their history,
+// and one test per feature a plan switches. Skips without DATABASE_URL.
+const adminUrl = process.env.DATABASE_URL;
+
+const ALL_ON = {
+  dataPolicy: true,
+  workspaces: true,
+  workspaceBudgets: true,
+  keyLimits: true,
+};
+const ALL_OFF = {
+  dataPolicy: false,
+  workspaces: false,
+  workspaceBudgets: false,
+  keyLimits: false,
+};
+
+/** What requireFeature throws for a feature outside the plan. */
+const refusedFor = (feature: string) => ({
+  status: 403,
+  code: `organization:plans.error.notInPlan.${feature}`,
+});
+
+describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
+  let database: TestDatabase;
+  let sql: postgres.Sql;
+  let plans: typeof import("../plans");
+  let workspaces: typeof import("../../workspaces/workspaces");
+  let keys: typeof import("../../keys/keys");
+  let policy: typeof import("../../data-policy/policy");
+  let gateway: ReturnType<typeof fakeGateway>;
+  let seq = 0;
+
+  /** An organization and its owner, as Better Auth makes them. */
+  const createOrganization = async () => {
+    const id = `org_plan_${++seq}`;
+    const userId = `${id}_owner`;
+    await sql`insert into organization (id, name, slug, created_at) values (${id}, ${id}, ${id}, now())`;
+    await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
+      values (${userId}, 'owner', ${`${userId}@example.com`}, true, now(), now())`;
+    await sql`insert into member (id, organization_id, user_id, role, created_at)
+      values (${`m_${userId}`}, ${id}, ${userId}, 'owner', now())`;
+    const owner = await workspaces.viewerIn(id, userId);
+    if (!owner) throw new Error("no owner");
+    return { id, owner };
+  };
+
+  const onPlan = async (planId: "free" | "standard") => {
+    const org = await createOrganization();
+    await plans.setAccountPlan({
+      organizationId: org.id,
+      planId,
+      note: "",
+      staffId: "staff_1",
+    });
+    return org;
+  };
+
+  beforeAll(async () => {
+    const { createTestDatabase } = await import("@workspace/db/testing");
+    database = await createTestDatabase(adminUrl ?? "");
+    process.env.DATABASE_URL = database.url;
+    sql = (await import("postgres")).default(database.url, { max: 4 });
+    plans = await import("../plans");
+    workspaces = await import("../../workspaces/workspaces");
+    keys = await import("../../keys/keys");
+    policy = await import("../../data-policy/policy");
+  });
+
+  beforeEach(() => {
+    gateway = fakeGateway();
+  });
+
+  afterAll(async () => {
+    const { db } = await import("@workspace/db/server");
+    await db.$client.end();
+    await sql.end();
+    await database.drop();
+  });
+
+  it("has the four plans, Free without the switched features, and puts a new account on Standard", async () => {
+    const list = await plans.listPlans();
+    expect(
+      list.map(({ id, isDefault, features }) => ({ id, isDefault, features })),
+    ).toEqual([
+      { id: "free", isDefault: false, features: ALL_OFF },
+      { id: "standard", isDefault: true, features: ALL_ON },
+      { id: "business", isDefault: false, features: ALL_ON },
+      { id: "enterprise", isDefault: false, features: ALL_ON },
+    ]);
+    const org = await createOrganization();
+    const current = await plans.getAccountPlan(org.id);
+    expect(current).toMatchObject({ id: "standard", features: ALL_ON });
+    expect(current.includedIn.dataPolicy.map((item) => item.id)).toEqual([
+      "standard",
+      "business",
+      "enterprise",
+    ]);
+    expect(
+      (await plans.listPlanChanges({ organizationId: org.id })).map(
+        (change) => [change.kind, change.after],
+      ),
+    ).toEqual([
+      ["account_moved", { planId: "standard", source: "new account" }],
+    ]);
+  });
+
+  it("lets staff edit a plan, choose the starting plan and move an account, each in the history", async () => {
+    const edited = await plans.updatePlan({
+      planId: "business",
+      name: "Teams",
+      description: "For teams.",
+      features: { ...ALL_ON, keyLimits: false },
+      staffId: "staff_1",
+    });
+    expect(edited.before).toMatchObject({ name: "Business", features: ALL_ON });
+    expect(edited.after).toMatchObject({ name: "Teams" });
+    expect((await plans.listPlans())[2]).toMatchObject({
+      name: "Teams",
+      features: { ...ALL_ON, keyLimits: false },
+    });
+
+    // the starting plan applies to accounts made after, not to those before
+    const before = await createOrganization();
+    await plans.setStartingPlan("free", "staff_1");
+    const after = await createOrganization();
+    expect((await plans.getAccountPlan(before.id)).id).toBe("standard");
+    expect((await plans.getAccountPlan(after.id)).id).toBe("free");
+    await plans.setStartingPlan("standard", "staff_1");
+
+    const moved = await plans.setAccountPlan({
+      organizationId: before.id,
+      planId: "enterprise",
+      note: "signed contract",
+      staffId: "staff_1",
+    });
+    expect(moved).toEqual({
+      before: { planId: "standard", note: "" },
+      after: { planId: "enterprise", note: "signed contract" },
+    });
+    const history = await plans.listPlanChanges({ plans: true });
+    expect(history.slice(0, 3).map((change) => change.kind)).toEqual([
+      "default_changed",
+      "default_changed",
+      "plan_updated",
+    ]);
+    // history is never rewritten
+    await expect(sql`delete from plan_change`).rejects.toThrow(/append-only/);
+    await plans.updatePlan({
+      planId: "business",
+      name: "Business",
+      description: "For teams that need more control.",
+      features: ALL_ON,
+      staffId: "staff_1",
+    });
+  });
+
+  it("dataPolicy: Free cannot restrict where requests go, but can always save an open policy", async () => {
+    const free = await onPlan("free");
+    await expect(
+      policy.setDataPolicy(
+        {
+          organizationId: free.id,
+          userId: free.owner.userId,
+          requireZeroRetention: true,
+          forbidTraining: false,
+          allowedRegions: null,
+          allowedProviders: null,
+        },
+        gateway.client,
+      ),
+    ).rejects.toMatchObject(refusedFor("dataPolicy"));
+    // an open policy passes the plan and goes on to the gateway
+    await expect(
+      policy.setDataPolicy(
+        {
+          organizationId: free.id,
+          userId: free.owner.userId,
+          requireZeroRetention: false,
+          forbidTraining: false,
+          allowedRegions: null,
+          allowedProviders: null,
+        },
+        gateway.client,
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it("workspaces: Free cannot make a workspace beyond Default; Standard can, and deleting always works", async () => {
+    const free = await onPlan("free");
+    await expect(
+      workspaces.createWorkspace({
+        organizationId: free.id,
+        viewer: free.owner,
+        name: "Research",
+        slug: "research",
+        description: "",
+      }),
+    ).rejects.toMatchObject(refusedFor("workspaces"));
+
+    const standard = await onPlan("standard");
+    const made = await workspaces.createWorkspace({
+      organizationId: standard.id,
+      viewer: standard.owner,
+      name: "Research",
+      slug: "research",
+      description: "",
+    });
+    // moved to Free, the workspace it made can still be deleted
+    await plans.setAccountPlan({
+      organizationId: standard.id,
+      planId: "free",
+      note: "",
+      staffId: "staff_1",
+    });
+    await workspaces.deleteWorkspace({
+      organizationId: standard.id,
+      workspaceId: made.id,
+      viewer: standard.owner,
+    });
+  });
+
+  it("workspaceBudgets: Free cannot set a budget; one set before keeps holding and can be removed", async () => {
+    const org = await onPlan("standard");
+    const workspaceId = await workspaces.defaultWorkspaceId(org.id);
+    const budget = {
+      organizationId: org.id,
+      workspaceId,
+      viewer: org.owner,
+    };
+    await workspaces.setWorkspaceBudget({
+      ...budget,
+      window: "daily",
+      limitMicroSar: 50_000,
+    });
+    await plans.setAccountPlan({
+      organizationId: org.id,
+      planId: "free",
+      note: "",
+      staffId: "staff_1",
+    });
+    await expect(
+      workspaces.setWorkspaceBudget({
+        ...budget,
+        window: "weekly",
+        limitMicroSar: 50_000,
+      }),
+    ).rejects.toMatchObject(refusedFor("workspaceBudgets"));
+    // the one set on Standard still holds: the credits plugin reads it whatever the plan
+    expect(
+      await sql`select "window" from workspace_budget where workspace_id = ${workspaceId}`,
+    ).toEqual([{ window: "daily" }]);
+    await workspaces.removeWorkspaceBudget({ ...budget, window: "daily" });
+  });
+
+  it("keyLimits: Free keys get the platform's default limit; setting one is refused, removing one is not", async () => {
+    const free = await onPlan("free");
+    await expect(
+      keys.createKey(
+        {
+          organizationId: free.id,
+          userId: free.owner.userId,
+          name: "custom",
+          limit: { limitMicroSar: 1_000_000, reset: "daily" },
+        },
+        gateway.client,
+      ),
+    ).rejects.toMatchObject(refusedFor("keyLimits"));
+    await expect(
+      keys.createKey(
+        {
+          organizationId: free.id,
+          userId: free.owner.userId,
+          name: "none",
+          limit: null,
+        },
+        gateway.client,
+      ),
+    ).rejects.toMatchObject(refusedFor("keyLimits"));
+
+    await sql`update key_settings set default_limit_micro_sar = 2000000, default_limit_reset = 'monthly'`;
+    const { apiKey } = await keys.createKey(
+      { organizationId: free.id, userId: free.owner.userId, name: "default" },
+      gateway.client,
+    );
+    expect(apiKey).toMatchObject({
+      limitMicroSar: 2_000_000,
+      limitReset: "monthly",
+    });
+    await expect(
+      keys.updateKey(
+        free.id,
+        apiKey.id,
+        { limit: { limitMicroSar: 5_000_000, reset: "daily" } },
+        gateway.client,
+      ),
+    ).rejects.toMatchObject(refusedFor("keyLimits"));
+    expect(
+      await keys.updateKey(free.id, apiKey.id, { limit: null }, gateway.client),
+    ).toMatchObject({ limitMicroSar: null });
+    await sql`update key_settings set default_limit_micro_sar = null, default_limit_reset = null`;
+
+    // on Standard the same key may have its own limit
+    await plans.setAccountPlan({
+      organizationId: free.id,
+      planId: "standard",
+      note: "",
+      staffId: "staff_1",
+    });
+    expect(
+      await keys.updateKey(
+        free.id,
+        apiKey.id,
+        { limit: { limitMicroSar: 5_000_000, reset: "daily" } },
+        gateway.client,
+      ),
+    ).toMatchObject({ limitMicroSar: 5_000_000 });
+  });
+});
