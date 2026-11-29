@@ -91,6 +91,8 @@ export const updateCatalogModelSchema = z.object({
   priceUnit: z.enum(CATALOG_PRICE_UNITS),
   /** Offered free (SPEC C3): free only while its price is also 0. Left out: unchanged. */
   isFree: z.boolean().optional(),
+  /** Let the modalities follow the providers again (the ones sent are then ignored). */
+  modalitiesFromProvider: z.boolean().optional(),
 });
 
 export type UpdateCatalogModelInput = z.infer<typeof updateCatalogModelSchema>;

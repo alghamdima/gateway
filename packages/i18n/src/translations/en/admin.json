@@ -1106,7 +1106,10 @@
           "released": "Released on",
           "priceUnit": "Price unit",
           "isFree": "Offered free",
-          "isFreeHelp": "Only a model its provider offers free (price 0 in the provider's list), as OpenRouter's free models. Served at no charge within each account's free daily limit, once its price here is 0 too. The mark comes off by itself if the provider starts charging."
+          "isFreeHelp": "Only a model its provider offers free (price 0 in the provider's list), as OpenRouter's free models. Served at no charge within each account's free daily limit, once its price here is 0 too. The mark comes off by itself if the provider starts charging.",
+          "modalitiesFromProvider": "Filled in from what the providers say about this model, and kept up to date. Change them only if the providers are wrong.",
+          "modalitiesByStaff": "Set by hand: no longer updated from the providers.",
+          "followProvider": "Use the providers' again"
         },
         "history": {
           "title": "History",

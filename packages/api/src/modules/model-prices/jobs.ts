@@ -1,5 +1,8 @@
 import { unmarkModelsNoLongerFree } from "../catalog/free";
-import { syncDraftsFromGateway } from "../catalog/models";
+import {
+  syncDraftsFromGateway,
+  syncModalitiesFromGateway,
+} from "../catalog/models";
 import { withGateway } from "./gateway";
 import { syncModelPrices } from "./push";
 import { syncSuggestions } from "./suggestions";
@@ -17,8 +20,11 @@ import { syncSuggestions } from "./suggestions";
 export const runModelPricesJob = () =>
   withGateway(async (gateway) => {
     const prices = await syncModelPrices(gateway);
-    const drafts = await syncDraftsFromGateway(await gateway.listModels());
-    return { ...prices, drafts };
+    const listed = await gateway.listModels();
+    const drafts = await syncDraftsFromGateway(listed);
+    // modalities follow what the providers say, unless staff set them (owner, 2026-11-29)
+    const modalities = await syncModalitiesFromGateway(listed);
+    return { ...prices, drafts, modalities };
   });
 
 /**

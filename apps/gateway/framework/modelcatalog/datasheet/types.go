@@ -71,11 +71,17 @@ func (p *Entry) UnmarshalJSON(data []byte) error {
 			Medium *float64 `json:"search_context_size_medium"`
 			High   *float64 `json:"search_context_size_high"`
 		} `json:"search_context_cost_per_query,omitempty"`
+		capabilityFlags
 	}
 	if err := sonic.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 	*p = Entry(raw.entryAlias)
+	// Most rows say what the model takes in and gives out only through their
+	// mode and supports_* flags; the model list and the catalog read it here.
+	if p.Architecture == nil {
+		p.Architecture = deriveArchitecture(p.Mode, raw.capabilityFlags)
+	}
 
 	// search_context_cost_per_query arrives as a tiered object — all three values are
 	// equal for non-Perplexity providers; we prefer medium, then low, then high.

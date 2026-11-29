@@ -327,6 +327,12 @@ export const catalogModel = pgTable(
      * a model away.
      */
     isFree: boolean().notNull().default(false),
+    /**
+     * Staff set the modalities by hand. Until then they follow what the
+     * providers that serve the model say (the gateway's datasheet), kept up to
+     * date by the catalog sync (owner, 2026-11-29).
+     */
+    modalitiesByStaff: boolean().notNull().default(false),
     createdAt: at().notNull().defaultNow(),
     updatedAt: at().notNull().defaultNow(),
     /** Who last changed it; null: the catalog sync made it. */

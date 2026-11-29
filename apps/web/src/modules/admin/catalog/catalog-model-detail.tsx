@@ -325,6 +325,39 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
               ))}
             </div>
           </fieldset>
+          {/* modalities follow the providers unless staff set them (owner, 2026-11-29) */}
+          <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
+            {data.modalitiesByStaff
+              ? t("admin:catalog.models.detail.record.modalitiesByStaff")
+              : t("admin:catalog.models.detail.record.modalitiesFromProvider")}
+            {canEdit && data.modalitiesByStaff && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isBusy}
+                onClick={() => {
+                  setDraft({
+                    ...draft,
+                    inputModalities: undefined,
+                    outputModalities: undefined,
+                  });
+                  save.mutate({
+                    id,
+                    name,
+                    description,
+                    inputModalities,
+                    outputModalities,
+                    releasedOn: releasedOn || null,
+                    priceUnit,
+                    isFree,
+                    modalitiesFromProvider: true,
+                  });
+                }}
+              >
+                {t("admin:catalog.models.detail.record.followProvider")}
+              </Button>
+            )}
+          </div>
           <div className="grid gap-4 @md:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="catalog-model-released">

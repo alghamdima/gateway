@@ -63,6 +63,7 @@ const columns = {
   releasedOn: catalogModel.releasedOn,
   priceUnit: catalogModel.priceUnit,
   isFree: catalogModel.isFree,
+  modalitiesByStaff: catalogModel.modalitiesByStaff,
   status: catalogModel.status,
   updatedAt: catalogModel.updatedAt,
 };
@@ -179,9 +180,20 @@ const changeModel = async (
     if (!current) {
       throw notFound();
     }
+    // modalities staff change by hand stop following the providers (owner, 2026-11-29)
+    const isTouched =
+      (change.inputModalities !== undefined &&
+        !sameSet(change.inputModalities, current.inputModalities)) ||
+      (change.outputModalities !== undefined &&
+        !sameSet(change.outputModalities, current.outputModalities));
     const [model] = await tx
       .update(catalogModel)
-      .set({ ...change, updatedAt: new Date(), updatedBy: staffId })
+      .set({
+        ...change,
+        ...(isTouched ? { modalitiesByStaff: true } : {}),
+        updatedAt: new Date(),
+        updatedBy: staffId,
+      })
       .where(eq(catalogModel.id, id))
       .returning(columns);
     if (!model) {
@@ -199,11 +211,14 @@ export const updateCatalogModel = async ({
   id,
   staffId,
   gateway,
+  modalitiesFromProvider,
   ...fields
 }: CatalogModelFields & {
   id: string;
   staffId: string;
   gateway?: GatewayClient;
+  /** Let the modalities follow the providers again, from now on. */
+  modalitiesFromProvider?: boolean;
 }) => {
   // a model is free only when its provider offers it free (owner, 2026-11-29, as OpenRouter)
   if (fields.isFree) {
@@ -221,7 +236,126 @@ export const updateCatalogModel = async ({
       });
     }
   }
+  if (modalitiesFromProvider) {
+    const {
+      inputModalities: _input,
+      outputModalities: _output,
+      ...rest
+    } = fields;
+    await db
+      .update(catalogModel)
+      .set({ modalitiesByStaff: false })
+      .where(eq(catalogModel.id, id));
+    const changed = await changeModel(id, staffId, rest);
+    await syncModalitiesFromGateway(
+      await (gateway ?? getGateway()).listModels(),
+      [id],
+    );
+    return changed;
+  }
   return changeModel(id, staffId, fields);
+};
+
+const sameSet = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value) => b.includes(value));
+
+/**
+ * Keeps each model's modalities as its providers say (the gateway's
+ * datasheet, every provider that serves it together), unless staff set them by
+ * hand. Run by the catalog sync every minute; a change is recorded as the
+ * sync's. A provider that says nothing leaves the record as it is.
+ */
+export const syncModalitiesFromGateway = async (
+  listed: GatewayModel[],
+  only?: string[],
+) => {
+  const byPair = new Map(
+    listed
+      .filter((model) => model.architecture?.input_modalities?.length)
+      .map((model) => [
+        `${model.provider}\u0000${model.name.toLowerCase()}`,
+        model,
+      ]),
+  );
+  if (byPair.size === 0) return { updated: 0 };
+  const rows = await db
+    .select({
+      id: catalogModel.id,
+      inputModalities: catalogModel.inputModalities,
+      outputModalities: catalogModel.outputModalities,
+      provider: catalogModelEndpoint.provider,
+      providerModel: catalogModelEndpoint.providerModel,
+    })
+    .from(catalogModel)
+    .innerJoin(
+      catalogModelEndpoint,
+      eq(catalogModelEndpoint.modelId, catalogModel.id),
+    )
+    .where(
+      and(
+        eq(catalogModel.modalitiesByStaff, false),
+        only ? inArray(catalogModel.id, only) : undefined,
+      ),
+    );
+  const wanted = new Map<
+    string,
+    { current: (typeof rows)[number]; input: Set<string>; output: Set<string> }
+  >();
+  for (const row of rows) {
+    const model = byPair.get(
+      `${row.provider}\u0000${row.providerModel.toLowerCase()}`,
+    );
+    if (!model) continue;
+    const entry = wanted.get(row.id) ?? {
+      current: row,
+      input: new Set<string>(),
+      output: new Set<string>(),
+    };
+    for (const value of model.architecture?.input_modalities ?? [])
+      entry.input.add(value);
+    for (const value of model.architecture?.output_modalities ?? [])
+      entry.output.add(value);
+    wanted.set(row.id, entry);
+  }
+  let updated = 0;
+  for (const [id, { current, input, output }] of wanted) {
+    const inputModalities = knownModalities(CATALOG_INPUT_MODALITIES, [
+      ...input,
+    ]);
+    const outputModalities = knownModalities(CATALOG_OUTPUT_MODALITIES, [
+      ...output,
+    ]);
+    if (
+      sameSet(inputModalities, current.inputModalities) &&
+      sameSet(outputModalities, current.outputModalities)
+    ) {
+      continue;
+    }
+    await db.transaction(async (tx) => {
+      const [changed] = await tx
+        .update(catalogModel)
+        .set({ inputModalities, outputModalities, updatedAt: new Date() })
+        .where(
+          and(
+            eq(catalogModel.id, id),
+            eq(catalogModel.modalitiesByStaff, false),
+          ),
+        )
+        .returning({ id: catalogModel.id });
+      if (!changed) return;
+      await tx.insert(catalogModelChange).values({
+        modelId: id,
+        before: {
+          inputModalities: current.inputModalities,
+          outputModalities: current.outputModalities,
+        },
+        after: { inputModalities, outputModalities },
+        changedBy: null,
+      });
+      updated++;
+    });
+  }
+  return { updated };
 };
 
 /**
@@ -507,10 +641,9 @@ const knownModalities = <T extends string>(
   values: readonly T[],
   given: string[] | undefined,
 ): T[] => {
-  const known = (given ?? []).filter((value): value is T =>
-    values.includes(value as T),
-  );
-  return known.length ? [...new Set(known)] : (["text"] as T[]);
+  // in the catalog's own order, each once
+  const known = values.filter((value) => (given ?? []).includes(value));
+  return known.length ? known : (["text"] as T[]);
 };
 
 /**

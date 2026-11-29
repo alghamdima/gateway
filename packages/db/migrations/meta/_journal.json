@@ -463,6 +463,13 @@
       "when": 1795972138952,
       "tag": "0065_catalog_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795974962364,
+      "tag": "0066_modalities_by_staff",
+      "breakpoints": true
     }
   ]
 }

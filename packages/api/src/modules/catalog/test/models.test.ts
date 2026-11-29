@@ -13,6 +13,27 @@ const listed = (
   more: Partial<GatewayModel> = {},
 ): GatewayModel => ({ name, provider: "openai", ...more });
 
+/** The gateway listing one model at two providers, with the modalities each says. */
+const listedEyes = (acmeInput: string[]) =>
+  [
+    {
+      name: "eyes",
+      provider: "acme",
+      architecture: {
+        input_modalities: acmeInput,
+        output_modalities: ["text"],
+      },
+    },
+    {
+      name: "eyes",
+      provider: "other",
+      architecture: {
+        input_modalities: ["text", "audio"],
+        output_modalities: ["text"],
+      },
+    },
+  ] as GatewayModel[];
+
 describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
@@ -324,5 +345,68 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
     const [after] =
       await sql`select is_free from catalog_model where id = 'acme/gift'`;
     expect(after?.is_free).toBe(false);
+  });
+
+  it("keeps modalities as the providers say, unless staff set them by hand", async () => {
+    await sql`insert into catalog_model (id, name, status) values ('acme/eyes', 'Eyes', 'published')`;
+    await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values
+      ('acme/eyes', 'acme', 'eyes'), ('acme/eyes', 'other', 'eyes')`;
+
+    // every provider that serves it together, in the catalog's order
+    expect(
+      await catalog.syncModalitiesFromGateway(listedEyes(["text", "image"])),
+    ).toEqual({ updated: 1 });
+    const [synced] =
+      await sql`select input_modalities, modalities_by_staff from catalog_model where id = 'acme/eyes'`;
+    expect(synced).toEqual({
+      input_modalities: ["text", "image", "audio"],
+      modalities_by_staff: false,
+    });
+    expect(
+      await catalog.syncModalitiesFromGateway(listedEyes(["text", "image"])),
+    ).toEqual({ updated: 0 });
+
+    // staff set them by hand: the sync leaves them
+    const fields = {
+      name: "Eyes",
+      description: "",
+      outputModalities: ["text" as const],
+      releasedOn: null,
+      priceUnit: "tokens" as const,
+    };
+    await catalog.updateCatalogModel({
+      id: "acme/eyes",
+      ...fields,
+      inputModalities: ["text"],
+      staffId: "staff",
+    });
+    await catalog.syncModalitiesFromGateway(
+      listedEyes(["text", "image", "video"]),
+    );
+    const [kept] =
+      await sql`select input_modalities, modalities_by_staff from catalog_model where id = 'acme/eyes'`;
+    expect(kept).toEqual({
+      input_modalities: ["text"],
+      modalities_by_staff: true,
+    });
+
+    // and hand them back to the providers
+    const gateway = {
+      listModels: async () => listedEyes(["text", "video"]),
+    } as unknown as import("@workspace/gateway-client/server").GatewayClient;
+    await catalog.updateCatalogModel({
+      id: "acme/eyes",
+      ...fields,
+      inputModalities: ["text"],
+      modalitiesFromProvider: true,
+      staffId: "staff",
+      gateway,
+    });
+    const [back] =
+      await sql`select input_modalities, modalities_by_staff from catalog_model where id = 'acme/eyes'`;
+    expect(back).toEqual({
+      input_modalities: ["text", "audio", "video"],
+      modalities_by_staff: false,
+    });
   });
 });
