@@ -13,7 +13,8 @@
         "credits": {
           "title": "Add credits",
           "description": "Requests are paid from a prepaid balance. Nothing is charged until you add one.",
-          "action": "Open credits"
+          "action": "Open credits",
+          "askAdmin": "Requests are paid from the organization's prepaid credit, which its owner and admins add. Ask them if it runs out."
         },
         "key": {
           "title": "Create an API key",

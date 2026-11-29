@@ -14,13 +14,18 @@ import { TurboLink } from "~/modules/common/turbo-link";
 interface GettingStartedProps {
   /** The organization's slug, for the links. */
   readonly organization: string;
+  /** A member does not see credits (SPEC B2): their first step is to ask for some. */
+  readonly canSeeCredits: boolean;
 }
 
 /**
  * The organization's home: the three steps to a first API call, and where the
  * data policy is. Links only; each page shows its own live data.
  */
-export const GettingStarted = async ({ organization }: GettingStartedProps) => {
+export const GettingStarted = async ({
+  organization,
+  canSeeCredits,
+}: GettingStartedProps) => {
   const { t } = await getTranslation({ ns: "dashboard" });
   const paths = pathsConfig.dashboard.organization(organization);
 
@@ -53,14 +58,21 @@ export const GettingStarted = async ({ organization }: GettingStartedProps) => {
               </CardHeader>
               <CardContent className="flex flex-col items-start gap-4">
                 <p className="text-muted-foreground text-sm text-pretty">
-                  {t(`organization.home.steps.${step.id}.description`)}
+                  {step.id === "credits" && !canSeeCredits
+                    ? t("organization.home.steps.credits.askAdmin")
+                    : t(`organization.home.steps.${step.id}.description`)}
                 </p>
-                <TurboLink
-                  href={step.href}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  {t(`organization.home.steps.${step.id}.action`)}
-                </TurboLink>
+                {(step.id !== "credits" || canSeeCredits) && (
+                  <TurboLink
+                    href={step.href}
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    {t(`organization.home.steps.${step.id}.action`)}
+                  </TurboLink>
+                )}
               </CardContent>
             </Card>
           </li>

@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 
 import { getOrganization } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
+import { canSeeCredits } from "~/modules/credits/can-see-credits";
+import { CreditsNotYours } from "~/modules/credits/credits-not-yours";
 import { CreditsPage } from "~/modules/credits/credits-page";
 
 export const generateMetadata = getMetadata({
@@ -19,6 +21,11 @@ export default async function Page({
 
   if (!activeOrganization) {
     return notFound();
+  }
+
+  // a member does not see credits (SPEC B2): say so rather than fail to load
+  if (!(await canSeeCredits(activeOrganization.id))) {
+    return <CreditsNotYours />;
   }
 
   return <CreditsPage organizationId={activeOrganization.id} />;

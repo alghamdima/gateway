@@ -417,6 +417,8 @@ export type Permissions = NonNullable<
 >;
 
 export * from "./hooks";
+/** Whether an error is one Better Auth threw, with its status (statusCode). */
+export { isAPIError };
 export * from "./lib/server";
 export * from "./lib/audit";
 export * from "./lib/personal";

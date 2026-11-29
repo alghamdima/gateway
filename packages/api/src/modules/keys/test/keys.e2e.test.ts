@@ -879,9 +879,18 @@ describe.skipIf(!adminUrl || !binary)(
       });
       expect((await chat(survivor)).status).toBe(200);
       await settled("org_e2e");
+      const [{ gateway_team_id: teamId = "" } = {}] =
+        await sql`select gateway_team_id from workspace where organization_id = 'org_e2e' and is_default`;
+      expect(teamId).not.toBe("");
       await removeOrganizationFromGateway("org_e2e");
       await sql`delete from organization where id = 'org_e2e'`;
       expect((await chat(survivor)).status).toBe(401);
+      // its workspace's team goes too: deleting the customer would only detach it
+      const team = await fetch(
+        `${gatewayUrl}/api/governance/teams/${encodeURIComponent(String(teamId))}`,
+        { headers: { Authorization: adminAuthorization } },
+      );
+      expect(team.status).toBe(404);
     }, 60_000);
   },
 );

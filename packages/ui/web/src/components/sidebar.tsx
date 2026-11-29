@@ -170,7 +170,12 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offExamples" | "icon" | "none";
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+  const { state, openMobile, setOpenMobile } = useSidebar();
+  // read here, not from the provider: a sidebar that streams in after the
+  // provider has hydrated must hydrate as the server rendered it (desktop,
+  // hidden below md by CSS) and switch to the sheet after, or React rebuilds
+  // the whole page (error 418) on every phone
+  const isMobile = useBreakpoint("md", "max");
 
   if (collapsible === "none") {
     return (

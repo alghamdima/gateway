@@ -516,6 +516,10 @@
         "memberTenure": "You joined this organization recently. It can receive your credit from {{when}}.",
         "cooldown": "This organization has just received a transfer. It can receive the next from {{when}}."
       }
+    },
+    "notYours": {
+      "title": "Credits are managed by the owner and admins",
+      "description": "Your requests are paid from this organization's credit. Ask an owner or admin to add more, or to see the balance."
     }
   },
   "dataPolicy": {

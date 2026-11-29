@@ -31,6 +31,9 @@ export default defineEnv({
     NEXT_PUBLIC_AUTH_MAGIC_LINK: castStringToBool.optional().default(false),
     NEXT_PUBLIC_AUTH_EMAIL_OTP: castStringToBool.optional().default(false),
     NEXT_PUBLIC_AUTH_PASSKEY: castStringToBool.optional().default(true),
+    // the sign-in providers whose keys are set on the server, comma-separated
+    // (apple, google, github); none by default, so no button leads nowhere
+    NEXT_PUBLIC_AUTH_OAUTH_PROVIDERS: z.string().optional().default(""),
     // the server refuses anonymous sign-in whatever this says (packages/auth/src/server.ts)
     NEXT_PUBLIC_AUTH_ANONYMOUS: castStringToBool.optional().default(false),
     NEXT_PUBLIC_GOOGLE_ONE_TAP_CLIENT_ID: z.string().optional().default(""),
@@ -68,6 +71,8 @@ export default defineEnv({
     NEXT_PUBLIC_AUTH_MAGIC_LINK: process.env.NEXT_PUBLIC_AUTH_MAGIC_LINK,
     NEXT_PUBLIC_AUTH_EMAIL_OTP: process.env.NEXT_PUBLIC_AUTH_EMAIL_OTP,
     NEXT_PUBLIC_AUTH_PASSKEY: process.env.NEXT_PUBLIC_AUTH_PASSKEY,
+    NEXT_PUBLIC_AUTH_OAUTH_PROVIDERS:
+      process.env.NEXT_PUBLIC_AUTH_OAUTH_PROVIDERS,
     NEXT_PUBLIC_AUTH_ANONYMOUS: process.env.NEXT_PUBLIC_AUTH_ANONYMOUS,
     NEXT_PUBLIC_GOOGLE_ONE_TAP_CLIENT_ID:
       process.env.NEXT_PUBLIC_GOOGLE_ONE_TAP_CLIENT_ID,

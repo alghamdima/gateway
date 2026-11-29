@@ -19,6 +19,11 @@ export const proxy = (request: NextRequest) =>
   });
 
 export const config = {
-  matcher: "/((?!api|static|.*\\..*|_next).*)",
+  // every page, but not the API, Next's own files or a file by its extension
+  // (icons, images, robots.txt, the sitemap and manifest). Only real file
+  // extensions are left out: a page whose path has a dot, as most model ids
+  // do (/models/openai/gpt-4.1), still needs its locale.
+  matcher:
+    "/((?!api|static|_next|.*\\.(?:ico|png|jpe?g|gif|svg|webp|avif|txt|xml|webmanifest|json|js|css|map|woff2?|ttf|otf|pdf|mp4|webm)$).*)",
   unstable_allowDynamic: ["**/node_modules/lodash*/**/*.js"],
 };

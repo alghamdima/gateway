@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { TestDatabase } from "@workspace/db/testing";
 import type {
@@ -11,6 +11,23 @@ import type postgres from "postgres";
 const adminUrl = process.env.DATABASE_URL;
 
 const SAR = 1_000_000;
+
+// the gateway as configured on this machine, unless a test switches it off:
+// whether .env.local names one must not decide what a test sees
+const gatewayState = vi.hoisted(() => ({ isConfigured: true }));
+vi.mock("@workspace/gateway-client/server", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@workspace/gateway-client/server")>();
+  return {
+    ...actual,
+    getGateway: () => {
+      if (!gatewayState.isConfigured) {
+        throw new actual.GatewayNotConfiguredError();
+      }
+      return actual.getGateway();
+    },
+  };
+});
 
 /** A gateway that only knows its model catalog. */
 const gatewayWith = (models: GatewayModel[]): GatewayClient => ({
@@ -659,8 +676,13 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
 
     it("is public, and answers 503 in OpenRouter's shape when the gateway is not reachable", async () => {
       models.clearModelCache();
-      // no GATEWAY_URL in tests: the gateway is not configured
-      const response = await get("/models");
+      gatewayState.isConfigured = false;
+      let response: Response;
+      try {
+        response = await get("/models");
+      } finally {
+        gatewayState.isConfigured = true;
+      }
       expect(response.status).toBe(503);
       expect(response.headers.get("retry-after")).toBe("5");
       expect(await response.json()).toEqual({
