@@ -191,3 +191,10 @@ func TestMemberBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 		}
 	})
 }
+
+func TestKeyStoppingRefusal_IsTheGatewaysDisabledKey(t *testing.T) {
+	sc := keyStoppingRefusal()
+	if *sc.Error.StatusCode != 401 || sc.Error.Error.Refusal.LimitSource != "key" || sc.Error.Error.Refusal.Reason != "key_disabled" {
+		t.Fatalf("refusal %d %+v", *sc.Error.StatusCode, sc.Error.Error.Refusal)
+	}
+}

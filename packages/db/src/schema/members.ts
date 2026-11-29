@@ -35,7 +35,8 @@ export const MAX_MEMBER_BUDGET_MICRO_SAR = 4_000_000_000_000;
 
 /**
  * At most one per window for a member of an organization, and every one must
- * hold. Removed when the member leaves (a trigger on `member`), with the
+ * hold. Kept when the member leaves (their keys are disabled then, migration
+ * 0059), so a key an admin enables again is still capped; removed with the
  * organization or with the user.
  */
 export const memberBudget = pgTable(
@@ -81,7 +82,7 @@ export type MemberBudgetChangeKind =
 /**
  * Who set or removed a member's budget, with before and after. Append-only: a
  * trigger rejects UPDATE and DELETE. No foreign keys, so the history stays
- * after the member leaves.
+ * with the organization whatever happens to the member.
  */
 export const memberBudgetChange = pgTable(
   "member_budget_change",
@@ -92,7 +93,7 @@ export const memberBudgetChange = pgTable(
     kind: text().$type<MemberBudgetChangeKind>().notNull(),
     before: jsonb().$type<Record<string, unknown>>(),
     after: jsonb().$type<Record<string, unknown>>(),
-    /** Null: the database made the change (the member left). */
+    /** Null: the database made the change (a member who left, before migration 0059). */
     changedBy: text(),
     changedAt: at().notNull().defaultNow(),
   },

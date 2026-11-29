@@ -329,9 +329,10 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
     });
   });
 
-  it("removes a member's budgets when they leave, keeps the history, and keeps their charges theirs", async () => {
+  it("disables the keys of a member who leaves, once, keeps their budgets and history, and keeps their charges theirs", async () => {
     const org = await createOrganization();
     await key(org.id, org.member.userId, "vk_l_1");
+    await key(org.id, org.admin.userId, "vk_l_admin");
     await charge(org.id, "vk_l_1", 2 * SAR, org.member.userId);
     await members.setMemberBudget({
       organizationId: org.id,
@@ -341,21 +342,62 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
       viewer: org.owner,
     });
 
+    // leaving, removed or by their own hand, deletes the member row
     await sql`delete from member where organization_id = ${org.id} and user_id = ${org.member.userId}`;
 
+    const marked =
+      await sql`select id from api_key where organization_id = ${org.id} and stop_requested_at is not null`;
+    expect(marked.map((row) => row.id)).toEqual(["vk_l_1"]);
+    // the budget stays, so a key enabled again is still capped
     expect(
       await sql`select 1 from member_budget where organization_id = ${org.id} and user_id = ${org.member.userId}`,
-    ).toHaveLength(0);
-    const [left] = await sql`
-      select kind, before, changed_by from member_budget_change
-       where organization_id = ${org.id} and user_id = ${org.member.userId} order by changed_at desc limit 1`;
-    expect(left).toEqual({
-      kind: "budget_removed",
-      before: { window: "weekly", limitMicroSar: 9 * SAR },
-      changed_by: null,
+    ).toHaveLength(1);
+
+    // the job disables it in the gateway first, then here, and clears the mark
+    const gateway = fakeGateway();
+    const disabledInGateway: string[] = [];
+    const client = {
+      ...gateway.client,
+      updateVirtualKey: async (id: string, input: { isActive?: boolean }) => {
+        if (input.isActive === false) disabledInGateway.push(id);
+        return gateway.client.updateVirtualKey(id, input);
+      },
+    };
+    const { disableKeysOfLeavers } = await import("../../keys/leavers");
+    expect(await disableKeysOfLeavers(client)).toEqual({
+      disabled: 1,
+      failed: 0,
     });
+    expect(disabledInGateway).toEqual(["vk_l_1"]);
+    const [after] =
+      await sql`select disabled_at is not null as disabled, stop_requested_at from api_key where id = 'vk_l_1'`;
+    expect(after).toEqual({ disabled: true, stop_requested_at: null });
+
+    // an admin enables it again: the next run leaves it enabled
+    await sql`update api_key set disabled_at = null where id = 'vk_l_1'`;
+    expect(await disableKeysOfLeavers(client)).toEqual({
+      disabled: 0,
+      failed: 0,
+    });
+
+    // a gateway failure leaves the mark for the next run
+    await sql`update api_key set stop_requested_at = now() where id = 'vk_l_admin'`;
+    const failing = {
+      ...client,
+      updateVirtualKey: async () => {
+        throw new Error("gateway down");
+      },
+    };
+    expect(await disableKeysOfLeavers(failing)).toEqual({
+      disabled: 0,
+      failed: 1,
+    });
+    expect(
+      await sql`select 1 from api_key where id = 'vk_l_admin' and stop_requested_at is not null and disabled_at is null`,
+    ).toHaveLength(1);
+
     await expect(
-      sql`update member_budget_change set kind = 'budget_set' where organization_id = ${org.id}`,
+      sql`update member_budget_change set kind = 'budget_removed' where organization_id = ${org.id}`,
     ).rejects.toThrow(/append-only/);
     const [kept] = await sql<{ spend: number }[]>`
       select -sum(amount)::int as spend from credit_ledger_entry where member_user_id = ${org.member.userId}`;

@@ -45,6 +45,9 @@ const (
 	// MemberBudgetReached means a budget of the member who made the key, for its current
 	// window, does not cover it (docs/platform/plans/members.md).
 	MemberBudgetReached
+	// KeyStopping means the member who made the key left the organization and the key is being
+	// disabled (migration 0059): refused as a disabled key until the gateway refuses it itself.
+	KeyStopping
 )
 
 // reserveSQL raises held only if the spendable balance covers the amount, and records
@@ -67,8 +70,51 @@ RETURNING id`
 
 // keyLimitSQL reads the limit the control plane stored for a virtual key, the workspace the key
 // is in and the member who made it (the member its requests are attributed to, SPEC C2). No
-// row: the key was not made by the control plane, and only the balance applies.
-const keyLimitSQL = `SELECT limit_micro_sar, limit_reset, workspace_id, created_by FROM api_key WHERE virtual_key_id = $1`
+// row: the key was not made by the control plane, and only the balance applies. stopping is true
+// while the key of a member who left waits to be disabled. The budgets of the key's workspace and
+// of its member come in the same round trip, so a hold with none pays one read for all of them;
+// a hold that must check them reads them again under their locks.
+const keyLimitSQL = `
+SELECT k.limit_micro_sar, k.limit_reset, k.workspace_id, k.created_by, k.stop_requested_at IS NOT NULL,
+       ARRAY(SELECT "window" FROM workspace_budget WHERE workspace_id = k.workspace_id ORDER BY "window"),
+       ARRAY(SELECT limit_micro_sar FROM workspace_budget WHERE workspace_id = k.workspace_id ORDER BY "window"),
+       ARRAY(SELECT "window" FROM member_budget WHERE organization_id = k.organization_id AND user_id = k.created_by ORDER BY "window"),
+       ARRAY(SELECT limit_micro_sar FROM member_budget WHERE organization_id = k.organization_id AND user_id = k.created_by ORDER BY "window")
+  FROM api_key k WHERE k.virtual_key_id = $1`
+
+// keyRow is what keyLimitSQL reads of a key.
+type keyRow struct {
+	limit                     *int64
+	reset, workspace, creator *string
+	stopping                  bool
+	workspaceBudgets          []windowBudget
+	memberBudgets             []windowBudget
+}
+
+func (s *Store) readKey(ctx context.Context, virtualKeyID string) (keyRow, bool, error) {
+	var row keyRow
+	var workspaceWindows, memberWindows []string
+	var workspaceLimits, memberLimits []int64
+	err := s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&row.limit, &row.reset, &row.workspace, &row.creator,
+		&row.stopping, &workspaceWindows, &workspaceLimits, &memberWindows, &memberLimits)
+	if err == pgx.ErrNoRows {
+		return row, false, nil
+	}
+	if err != nil {
+		return row, false, fmt.Errorf("credits: read key limit: %w", err)
+	}
+	row.workspaceBudgets = zipBudgets(workspaceWindows, workspaceLimits)
+	row.memberBudgets = zipBudgets(memberWindows, memberLimits)
+	return row, true, nil
+}
+
+func zipBudgets(windows []string, limits []int64) []windowBudget {
+	budgets := make([]windowBudget, 0, len(windows))
+	for i := range min(len(windows), len(limits)) {
+		budgets = append(budgets, windowBudget{window: windows[i], limit: limits[i]})
+	}
+	return budgets
+}
 
 // workspaceBudgetsSQL reads the budgets of a workspace, at most one per window.
 const workspaceBudgetsSQL = `SELECT "window", limit_micro_sar FROM workspace_budget WHERE workspace_id = $1`
@@ -191,30 +237,25 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 		return s.hold(ctx, s.pool, id, organizationID, "", "", "", amount, fx, ttl)
 	}
 
-	var limit *int64
-	var reset, workspace, creator *string
-	err := s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&limit, &reset, &workspace, &creator)
-	if err != nil && err != pgx.ErrNoRows {
-		return "", InsufficientCredits, fmt.Errorf("credits: read key limit: %w", err)
+	key, _, err := s.readKey(ctx, virtualKeyID)
+	if err != nil {
+		return "", InsufficientCredits, err
 	}
+	if key.stopping {
+		return "", KeyStopping, nil
+	}
+	limit, reset := key.limit, key.reset
 	workspaceID := ""
-	if workspace != nil {
-		workspaceID = *workspace
+	if key.workspace != nil {
+		workspaceID = *key.workspace
 	}
 	memberID := ""
-	if creator != nil {
-		memberID = *creator
+	if key.creator != nil {
+		memberID = *key.creator
 	}
-	budgets, err := s.workspaceBudgets(ctx, s.pool, workspaceID)
-	if err != nil {
-		return "", InsufficientCredits, err
-	}
-	memberBudgets, err := s.memberBudgets(ctx, s.pool, organizationID, memberID)
-	if err != nil {
-		return "", InsufficientCredits, err
-	}
+	budgets, memberBudgets := key.workspaceBudgets, key.memberBudgets
 	if limit == nil && len(budgets) == 0 && len(memberBudgets) == 0 {
-		// no limit and no budget: the common case pays nothing more than the balance check
+		// no limit and no budget: the common case pays one read of the key and the balance check
 		return s.hold(ctx, s.pool, id, organizationID, virtualKeyID, workspaceID, memberID, amount, fx, ttl)
 	}
 
@@ -331,11 +372,12 @@ func (s *Store) Shortfall(ctx context.Context, organizationID, virtualKeyID stri
 	if virtualKeyID == "" {
 		return out, nil
 	}
-	var reset, workspace, creator *string
-	err = s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&out.KeyLimit, &reset, &workspace, &creator)
-	if err != nil && err != pgx.ErrNoRows {
-		return out, fmt.Errorf("credits: read key limit: %w", err)
+	key, _, err := s.readKey(ctx, virtualKeyID)
+	if err != nil {
+		return out, err
 	}
+	out.KeyLimit = key.limit
+	reset, workspace, creator := key.reset, key.workspace, key.creator
 	if workspace != nil {
 		if err := s.workspaceShortfall(ctx, *workspace, &out); err != nil {
 			return out, err

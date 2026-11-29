@@ -187,3 +187,47 @@ func TestReserve_TheGatewayRoleReadsOnlyTheMemberColumnsItNeeds(t *testing.T) {
 		t.Fatal("the gateway role read a key column it does not need")
 	}
 }
+
+func TestReserve_TheKeyOfAMemberWhoLeftIsRefusedUntilItIsDisabled(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 100*usd)
+	db.user(t, "u_gone")
+	db.user(t, "u_stays")
+	for _, userID := range []string{"u_gone", "u_stays"} {
+		if _, err := db.admin.Exec(ctx, `INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'member', now())`,
+			"m_"+userID, org, userID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.keyBy(t, org, "u_gone", "vk_gone", nil, nil)
+	db.keyBy(t, org, "u_stays", "vk_stays", nil, nil)
+	db.memberBudget(t, org, "u_gone", "monthly", 50*usd)
+
+	// leaving, by any path, deletes the member row: their key is marked, their budget stays
+	if _, err := db.admin.Exec(ctx, `DELETE FROM member WHERE user_id = 'u_gone'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_gone", usd, testFX, time.Minute); outcome != KeyStopping {
+		t.Fatalf("the leaver's key: %d", outcome)
+	}
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_stays", usd, testFX, time.Minute); outcome != Reserved {
+		t.Fatalf("another member's key: %d", outcome)
+	}
+	var budgets int
+	if err := db.admin.QueryRow(ctx, `SELECT count(*) FROM member_budget WHERE user_id = 'u_gone'`).Scan(&budgets); err != nil || budgets != 1 {
+		t.Fatalf("the leaver's budget: %d %v", budgets, err)
+	}
+
+	// once disabled (the gateway refuses it now), the mark is cleared; an admin enabling it again is final
+	if _, err := db.admin.Exec(ctx, `UPDATE api_key SET disabled_at = now(), stop_requested_at = NULL WHERE id = 'vk_gone'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.admin.Exec(ctx, `UPDATE api_key SET disabled_at = NULL WHERE id = 'vk_gone'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_gone", usd, testFX, time.Minute); outcome != Reserved {
+		t.Fatalf("enabled again by an admin: %d", outcome)
+	}
+}

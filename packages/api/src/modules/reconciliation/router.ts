@@ -5,6 +5,7 @@ import { runEndpointStatsJob } from "../catalog/stats-job";
 import { runCreditExpiryJob } from "../credits/expiry";
 import { checkLowBalances } from "../credits/low-balance";
 import { applyPendingPolicies } from "../data-policy/policy";
+import { disableKeysOfLeavers } from "../keys/leavers";
 import { runKeyLifetimeJob } from "../keys/lifetime";
 import { withGateway } from "../model-prices/gateway";
 import {
@@ -98,6 +99,13 @@ const workspaceTeams = async (c: Context) => {
   return c.json(await withGateway((gateway) => syncWorkspaceTeams(gateway)));
 };
 
+const leaverKeys = async (c: Context) => {
+  if (!isAuthorized(c.req.header("authorization"))) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+  return c.json(await withGateway((gateway) => disableKeysOfLeavers(gateway)));
+};
+
 const endpointStats = async (c: Context) => {
   if (!isAuthorized(c.req.header("authorization"))) {
     return c.json({ error: "unauthorized" }, 401);
@@ -127,6 +135,8 @@ const endpointStats = async (c: Context) => {
  * - /key-lifetime: hourly; cuts keys that would outlive the maximum key
  *   lifetime, in the gateway and the database, finishing what a failure left
  *   when staff shortened it (ADMIN-12), idempotently
+ * - /leaver-keys: every minute; disables, in the gateway and here, the keys
+ *   of members who left their organization (SPEC C2, migration 0059)
  * - /endpoint-stats: every five minutes; copies what each endpoint did, hour
  *   by hour, from the gateway's log into the catalog's statistics, replacing
  *   whole hours (CAT-11, CAT-12)
@@ -148,5 +158,7 @@ export const internalRouter = new Hono()
   .post("/key-lifetime", keyLifetime)
   .get("/workspace-teams", workspaceTeams)
   .post("/workspace-teams", workspaceTeams)
+  .get("/leaver-keys", leaverKeys)
+  .post("/leaver-keys", leaverKeys)
   .get("/endpoint-stats", endpointStats)
   .post("/endpoint-stats", endpointStats);

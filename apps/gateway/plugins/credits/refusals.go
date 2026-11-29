@@ -39,6 +39,9 @@ const (
 	ReasonWorkspaceBudgetReached = "workspace_budget_reached"
 	// ReasonRequestExceedsWorkspaceBudget: the most the request can cost is more than the budget's whole limit.
 	ReasonRequestExceedsWorkspaceBudget = "request_exceeds_workspace_budget"
+	// ReasonKeyDisabled: the key is disabled, as governance names it; the credits plugin refuses
+	// with it while the key of a member who left waits to be disabled in the gateway.
+	ReasonKeyDisabled = "key_disabled"
 	// ReasonMemberBudgetReached: a budget of the member who made the key is used up for its window (SPEC C2).
 	ReasonMemberBudgetReached = "member_budget_reached"
 	// ReasonRequestExceedsMemberBudget: the most the request can cost is more than the member budget's whole limit.
@@ -97,8 +100,20 @@ func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome Reserve
 		return workspaceBudgetRefusal(shortfall, known, amount)
 	case MemberBudgetReached:
 		return memberBudgetRefusal(shortfall, known, amount)
+	case KeyStopping:
+		return keyStoppingRefusal()
 	}
 	return creditsRefusal(shortfall, known, amount)
+}
+
+// keyStoppingRefusal is what the gateway answers for a disabled key (governance's key_disabled):
+// the key of a member who left is being disabled, and an admin may enable it again.
+func keyStoppingRefusal() *schemas.LLMPluginShortCircuit {
+	return refuse(401, ErrorTypeKeyDisabled, "This API key is disabled. Enable it again in the dashboard, or use another key.", schemas.Refusal{
+		LimitSource: schemas.LimitSourceKey,
+		Reason:      ReasonKeyDisabled,
+		RemedyHint:  "The member who made this key left the organization, so it was disabled. An admin can enable it again in the dashboard.",
+	})
 }
 
 func creditsRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {

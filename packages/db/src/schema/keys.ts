@@ -115,6 +115,13 @@ export const apiKey = pgTable(
     limitReset: text({ enum: API_KEY_LIMIT_RESETS }),
     expiresAt: timestamp(),
     disabledAt: timestamp(),
+    /**
+     * Set when the member who made the key leaves the organization (a trigger
+     * on `member`, migration 0059; SPEC C2, as OpenRouter deactivates a
+     * departed member's keys): the key is to be disabled, in the gateway and
+     * here. Cleared once done, so an admin may enable it again for good.
+     */
+    stopRequestedAt: timestamp(),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()
@@ -124,6 +131,10 @@ export const apiKey = pgTable(
   (t) => [
     index("api_key_organizationId_idx").on(t.organizationId),
     index("api_key_workspaceId_idx").on(t.workspaceId),
+    // the keys of members who left, still to be disabled (keys/leavers.ts)
+    index("api_key_stop_requested_idx")
+      .on(t.stopRequestedAt)
+      .where(sql`${t.stopRequestedAt} is not null`),
     check(
       "api_key_limit_positive",
       sql`${t.limitMicroSar} is null or ${t.limitMicroSar} > 0`,

@@ -45,6 +45,7 @@ const (
 	ErrorTypeKeyLimit            = "credits_key_limit"
 	ErrorTypeWorkspaceBudget     = "credits_workspace_budget"
 	ErrorTypeMemberBudget        = "credits_member_budget"
+	ErrorTypeKeyDisabled         = "credits_key_disabled"
 )
 
 // Config is the plugin's entry in the gateway config.

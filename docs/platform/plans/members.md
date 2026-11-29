@@ -30,7 +30,7 @@ SPEC rows: ORG-15 (budgets per member; per workspace was built in B2), ORG-06 (m
 
 ## Assumptions (correct me or I proceed)
 
-1. A member who leaves keeps their history (the charges keep `member_user_id`); their budgets are removed with the membership.
+1. A member who leaves keeps their history (the charges keep `member_user_id`). **Changed with the owner on 2026-11-29**: the keys they made in the organization are disabled, by any way of leaving, as OpenRouter deactivates a departed member's keys; an admin may enable one again, and their budgets stay so it is still capped (migration 0059).
 2. A personal account has no members page and no member budget (its keys have their own limits).
 3. Only the owner and admins set member budgets; a member sees their own.
 
