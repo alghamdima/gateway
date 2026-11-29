@@ -23,53 +23,62 @@ import {
 import type { Appearance } from "~/lib/appearance";
 
 // every font pair staff may choose (owner, 2026-11-29); none is preloaded, as
-// only the chosen one is used, and a browser fetches only the faces it draws
-const shared = { display: "swap", preload: false } as const;
+// only the chosen one is used, and a browser fetches only the faces it draws.
+// next/font needs each option written out: no shared object, no spread.
 const jakarta = Plus_Jakarta_Sans({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["latin"],
   variable: "--font-jakarta",
 });
 const kufi = Noto_Kufi_Arabic({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["arabic"],
   variable: "--font-kufi",
 });
 const plex = IBM_Plex_Sans({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-plex",
 });
 const plexArabic = IBM_Plex_Sans_Arabic({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-plex-arabic",
 });
 const alexandria = Alexandria({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["latin", "arabic"],
   variable: "--font-alexandria",
 });
 const readex = Readex_Pro({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["latin", "arabic"],
   variable: "--font-readex",
 });
 const manrope = Manrope({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["latin"],
   variable: "--font-manrope",
 });
 const tajawal = Tajawal({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["arabic", "latin"],
   weight: ["400", "500", "700"],
   variable: "--font-tajawal",
 });
 const geist = Geist({
-  ...shared,
+  display: "swap",
+  preload: false,
   subsets: ["latin"],
   variable: "--font-geist",
 });
