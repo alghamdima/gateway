@@ -58,6 +58,12 @@ const menu = [
         icon: <Icons.UsersRound />,
       },
       {
+        title: "catalog",
+        href: pathsConfig.admin.catalog.index,
+        exact: false,
+        icon: <Icons.Brain />,
+      },
+      {
         title: "catalogSettings",
         href: pathsConfig.admin.catalogSettings.index,
         icon: <Icons.TrendingUp />,

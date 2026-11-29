@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   doublePrecision,
   index,
   integer,
@@ -13,6 +14,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -187,3 +189,179 @@ export const catalogSettingsChange = pgTable("catalog_settings_change", {
 
 export type SelectModelEndpointStatHourly =
   typeof modelEndpointStatHourly.$inferSelect;
+
+/*
+ * The catalog's record of each model (docs/platform/plans/catalog-foundation.md,
+ * SPEC B1, CAT-10, ROUTE-01): what staff say about a model, whether it is on
+ * offer, and which gateway (provider, model) pairs serve it.
+ */
+
+/** Where a model is: drafts and hidden models are neither listed nor served. */
+export const CATALOG_MODEL_STATUSES = ["draft", "published", "hidden"] as const;
+export type CatalogModelStatus = (typeof CATALOG_MODEL_STATUSES)[number];
+
+/** What goes into a model, as OpenRouter's input modalities. */
+export const CATALOG_INPUT_MODALITIES = [
+  "text",
+  "image",
+  "audio",
+  "video",
+  "file",
+] as const;
+export type CatalogInputModality = (typeof CATALOG_INPUT_MODALITIES)[number];
+
+/** What comes out of a model. */
+export const CATALOG_OUTPUT_MODALITIES = [
+  "text",
+  "image",
+  "audio",
+  "video",
+  "embeddings",
+] as const;
+export type CatalogOutputModality = (typeof CATALOG_OUTPUT_MODALITIES)[number];
+
+/** What a model's price is counted in (docs/platform/plans/model-page.md, request types). */
+export const CATALOG_PRICE_UNITS = [
+  "tokens",
+  "characters",
+  "seconds",
+  "items",
+] as const;
+export type CatalogPriceUnit = (typeof CATALOG_PRICE_UNITS)[number];
+
+/** Ceilings against a typo; the longest model id the gateway lists today is under 100. */
+export const MAX_CATALOG_MODEL_ID_LENGTH = 200;
+export const MAX_CATALOG_MODEL_NAME_LENGTH = 200;
+export const MAX_CATALOG_MODEL_DESCRIPTION_LENGTH = 4000;
+
+const inList = (values: readonly string[]) =>
+  sql.raw(values.map((value) => `'${value}'`).join(", "));
+
+const asTextArray = (values: readonly string[]) =>
+  sql.raw(`array[${values.map((value) => `'${value}'`).join(", ")}]::text[]`);
+
+/**
+ * One model on the catalog, under the id customers send (`openai/gpt-4o`). The
+ * part before the slash is who made the model, which is also the provider for
+ * a model served by its maker; a model served by another provider later keeps
+ * its maker's id, and `catalog_model_endpoint` says who serves it.
+ *
+ * A model the gateway starts listing gets a draft row; staff describe it and
+ * publish it. Only published models are listed and served: publication writes
+ * the provider keys' model allowlists in the gateway. Each change is in
+ * catalog_model_change.
+ */
+export const catalogModel = pgTable(
+  "catalog_model",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    description: text().notNull().default(""),
+    inputModalities: text()
+      .array()
+      .$type<CatalogInputModality[]>()
+      .notNull()
+      .default(sql`array['text']::text[]`),
+    outputModalities: text()
+      .array()
+      .$type<CatalogOutputModality[]>()
+      .notNull()
+      .default(sql`array['text']::text[]`),
+    /** The day the maker released it; null: not known. */
+    releasedOn: date({ mode: "string" }),
+    priceUnit: text().$type<CatalogPriceUnit>().notNull().default("tokens"),
+    status: text().$type<CatalogModelStatus>().notNull().default("draft"),
+    createdAt: at().notNull().defaultNow(),
+    updatedAt: at().notNull().defaultNow(),
+    /** Who last changed it; null: the catalog sync made it. */
+    updatedBy: text(),
+  },
+  (t) => [
+    index("catalog_model_status_idx").on(t.status),
+    check(
+      "catalog_model_id",
+      sql`char_length(${t.id}) between 3 and ${sql.raw(String(MAX_CATALOG_MODEL_ID_LENGTH))} and ${t.id} ~ '^[^/[:space:]]+/[^[:space:]]+$'`,
+    ),
+    check(
+      "catalog_model_name",
+      sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_CATALOG_MODEL_NAME_LENGTH))}`,
+    ),
+    check(
+      "catalog_model_description",
+      sql`char_length(${t.description}) <= ${sql.raw(String(MAX_CATALOG_MODEL_DESCRIPTION_LENGTH))}`,
+    ),
+    check(
+      "catalog_model_modalities",
+      sql`cardinality(${t.inputModalities}) between 1 and ${sql.raw(String(CATALOG_INPUT_MODALITIES.length))}
+        and ${t.inputModalities} <@ ${asTextArray(CATALOG_INPUT_MODALITIES)}
+        and cardinality(${t.outputModalities}) between 1 and ${sql.raw(String(CATALOG_OUTPUT_MODALITIES.length))}
+        and ${t.outputModalities} <@ ${asTextArray(CATALOG_OUTPUT_MODALITIES)}`,
+    ),
+    check(
+      "catalog_model_price_unit",
+      sql`${t.priceUnit} in (${inList(CATALOG_PRICE_UNITS)})`,
+    ),
+    check(
+      "catalog_model_status",
+      sql`${t.status} in (${inList(CATALOG_MODEL_STATUSES)})`,
+    ),
+  ],
+);
+
+/**
+ * A gateway (provider, model) pair that serves a catalog model: one row per
+ * model today, several once a model has more than one provider (stage 5 of
+ * docs/platform/plans/model-page.md). A pair serves one catalog model, which
+ * is what lets the credits plugin decide per request whether it is on offer.
+ */
+export const catalogModelEndpoint = pgTable(
+  "catalog_model_endpoint",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    modelId: text()
+      .notNull()
+      .references(() => catalogModel.id, { onDelete: "cascade" }),
+    /** The gateway's provider name. */
+    provider: text().notNull(),
+    /** The model as that provider names it in the gateway. */
+    providerModel: text().notNull(),
+    createdAt: at().notNull().defaultNow(),
+    createdBy: text(),
+  },
+  (t) => [
+    index("catalog_model_endpoint_model_idx").on(t.modelId),
+    unique("catalog_model_endpoint_pair_unique").on(
+      t.provider,
+      t.providerModel,
+    ),
+    check(
+      "catalog_model_endpoint_names",
+      sql`char_length(${t.provider}) between 1 and ${sql.raw(String(MAX_CATALOG_MODEL_ID_LENGTH))}
+        and char_length(${t.providerModel}) between 1 and ${sql.raw(String(MAX_CATALOG_MODEL_ID_LENGTH))}`,
+    ),
+  ],
+);
+
+/**
+ * What changed in a model's record, by whom: `before` is null when the row was
+ * made. Append-only: a trigger rejects UPDATE and DELETE, as for key_settings_change.
+ * Not tied to catalog_model by a foreign key, so the history outlives the row.
+ */
+export const catalogModelChange = pgTable(
+  "catalog_model_change",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    modelId: text().notNull(),
+    before: jsonb().$type<Record<string, unknown>>(),
+    after: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** Null: the catalog sync made the change. */
+    changedBy: text(),
+    changedAt: at().notNull().defaultNow(),
+  },
+  (t) => [index("catalog_model_change_model_idx").on(t.modelId, t.changedAt)],
+);
+
+export type SelectCatalogModel = typeof catalogModel.$inferSelect;
+export type SelectCatalogModelEndpoint =
+  typeof catalogModelEndpoint.$inferSelect;
+export type SelectCatalogModelChange = typeof catalogModelChange.$inferSelect;

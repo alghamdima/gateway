@@ -357,6 +357,7 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		t.Skip("CREDITS_E2E_BINARY is not set")
 	}
 	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-4o-mini")
 	provider := newMockProvider(t)
 	funded := db.organization(t, usd)
 	broke := db.organization(t, 10)
@@ -655,6 +656,23 @@ GRANT SELECT ON provider_markup TO gateway_ledger`); err != nil {
 			}
 		}
 	})
+
+	// last: it hides the model every other subtest sends
+	t.Run("a model staff hide is refused within one refresh and the provider is never called", func(t *testing.T) {
+		if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model SET status = 'hidden' WHERE id = 'openai/gpt-4o-mini'`); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(rateRefreshInterval + 2*time.Second)
+		before := provider.chats.Load()
+		status, body := gw.post(t, "/v1/chat/completions", "sk-bf-e2e-"+funded, chatBody(false))
+		checkRefusal(t, status, body, "credits", ReasonModelNotOffered)
+		if status != 400 {
+			t.Fatalf("status %d, want 400: %s", status, body)
+		}
+		if provider.chats.Load() != before {
+			t.Fatal("the provider was called for a hidden model")
+		}
+	})
 }
 
 func TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree(t *testing.T) {
@@ -663,6 +681,7 @@ func TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree(t *testing.
 		t.Skip("CREDITS_E2E_BINARY is not set")
 	}
 	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-4o-mini")
 	provider := newMockProvider(t)
 	org := db.organization(t, usd)
 
@@ -716,6 +735,7 @@ func TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt(t *testing.T) {
 		t.Skip("CREDITS_E2E_BINARY is not set")
 	}
 	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-4o-mini")
 	provider := newMockProvider(t)
 	org := db.organization(t, usd)
 	// a hold lives 3 seconds; the stream takes 6

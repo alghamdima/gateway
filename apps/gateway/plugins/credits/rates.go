@@ -64,8 +64,8 @@ func (p *Plugin) refreshRate(ctx context.Context) error {
 	return nil
 }
 
-// refreshLoop reloads the rate until ctx ends: every rateRefreshInterval, or every
-// rateRetryInterval while none has ever been loaded.
+// refreshLoop reloads the rate and the published models until ctx ends: every
+// rateRefreshInterval, or every rateRetryInterval while either has never been loaded.
 func (p *Plugin) refreshLoop(ctx context.Context, interval, retry time.Duration) {
 	timer := time.NewTimer(p.nextRefresh(interval, retry))
 	defer timer.Stop()
@@ -75,13 +75,14 @@ func (p *Plugin) refreshLoop(ctx context.Context, interval, retry time.Duration)
 			return
 		case <-timer.C:
 			_ = p.refreshRate(ctx)
+			_ = p.refreshOffered(ctx)
 			timer.Reset(p.nextRefresh(interval, retry))
 		}
 	}
 }
 
 func (p *Plugin) nextRefresh(interval, retry time.Duration) time.Duration {
-	if p.rate.Load() == nil {
+	if p.rate.Load() == nil || p.offered.Load() == nil {
 		return retry
 	}
 	return interval

@@ -202,6 +202,23 @@ const queries = {
         queryFn: () => handle(api.admin["site-settings"].changes.$get)(),
       }),
   },
+  catalogModels: {
+    list: (
+      query: InferRequestType<
+        (typeof api.admin)["catalog"]["models"]["$get"]
+      >["query"],
+    ) =>
+      queryOptions({
+        queryKey: [KEY, "catalog-models", "list", query],
+        queryFn: () => handle(api.admin.catalog.models.$get)({ query }),
+      }),
+    get: (id: string) =>
+      queryOptions({
+        queryKey: [KEY, "catalog-models", "detail", id],
+        queryFn: () =>
+          handle(api.admin.catalog.models.detail.$get)({ query: { id } }),
+      }),
+  },
   contactRequests: {
     list: (
       query: InferRequestType<
@@ -449,6 +466,24 @@ const mutations = {
           (typeof api.admin)["site-settings"]["$put"]
         >["json"],
       ) => handle(api.admin["site-settings"].$put)({ json }),
+    }),
+  },
+  catalogModels: {
+    update: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "update"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin)["catalog"]["models"]["$patch"]
+        >["json"],
+      ) => handle(api.admin.catalog.models.$patch)({ json }),
+    }),
+    setStatus: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "status"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin)["catalog"]["models"]["status"]["$post"]
+        >["json"],
+      ) => handle(api.admin.catalog.models.status.$post)({ json }),
     }),
   },
   contactRequests: {

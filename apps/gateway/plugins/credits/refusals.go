@@ -35,6 +35,7 @@ const (
 	ReasonRequestEmpty           = "request_empty"
 	ReasonCostCannotBeBounded    = "cost_cannot_be_bounded"
 	ReasonModelNotPriced         = "model_not_priced"
+	ReasonModelNotOffered        = "model_not_offered"
 	ReasonKeyHasNoOrganization   = "key_has_no_organization"
 	ReasonLedgerUnavailable      = "ledger_unavailable"
 	ReasonCreditsNotConfigured   = "credits_not_configured"

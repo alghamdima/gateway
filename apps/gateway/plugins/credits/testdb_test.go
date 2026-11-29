@@ -204,3 +204,15 @@ func must[T any](t *testing.T) func(T, error) T {
 		return v
 	}
 }
+
+// publish makes a catalog model of the pair and publishes it, as staff do in the admin
+// (docs/platform/plans/catalog-foundation.md): the plugin serves no other model.
+func (db *testDB) publish(t *testing.T, provider, model string) {
+	t.Helper()
+	id := provider + "/" + model
+	if _, err := db.admin.Exec(context.Background(), `
+WITH m AS (INSERT INTO catalog_model (id, name, status) VALUES ($1, $3, 'published'))
+INSERT INTO catalog_model_endpoint (model_id, provider, provider_model) VALUES ($1, $2, $3)`, id, provider, model); err != nil {
+		t.Fatal(err)
+	}
+}

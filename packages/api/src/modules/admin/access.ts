@@ -172,6 +172,25 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: { action: "catalog.settings", target: "catalog-settings" },
   },
 
+  // each model's record and whether it is on offer (SPEC B1); its id travels in the query or body
+  {
+    method: "GET",
+    path: /^\/catalog\/models(\/detail)?$/,
+    needs: { pricing: ["read"] },
+  },
+  {
+    method: "PATCH",
+    path: /^\/catalog\/models$/,
+    needs: { pricing: ["update"] },
+    audit: { action: "catalog.model", target: "catalog-model" },
+  },
+  {
+    method: "POST",
+    path: /^\/catalog\/models\/status$/,
+    needs: { pricing: ["update"] },
+    audit: { action: "catalog.model-status", target: "catalog-model" },
+  },
+
   // what is switched on the public site (SITE-01)
   {
     method: "GET",
@@ -402,6 +421,10 @@ export const auditTarget = (path: string) => {
     return segments[1] === "suggestions" && segments.length === 4
       ? segments[2]
       : (segments[1] ?? "model-prices");
+  }
+  // a catalog model's id carries a slash, so it is in the body the audit log keeps
+  if (segments[0] === "catalog") {
+    return "catalog-models";
   }
   if (
     segments[0] === "pricing" ||

@@ -20,6 +20,7 @@ func TestEndToEnd_PromptsAndCompletionsAreNotStored(t *testing.T) {
 		t.Skip("CREDITS_E2E_BINARY is not set")
 	}
 	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-4o-mini")
 	provider := newMockProvider(t)
 	org := db.organization(t, usd)
 	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})

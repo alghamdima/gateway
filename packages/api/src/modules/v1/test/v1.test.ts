@@ -337,6 +337,19 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, cache_read_usd, source, created_by)
         values (${provider}, ${model}, now() - interval '1 minute', ${input}, ${output}, ${cacheRead}, 'manual', 'staff')`;
     };
+    // the catalog's record (SPEC B1): only a published model is listed, under its record
+    const record = async (
+      provider: string,
+      model: string,
+      status: "draft" | "published" | "hidden" = "published",
+      fields: { inputModalities?: string[]; description?: string } = {},
+    ) => {
+      const id = `${provider}/${model}`;
+      await sql`insert into catalog_model (id, name, status, input_modalities, description)
+        values (${id}, ${model}, ${status}, ${fields.inputModalities ?? ["text"]}, ${fields.description ?? ""})`;
+      await sql`insert into catalog_model_endpoint (model_id, provider, provider_model)
+        values (${id}, ${provider}, ${model})`;
+    };
 
     beforeAll(async () => {
       await price(
@@ -350,6 +363,13 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       await price("openai", "old", "0.0000001", "0.0000001");
       await price("humain", "allam-34b", "0.000001", "0.000002");
       await price("humain", "gpt-oss-120b", "0.000001", "0.000002");
+      await record("openai", "gpt-4o-mini", "published", {
+        inputModalities: ["text", "image"],
+      });
+      await record("anthropic", "claude-x");
+      await record("openai", "old");
+      await record("humain", "allam-34b");
+      await record("humain", "gpt-oss-120b");
       // a later version is not in force yet: the catalog shows the one before it
       await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, source, created_by)
         values ('anthropic', 'claude-x', now() + interval '1 day', '0.5', '0.5', 'manual', 'staff')`;
@@ -410,6 +430,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       expect(data[1]).toEqual({
         id: "openai/gpt-4o-mini",
         name: "gpt-4o-mini",
+        description: "",
         created: null,
         context_length: 128_000,
         architecture: {
@@ -468,6 +489,52 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         });
       } finally {
         await sql`update pricing_settings set fx_spread_bps = 0 where id = 1`;
+        models.clearModelCache();
+      }
+    });
+
+    it("lists only published models, under what staff wrote, the gateway's creation time unless staff set a release day", async () => {
+      await price("openai", "gpt-new", "0.000001", "0.000002");
+      await record("openai", "gpt-new", "draft");
+      await price("openai", "gpt-gone", "0.000001", "0.000002");
+      await record("openai", "gpt-gone", "hidden");
+      await sql`update catalog_model set name = 'GPT-4o mini', description = 'Small and fast.',
+        output_modalities = array['text'], released_on = '2024-07-18' where id = 'openai/gpt-4o-mini'`;
+      models.clearModelCache();
+      const priced = {
+        input_cost_per_token: 0.000001,
+        output_cost_per_token: 0.000002,
+      };
+      try {
+        const { data } = await models.listPublicModels(
+          gatewayWith([
+            { name: "gpt-4o-mini", provider: "openai", ...priced, created: 1 },
+            { name: "gpt-new", provider: "openai", ...priced, created: 2 },
+            { name: "gpt-gone", provider: "openai", ...priced, created: 3 },
+            { name: "claude-x", provider: "anthropic", ...priced, created: 4 },
+          ]),
+        );
+
+        // priced, but a draft and a hidden model are neither listed nor served
+        expect(data.map((model) => model.id)).toEqual([
+          "openai/gpt-4o-mini",
+          "anthropic/claude-x",
+        ]);
+        expect(data[0]).toMatchObject({
+          name: "GPT-4o mini",
+          description: "Small and fast.",
+          // 2024-07-18 at midnight UTC, in Unix seconds
+          created: 1_721_260_800,
+          architecture: {
+            modality: "text+image->text",
+            input_modalities: ["text", "image"],
+            output_modalities: ["text"],
+          },
+        });
+        expect(data[1]).toMatchObject({ name: "claude-x", created: 4 });
+      } finally {
+        await sql`update catalog_model set name = 'gpt-4o-mini', description = '', released_on = null
+          where id = 'openai/gpt-4o-mini'`;
         models.clearModelCache();
       }
     });

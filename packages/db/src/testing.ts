@@ -41,3 +41,30 @@ export const createTestDatabase = async (
     },
   };
 };
+
+/**
+ * Publishes a (provider, model) pair in the catalog of the database at `url`,
+ * as staff do in the admin (docs/platform/plans/catalog-foundation.md): the
+ * gateway serves, and `/api/v1/models` lists, published models only. For
+ * tests that send requests through the gateway.
+ */
+export const publishCatalogModel = async (
+  url: string,
+  provider: string,
+  model: string,
+) => {
+  const client = postgres(url, { max: 1, onnotice: () => undefined });
+  try {
+    const id = `${provider}/${model}`;
+    await client`
+      with created as (
+        insert into catalog_model (id, name, status) values (${id}, ${model}, 'published')
+        on conflict (id) do update set status = 'published'
+      )
+      insert into catalog_model_endpoint (model_id, provider, provider_model)
+      values (${id}, ${provider}, ${model})
+      on conflict (provider, provider_model) do nothing`;
+  } finally {
+    await client.end();
+  }
+};

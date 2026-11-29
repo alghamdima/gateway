@@ -1,10 +1,12 @@
 import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
+import { getPublishedByPair } from "../catalog/models";
 import { currentProviderPrices } from "../model-prices/catalog";
 import { usdToSar } from "../model-prices/rates";
 import { getPricingSettings } from "../pricing/pricing";
 
+import type { getPublishedByPair as PublishedLookup } from "../catalog/models";
 import type { ModelPriceVersion } from "../model-prices/prices";
 import type {
   GatewayClient,
@@ -33,6 +35,8 @@ export interface PublicPricing {
 export interface PublicModel {
   id: string;
   name: string;
+  /** What staff wrote about the model; empty until they do. */
+  description: string;
   /** Unix seconds: when the provider says it created the model, as OpenRouter's `created`. */
   created: number | null;
   context_length: number | null;
@@ -52,6 +56,10 @@ export interface PublicModel {
     max_completion_tokens: number | null;
   };
 }
+
+type PublishedModel = NonNullable<
+  ReturnType<Awaited<ReturnType<typeof PublishedLookup>>["get"]>
+>;
 
 const CACHE_MS = 60_000;
 let cached: { at: number; models: PublicModel[] } | undefined;
@@ -76,10 +84,11 @@ export const listPublicModels = async (
   if (allowedKeys?.size === 0) {
     return { data: [] };
   }
-  const [listed, settings, prices] = await Promise.all([
+  const [listed, settings, prices, published] = await Promise.all([
     gateway.listModels(allowedKeys && [...allowedKeys]),
     getPricingSettings(),
     currentProviderPrices(),
+    getPublishedByPair(),
   ]);
   const models = allowedKeys
     ? listed.filter((model) =>
@@ -89,8 +98,18 @@ export const listPublicModels = async (
   const publicModels = models
     .flatMap((model) => {
       const price = prices.get(model.provider, model.name);
-      return !model.is_deprecated && price && hasPrice(price)
-        ? [toPublicModel(model, price, settings.effectiveUsdToSarRateE6)]
+      // only what staff published (docs/platform/plans/catalog-foundation.md): the gateway
+      // refuses the rest
+      const record = published.get(model.provider, model.name);
+      return !model.is_deprecated && record && price && hasPrice(price)
+        ? [
+            toPublicModel(
+              model,
+              record,
+              price,
+              settings.effectiveUsdToSarRateE6,
+            ),
+          ]
         : [];
     })
     .sort(newestFirst);
@@ -118,6 +137,7 @@ const hasPrice = (price: ModelPriceVersion) =>
 
 const toPublicModel = (
   model: GatewayModel,
+  record: PublishedModel,
   price: ModelPriceVersion,
   usdToSarRateE6: number,
 ): PublicModel => {
@@ -134,14 +154,19 @@ const toPublicModel = (
   const contextLength = model.context_length ?? model.max_input_tokens ?? null;
 
   return {
-    id: `${model.provider}/${model.name}`,
-    name: model.name,
-    created: model.created ?? null,
+    id: record.id,
+    name: record.name,
+    description: record.description,
+    // the day the maker released it, which staff set; else when the provider says it created it
+    created:
+      record.releasedOn === null
+        ? (model.created ?? null)
+        : Date.parse(`${record.releasedOn}T00:00:00Z`) / 1000,
     context_length: contextLength,
     architecture: {
-      modality: model.architecture?.modality ?? null,
-      input_modalities: model.architecture?.input_modalities ?? [],
-      output_modalities: model.architecture?.output_modalities ?? [],
+      modality: `${record.inputModalities.join("+")}->${record.outputModalities.join("+")}`,
+      input_modalities: record.inputModalities,
+      output_modalities: record.outputModalities,
       tokenizer: model.architecture?.tokenizer ?? null,
     },
     pricing: pricing((usd) => usd),

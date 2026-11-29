@@ -57,12 +57,14 @@ const modelPrices = async (c: Context) => {
   if (!isAuthorized(c.req.header("authorization"))) {
     return c.json({ error: "unauthorized" }, 401);
   }
-  const { pushed, check, repaired, orphansDeleted } = await runModelPricesJob();
+  const { pushed, check, repaired, orphansDeleted, drafts } =
+    await runModelPricesJob();
   return c.json({
     pushed,
     repaired: repaired ?? null,
     orphansDeleted,
     drift: check.drift.length,
+    draftsCreated: drafts.created,
   });
 };
 

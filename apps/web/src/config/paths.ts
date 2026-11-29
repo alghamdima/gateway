@@ -31,6 +31,12 @@ const pathsConfig = {
     accountSettings: {
       index: `${ADMIN_PREFIX}/account-settings`,
     },
+    catalog: {
+      index: `${ADMIN_PREFIX}/catalog`,
+      /** A model id carries a slash, so it is a query parameter. */
+      model: (id: string) =>
+        `${ADMIN_PREFIX}/catalog/model?id=${encodeURIComponent(id)}`,
+    },
     catalogSettings: {
       index: `${ADMIN_PREFIX}/catalog-settings`,
     },

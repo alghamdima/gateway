@@ -40,6 +40,7 @@ const (
 	ErrorTypeNoOrganization      = "credits_no_organization"
 	ErrorTypeUnsupportedRequest  = "credits_unsupported_request"
 	ErrorTypeUnpriced            = "credits_unpriced_model"
+	ErrorTypeNotOffered          = "credits_model_not_offered"
 	ErrorTypeLedgerUnavailable   = "credits_ledger_unavailable"
 	ErrorTypeKeyLimit            = "credits_key_limit"
 )
@@ -87,8 +88,11 @@ type Plugin struct {
 	pricer pricer
 	logger schemas.Logger
 	rates  rateSource
+	offers offerSource
 	// rate is the USD to SAR rate new holds convert at; nil until the first load (rates.go)
 	rate atomic.Pointer[fxRate]
+	// offered is the set of published models; nil until the first load (offered.go)
+	offered atomic.Pointer[offeredModels]
 	// organizations caches gateway customer id -> organization id (organizations.go)
 	organizations      sync.Map
 	reservationTTL     time.Duration
@@ -168,10 +172,12 @@ func build(ctx context.Context, config *Config, logger schemas.Logger, catalog *
 	plugin.pool = pool
 	plugin.reaper = store
 	plugin.rates = store
+	plugin.offers = store
 	// a failure is logged and retried by the refresh loop; until then requests are refused.
 	// Bounded, so a database that is down delays the gateway's boot by seconds at most.
 	bootCtx, cancelBoot := context.WithTimeout(ctx, rateBootTimeout)
 	_ = plugin.refreshRate(bootCtx)
+	_ = plugin.refreshOffered(bootCtx)
 	cancelBoot()
 	plugin.start(defaultSettleQueueSize, defaultSettleWorkers, defaultReapInterval)
 	return plugin, nil
@@ -259,6 +265,14 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		return req, nil, nil
 	case classUnsupported:
 		return req, requestTypeRefusal(req.RequestType), nil
+	}
+
+	offered := p.offered.Load()
+	if offered == nil {
+		return req, refuseLedgerUnavailable("Models could not be checked. Try again shortly."), nil
+	}
+	if provider, model, _ := req.GetRequestFields(); !offered.offers(provider, model) {
+		return req, refuseNotOffered(), nil
 	}
 
 	customerID := bifrost.GetStringFromContext(ctx, schemas.BifrostContextKeyGovernanceCustomerID)

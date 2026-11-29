@@ -969,5 +969,88 @@
         "lastChange": "Last changed {{when}} by {{who}}"
       }
     }
+  },
+  "catalog": {
+    "models": {
+      "header": {
+        "title": "Models",
+        "description": "Every model the gateway can serve. A new one is hidden from customers, and refused, until you describe it and publish it; a published model is offered once it has a price."
+      },
+      "waiting_one": "1 new model is waiting to be reviewed.",
+      "waiting_other": "{{count}} new models are waiting to be reviewed.",
+      "waitingNone": "No new model is waiting.",
+      "list": {
+        "allStatuses": "All",
+        "status": "Status",
+        "model": "Model",
+        "id": "Id customers send",
+        "served": "Served by",
+        "empty": "No model here."
+      },
+      "status": {
+        "draft": "New",
+        "published": "Published",
+        "hidden": "Hidden"
+      },
+      "modality": {
+        "text": "Text",
+        "image": "Image",
+        "audio": "Audio",
+        "video": "Video",
+        "file": "File",
+        "embeddings": "Embeddings"
+      },
+      "priceUnit": {
+        "tokens": "Per token",
+        "characters": "Per character",
+        "seconds": "Per second",
+        "items": "Per item"
+      },
+      "error": {
+        "notFound": "This model is not in the catalog."
+      },
+      "detail": {
+        "back": "All models",
+        "publish": "Publish",
+        "hide": "Hide",
+        "save": "Save",
+        "saved": "Model saved.",
+        "statusChanged": {
+          "published": "Published. Customers can use it within 30 seconds if it has a price.",
+          "hidden": "Hidden: requests for it are refused within 30 seconds.",
+          "draft": "Moved back to new."
+        },
+        "statusHelp": {
+          "draft": "New: not listed, and refused. Describe it, then publish it.",
+          "published": "Published: offered to customers once it also has a price (Model prices), and listed on /api/v1/models then.",
+          "hidden": "Hidden: not listed, and refused. Publish it again to bring it back."
+        },
+        "servedBy": "Served by (provider/model in the gateway)",
+        "record": {
+          "title": "What customers see",
+          "description": "Shown on the model list and the model page.",
+          "name": "Display name",
+          "descriptionField": "Description",
+          "input": "Input",
+          "output": "Output",
+          "released": "Released on",
+          "priceUnit": "Price unit"
+        },
+        "history": {
+          "title": "History",
+          "system": "The catalog sync",
+          "created": "Created",
+          "unchanged": "No change",
+          "field": {
+            "name": "Display name",
+            "description": "Description",
+            "inputModalities": "Input",
+            "outputModalities": "Output",
+            "releasedOn": "Released on",
+            "priceUnit": "Price unit"
+          }
+        }
+      }
+    }
   }
 }

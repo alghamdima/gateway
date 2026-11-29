@@ -1,7 +1,19 @@
 import { Hono } from "hono";
 
 import { validate } from "../../middleware";
-import { updateCatalogSettingsSchema } from "../../schema";
+import {
+  getCatalogModelQuerySchema,
+  listCatalogModelsQuerySchema,
+  setCatalogModelStatusSchema,
+  updateCatalogModelSchema,
+  updateCatalogSettingsSchema,
+} from "../../schema";
+import {
+  getCatalogModel,
+  listCatalogModels,
+  setCatalogModelStatus,
+  updateCatalogModel,
+} from "./models";
 import {
   getCatalogSettings,
   getCatalogSettingsChanges,
@@ -29,4 +41,36 @@ export const catalogSettingsAdminRouter = new Hono<{
     });
     c.set("auditChange", { before, after });
     return c.json(settings);
+  });
+
+/**
+ * The catalog's model records (SPEC B1), mounted under /api/admin/catalog/models
+ * behind enforceAdmin; access rules in admin/access.ts (pricing: read, update).
+ * A model id carries a slash, so it travels in the query or the body, never in
+ * the path. Each change sets auditChange, so the audit log keeps before and after.
+ */
+export const catalogModelsAdminRouter = new Hono<{
+  Variables: { user: User; auditChange?: AuditChange };
+}>()
+  .get("/", validate("query", listCatalogModelsQuerySchema), async (c) =>
+    c.json(await listCatalogModels(c.req.valid("query").status)),
+  )
+  .get("/detail", validate("query", getCatalogModelQuerySchema), async (c) =>
+    c.json(await getCatalogModel(c.req.valid("query").id)),
+  )
+  .patch("/", validate("json", updateCatalogModelSchema), async (c) => {
+    const { model, before, after } = await updateCatalogModel({
+      ...c.req.valid("json"),
+      staffId: c.var.user.id,
+    });
+    c.set("auditChange", { before, after });
+    return c.json(model);
+  })
+  .post("/status", validate("json", setCatalogModelStatusSchema), async (c) => {
+    const { model, before, after } = await setCatalogModelStatus({
+      ...c.req.valid("json"),
+      staffId: c.var.user.id,
+    });
+    c.set("auditChange", { before, after });
+    return c.json(model);
   });

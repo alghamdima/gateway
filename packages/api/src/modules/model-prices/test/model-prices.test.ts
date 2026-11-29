@@ -848,6 +848,9 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
           outputUsd: "0.0000006",
         }),
       });
+      // only a published model is shown (SPEC B1)
+      const { publishCatalogModel } = await import("@workspace/db/testing");
+      await publishCatalogModel(database.url, "mistral", name);
       await sql`update pricing_settings set fx_spread_bps = 250 where id = 1`;
       try {
         const v1 = await import("../../v1/models");

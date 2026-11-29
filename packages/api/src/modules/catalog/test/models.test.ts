@@ -1,0 +1,207 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { TestDatabase } from "@workspace/db/testing";
+import type { GatewayModel } from "@workspace/gateway-client/server";
+import type postgres from "postgres";
+
+// The catalog's model records (SPEC B1, docs/platform/plans/catalog-foundation.md),
+// against real Postgres. Skips without DATABASE_URL.
+const adminUrl = process.env.DATABASE_URL;
+
+const listed = (
+  name: string,
+  more: Partial<GatewayModel> = {},
+): GatewayModel => ({ name, provider: "openai", ...more });
+
+describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
+  let database: TestDatabase;
+  let sql: postgres.Sql;
+  let catalog: typeof import("../models");
+
+  beforeAll(async () => {
+    const { createTestDatabase } = await import("@workspace/db/testing");
+    database = await createTestDatabase(adminUrl ?? "");
+    process.env.DATABASE_URL = database.url;
+
+    sql = (await import("postgres")).default(database.url, { max: 2 });
+    catalog = await import("../models");
+    await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
+      values ('staff', 'Staff', 'staff@example.com', true, now(), now())`;
+  });
+
+  afterAll(async () => {
+    const { db } = await import("@workspace/db/server");
+    await db.$client.end();
+    await sql.end();
+    await database.drop();
+  });
+
+  it("gives each model the gateway newly lists a draft, from what the gateway knows", async () => {
+    const result = await catalog.syncDraftsFromGateway([
+      listed("gpt-new", {
+        architecture: {
+          input_modalities: ["text", "image", "unknown-kind", "image"],
+          output_modalities: ["text"],
+        },
+      }),
+      listed("gpt-plain"),
+      listed("gpt-retired", { is_deprecated: true }),
+    ]);
+
+    expect(result).toEqual({ created: 2 });
+    const models = await catalog.listCatalogModels();
+    expect(models.map((model) => [model.id, model.status])).toEqual([
+      ["openai/gpt-new", "draft"],
+      ["openai/gpt-plain", "draft"],
+    ]);
+    expect(models[0]).toMatchObject({
+      name: "gpt-new",
+      description: "",
+      // what the catalog does not know is dropped, and each kind is kept once
+      inputModalities: ["text", "image"],
+      outputModalities: ["text"],
+      priceUnit: "tokens",
+      endpoints: [{ provider: "openai", providerModel: "gpt-new" }],
+    });
+    // with no modalities from the gateway, a model is text in and text out
+    expect(models[1]).toMatchObject({
+      inputModalities: ["text"],
+      outputModalities: ["text"],
+    });
+    const detail = await catalog.getCatalogModel("openai/gpt-new");
+    expect(detail.changes).toMatchObject([
+      {
+        before: null,
+        changedBy: null,
+        after: { status: "draft", source: "gateway" },
+      },
+    ]);
+  });
+
+  it("leaves a model it already has alone, whatever its record says now", async () => {
+    await catalog.updateCatalogModel({
+      id: "openai/gpt-new",
+      name: "GPT New",
+      description: "Described by staff.",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
+      releasedOn: null,
+      priceUnit: "tokens",
+      staffId: "staff",
+    });
+
+    // listed again, and under another case: the pair already serves a model
+    expect(
+      await catalog.syncDraftsFromGateway([
+        listed("gpt-new"),
+        listed("GPT-PLAIN"),
+      ]),
+    ).toEqual({ created: 0 });
+    const detail = await catalog.getCatalogModel("openai/gpt-new");
+    expect(detail).toMatchObject({
+      name: "GPT New",
+      description: "Described by staff.",
+    });
+  });
+
+  it("records each edit with before, after and who made it, in an append-only history", async () => {
+    const { before, after } = await catalog.updateCatalogModel({
+      id: "openai/gpt-plain",
+      name: "GPT Plain",
+      description: "A plain model.",
+      inputModalities: ["text", "file"],
+      outputModalities: ["text"],
+      releasedOn: "2026-11-01",
+      priceUnit: "tokens",
+      staffId: "staff",
+    });
+
+    expect(before).toMatchObject({
+      name: "gpt-plain",
+      description: "",
+      releasedOn: null,
+    });
+    expect(after).toMatchObject({
+      name: "GPT Plain",
+      description: "A plain model.",
+      inputModalities: ["text", "file"],
+      releasedOn: "2026-11-01",
+      status: "draft",
+    });
+    const detail = await catalog.getCatalogModel("openai/gpt-plain");
+    expect(detail.changes[0]).toMatchObject({
+      before,
+      after,
+      changedBy: "staff",
+      changedByEmail: "staff@example.com",
+    });
+    await expect(sql`delete from catalog_model_change`).rejects.toThrow(
+      /append-only/,
+    );
+    await expect(
+      sql`update catalog_model_change set changed_by = 'someone'`,
+    ).rejects.toThrow(/append-only/);
+  });
+
+  it("publishes and hides, and only a published model is offered", async () => {
+    await catalog.setCatalogModelStatus({
+      id: "openai/gpt-plain",
+      status: "published",
+      staffId: "staff",
+    });
+
+    let published = await catalog.getPublishedByPair();
+    expect(published.get("openai", "gpt-plain")).toMatchObject({
+      name: "GPT Plain",
+    });
+    // looked up without case, as prices are
+    expect(published.get("openai", "GPT-Plain")).toBeDefined();
+    expect(published.get("openai", "gpt-new")).toBeUndefined();
+
+    const { before, after } = await catalog.setCatalogModelStatus({
+      id: "openai/gpt-plain",
+      status: "hidden",
+      staffId: "staff",
+    });
+    expect([before.status, after.status]).toEqual(["published", "hidden"]);
+    published = await catalog.getPublishedByPair();
+    expect(published.get("openai", "gpt-plain")).toBeUndefined();
+    // drafts first, then the rest
+    expect(
+      (await catalog.listCatalogModels()).map((model) => model.status),
+    ).toEqual(["draft", "hidden"]);
+    expect(await catalog.listCatalogModels("hidden")).toHaveLength(1);
+  });
+
+  it("answers 404 for a model it does not have", async () => {
+    await expect(
+      catalog.getCatalogModel("openai/nothing"),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      catalog.setCatalogModelStatus({
+        id: "openai/nothing",
+        status: "published",
+        staffId: "staff",
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("refuses in the database what the API would refuse", async () => {
+    const refused = [
+      sql`insert into catalog_model (id, name) values ('no-slash', 'x')`,
+      sql`insert into catalog_model (id, name) values ('openai/has space', 'x')`,
+      sql`insert into catalog_model (id, name) values ('openai/x', '')`,
+      sql`insert into catalog_model (id, name, status) values ('openai/x', 'x', 'live')`,
+      sql`insert into catalog_model (id, name, price_unit) values ('openai/x', 'x', 'requests')`,
+      sql`insert into catalog_model (id, name, input_modalities) values ('openai/x', 'x', array['smell'])`,
+      sql`insert into catalog_model (id, name, output_modalities) values ('openai/x', 'x', array[]::text[])`,
+      // one pair serves one model
+      sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values ('openai/gpt-new', 'openai', 'gpt-plain')`,
+    ];
+    for (const statement of refused) {
+      await expect(statement).rejects.toThrow(/catalog_model/);
+    }
+  });
+});

@@ -154,11 +154,11 @@ func testPricer() *fakePricer {
 	return &fakePricer{inputRate: 1e-6, outputRate: 2e-6, maxOutput: 1000}
 }
 
-// testPlugin has its rate loaded, at parity.
+// testPlugin is ready to serve: its rate loaded at parity and the test model published.
 func testPlugin(l ledger, p pricer) *Plugin {
 	plugin := newPlugin(l, p, bifrost.NewNoOpLogger(), &Config{})
 	plugin.settleBackoff = time.Millisecond
-	return atParityRate(plugin)
+	return readyAtParity(plugin)
 }
 
 // atParity is a USD to SAR rate of exactly 1. The tests of holds and bounds use it,
@@ -180,8 +180,15 @@ func fxAt(rateE6, spreadBps int64) fxRate {
 // testFX is what the store tests record on holds and charges: the peg with a 2.5% spread.
 var testFX = fxAt(pegRate, 250)
 
-// atParityRate publishes a rate of exactly 1, as a successful load from the database would.
-func atParityRate(p *Plugin) *Plugin {
+// testModel is the model the tests send (chatRequest), published as staff would in the admin.
+var testModel = [2]string{string(schemas.OpenAI), "gpt-4o-mini"}
+
+// readyAtParity makes the plugin ready to serve, as its first successful loads from the
+// database would: a rate of exactly 1, and the test model published.
+func readyAtParity(p *Plugin) *Plugin {
+	offered := newOfferedModels([][2]string{testModel})
+	p.offers = staticOffers{offered}
+	p.offered.Store(&offered)
 	return withRate(p, atParity, 0)
 }
 
@@ -643,6 +650,12 @@ func TestHooks_AgainstTheRealLedger(t *testing.T) {
 	// the rate comes from the database, as staff would set it: the peg the migration seeds
 	plugin.rates = store
 	if err := plugin.refreshRate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// so do the published models: the model the requests name, published as staff would
+	db.publish(t, testModel[0], testModel[1])
+	plugin.offers = store
+	if err := plugin.refreshOffered(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	org := db.organization(t, 17_000) // 0.017 SAR

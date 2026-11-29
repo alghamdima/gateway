@@ -133,8 +133,11 @@ describe.skipIf(!adminUrl || !binary)(
     };
 
     beforeAll(async () => {
-      const { createTestDatabase } = await import("@workspace/db/testing");
+      const { createTestDatabase, publishCatalogModel } =
+        await import("@workspace/db/testing");
       database = await createTestDatabase(adminUrl ?? "");
+      // the model the requests name: the gateway serves published models only
+      await publishCatalogModel(database.url, "openai", "gpt-4o-mini");
       sql = (await import("postgres")).default(database.url, { max: 2 });
 
       provider = createServer((req, res) => {

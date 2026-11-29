@@ -21,6 +21,9 @@ func requestTo(provider schemas.ModelProvider) *schemas.BifrostRequest {
 func TestPreLLMHook_RefusesUntilTheRateIsLoaded(t *testing.T) {
 	ledger := &fakeLedger{balance: 10 * usd}
 	plugin := newPlugin(ledger, testPricer(), bifrost.NewNoOpLogger(), &Config{})
+	// the model is published, so only the missing rate can refuse it
+	offered := newOfferedModels([][2]string{testModel})
+	plugin.offered.Store(&offered)
 
 	_, sc, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, nil))
 	if status, errorType := refusalOf(t, sc); status != 503 || errorType != ErrorTypeLedgerUnavailable {
@@ -42,6 +45,12 @@ func TestHooks_EveryProviderIsChargedItsCostAtTheRate(t *testing.T) {
 	plugin := withRate(testPlugin(ledger, testPricer()), pegRate, 250)
 
 	providers := []schemas.ModelProvider{schemas.Anthropic, schemas.OpenAI, schemas.Gemini}
+	everyProvider := make([][2]string, 0, len(providers))
+	for _, provider := range providers {
+		everyProvider = append(everyProvider, [2]string{string(provider), testModel[1]})
+	}
+	offered := newOfferedModels(everyProvider)
+	plugin.offered.Store(&offered)
 	for i, provider := range providers {
 		ctx := testContext(testOrg)
 		if _, sc, _ := plugin.PreLLMHook(ctx, requestTo(provider)); sc != nil {

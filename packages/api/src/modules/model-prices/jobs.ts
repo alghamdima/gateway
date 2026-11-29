@@ -1,3 +1,4 @@
+import { syncDraftsFromGateway } from "../catalog/models";
 import { withGateway } from "./gateway";
 import { syncModelPrices } from "./push";
 import { syncSuggestions } from "./suggestions";
@@ -7,9 +8,17 @@ import { syncSuggestions } from "./suggestions";
  * /api/internal with the cron secret.
  */
 
-/** /api/internal/model-prices: push what is due, check the gateway, mend drift. Every minute. */
+/**
+ * /api/internal/model-prices, every minute: push what is due, check the gateway, mend drift;
+ * then give each model the gateway newly lists a draft record for staff to publish
+ * (docs/platform/plans/catalog-foundation.md).
+ */
 export const runModelPricesJob = () =>
-  withGateway((gateway) => syncModelPrices(gateway));
+  withGateway(async (gateway) => {
+    const prices = await syncModelPrices(gateway);
+    const drafts = await syncDraftsFromGateway(await gateway.listModels());
+    return { ...prices, drafts };
+  });
 
 /** /api/internal/model-price-suggestions: compare the datasheet with our prices. Daily. */
 export const runModelPriceSuggestionsJob = () =>

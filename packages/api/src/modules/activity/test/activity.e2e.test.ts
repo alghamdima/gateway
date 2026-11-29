@@ -100,8 +100,13 @@ describe.skipIf(!adminUrl || !binary)(
     };
 
     beforeAll(async () => {
-      const { createTestDatabase } = await import("@workspace/db/testing");
+      const { createTestDatabase, publishCatalogModel } =
+        await import("@workspace/db/testing");
       database = await createTestDatabase(adminUrl ?? "");
+      // the models the requests name, the fallback's included: the gateway serves published models only
+      for (const model of ["gpt-4o-mini", "gpt-4o", "gpt-free"]) {
+        await publishCatalogModel(database.url, "openai", model);
+      }
       logsDatabase = await createTestDatabase(adminUrl ?? "");
       sql = (await import("postgres")).default(database.url, { max: 2 });
 

@@ -7613,6 +7613,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TheGatew
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_AgainstTheRealLedger	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_AMisconfiguredPluginLoadsAndRefuses	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLatency_Report	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLoadOffered_ReadsOnlyPublishedModelsAsTheLedgerRole	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesOnlyWhatWasBilled	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ALedgerFailureDoesNotBreakTheResponse	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AStreamIsChargedOnceOnItsFinalChunk	pass
@@ -7622,11 +7623,15 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_DoesN
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AFreeModelNeedsNoHold	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_HoldsTheMaximumCostOfTheAttempt	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_LetsModelListingsThroughWithoutAHold	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_MatchesThePublishedModelWithoutCase	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_Refuses	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesAModelThatIsNotPublished	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesUntilThePublishedModelsAreLoaded	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_TheRequestsOwnLimitLowersTheHold	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReap_ReleasesExpiredHoldsOnly	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReaper_RunsOnItsIntervalSurvivesErrorsAndStopsOnCleanup	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefreshLoop_DoesNotHammerTheDatabaseOnceLoaded	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefreshLoop_PicksUpPublicationAndKeepsTheLastSetOnFailure	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefreshLoop_RetriesQuicklyUntilTheFirstLoad	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefusingPlugin_RefusesEverythingThatCouldCost	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentRequestsNeverHoldMoreThanTheBalance	skip
