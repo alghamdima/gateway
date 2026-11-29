@@ -190,6 +190,18 @@ const queries = {
         queryFn: () => handle(api.admin["catalog-settings"].changes.$get)(),
       }),
   },
+  appearance: {
+    get: () =>
+      queryOptions({
+        queryKey: [KEY, "appearance"],
+        queryFn: () => handle(api.admin.appearance.$get)(),
+      }),
+    getChanges: () =>
+      queryOptions({
+        queryKey: [KEY, "appearance", "changes"],
+        queryFn: () => handle(api.admin.appearance.changes.$get)(),
+      }),
+  },
   siteSettings: {
     get: () =>
       queryOptions({
@@ -476,6 +488,16 @@ const mutations = {
           (typeof api.admin)["catalog-settings"]["$put"]
         >["json"],
       ) => handle(api.admin["catalog-settings"].$put)({ json }),
+    }),
+  },
+  appearance: {
+    update: mutationOptions({
+      mutationKey: [KEY, "appearance", "update"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin)["appearance"]["$put"]
+        >["json"],
+      ) => handle(api.admin.appearance.$put)({ json }),
     }),
   },
   siteSettings: {

@@ -1,6 +1,10 @@
 import * as z from "zod";
 
 import {
+  APPEARANCE_COLORS,
+  APPEARANCE_FONTS,
+  APPEARANCE_MODES,
+  APPEARANCE_RADII,
   CONTACT_COMPANY_MAX,
   CONTACT_EMAIL_MAX,
   CONTACT_MESSAGE_MAX,
@@ -11,6 +15,10 @@ import {
 } from "@workspace/db/schema";
 
 export {
+  APPEARANCE_COLORS,
+  APPEARANCE_FONTS,
+  APPEARANCE_MODES,
+  APPEARANCE_RADII,
   CONTACT_COMPANY_MAX,
   CONTACT_MESSAGE_MAX,
   CONTACT_NAME_MAX,
@@ -18,6 +26,16 @@ export {
   CONTACT_STATUSES,
   CONTACT_TOPICS,
 };
+
+/** How the product looks (owner, 2026-11-29). */
+export const updateAppearanceSchema = z.object({
+  color: z.enum(APPEARANCE_COLORS),
+  font: z.enum(APPEARANCE_FONTS),
+  radius: z.enum(APPEARANCE_RADII),
+  defaultMode: z.enum(APPEARANCE_MODES),
+  /** null: the admin looks like the site. */
+  adminColor: z.enum(APPEARANCE_COLORS).nullable(),
+});
 
 /** What staff switch on the public site (SITE-01). */
 export const updateSiteSettingsSchema = z.object({

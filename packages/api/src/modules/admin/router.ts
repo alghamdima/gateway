@@ -17,6 +17,7 @@ import { listReconciliationRuns } from "../reconciliation/reconcile";
 import {
   contactRequestsAdminRouter,
   siteSettingsAdminRouter,
+  appearanceAdminRouter,
 } from "../site/admin-router";
 import { enforceStaffAccess } from "./access-middleware";
 import { auditRouter } from "./audit/router";
@@ -44,6 +45,7 @@ export const adminRouter = new Hono()
   .route("/catalog/apps", catalogAppsAdminRouter)
   .route("/plans", plansAdminRouter)
   .route("/site-settings", siteSettingsAdminRouter)
+  .route("/appearance", appearanceAdminRouter)
   .route("/contact-requests", contactRequestsAdminRouter)
   .route("/model-prices", modelPricesAdminRouter)
   .route("/payments", paymentsRouter)

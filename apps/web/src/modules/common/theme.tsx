@@ -1,133 +1,63 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useCallback } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { useBreakpoint } from "@workspace/ui-web";
 import { Button } from "@workspace/ui-web/button";
-import { Drawer, DrawerTrigger, DrawerContent } from "@workspace/ui-web/drawer";
-import { Icons } from "@workspace/ui-web/icons";
 import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from "@workspace/ui-web/popover";
-import { useThemeModeShortcut } from "@workspace/ui-web/theme";
-import { ThemeCustomizer } from "@workspace/ui-web/theme";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui-web/dropdown-menu";
+import { Icons } from "@workspace/ui-web/icons";
 
-import { appConfig } from "~/config/app";
-import { useThemeConfig } from "~/lib/providers/theme";
+const MODES = [
+  { value: "light", icon: Icons.Sun },
+  { value: "dark", icon: Icons.Moon },
+  { value: "system", icon: Icons.MonitorSmartphone },
+] as const;
 
-import type { ThemeConfig, ThemeMode } from "@workspace/ui";
-
-const Trigger = (props: React.ComponentProps<typeof Button>) => {
+/**
+ * Light, dark or the device's mode: each person's own choice (owner,
+ * 2026-11-29). The brand's colour, font and corners are set by staff in the
+ * admin, not here.
+ */
+export const ThemeModeOptions = () => {
   const { t } = useTranslation("common");
+  const { theme, setTheme } = useTheme();
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={t("theme.customization.label")}
-      {...props}
+    <DropdownMenuRadioGroup
+      value={theme ?? "system"}
+      onValueChange={(value) => setTheme(String(value))}
     >
-      <Icons.PaintBucket className="text-primary size-5" />
-    </Button>
+      {MODES.map(({ value, icon: Icon }) => (
+        <DropdownMenuRadioItem key={value} value={value}>
+          <Icon className="text-muted-foreground size-4" />
+          {t(`theme.mode.${value}`)}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
   );
 };
 
-const Customizer = () => {
+/** The header's switch: the sun or moon, opening the three modes. */
+export const ThemeControls = () => {
   const { t } = useTranslation("common");
-  const { config, setConfig } = useThemeConfig();
-  const { setTheme: setMode, theme: mode } = useTheme();
-
-  const onChange = (config: ThemeConfig) => {
-    setConfig(config);
-    setMode(config.mode);
-  };
-
   return (
-    <>
-      <div className="flex items-start">
-        <div className="space-y-1 pr-2">
-          <div className="text-base leading-none font-semibold tracking-tight">
-            {t("theme.customization.title")}
-          </div>
-          <div className="text-muted-foreground text-xs">
-            {t("theme.customization.description")}
-          </div>
-        </div>
-
-        <Button
-          variant="ghost"
-          size="icon"
-          className="ml-auto"
-          onClick={() => {
-            onChange(appConfig.theme);
-          }}
-        >
-          <Icons.Undo2 className="size-4" />
-          <span className="sr-only">{t("reset")}</span>
-        </Button>
-      </div>
-      <ThemeCustomizer
-        defaultConfig={appConfig.theme}
-        config={{
-          ...config,
-          mode: (mode as ThemeMode | undefined) ?? appConfig.theme.mode,
-        }}
-        onChange={onChange}
-      />
-    </>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button variant="ghost" size="icon" aria-label={t("theme.title")} />
+        }
+      >
+        <Icons.Sun className="size-5 dark:hidden" />
+        <Icons.Moon className="hidden size-5 dark:block" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <ThemeModeOptions />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
-
-const ThemeControlsProvider = ({ render }: { render: React.ReactElement }) => {
-  const isDesktop = useBreakpoint("md");
-
-  if (isDesktop) {
-    return (
-      <Popover>
-        <PopoverTrigger render={render} />
-        <PopoverContent align="end" className="w-88 rounded-lg p-6">
-          <Customizer />
-        </PopoverContent>
-      </Popover>
-    );
-  }
-
-  return (
-    <Drawer>
-      <DrawerTrigger render={render} />
-      <DrawerContent className="p-6 pt-0">
-        <div className="space-y-4 pt-4">
-          <Customizer />
-        </div>
-      </DrawerContent>
-    </Drawer>
-  );
-};
-
-const ThemeControls = () => {
-  const { config, setConfig } = useThemeConfig();
-  const { setTheme, theme } = useTheme();
-
-  const onChange = useCallback(
-    (config: ThemeConfig) => {
-      setConfig(config);
-      setTheme(config.mode);
-    },
-    [setConfig, setTheme],
-  );
-
-  useThemeModeShortcut(
-    {
-      ...config,
-      mode: (theme as ThemeMode | undefined) ?? appConfig.theme.mode,
-    },
-    onChange,
-  );
-
-  return <ThemeControlsProvider render={<Trigger />} />;
-};
-
-export { ThemeControls, Customizer, ThemeControlsProvider };

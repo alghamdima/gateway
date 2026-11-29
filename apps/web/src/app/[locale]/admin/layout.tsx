@@ -6,7 +6,9 @@ import { Icons } from "@workspace/ui-web/icons";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
 
 import { pathsConfig } from "~/config/paths";
+import { getAppearance } from "~/lib/appearance";
 import { getSession } from "~/lib/auth/server";
+import { AdminColor } from "~/modules/admin/appearance/admin-color";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
@@ -84,6 +86,11 @@ const menu = [
         icon: <Icons.Globe2 />,
       },
       {
+        title: "appearance",
+        href: pathsConfig.admin.appearance.index,
+        icon: <Icons.PaintBucket />,
+      },
+      {
         title: "contactRequests",
         href: pathsConfig.admin.contactRequests.index,
         exact: false,
@@ -135,6 +142,7 @@ const RESTRICTED: Record<string, StaffPermissions> = {
   [pathsConfig.admin.providers.index]: { providers: ["read"] },
   [pathsConfig.admin.promoCodes.index]: { promoCodes: ["read"] },
   [pathsConfig.admin.siteSettings.index]: { site: ["read"] },
+  [pathsConfig.admin.appearance.index]: { site: ["read"] },
   [pathsConfig.admin.contactRequests.index]: { contact: ["read"] },
   [pathsConfig.admin.reconciliation.index]: { credits: ["read"] },
 };
@@ -155,10 +163,11 @@ export default async function AdminLayout({
 }) {
   // before the page renders: an admin page reads the admin API, which refuses
   // anyone else, and that refusal would show as a 500 instead of the redirect
-  await getStaffUser();
+  const [, appearance] = await Promise.all([getStaffUser(), getAppearance()]);
 
   return (
     <SidebarProvider>
+      {appearance.adminColor && <AdminColor color={appearance.adminColor} />}
       <Suspense fallback={<DashboardSidebarSkeleton />}>
         <AuthenticatedAdminSidebar />
       </Suspense>

@@ -273,6 +273,18 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     needs: { site: ["update"] },
     audit: { action: "site.settings", target: "site-settings" },
   },
+  // how the product looks: colour, font, corners, default mode, the admin's colour
+  {
+    method: "GET",
+    path: /^\/appearance(\/changes)?$/,
+    needs: { site: ["read"] },
+  },
+  {
+    method: "PUT",
+    path: /^\/appearance$/,
+    needs: { site: ["update"] },
+    audit: { action: "site.appearance", target: "appearance" },
+  },
   // the messages sent through the contact page (SITE-03)
   {
     method: "GET",
@@ -533,6 +545,7 @@ export const auditTarget = (path: string) => {
     segments[0] === "account-settings" ||
     segments[0] === "catalog-settings" ||
     segments[0] === "site-settings" ||
+    segments[0] === "appearance" ||
     // /plans/standard is plan standard, /plans/accounts/o1 is account o1
     segments[0] === "plans"
   ) {

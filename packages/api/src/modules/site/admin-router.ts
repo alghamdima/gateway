@@ -5,8 +5,14 @@ import { validate } from "../../middleware";
 import {
   listContactRequestsSchema,
   updateContactRequestSchema,
+  updateAppearanceSchema,
   updateSiteSettingsSchema,
 } from "../../schema";
+import {
+  getAppearanceChanges,
+  getAppearanceSettings,
+  updateAppearance,
+} from "./appearance";
 import {
   getContactRequest,
   listContactRequests,
@@ -35,6 +41,24 @@ export const siteSettingsAdminRouter = new Hono<{
   .get("/changes", async (c) => c.json(await getSiteSettingsChanges()))
   .put("/", validate("json", updateSiteSettingsSchema), async (c) => {
     const { settings, before, after } = await updateSiteSettings({
+      ...c.req.valid("json"),
+      staffId: c.var.user.id,
+    });
+    c.set("auditChange", { before, after });
+    return c.json(settings);
+  });
+
+/**
+ * How the product looks (owner, 2026-11-29), mounted under
+ * /api/admin/appearance; access rules in admin/access.ts (site: read, update).
+ */
+export const appearanceAdminRouter = new Hono<{
+  Variables: { user: User; auditChange?: AuditChange };
+}>()
+  .get("/", async (c) => c.json(await getAppearanceSettings()))
+  .get("/changes", async (c) => c.json(await getAppearanceChanges()))
+  .put("/", validate("json", updateAppearanceSchema), async (c) => {
+    const { settings, before, after } = await updateAppearance({
       ...c.req.valid("json"),
       staffId: c.var.user.id,
     });

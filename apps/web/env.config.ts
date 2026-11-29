@@ -7,7 +7,6 @@ import { preset as api } from "@workspace/api/env";
 import { preset as i18n } from "@workspace/i18n/env";
 import { envConfig, NodeEnv } from "@workspace/shared/constants";
 import { castStringToBool } from "@workspace/shared/schema";
-import { ThemeColor, ThemeMode } from "@workspace/ui";
 
 export default defineEnv({
   ...envConfig,
@@ -41,14 +40,6 @@ export default defineEnv({
     NEXT_PUBLIC_PRODUCT_NAME: z.string(),
     NEXT_PUBLIC_URL: z.url(),
     NEXT_PUBLIC_DEFAULT_LOCALE: z.string().optional().default("en"),
-    NEXT_PUBLIC_THEME_MODE: z
-      .enum(ThemeMode)
-      .optional()
-      .default(ThemeMode.SYSTEM),
-    NEXT_PUBLIC_THEME_COLOR: z
-      .enum(ThemeColor)
-      .optional()
-      .default(ThemeColor.ORANGE),
 
     NEXT_PUBLIC_C15T_BACKEND_URL: z.url().optional(),
   },
@@ -63,8 +54,6 @@ export default defineEnv({
     NEXT_PUBLIC_PRODUCT_NAME: process.env.NEXT_PUBLIC_PRODUCT_NAME,
     NEXT_PUBLIC_URL: process.env.NEXT_PUBLIC_URL,
     NEXT_PUBLIC_DEFAULT_LOCALE: process.env.NEXT_PUBLIC_DEFAULT_LOCALE,
-    NEXT_PUBLIC_THEME_MODE: process.env.NEXT_PUBLIC_THEME_MODE,
-    NEXT_PUBLIC_THEME_COLOR: process.env.NEXT_PUBLIC_THEME_COLOR,
     NEXT_PUBLIC_C15T_BACKEND_URL: process.env.NEXT_PUBLIC_C15T_BACKEND_URL,
 
     NEXT_PUBLIC_AUTH_PASSWORD: process.env.NEXT_PUBLIC_AUTH_PASSWORD,

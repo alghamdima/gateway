@@ -26,7 +26,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { auth } from "~/modules/auth/lib/api";
-import { Customizer } from "~/modules/common/theme";
+import { ThemeModeOptions } from "~/modules/common/theme";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import type { User } from "@workspace/auth";
@@ -145,10 +145,9 @@ export const UserNavigation = memo<UserNavigationProps>(({ user }) => {
               <Icons.Sun className="text-muted-foreground size-4 dark:hidden" />
               <Icons.Moon className="text-muted-foreground hidden size-4 dark:block" />
               {t("theme.title")}
-              <div className="bg-primary text-muted-foreground ml-auto size-3 rounded-full"></div>
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="space-y-4 p-6">
-              <Customizer />
+            <DropdownMenuSubContent className="w-44">
+              <ThemeModeOptions />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </DropdownMenuGroup>

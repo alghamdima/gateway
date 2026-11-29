@@ -45,6 +45,9 @@ const pathsConfig = {
     plans: {
       index: `${ADMIN_PREFIX}/plans`,
     },
+    appearance: {
+      index: `${ADMIN_PREFIX}/appearance`,
+    },
     siteSettings: {
       index: `${ADMIN_PREFIX}/site-settings`,
     },

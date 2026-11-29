@@ -1,5 +1,6 @@
 import "~/assets/styles/globals.css";
 import { appConfig } from "~/config/app";
+import { DEFAULT_APPEARANCE } from "~/lib/appearance-values";
 import { Providers } from "~/lib/providers/providers";
 import { BaseLayout } from "~/modules/common/layout/base";
 import { NotFound } from "~/modules/common/not-found";
@@ -14,7 +15,10 @@ export const metadata: Metadata = {
 export default function GlobalNotFound() {
   return (
     <BaseLayout locale={appConfig.locale}>
-      <Providers locale={appConfig.locale}>
+      <Providers
+        locale={appConfig.locale}
+        defaultMode={DEFAULT_APPEARANCE.defaultMode}
+      >
         <NotFound locale={appConfig.locale} />
       </Providers>
     </BaseLayout>

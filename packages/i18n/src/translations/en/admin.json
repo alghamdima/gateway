@@ -1240,5 +1240,51 @@
       "notes": "Notes",
       "saved": "Terms saved."
     }
+  },
+  "appearance": {
+    "header": {
+      "title": "Appearance",
+      "description": "How the site and the customer dashboard look: the brand colour, the font and the corners, the mode a visitor starts in, and the admin's own colour. Each person still picks light or dark for themselves."
+    },
+    "color": "Brand colour",
+    "font": "Font",
+    "fontHelp": "Each pair has a Latin face and an Arabic one, so the site reads the same in both languages.",
+    "radius": "Corners",
+    "radii": {
+      "none": "Square",
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large",
+      "full": "Round"
+    },
+    "defaultMode": "Default mode",
+    "defaultModeHelp": "What a visitor sees until they choose light or dark themselves.",
+    "adminColor": "Admin colour",
+    "adminColorHelp": "A different colour for the admin, so staff always know they are not in a customer's dashboard.",
+    "sameAsSite": "Same as the site",
+    "preview": "Preview",
+    "unsaved": "Changes not saved yet: the preview shows them.",
+    "upToDate": "This is the look everyone sees.",
+    "saved": "Appearance saved. Everyone sees it now.",
+    "history": "History",
+    "fields": {
+      "color": "Colour",
+      "font": "Font",
+      "radius": "Corners",
+      "defaultMode": "Default mode",
+      "adminColor": "Admin colour"
+    },
+    "sample": {
+      "glyphs": "Aa 123 · أبجد ١٢٣",
+      "kicker": "Lemru pricing",
+      "title": "One API for every AI model",
+      "price": "SAR 150.00 / 1M output tokens",
+      "start": "Get started",
+      "sales": "Talk to sales",
+      "free": "Free",
+      "titleAr": "واجهة واحدة لكل نماذج الذكاء الاصطناعي",
+      "priceAr": "١٥٠٫٠٠ ريال لكل مليون توكن",
+      "startAr": "ابدأ مجاناً"
+    }
   }
 }

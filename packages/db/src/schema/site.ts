@@ -20,6 +20,9 @@ import { user } from "./auth";
 
 const at = () => timestamp({ withTimezone: true });
 
+const inList = (values: readonly string[]) =>
+  sql.raw(values.map((value) => `'${value}'`).join(", "));
+
 /**
  * What staff set about the public site (SPEC rule 6). A single row (id = 1),
  * seeded by migration 0047; each change is recorded in site_settings_change.
@@ -58,6 +61,86 @@ export const siteSettingsChange = pgTable("site_settings_change", {
 });
 
 /**
+ * How the product looks (owner, 2026-11-29): staff choose the brand colour,
+ * font and corner radius of the public site and the customer dashboard, the
+ * mode a new visitor starts in, and optionally another colour for the admin so
+ * staff always know where they are. Each person still switches light or dark
+ * for themselves. A single row (id = 1), made by migration 0067; each change is
+ * recorded in appearance_settings_change.
+ */
+export const APPEARANCE_COLORS = [
+  "orange",
+  "rose",
+  "red",
+  "yellow",
+  "gray",
+  "stone",
+  "green",
+  "blue",
+  "violet",
+] as const;
+export type AppearanceColor = (typeof APPEARANCE_COLORS)[number];
+
+/** The font pairs on offer, each a Latin face with an Arabic one; every one is loaded with the site. */
+export const APPEARANCE_FONTS = [
+  "jakarta-kufi",
+  "plex",
+  "alexandria",
+  "readex",
+  "manrope-tajawal",
+  "geist-plex",
+] as const;
+export type AppearanceFont = (typeof APPEARANCE_FONTS)[number];
+
+export const APPEARANCE_RADII = [
+  "none",
+  "small",
+  "medium",
+  "large",
+  "full",
+] as const;
+export type AppearanceRadius = (typeof APPEARANCE_RADII)[number];
+
+export const APPEARANCE_MODES = ["light", "dark", "system"] as const;
+export type AppearanceMode = (typeof APPEARANCE_MODES)[number];
+
+export const appearanceSettings = pgTable(
+  "appearance_settings",
+  {
+    id: smallint().primaryKey().default(1),
+    color: text().$type<AppearanceColor>().notNull().default("orange"),
+    font: text().$type<AppearanceFont>().notNull().default("jakarta-kufi"),
+    radius: text().$type<AppearanceRadius>().notNull().default("medium"),
+    /** The mode a visitor starts in until they choose one. */
+    defaultMode: text().$type<AppearanceMode>().notNull().default("system"),
+    /** The admin's own colour; null: the same as the site. */
+    adminColor: text().$type<AppearanceColor>(),
+    updatedAt: at().notNull().defaultNow(),
+    updatedBy: text(),
+  },
+  (t) => [
+    check("appearance_settings_single_row", sql`${t.id} = 1`),
+    check(
+      "appearance_settings_values",
+      sql`${t.color} in (${inList(APPEARANCE_COLORS)})
+        and ${t.font} in (${inList(APPEARANCE_FONTS)})
+        and ${t.radius} in (${inList(APPEARANCE_RADII)})
+        and ${t.defaultMode} in (${inList(APPEARANCE_MODES)})
+        and (${t.adminColor} is null or ${t.adminColor} in (${inList(APPEARANCE_COLORS)}))`,
+    ),
+  ],
+);
+
+/** Append-only: a trigger rejects UPDATE and DELETE, as for site_settings_change. */
+export const appearanceSettingsChange = pgTable("appearance_settings_change", {
+  id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  before: jsonb().$type<Record<string, unknown>>().notNull(),
+  after: jsonb().$type<Record<string, unknown>>().notNull(),
+  changedBy: text().notNull(),
+  changedAt: at().notNull().defaultNow(),
+});
+
+/**
  * Why someone wrote: to buy (an Enterprise plan, a quote), to offer their
  * models as a provider, for help with their account, or anything else.
  */
@@ -78,9 +161,6 @@ export const CONTACT_EMAIL_MAX = 254;
 export const CONTACT_COMPANY_MAX = 200;
 export const CONTACT_MESSAGE_MAX = 4000;
 export const CONTACT_NOTE_MAX = 4000;
-
-const inList = (values: readonly string[]) =>
-  sql.raw(values.map((value) => `'${value}'`).join(", "));
 
 /**
  * A message sent through the contact page. The row is the record staff work

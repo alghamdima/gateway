@@ -11,12 +11,19 @@ import { MonitoringProvider } from "./monitoring";
 import { MotionProvider } from "./motion";
 import { ThemeProvider } from "./theme";
 
+import type { Appearance } from "~/lib/appearance";
+
 interface ProvidersProps {
   readonly children: React.ReactNode;
   readonly locale: string;
+  readonly defaultMode: Appearance["defaultMode"];
 }
 
-export const Providers = async ({ children, locale }: ProvidersProps) => {
+export const Providers = async ({
+  children,
+  locale,
+  defaultMode,
+}: ProvidersProps) => {
   const resources = await loadLocaleResources(locale);
 
   return (
@@ -30,7 +37,7 @@ export const Providers = async ({ children, locale }: ProvidersProps) => {
           <NuqsAdapter>
             <AnalyticsProvider>
               <MonitoringProvider>
-                <ThemeProvider>
+                <ThemeProvider defaultMode={defaultMode}>
                   <MotionProvider>{children}</MotionProvider>
                 </ThemeProvider>
               </MonitoringProvider>

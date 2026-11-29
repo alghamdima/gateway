@@ -157,11 +157,6 @@
   },
   "theme": {
     "title": "Theme",
-    "customization": {
-      "title": "Customize",
-      "label": "Customize theme",
-      "description": "Pick a style and color for your app."
-    },
     "color": {
       "label": "Color",
       "orange": "Orange",
@@ -179,15 +174,6 @@
       "system": "System",
       "light": "Light",
       "dark": "Dark"
-    },
-    "radius": {
-      "label": "Radius"
-    },
-    "font": {
-      "label": "Font",
-      "sans": "Sans",
-      "serif": "Serif",
-      "mono": "Mono"
     }
   },
   "name": "Name",
@@ -311,5 +297,6 @@
     "back": "Back"
   },
   "plans": "Plans",
-  "plan": "Plan"
+  "plan": "Plan",
+  "appearance": "Appearance"
 }

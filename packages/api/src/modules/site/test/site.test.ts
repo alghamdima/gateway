@@ -12,6 +12,7 @@ describe.skipIf(!adminUrl)("public site (SITE-01 to SITE-03)", () => {
   let sql: postgres.Sql;
   let settings: typeof import("../settings");
   let contact: typeof import("../contact");
+  let appearance: typeof import("../appearance");
 
   beforeAll(async () => {
     const { createTestDatabase } = await import("@workspace/db/testing");
@@ -21,6 +22,7 @@ describe.skipIf(!adminUrl)("public site (SITE-01 to SITE-03)", () => {
     sql = (await import("postgres")).default(database.url, { max: 2 });
     settings = await import("../settings");
     contact = await import("../contact");
+    appearance = await import("../appearance");
     await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
       values ('staff', 'Staff', 'staff@example.com', true, now(), now())`;
   });
@@ -82,6 +84,53 @@ describe.skipIf(!adminUrl)("public site (SITE-01 to SITE-03)", () => {
       await expect(
         sql`insert into site_settings (id) values (2)`,
       ).rejects.toThrow(/site_settings_single_row/);
+    });
+  });
+
+  describe("appearance (owner, 2026-11-29)", () => {
+    it("starts orange, with the Jakarta and Kufi pair, medium corners and the device's mode", async () => {
+      expect(await appearance.getAppearance()).toEqual(
+        appearance.DEFAULT_APPEARANCE,
+      );
+    });
+
+    it("records a change with before, after and who made it, the admin's colour included", async () => {
+      const next = {
+        color: "violet" as const,
+        font: "plex" as const,
+        radius: "none" as const,
+        defaultMode: "dark" as const,
+        adminColor: "blue" as const,
+      };
+      const change = await appearance.updateAppearance({
+        ...next,
+        staffId: "staff",
+      });
+      expect(change.before).toEqual(appearance.DEFAULT_APPEARANCE);
+      expect(change.after).toEqual(next);
+      expect(await appearance.getAppearance()).toEqual(next);
+      const [latest] = await appearance.getAppearanceChanges();
+      expect(latest).toMatchObject({
+        after: next,
+        changedBy: "staff",
+        changedByEmail: "staff@example.com",
+      });
+      await expect(sql`delete from appearance_settings_change`).rejects.toThrow(
+        /append-only/,
+      );
+    });
+
+    it("refuses a value outside the lists", async () => {
+      await expect(
+        sql`update appearance_settings set font = 'comic-sans'`,
+      ).rejects.toThrow(/appearance_settings_values/);
+      const { updateAppearanceSchema } = await import("../../../schema");
+      expect(
+        updateAppearanceSchema.safeParse({
+          ...appearance.DEFAULT_APPEARANCE,
+          radius: "huge",
+        }).success,
+      ).toBe(false);
     });
   });
 

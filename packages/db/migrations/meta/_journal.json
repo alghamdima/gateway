@@ -470,6 +470,13 @@
       "when": 1795974962364,
       "tag": "0066_modalities_by_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795980524261,
+      "tag": "0067_appearance_settings",
+      "breakpoints": true
     }
   ]
 }
