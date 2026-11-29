@@ -53,7 +53,10 @@ export const PlanCard = ({
             </li>
           ))}
         </ul>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground flex flex-wrap gap-x-4 text-sm">
+          <TurboLink href={pathsConfig.marketing.pricing} className="underline">
+            {t("plans.card.compare")}
+          </TurboLink>
           <TurboLink href={pathsConfig.marketing.contact} className="underline">
             {t("plans.locked.contact")}
           </TurboLink>

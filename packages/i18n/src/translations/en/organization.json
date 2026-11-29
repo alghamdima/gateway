@@ -771,7 +771,8 @@
       "contact": "Contact us to change your plan."
     },
     "card": {
-      "title": "Your plan: {{plan}}"
+      "title": "Your plan: {{plan}}",
+      "compare": "Compare plans"
     },
     "error": {
       "notInPlan": {

@@ -43,3 +43,7 @@ Each stage ends green and on staging.
 | 1. Tables |        |
 | 2. API    |        |
 | 3. Pages  |        |
+
+## Pricing page (owner, 2026-11-29)
+
+The owner asked for OpenRouter's pricing page now: the four plans side by side, OpenRouter's comparison rows and questions (`/pricing`, `GET /api/plans/compare`). Every value is read from what staff set (plan names, descriptions and features, the top-up fee, the credit expiry and refund window, the models and providers on offer); rows for features not built yet are marked "coming soon" on the plans SPEC PLANS-05 gives them, and become real values as each is built (`apps/web/src/modules/marketing/pricing/rows.ts`). The paid plans' buttons go to sign-up or the contact page: changing plan from the dashboard comes with the fee per plan in C3.

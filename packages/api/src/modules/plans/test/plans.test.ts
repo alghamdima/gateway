@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { fakeGateway } from "../../keys/test/fake-gateway";
 
@@ -9,6 +17,25 @@ import type postgres from "postgres";
 // Postgres: the plan every account is on, staff changes with their history,
 // and one test per feature a plan switches. Skips without DATABASE_URL.
 const adminUrl = process.env.DATABASE_URL;
+
+// nobody is signed in: the comparison is public, an account's plan is not
+vi.mock("@workspace/auth/server", () => ({
+  auth: { api: { getSession: async () => null } },
+}));
+vi.mock("@workspace/i18n", async () => {
+  const z = await import("zod");
+  return { getValidationLocale: () => z.locales.en };
+});
+vi.mock("@workspace/i18n/server", () => ({ getLocaleFromRequest: () => "en" }));
+// the gateway is unreachable unless a test hands one in
+vi.mock("@workspace/gateway-client/server", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@workspace/gateway-client/server")
+  >()),
+  getGateway: () => {
+    throw new Error("gateway unreachable");
+  },
+}));
 
 const ALL_ON = {
   dataPolicy: true,
@@ -221,11 +248,14 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       note: "",
       staffId: "staff_1",
     });
-    await workspaces.deleteWorkspace({
-      organizationId: standard.id,
-      workspaceId: made.id,
-      viewer: standard.owner,
-    });
+    await workspaces.deleteWorkspace(
+      {
+        organizationId: standard.id,
+        workspaceId: made.id,
+        viewer: standard.owner,
+      },
+      gateway.client,
+    );
   });
 
   it("workspaceBudgets: Free cannot set a budget; one set before keeps holding and can be removed", async () => {
@@ -323,5 +353,41 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
         gateway.client,
       ),
     ).toMatchObject({ limitMicroSar: 5_000_000 });
+  });
+  it("shows the plans side by side to anyone, with the fee and the credit terms staff set", async () => {
+    await sql`update pricing_settings set topup_fee_bps = 550, topup_fee_min_micro_sar = 3000000, credit_expiry_days = 365, refund_window_hours = 24`;
+    const { plansRouter } = await import("../router");
+    // no session: the pricing page is public
+    const response = await plansRouter.request("/compare");
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Awaited<
+      ReturnType<typeof plans.getPlanComparison>
+    >;
+    expect(body.plans.map((plan) => plan.id)).toEqual([
+      "free",
+      "standard",
+      "business",
+      "enterprise",
+    ]);
+    expect(body.plans[0]?.features).toEqual(ALL_OFF);
+    expect(body.fee).toEqual({ bps: 550, minMicroSar: 3_000_000 });
+    expect(body.creditTerms).toEqual({
+      refundWindowHours: 24,
+      creditExpiryDays: 365,
+    });
+    // the gateway is not reachable here: no counts rather than wrong ones
+    expect(body.offered).toBeNull();
+    // an account's own plan still needs a signed-in member
+    const { HttpException } = await import("@workspace/shared/utils");
+    const { Hono } = await import("hono");
+    const app = new Hono().route("/", plansRouter).onError((error) =>
+      Response.json(
+        {},
+        {
+          status: error instanceof HttpException ? (error.status ?? 500) : 500,
+        },
+      ),
+    );
+    expect((await app.request("/some-organization")).status).toBe(401);
   });
 });

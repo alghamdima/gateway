@@ -11,6 +11,9 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import { getCreditTerms, getPricingSettings } from "../pricing/pricing";
+import { listPublicModels } from "../v1/models";
+
 import type { PlanChangeKind, PlanFeature, PlanId } from "@workspace/db/schema";
 
 /**
@@ -312,3 +315,38 @@ export const listPlanChanges = async (
     )
     .orderBy(desc(planChange.changedAt), desc(planChange.id))
     .limit(200);
+
+/**
+ * What the public pricing page shows (PLANS-07, owner 2026-11-29: as
+ * OpenRouter's page, every value from what staff set): the plans and what
+ * each includes, the top-up fee, the credit terms, and how many models and
+ * providers are on offer, null while the gateway cannot be asked.
+ */
+export const getPlanComparison = async () => {
+  const [plans, settings, creditTerms, offered] = await Promise.all([
+    listPlans(),
+    getPricingSettings(),
+    getCreditTerms(),
+    listPublicModels()
+      .then(({ data }) => ({
+        models: data.length,
+        providers: new Set(data.map((model) => model.id.split("/")[0])).size,
+      }))
+      .catch(() => null),
+  ]);
+  return {
+    plans: plans.map(({ id, name, description, isDefault, features }) => ({
+      id,
+      name,
+      description,
+      isDefault,
+      features,
+    })),
+    fee: {
+      bps: settings.topupFeeBps,
+      minMicroSar: settings.topupFeeMinMicroSar,
+    },
+    creditTerms,
+    offered,
+  };
+};

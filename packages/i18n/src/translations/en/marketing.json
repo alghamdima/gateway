@@ -174,21 +174,117 @@
     "degraded": "Systems degraded"
   },
   "pricing": {
-    "title": "Pay for what you use",
-    "description": "No subscription and no plans. You add credits and each request is charged at the price of the model it used.",
-    "point": {
-      "perModel": {
-        "title": "Priced per model",
-        "description": "Every model has a public price per million tokens, the same one the API reports."
-      },
-      "prepaid": {
-        "title": "Prepaid credits",
-        "description": "Add credits when you need them. Requests stop when the balance runs out, so there is no surprise bill."
+    "title": "Lemru pricing",
+    "description": "Plans for individuals, startups, growing teams and enterprises. Every request is charged at the model's price, in SAR, with no markup.",
+    "soon": "Coming soon",
+    "plan": {
+      "free": "No purchase needed",
+      "payAsYouGo": "Pay as you go · {{percent}}% fee on top-ups",
+      "enterprise": "Custom terms"
+    },
+    "cta": {
+      "free": "Get started for free",
+      "standard": "Get started",
+      "business": "Contact us",
+      "enterprise": "Contact sales"
+    },
+    "table": {
+      "feature": "Feature",
+      "note": "Every plan pays the model's price with no markup. The platform fee is charged when you add credits, never on a request."
+    },
+    "row": {
+      "fee": "Platform fee",
+      "inference": "Model prices",
+      "models": "Models",
+      "providers": "Providers",
+      "api": "API access",
+      "chat": "Chat in the browser",
+      "activity": "Activity logs",
+      "routing": "Auto-routing and preferred providers",
+      "budgets": "Budgets and spend controls",
+      "notifications": "Advanced notifications",
+      "caching": "Prompt caching",
+      "managementKeys": "Management API keys",
+      "roles": "Member roles",
+      "dataPolicy": "Data policy routing",
+      "regions": "Region choice",
+      "identityFederation": "Workload identity federation",
+      "privateEndpoints": "Private endpoints",
+      "workspaces": "Workspaces",
+      "dpa": "Data processing agreement",
+      "managedPolicy": "Managed policy enforcement",
+      "sso": "SSO / SAML",
+      "sla": "Contractual SLAs",
+      "payment": "Payment options",
+      "byok": "Bring your own provider keys",
+      "rateLimits": "Rate limits",
+      "support": "Support"
+    },
+    "cell": {
+      "fee": "{{fee}}",
+      "feeOnRequest": "{{fee}}; discounts on request",
+      "noPurchase": "No purchase needed",
+      "listPrice": "The provider's price, no markup",
+      "models_one": "{{count}} model",
+      "models_other": "{{count}} models",
+      "providers_one": "{{count}} provider",
+      "providers_other": "{{count}} providers",
+      "freeModels": "Free models",
+      "freeProviders": "Free providers",
+      "addOn": "Add-on",
+      "moreWorkspaces": "Default and more",
+      "defaultOnly": "Default only",
+      "invoicing": "Invoicing",
+      "card": "Card",
+      "dailyLimit": "A daily request limit",
+      "higherLimits": "Higher limits on request",
+      "providerLimits": "The provider's limits",
+      "dedicatedSupport": "A dedicated team",
+      "contactForm": "Contact form"
+    },
+    "faq": {
+      "title": "Questions",
+      "charged": {
+        "question": "How is a request charged?",
+        "answer": "By the tokens it used, at the model's price per million tokens. Prices are shown in SAR with the USD price beside them, and they are the provider's prices with no markup."
       },
       "fee": {
-        "title": "Fees shown before you pay",
-        "description": "If a top-up carries a fee, you see it before you confirm the payment."
+        "question": "How does Lemru earn?",
+        "answer": "From a fee on each top-up: {{percent}}% of the amount, at least {{minimum}}. You see it before you pay. Requests themselves carry no fee."
+      },
+      "failed": {
+        "question": "Am I charged for a request that fails?",
+        "answer": "A request refused before it reaches a model costs nothing. When a model's provider fails, you pay only for tokens the provider itself billed, if any."
+      },
+      "balance": {
+        "question": "What happens when my credit runs out?",
+        "answer": "New requests are refused until you add credits. There is no bill afterwards and nothing is charged on credit you do not have."
+      },
+      "expiry": {
+        "question": "Does credit expire?",
+        "answer_one": "Credit you buy expires {{count}} day after you buy it. Requests spend the credit that expires first.",
+        "answer_other": "Credit you buy expires {{count}} days after you buy it. Requests spend the credit that expires first.",
+        "never": "No. Credit you buy does not expire."
+      },
+      "refund": {
+        "question": "Can I get a refund?",
+        "answer_one": "Yes, for credit you have not used, within {{count}} hour of buying it, from your credits page.",
+        "answer_other": "Yes, for credit you have not used, within {{count}} hours of buying it, from your credits page.",
+        "off": "Refunds are not available from the dashboard. Contact us about a purchase."
+      },
+      "storage": {
+        "question": "Do you keep my prompts?",
+        "answer": "No. Prompts and completions are not stored. We keep what a request cost, its tokens and its timing."
+      },
+      "workspaces": {
+        "question": "Can I separate teams or projects?",
+        "answer": "Yes, on plans with workspaces: each workspace has its own members, keys and budgets, and each key can have its own spending limit."
+      },
+      "change": {
+        "question": "How do I change my plan?",
+        "answer": "Contact us and we will move your account. Changing plan from the dashboard is coming soon."
       }
-    }
+    },
+    "feeLine": "{{percent}}% of each top-up, at least {{minimum}}"
   }
 }
