@@ -8,6 +8,7 @@ import {
 import { logger } from "@workspace/shared/logger";
 
 import { getGeneration } from "../activity/generations";
+import { getModelPage } from "../catalog/model-page";
 import { accessForOrganization } from "../data-policy/policy";
 import {
   AUTH_MESSAGES,
@@ -90,6 +91,10 @@ const enforceKey = createMiddleware<{ Variables: { key: CallingKey } }>(
   },
 );
 
+/** SAR per 1M tokens back to a price per token in the currency of `rate` (1 for SAR), as a decimal string. */
+const perToken = (sarPerMillion: number | null, rate: number) =>
+  sarPerMillion === null ? null : String(sarPerMillion / rate / 1_000_000);
+
 export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
   // public, as OpenRouter's: no key needed to see models and prices. With a
   // key, the list is what that organization's data policy can reach (ADR 0015);
@@ -137,6 +142,82 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       }
       throw error;
     }
+  })
+  // one model's endpoints, as OpenRouter's GET /api/v1/models/{author}/{slug}/endpoints (API-03):
+  // public, with the price and the last 3 days' latency, throughput and uptime of each
+  .get("/models/:author/:slug/endpoints", async (c) => {
+    const id = `${c.req.param("author")}/${c.req.param("slug")}`;
+    let page: Awaited<ReturnType<typeof getModelPage>>;
+    try {
+      page = await getModelPage(id);
+    } catch (error) {
+      if (
+        error instanceof GatewayError ||
+        error instanceof GatewayNotConfiguredError
+      ) {
+        logger.error(error);
+        return apiError(
+          503,
+          "The model catalog is unavailable. Try again shortly.",
+          {
+            limit_source: "service",
+            reason: "catalog_unavailable",
+            remedy_hint:
+              "A temporary problem on our side. Retry after the number of seconds in Retry-After.",
+          },
+          CATALOG_RETRY_AFTER_SECONDS,
+        );
+      }
+      throw error;
+    }
+    if (!page) {
+      return apiError(404, `Model ${id} is not offered.`, {
+        limit_source: "catalog",
+        reason: "model_not_found",
+        remedy_hint: "List the models on offer with GET /api/v1/models.",
+      });
+    }
+    const { model } = page;
+    const rate = Number(model.usd_to_sar_rate);
+    return c.json({
+      data: {
+        id: model.id,
+        name: model.name,
+        created: model.created,
+        description: model.description,
+        architecture: model.architecture,
+        endpoints: page.endpoints.map((endpoint) => ({
+          name: `${endpoint.provider} | ${endpoint.providerModel}`,
+          model_name: model.name,
+          provider_name: endpoint.provider,
+          tag: endpoint.serviceTier
+            ? `${endpoint.provider}/${endpoint.serviceTier}`
+            : endpoint.provider,
+          context_length: model.context_length,
+          max_completion_tokens: model.top_provider.max_completion_tokens,
+          pricing: {
+            prompt: perToken(endpoint.pricing.inputSarPerMillion, rate),
+            completion: perToken(endpoint.pricing.outputSarPerMillion, rate),
+            input_cache_read: perToken(
+              endpoint.pricing.cacheReadSarPerMillion,
+              rate,
+            ),
+          },
+          pricing_sar: {
+            prompt: perToken(endpoint.pricing.inputSarPerMillion, 1),
+            completion: perToken(endpoint.pricing.outputSarPerMillion, 1),
+            input_cache_read: perToken(
+              endpoint.pricing.cacheReadSarPerMillion,
+              1,
+            ),
+          },
+          // null below the catalog's minimum of calls, never estimated
+          uptime_last_3d: endpoint.summary.uptime,
+          latency_last_3d_ms: endpoint.summary.latencyMs,
+          throughput_last_3d: endpoint.summary.throughput,
+        })),
+      },
+    });
   })
   .use("/key", enforceKey)
   .use("/credits", enforceKey)

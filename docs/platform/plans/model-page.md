@@ -1,6 +1,6 @@
 # Plan: the model page as OpenRouter's, with everything behind it
 
-Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stage 1 is on staging; stage 2 is next.
+Status: **in progress**. The owner approved starting with stage 1 on 2026-11-28. Stages 1 and 2 are on staging (stage 2 on 2026-11-29); stages 8 and 9 are next (C1).
 
 Source: 23 screenshots of OpenRouter's model page the owner took on 2026-11-28 (`docs/platform/research/openrouter/model-page-2026-11-28/`), and the earlier captures (`research/openrouter/openrouter-flows.md` §2 and §3, `openrouter-flows-personal-2.md` §6).
 
@@ -59,6 +59,13 @@ The page from the screenshots, from stage 1's data: header with description, sec
 Left out until their stage: the routing mode selector, service tiers, regional endpoints, Try, Compare, the inline playground, Apps, the two error-rate charts, the location filter. No dead buttons.
 
 Done when: the page matches the screenshots section by section for one endpoint, on a phone and a desktop width, and every number on it can be traced to the statistics table.
+
+**Design (2026-11-29), as built:**
+
+- One reader, `getModelPage` (`packages/api/src/modules/catalog/model-page.ts`), serves the page (`GET /api/catalog/models/{author}/{slug}`) and API-03 (`GET /api/v1/models/{author}/{slug}/endpoints`, OpenRouter's shape). It joins the offered model (`listPublicModels`: prices in USD and SAR, context), its record (modalities, release date), its endpoints (`catalog_model_endpoint`), the provider-wide price versions (`model_price`) and the hourly statistics of the last 30 days.
+- An endpoint on the page is a (provider, the provider's model, service tier) row of the statistics; its price is the provider-wide price (a key's own price is what it costs us, never shown).
+- Figures: latency is the median time to first token, throughput the median tokens per second, both read from the histograms (`quantile`, interpolated inside a bucket, within about 10%); uptime is the share of attempts answered over the last 3 days; the effective price is cost over tokens; the cache hit rate is cached prompt tokens over prompt tokens. A figure over fewer answered calls than `catalog_settings.min_calls_for_stats` is not shown ("not enough data"); the token activity is shown only when `is_traffic_public` is on.
+- Charts are per UTC day over 30 days, the page choosing 3, 7 or 30.
 
 ### Deferred by the owner (2026-11-28): the playground with Try, and compare
 

@@ -93,15 +93,78 @@
       "output": "Output, per 1M tokens"
     },
     "detail": {
-      "description": "Price, limits and how to call it.",
-      "maxOutput": "Maximum output",
-      "inputs": "Accepts",
-      "outputs": "Returns",
-      "cacheRead": "Cached input read, per 1M tokens",
-      "cacheWrite": "Cached input write, per 1M tokens",
-      "use": "Call this model",
-      "sdkNote": "The API is OpenAI-compatible: point any OpenAI SDK at {{url}} with your API key.",
       "back": "All models"
+    },
+    "page": {
+      "copyId": "Copy the model id",
+      "copyCode": "Copy the code",
+      "jumpTo": "Go to section",
+      "average": "Avg",
+      "range_one": "{{count}} day",
+      "range_other": "{{count}} days",
+      "rangeLabel": "Period",
+      "notEnoughData": "Not enough data to show yet.",
+      "modalities": "Modalities",
+      "price": "Input / output price",
+      "perMillion": "per 1M tokens",
+      "context": "Context",
+      "released": "Released",
+      "providers": {
+        "title": "Providers",
+        "description": "Each provider that serves this model, with its price per 1M tokens and how it performed over the last 3 days.",
+        "provider": "Provider",
+        "input": "Input /1M",
+        "output": "Output /1M",
+        "cacheRead": "Cache read /1M",
+        "latency": "Latency",
+        "throughput": "Throughput",
+        "uptime": "Uptime",
+        "note_one": "Latency is the median time to the first token; throughput the median tokens per second. A figure needs at least {{count}} request.",
+        "note_other": "Latency is the median time to the first token; throughput the median tokens per second. A figure needs at least {{count}} requests."
+      },
+      "pricing": {
+        "title": "Pricing",
+        "description": "The listed price each day, or what customers actually paid per 1M tokens. Cached prompts make the price paid lower than the listed one.",
+        "listed": "Listed",
+        "effective": "Actually paid",
+        "input": "Input",
+        "output": "Output",
+        "mode": "Price shown",
+        "side": "Tokens",
+        "history": "Price history (SAR per 1M tokens)",
+        "inOutShare": "Input / output /1M · token share",
+        "share": "Token share"
+      },
+      "performance": {
+        "title": "Performance",
+        "description": "How fast this model answered, each provider on its own, day by day.",
+        "throughput": "Throughput",
+        "latency": "Latency (time to first token)",
+        "endToEnd": "End-to-end latency",
+        "cacheHitRate": "Cache hit rate"
+      },
+      "uptime": {
+        "title": "Uptime",
+        "description": "The share of requests each provider answered, day by day.",
+        "chart": "Requests answered"
+      },
+      "activity": {
+        "title": "Activity",
+        "description": "Tokens processed for this model each day.",
+        "chart": "Tokens per day",
+        "prompt": "Prompt",
+        "reasoning": "Reasoning",
+        "completion": "Completion"
+      },
+      "api": {
+        "title": "API",
+        "description": "The API speaks OpenAI's format: most SDKs work by changing the base URL. Between models only the model id changes.",
+        "step1": "1. Get your API key",
+        "step1Description": "Create a key in your dashboard and keep it as an environment variable.",
+        "getKey": "Get an API key",
+        "step2": "2. Make your first request",
+        "step2Description": "Use {{id}} as the model:"
+      }
     }
   },
   "contact": {

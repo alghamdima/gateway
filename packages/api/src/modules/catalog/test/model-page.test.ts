@@ -1,0 +1,286 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { quantile } from "../quantile";
+
+import type { TestDatabase } from "@workspace/db/testing";
+import type {
+  GatewayClient,
+  GatewayModel,
+} from "@workspace/gateway-client/server";
+import type postgres from "postgres";
+
+// The model page's figures (docs/platform/plans/model-page.md, stage 2):
+// every number from the statistics, the price table or the record, nothing
+// shown under the staff's minimum of calls. Real Postgres; skips without it.
+const adminUrl = process.env.DATABASE_URL;
+
+// the routes read the gateway through getGateway: this test's gateway lists one model
+const gatewayRef = vi.hoisted(() => ({
+  current: undefined as
+    | import("@workspace/gateway-client/server").GatewayClient
+    | undefined,
+}));
+vi.mock("@workspace/gateway-client/server", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@workspace/gateway-client/server")
+  >()),
+  getGateway: () => {
+    if (!gatewayRef.current) throw new Error("no gateway for this test");
+    return gatewayRef.current;
+  },
+}));
+vi.mock("@workspace/auth/server", () => ({
+  auth: { api: { getSession: async () => null } },
+}));
+vi.mock("@workspace/i18n", async () => {
+  const z = await import("zod");
+  return { getValidationLocale: () => z.locales.en };
+});
+vi.mock("@workspace/i18n/server", () => ({ getLocaleFromRequest: () => "en" }));
+
+const DAY_MS = 86_400_000;
+const BUCKETS = 64;
+const latencyBounds = Array.from(
+  { length: BUCKETS - 1 },
+  (_, i) => 20 * 1.2 ** i,
+);
+const throughputBounds = Array.from(
+  { length: BUCKETS - 1 },
+  (_, i) => 0.5 * 1.2 ** i,
+);
+/** A histogram with every value in one bucket. */
+const inBucket = (bucket: number, count: number) =>
+  Array.from({ length: BUCKETS }, (_, i) => (i === bucket ? count : 0));
+
+describe("quantile", () => {
+  it("interpolates inside the bucket that holds the quantile", () => {
+    // ten values between 10 and 20: the median is halfway
+    expect(quantile([0, 10, 0, 0], [10, 20, 30], 0.5)).toBe(15);
+    expect(quantile([5, 5, 0, 0], [10, 20, 30], 0.5)).toBe(10);
+  });
+
+  it("is the last bound for the open last bucket, and null with no values", () => {
+    expect(quantile([0, 0, 0, 4], [10, 20, 30], 0.5)).toBe(30);
+    expect(quantile([0, 0, 0, 0], [10, 20, 30], 0.5)).toBeNull();
+  });
+});
+
+describe.skipIf(!adminUrl)("the model page", () => {
+  let database: TestDatabase;
+  let sql: postgres.Sql;
+  let page: typeof import("../model-page");
+  let models: typeof import("../../v1/models");
+  // the routes read the real clock: the data sits just behind it
+  const now = new Date();
+  const dayAgo = (days: number) =>
+    new Date(now.getTime() - days * DAY_MS).toISOString().slice(0, 10);
+
+  const gateway = {
+    listModels: async (): Promise<GatewayModel[]> => [
+      {
+        name: "gpt-page",
+        provider: "openai",
+        input_cost_per_token: 0.000002,
+        output_cost_per_token: 0.000008,
+        created: 1,
+      } as GatewayModel,
+    ],
+  } as Partial<GatewayClient> as GatewayClient;
+
+  const stat = async (
+    hoursAgo: number,
+    fields: {
+      tier?: string;
+      attempts: number;
+      succeeded: number;
+      prompt?: number;
+      completion?: number;
+      reasoning?: number;
+      cached?: number;
+      inputCost?: number;
+      outputCost?: number;
+      ttftBucket?: number;
+      throughputBucket?: number;
+    },
+  ) => {
+    const hour = new Date(
+      Math.floor((now.getTime() - hoursAgo * 3_600_000) / 3_600_000) *
+        3_600_000,
+    );
+    await sql`insert into model_endpoint_stat_hourly (hour, provider, model, provider_key_id, service_tier,
+        attempts, succeeded, streamed, prompt_tokens, completion_tokens, reasoning_tokens, cached_read_tokens,
+        input_cost_usd, output_cost_usd, cost_usd, latency_ms, time_to_first_token_ms, throughput)
+      values (${hour}, 'openai', 'gpt-page', 'k1', ${fields.tier ?? ""},
+        ${fields.attempts}, ${fields.succeeded}, 0, ${fields.prompt ?? 0}, ${fields.completion ?? 0},
+        ${fields.reasoning ?? 0}, ${fields.cached ?? 0}, ${fields.inputCost ?? 0}, ${fields.outputCost ?? 0},
+        ${(fields.inputCost ?? 0) + (fields.outputCost ?? 0)},
+        ${inBucket(20, fields.succeeded)}, ${inBucket(fields.ttftBucket ?? 10, fields.succeeded)},
+        ${inBucket(fields.throughputBucket ?? 30, fields.succeeded)})`;
+  };
+
+  beforeAll(async () => {
+    const { createTestDatabase } = await import("@workspace/db/testing");
+    database = await createTestDatabase(adminUrl ?? "");
+    process.env.DATABASE_URL = database.url;
+    sql = (await import("postgres")).default(database.url, { max: 4 });
+    page = await import("../model-page");
+    models = await import("../../v1/models");
+
+    await sql`insert into catalog_model (id, name, status, released_on) values ('openai/gpt-page', 'GPT Page', 'published', '2026-11-01')`;
+    await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values ('openai/gpt-page', 'openai', 'gpt-page')`;
+    // the price changed two days ago: the chart shows both, the table the new one
+    await sql`insert into model_price (provider, model, effective_from, created_at, input_usd, output_usd, cache_read_usd, source, created_by)
+      values ('openai', 'gpt-page', ${new Date(now.getTime() - 10 * DAY_MS)}, ${new Date(now.getTime() - 10 * DAY_MS)}, '0.000001', '0.000004', null, 'manual', 'staff'),
+             ('openai', 'gpt-page', ${new Date(now.getTime() - 2 * DAY_MS)}, ${new Date(now.getTime() - 2 * DAY_MS)}, '0.000002', '0.000008', '0.0000005', 'manual', 'staff')`;
+    await sql`insert into endpoint_stat_state (id, latency_bounds_ms, throughput_bounds)
+      values (1, ${latencyBounds}, ${throughputBounds})
+      on conflict (id) do update set latency_bounds_ms = excluded.latency_bounds_ms, throughput_bounds = excluded.throughput_bounds`;
+
+    // standard tier, an hour ago: enough calls for every figure
+    await stat(1, {
+      attempts: 30,
+      succeeded: 27,
+      prompt: 1000,
+      completion: 500,
+      reasoning: 50,
+      cached: 250,
+      inputCost: 0.002,
+      outputCost: 0.004,
+    });
+    // a flex tier with too few calls to show anything
+    await stat(1, { tier: "flex", attempts: 5, succeeded: 5, prompt: 10 });
+  });
+
+  afterAll(async () => {
+    const { db } = await import("@workspace/db/server");
+    await db.$client.end();
+    await sql.end();
+    await database.drop();
+  });
+
+  it("is undefined for a model not on offer", async () => {
+    models.clearModelCache();
+    expect(
+      await page.getModelPage("openai/nothing", { now, gateway }),
+    ).toBeUndefined();
+  });
+
+  it("gives each endpoint its price and the last days' figures, none under the minimum of calls", async () => {
+    models.clearModelCache();
+    const result = await page.getModelPage("openai/gpt-page", { now, gateway });
+    if (!result) throw new Error("not offered");
+    const rate = Number(result.model.usd_to_sar_rate);
+
+    expect(result.releasedOn).toBe("2026-11-01");
+    expect(result.minCalls).toBe(20);
+    expect(result.days).toHaveLength(30);
+    expect(result.days.at(-1)).toBe(dayAgo(0));
+
+    const [standard, flex] = result.endpoints;
+    expect(standard).toMatchObject({ provider: "openai", serviceTier: "" });
+    expect(standard?.pricing.inputSarPerMillion).toBeCloseTo(2 * rate, 9);
+    expect(standard?.pricing.outputSarPerMillion).toBeCloseTo(8 * rate, 9);
+    expect(standard?.pricing.inputUsdPerMillion).toBeCloseTo(2, 9);
+
+    const summary = standard?.summary;
+    expect(summary?.uptime).toBeCloseTo(0.9, 9);
+    expect(summary?.cacheHitRate).toBeCloseTo(0.25, 9);
+    // the time to first token sits in bucket 10: between bounds 9 and 10
+    expect(summary?.latencyMs).toBeGreaterThanOrEqual(latencyBounds[9] ?? 0);
+    expect(summary?.latencyMs).toBeLessThanOrEqual(latencyBounds[10] ?? 0);
+    expect(summary?.throughput).toBeGreaterThanOrEqual(
+      throughputBounds[29] ?? 0,
+    );
+    // what was paid: 0.002 USD for 1,000 prompt tokens
+    expect(summary?.effectiveInputSarPerMillion).toBeCloseTo(2 * rate, 6);
+
+    // too few calls on flex: counted, never a figure
+    expect(flex).toMatchObject({ serviceTier: "flex" });
+    expect(flex?.summary).toMatchObject({
+      attempts: 5,
+      latencyMs: null,
+      throughput: null,
+      uptime: null,
+      cacheHitRate: null,
+    });
+  });
+
+  it("charts the listed price each day, and shows token activity only when staff make it public", async () => {
+    models.clearModelCache();
+    const before = await page.getModelPage("openai/gpt-page", { now, gateway });
+    const rate = Number(before?.model.usd_to_sar_rate);
+    const days = before?.endpoints[0]?.days ?? [];
+    const on = (day: string) => days.find((d) => d.day === day);
+    expect(on(dayAgo(5))?.listedInputSarPerMillion).toBeCloseTo(rate, 9);
+    expect(on(dayAgo(0))?.listedInputSarPerMillion).toBeCloseTo(2 * rate, 9);
+    // before the first price, no listed price
+    expect(on(dayAgo(25))?.listedInputSarPerMillion).toBeNull();
+    expect(before?.activity).toBeNull();
+
+    await sql`update catalog_settings set is_traffic_public = true`;
+    try {
+      const after = await page.getModelPage("openai/gpt-page", {
+        now,
+        gateway,
+      });
+      const statDay = new Date(
+        Math.floor((now.getTime() - 3_600_000) / 3_600_000) * 3_600_000,
+      )
+        .toISOString()
+        .slice(0, 10);
+      expect(after?.activity?.find((day) => day.day === statDay)).toEqual({
+        day: statDay,
+        promptTokens: 1010,
+        completionTokens: 500,
+        reasoningTokens: 50,
+      });
+    } finally {
+      await sql`update catalog_settings set is_traffic_public = false`;
+    }
+  });
+  it("answers the page and OpenRouter's endpoints route, publicly", async () => {
+    models.clearModelCache();
+    gatewayRef.current = gateway;
+    const { catalogRouter } = await import("../router");
+    const { v1Router } = await import("../../v1/router");
+
+    const pageResponse = await catalogRouter.request("/models/openai/gpt-page");
+    expect(pageResponse.status).toBe(200);
+    expect(await pageResponse.json()).toMatchObject({
+      model: { id: "openai/gpt-page" },
+      endpoints: [{ provider: "openai" }, { provider: "openai" }],
+    });
+    expect(
+      (await catalogRouter.request("/models/openai/nothing")).status,
+    ).not.toBe(200);
+
+    const endpoints = await v1Router.request(
+      "/models/openai/gpt-page/endpoints",
+    );
+    expect(endpoints.status).toBe(200);
+    const body = (await endpoints.json()) as {
+      data: {
+        id: string;
+        endpoints: {
+          provider_name: string;
+          tag: string;
+          pricing: { prompt: string | null };
+          uptime_last_3d: number | null;
+        }[];
+      };
+    };
+    expect(body.data.id).toBe("openai/gpt-page");
+    // the USD price per token, as OpenRouter gives it, and null figures below the minimum
+    expect(Number(body.data.endpoints[0]?.pricing.prompt)).toBeCloseTo(
+      0.000002,
+      12,
+    );
+    expect(body.data.endpoints.map((e) => e.tag)).toEqual([
+      "openai",
+      "openai/flex",
+    ]);
+    expect(body.data.endpoints[1]?.uptime_last_3d).toBeNull();
+    const missing = await v1Router.request("/models/openai/nothing/endpoints");
+    expect(missing.status).toBe(404);
+  });
+});
