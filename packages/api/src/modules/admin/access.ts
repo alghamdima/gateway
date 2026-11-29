@@ -190,6 +190,13 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     needs: { pricing: ["update"] },
     audit: { action: "catalog.model-status", target: "catalog-model" },
   },
+  // several at once, from the admin's list (owner, 2026-11-29)
+  {
+    method: "POST",
+    path: /^\/catalog\/models\/status-bulk$/,
+    needs: { pricing: ["update"] },
+    audit: { action: "catalog.model-status", target: "catalog-model" },
+  },
 
   // the apps that call models, and which of them are shown publicly (model page stage 8)
   {

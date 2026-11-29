@@ -8,8 +8,11 @@ import {
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { getGateway } from "@workspace/gateway-client/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
+
+import { isFreeAtProvider } from "./free";
 
 import type {
   CatalogInputModality,
@@ -17,7 +20,10 @@ import type {
   CatalogOutputModality,
   CatalogPriceUnit,
 } from "@workspace/db/schema";
-import type { GatewayModel } from "@workspace/gateway-client/server";
+import type {
+  GatewayClient,
+  GatewayModel,
+} from "@workspace/gateway-client/server";
 
 /**
  * The catalog's record of each model (docs/platform/plans/catalog-foundation.md,
@@ -189,12 +195,34 @@ const changeModel = async (
     return { model, before, after };
   });
 
-export const updateCatalogModel = ({
+export const updateCatalogModel = async ({
   id,
   staffId,
+  gateway,
   ...fields
-}: CatalogModelFields & { id: string; staffId: string }) =>
-  changeModel(id, staffId, fields);
+}: CatalogModelFields & {
+  id: string;
+  staffId: string;
+  gateway?: GatewayClient;
+}) => {
+  // a model is free only when its provider offers it free (owner, 2026-11-29, as OpenRouter)
+  if (fields.isFree) {
+    const [current] = await db
+      .select({ isFree: catalogModel.isFree })
+      .from(catalogModel)
+      .where(eq(catalogModel.id, id));
+    if (
+      current &&
+      !current.isFree &&
+      !(await isFreeAtProvider(id, gateway ?? getGateway()))
+    ) {
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: "admin:catalog.models.error.providerCharges",
+      });
+    }
+  }
+  return changeModel(id, staffId, fields);
+};
 
 /**
  * Publishes or hides a model, or puts it back to draft. The gateway serves the
@@ -209,6 +237,51 @@ export const setCatalogModelStatus = ({
   status: CatalogModelStatus;
   staffId: string;
 }) => changeModel(id, staffId, { status });
+
+/**
+ * Publishes, hides or drafts several models at once (owner, 2026-11-29: from
+ * the admin's model list). Each model's change is recorded in its own
+ * history; a model already in that status is left alone. All or none.
+ */
+export const setCatalogModelsStatus = async ({
+  ids,
+  status,
+  staffId,
+}: {
+  ids: string[];
+  status: CatalogModelStatus;
+  staffId: string;
+}) => {
+  const changed: { id: string; before: CatalogModelStatus }[] = [];
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: catalogModel.id, status: catalogModel.status })
+      .from(catalogModel)
+      .where(inArray(catalogModel.id, ids))
+      .for("update");
+    if (rows.length !== new Set(ids).size) {
+      throw notFound();
+    }
+    for (const row of rows.filter((r) => r.status !== status)) {
+      await tx
+        .update(catalogModel)
+        .set({ status, updatedAt: new Date(), updatedBy: staffId })
+        .where(eq(catalogModel.id, row.id));
+      await tx.insert(catalogModelChange).values({
+        modelId: row.id,
+        before: { status: row.status },
+        after: { status },
+        changedBy: staffId,
+      });
+      changed.push({ id: row.id, before: row.status });
+    }
+  });
+  return {
+    changed: changed.map((c) => c.id),
+    before: Object.fromEntries(changed.map((c) => [c.id, c.before])),
+    after: Object.fromEntries(changed.map((c) => [c.id, status])),
+  };
+};
 
 const knownModalities = <T extends string>(
   values: readonly T[],

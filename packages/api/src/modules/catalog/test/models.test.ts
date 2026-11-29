@@ -204,4 +204,120 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
       await expect(statement).rejects.toThrow(/catalog_model/);
     }
   });
+
+  it("publishes or hides several models at once, all or none, recording each that changed", async () => {
+    await sql`insert into catalog_model (id, name, status) values
+      ('acme/bulk-a', 'A', 'draft'), ('acme/bulk-b', 'B', 'published'), ('acme/bulk-c', 'C', 'draft')`;
+    const result = await catalog.setCatalogModelsStatus({
+      ids: ["acme/bulk-a", "acme/bulk-b", "acme/bulk-c"],
+      status: "published",
+      staffId: "staff",
+    });
+    // B was already published: left alone
+    expect(result.changed.sort()).toEqual(["acme/bulk-a", "acme/bulk-c"]);
+    expect(result.before).toEqual({
+      "acme/bulk-a": "draft",
+      "acme/bulk-c": "draft",
+    });
+    const history =
+      await sql`select model_id, before, after from catalog_model_change
+      where model_id like 'acme/bulk-%' order by model_id`;
+    expect(history).toEqual([
+      {
+        model_id: "acme/bulk-a",
+        before: { status: "draft" },
+        after: { status: "published" },
+      },
+      {
+        model_id: "acme/bulk-c",
+        before: { status: "draft" },
+        after: { status: "published" },
+      },
+    ]);
+    // one unknown id: nothing changes
+    await expect(
+      catalog.setCatalogModelsStatus({
+        ids: ["acme/bulk-a", "acme/nope"],
+        status: "hidden",
+        staffId: "staff",
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    const [a] =
+      await sql`select status from catalog_model where id = 'acme/bulk-a'`;
+    expect(a?.status).toBe("published");
+  });
+
+  it("offers a model free only when its provider charges nothing for it, and takes the mark off when it starts charging", async () => {
+    await sql`insert into catalog_model (id, name, status) values ('acme/gift', 'Gift', 'published'), ('acme/paid', 'Paid', 'published')`;
+    await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values
+      ('acme/gift', 'acme', 'gift'), ('acme/paid', 'acme', 'paid')`;
+    let giftCost = 0;
+    const gateway = {
+      listDatasheetEntries: async () => [
+        {
+          provider: "acme",
+          model: "gift",
+          mode: "chat",
+          isCustom: false,
+          upstream: {
+            input_cost_per_token: giftCost,
+            output_cost_per_token: 0,
+          },
+          effective: null,
+        },
+        {
+          provider: "acme",
+          model: "paid",
+          mode: "chat",
+          isCustom: false,
+          upstream: {
+            input_cost_per_token: 0.000001,
+            output_cost_per_token: 0.000002,
+          },
+          effective: null,
+        },
+      ],
+    } as unknown as import("@workspace/gateway-client/server").GatewayClient;
+    const fields = {
+      name: "x",
+      description: "",
+      inputModalities: ["text" as const],
+      outputModalities: ["text" as const],
+      releasedOn: null,
+      priceUnit: "tokens" as const,
+    };
+
+    await expect(
+      catalog.updateCatalogModel({
+        id: "acme/paid",
+        ...fields,
+        isFree: true,
+        staffId: "staff",
+        gateway,
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "admin:catalog.models.error.providerCharges",
+    });
+    await catalog.updateCatalogModel({
+      id: "acme/gift",
+      ...fields,
+      isFree: true,
+      staffId: "staff",
+      gateway,
+    });
+    const [gift] =
+      await sql`select is_free from catalog_model where id = 'acme/gift'`;
+    expect(gift?.is_free).toBe(true);
+
+    const { unmarkModelsNoLongerFree } = await import("../free");
+    expect(await unmarkModelsNoLongerFree(gateway)).toEqual({ unmarked: [] });
+    giftCost = 0.0000001;
+    expect(await unmarkModelsNoLongerFree(gateway)).toEqual({
+      unmarked: ["acme/gift"],
+    });
+    const [after] =
+      await sql`select is_free from catalog_model where id = 'acme/gift'`;
+    expect(after?.is_free).toBe(false);
+  });
 });

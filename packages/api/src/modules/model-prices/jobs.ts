@@ -1,3 +1,4 @@
+import { unmarkModelsNoLongerFree } from "../catalog/free";
 import { syncDraftsFromGateway } from "../catalog/models";
 import { withGateway } from "./gateway";
 import { syncModelPrices } from "./push";
@@ -20,6 +21,13 @@ export const runModelPricesJob = () =>
     return { ...prices, drafts };
   });
 
-/** /api/internal/model-price-suggestions: compare the datasheet with our prices. Daily. */
+/**
+ * /api/internal/model-price-suggestions: compare the datasheet with our prices, and take the free
+ * mark off any model its provider charges for now (SPEC C3). Daily, after the datasheet's sync.
+ */
 export const runModelPriceSuggestionsJob = () =>
-  withGateway((gateway) => syncSuggestions(gateway));
+  withGateway(async (gateway) => {
+    const suggestions = await syncSuggestions(gateway);
+    const free = await unmarkModelsNoLongerFree(gateway);
+    return { ...suggestions, freeUnmarked: free.unmarked };
+  });

@@ -52,6 +52,7 @@ SPEC rows: PLANS-02 (fee by plan), PLANS-03 (the free plan), PLANS-04 (workspace
 - What has been bought for the 1,000 free limit is kept on `credit_account.bought_micro_sar` by a ledger trigger (paid top-ups net of refunds), so the plugin reads one row per free request.
 - Each free attempt counts, a fallback to a free model included, and a failed one is not given back.
 - A free request's cost is bounded by three staff-set values together: one answer (n and best_of forced to 1), an input ceiling (8,192 estimated tokens, migration 0064) and the reply cap.
+- **Changed with the owner on 2026-11-29:** free models are the providers' own, as OpenRouter's `:free` variants: a model may be marked free only when its provider charges nothing for it in the gateway's datasheet (`upstream`), so the platform never pays; the daily price job takes the mark off when a provider starts charging (`catalog/free.ts`).
 - Staff mark a model free first, then set its price to 0: the other order refuses the model, and takes it off the list, in between. Models at price 0 without the mark (the moderation models on staging) are no longer listed.
 - Not seen live on staging: top-ups (Stripe is off there), so the move to Standard with a first top-up and the plan fee on a quote are proved by tests only. No model is marked free on staging yet.
 

@@ -6,6 +6,7 @@ import {
   getCatalogModelQuerySchema,
   listCatalogModelsQuerySchema,
   setCatalogModelStatusSchema,
+  setCatalogModelsStatusSchema,
   updateCatalogModelSchema,
   updateCatalogSettingsSchema,
 } from "../../schema";
@@ -14,6 +15,7 @@ import {
   getCatalogModel,
   listCatalogModels,
   setCatalogModelStatus,
+  setCatalogModelsStatus,
   updateCatalogModel,
 } from "./models";
 import {
@@ -68,6 +70,18 @@ export const catalogModelsAdminRouter = new Hono<{
     c.set("auditChange", { before, after });
     return c.json(model);
   })
+  .post(
+    "/status-bulk",
+    validate("json", setCatalogModelsStatusSchema),
+    async (c) => {
+      const { changed, before, after } = await setCatalogModelsStatus({
+        ...c.req.valid("json"),
+        staffId: c.var.user.id,
+      });
+      c.set("auditChange", { before, after });
+      return c.json({ changed });
+    },
+  )
   .post("/status", validate("json", setCatalogModelStatusSchema), async (c) => {
     const { model, before, after } = await setCatalogModelStatus({
       ...c.req.valid("json"),

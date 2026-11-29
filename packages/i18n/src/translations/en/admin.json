@@ -1016,7 +1016,8 @@
         "model": "Model",
         "id": "Id customers send",
         "served": "Served by",
-        "empty": "No model here."
+        "empty": "No model here.",
+        "search": "Search by name, id or provider"
       },
       "status": {
         "draft": "New",
@@ -1038,7 +1039,8 @@
         "items": "Per item"
       },
       "error": {
-        "notFound": "This model is not in the catalog."
+        "notFound": "This model is not in the catalog.",
+        "providerCharges": "Its provider charges for this model, so it cannot be offered free. A model is free only when the provider itself offers it free."
       },
       "detail": {
         "back": "All models",
@@ -1067,7 +1069,7 @@
           "released": "Released on",
           "priceUnit": "Price unit",
           "isFree": "Offered free",
-          "isFreeHelp": "Served at no charge, counted against each account's free daily limit, only while its price is 0 (Model prices) and free models are on (Catalog figures). Every free request is the platform's cost."
+          "isFreeHelp": "Only a model its provider offers free (price 0 in the provider's list), as OpenRouter's free models. Served at no charge within each account's free daily limit, once its price here is 0 too. The mark comes off by itself if the provider starts charging."
         },
         "history": {
           "title": "History",
@@ -1083,6 +1085,25 @@
             "priceUnit": "Price unit",
             "isFree": "Offered free"
           }
+        }
+      },
+      "bulk": {
+        "picked_one": "{{count}} model selected",
+        "picked_other": "{{count}} models selected",
+        "pickAll": "Select every model shown",
+        "clear": "Clear",
+        "to": {
+          "published": "Publish",
+          "hidden": "Hide",
+          "draft": "Back to draft"
+        },
+        "done": {
+          "published_one": "{{count}} model published.",
+          "published_other": "{{count}} models published.",
+          "hidden_one": "{{count}} model hidden.",
+          "hidden_other": "{{count}} models hidden.",
+          "draft_one": "{{count}} model back to draft.",
+          "draft_other": "{{count}} models back to draft."
         }
       }
     },

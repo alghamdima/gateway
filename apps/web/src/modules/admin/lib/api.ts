@@ -484,6 +484,14 @@ const mutations = {
         >["json"],
       ) => handle(api.admin.catalog.models.$patch)({ json }),
     }),
+    setStatusBulk: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "status-bulk"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin)["catalog"]["models"]["status-bulk"]["$post"]
+        >["json"],
+      ) => handle(api.admin.catalog.models["status-bulk"].$post)({ json }),
+    }),
     setStatus: mutationOptions({
       mutationKey: [KEY, "catalog-models", "status"],
       mutationFn: (

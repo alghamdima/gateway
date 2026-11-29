@@ -120,6 +120,12 @@ export const changeCatalogAppSchema = z
 
 export type ChangeCatalogAppInput = z.infer<typeof changeCatalogAppSchema>;
 
+/** Several models' status at once (from the admin's list). */
+export const setCatalogModelsStatusSchema = z.object({
+  ids: z.array(catalogModelIdSchema).min(1).max(500),
+  status: z.enum(CATALOG_MODEL_STATUSES),
+});
+
 export const listCatalogModelsQuerySchema = z.object({
   status: z.enum(CATALOG_MODEL_STATUSES).optional(),
 });
