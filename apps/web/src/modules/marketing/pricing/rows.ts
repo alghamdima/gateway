@@ -18,7 +18,6 @@ export interface CellText {
     | "freeModels"
     | "providers"
     | "freeProviders"
-    | "addOn"
     | "custom"
     | "workspaces"
     | "dpaTerms"
@@ -55,15 +54,10 @@ export type RowKey =
   | "managementKeys"
   | "adminControls"
   | "dataPolicy"
-  | "euRouting"
-  | "usRouting"
-  | "identityFederation"
-  | "privateEndpoints"
+  | "saudiProcessing"
   | "workspaces"
   | "dpa"
-  | "managedPolicy"
   | "sso"
-  | "sla"
   | "payment"
   | "byok"
   | "rateLimits"
@@ -99,8 +93,11 @@ const percent = (plan: Plan) =>
 
 /**
  * The comparison table of the pricing page, row for row as OpenRouter's
- * (owner, 2026-11-29: ticks and dashes exactly as theirs, with no "coming
- * soon"; to be checked against what is built before launch). The fees,
+ * (owner, 2026-11-29: ticks and dashes as theirs, with no "coming soon"; to be
+ * checked against what is built before launch), adapted to the Saudi market:
+ * processing inside Saudi Arabia instead of EU and US routing, and without
+ * workload identity federation, private endpoints, managed policy enforcement
+ * and contractual SLAs (an SLA is agreed in an Enterprise account's terms). The fees,
  * counts, workspace limits, the Free plan's daily requests and the features
  * that exist (budgets, data policy) are read from what staff set.
  */
@@ -166,13 +163,8 @@ export const comparisonRows = (data: PlanComparison): Row[] => {
       key: "dataPolicy",
       cells: every((plan) => (plan.features.dataPolicy ? yes : no)),
     },
-    { key: "euRouting", cells: ticked(FROM_BUSINESS) },
-    { key: "usRouting", cells: ticked(FROM_BUSINESS) },
-    { key: "identityFederation", cells: ticked(FROM_BUSINESS) },
-    {
-      key: "privateEndpoints",
-      cells: every((plan) => (plan.id === "enterprise" ? text("addOn") : no)),
-    },
+    // processing inside Saudi Arabia, in place of OpenRouter's EU and US rows (owner, 2026-11-29)
+    { key: "saudiProcessing", cells: ticked(FROM_BUSINESS) },
     {
       key: "workspaces",
       // the plan's limit, Default included (PLANS-04); none set reads as custom
@@ -197,9 +189,7 @@ export const comparisonRows = (data: PlanComparison): Row[] => {
         }
       }),
     },
-    { key: "managedPolicy", cells: ticked(ENTERPRISE) },
     { key: "sso", cells: ticked(ENTERPRISE) },
-    { key: "sla", cells: ticked(ENTERPRISE) },
     {
       key: "payment",
       cells: every((plan) => {
