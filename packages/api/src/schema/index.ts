@@ -9,3 +9,4 @@ export * from "./workspaces";
 export * from "./plans";
 export * from "./members";
 export * from "./management-keys";
+export * from "./notifications";

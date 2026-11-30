@@ -44,6 +44,7 @@ const ALL_ON = {
   memberBudgets: true,
   keyLimits: true,
   managementKeys: true,
+  advancedNotifications: true,
 };
 const ALL_OFF = {
   dataPolicy: false,
@@ -52,6 +53,7 @@ const ALL_OFF = {
   memberBudgets: false,
   keyLimits: false,
   managementKeys: false,
+  advancedNotifications: false,
 };
 
 /** What requireFeature throws for a feature outside the plan. */
@@ -138,13 +140,21 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       list.map(({ id, isDefault, features }) => ({ id, isDefault, features })),
     ).toEqual([
       { id: "free", isDefault: false, features: ALL_OFF },
-      { id: "standard", isDefault: true, features: ALL_ON },
+      // advanced notifications start on Business and up (OpenRouter's plans)
+      {
+        id: "standard",
+        isDefault: true,
+        features: { ...ALL_ON, advancedNotifications: false },
+      },
       { id: "business", isDefault: false, features: ALL_ON },
       { id: "enterprise", isDefault: false, features: ALL_ON },
     ]);
     const org = await createOrganization();
     const current = await plans.getAccountPlan(org.id);
-    expect(current).toMatchObject({ id: "standard", features: ALL_ON });
+    expect(current).toMatchObject({
+      id: "standard",
+      features: { ...ALL_ON, advancedNotifications: false },
+    });
     expect(current.includedIn.dataPolicy.map((item) => item.id)).toEqual([
       "standard",
       "business",

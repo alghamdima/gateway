@@ -178,6 +178,19 @@ const queries = {
         queryFn: () => handle(api.admin["key-settings"].changes.$get)(),
       }),
   },
+  notificationDefaults: {
+    get: () =>
+      queryOptions({
+        queryKey: [KEY, "notification-defaults"],
+        queryFn: () => handle(api.admin["notification-defaults"].$get)(),
+      }),
+    getChanges: () =>
+      queryOptions({
+        queryKey: [KEY, "notification-defaults", "changes"],
+        queryFn: () =>
+          handle(api.admin["notification-defaults"].changes.$get)(),
+      }),
+  },
   catalogSettings: {
     get: () =>
       queryOptions({
@@ -511,6 +524,16 @@ const mutations = {
           (typeof api.admin)["key-settings"]["$put"]
         >["json"],
       ) => handle(api.admin["key-settings"].$put)({ json }),
+    }),
+  },
+  notificationDefaults: {
+    update: mutationOptions({
+      mutationKey: [KEY, "notification-defaults", "update"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin)["notification-defaults"]["$put"]
+        >["json"],
+      ) => handle(api.admin["notification-defaults"].$put)({ json }),
     }),
   },
   catalogSettings: {

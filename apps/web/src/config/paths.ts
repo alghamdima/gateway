@@ -27,6 +27,9 @@ const pathsConfig = {
     keySettings: {
       index: `${ADMIN_PREFIX}/key-settings`,
     },
+    notificationDefaults: {
+      index: `${ADMIN_PREFIX}/notification-defaults`,
+    },
     accountSettings: {
       index: `${ADMIN_PREFIX}/account-settings`,
     },
@@ -132,6 +135,8 @@ const pathsConfig = {
       key: (id: string) => `${DASHBOARD_PREFIX}/${slug}/keys/${id}`,
       /** KEYS-07: owners and admins. */
       managementKeys: `${DASHBOARD_PREFIX}/${slug}/management-keys`,
+      /** Owners and admins (ORG-09). */
+      notifications: `${DASHBOARD_PREFIX}/${slug}/notifications`,
       workspaces: `${DASHBOARD_PREFIX}/${slug}/workspaces`,
       workspace: (id: string) => `${DASHBOARD_PREFIX}/${slug}/workspaces/${id}`,
       credits: `${DASHBOARD_PREFIX}/${slug}/credits`,

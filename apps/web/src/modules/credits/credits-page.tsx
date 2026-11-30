@@ -29,7 +29,6 @@ import {
 import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
 import { CreditLots } from "~/modules/credits/credit-lots";
-import { LowBalanceAlert } from "~/modules/credits/low-balance-alert";
 import { TopUp } from "~/modules/credits/top-up";
 import { TransferCredits } from "~/modules/credits/transfer-credits";
 import { formatMicroSar } from "~/modules/keys/money";
@@ -172,8 +171,6 @@ export const CreditsPage = ({ organizationId }: CreditsPageProps) => {
       {canTopUp && <RedeemCode organizationId={organizationId} />}
 
       <TransferCredits organizationId={organizationId} />
-
-      <LowBalanceAlert organizationId={organizationId} />
 
       <Card>
         <CardHeader>

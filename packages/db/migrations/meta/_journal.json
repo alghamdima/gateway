@@ -519,6 +519,20 @@
       "when": 1796057283834,
       "tag": "0073_management_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796063775922,
+      "tag": "0074_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796063777333,
+      "tag": "0075_drop_low_balance_alert",
+      "breakpoints": true
     }
   ]
 }

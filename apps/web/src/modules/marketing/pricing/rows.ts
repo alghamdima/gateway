@@ -159,7 +159,10 @@ export const comparisonRows = (data: PlanComparison): Row[] => {
           : no,
       ),
     },
-    { key: "notifications", cells: ticked(FROM_BUSINESS) },
+    {
+      key: "notifications",
+      cells: every((plan) => (plan.features.advancedNotifications ? yes : no)),
+    },
     { key: "caching", cells: ticked(FROM_STANDARD) },
     {
       key: "managementKeys",

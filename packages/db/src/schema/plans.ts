@@ -43,6 +43,8 @@ export type PlanId = (typeof PLAN_IDS)[number];
  *   the platform's default limit
  * - managementKeys: keys that manage the account's API keys through
  *   /api/v1/keys and cannot call models (KEYS-07, ORG-10)
+ * - advancedNotifications: the workspace budget, member budget, key spend and
+ *   new model alerts, and Slack and webhook delivery (ORG-09)
  */
 export const PLAN_FEATURES = [
   "dataPolicy",
@@ -51,6 +53,7 @@ export const PLAN_FEATURES = [
   "memberBudgets",
   "keyLimits",
   "managementKeys",
+  "advancedNotifications",
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 

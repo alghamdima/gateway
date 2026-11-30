@@ -3,7 +3,6 @@ import { timingSafeEqual } from "node:crypto";
 
 import { runEndpointStatsJob } from "../catalog/stats-job";
 import { runCreditExpiryJob } from "../credits/expiry";
-import { checkLowBalances } from "../credits/low-balance";
 import { applyPendingPolicies } from "../data-policy/policy";
 import { disableKeysOfLeavers } from "../keys/leavers";
 import { runKeyLifetimeJob } from "../keys/lifetime";
@@ -12,6 +11,7 @@ import {
   runModelPricesJob,
   runModelPriceSuggestionsJob,
 } from "../model-prices/jobs";
+import { checkLowBalances } from "../notifications/low-balance";
 import { syncWorkspaceTeams } from "../workspaces/workspaces";
 import { runDailyReconciliation } from "./daily";
 import { env } from "./env";

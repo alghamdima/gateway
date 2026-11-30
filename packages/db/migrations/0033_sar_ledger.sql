@@ -39,9 +39,6 @@ ALTER TABLE "api_key" DROP CONSTRAINT "api_key_limit_reset_needs_limit";--> stat
 ALTER TABLE "api_key" RENAME COLUMN "limit_micro_usd" TO "limit_micro_sar";--> statement-breakpoint
 ALTER TABLE "api_key" ADD CONSTRAINT "api_key_limit_positive" CHECK ("api_key"."limit_micro_sar" is null or "api_key"."limit_micro_sar" > 0);--> statement-breakpoint
 ALTER TABLE "api_key" ADD CONSTRAINT "api_key_limit_reset_needs_limit" CHECK ("api_key"."limit_reset" is null or "api_key"."limit_micro_sar" is not null);--> statement-breakpoint
-ALTER TABLE "low_balance_alert" DROP CONSTRAINT "low_balance_alert_threshold_positive";--> statement-breakpoint
-ALTER TABLE "low_balance_alert" RENAME COLUMN "threshold_micro_usd" TO "threshold_micro_sar";--> statement-breakpoint
-ALTER TABLE "low_balance_alert" ADD CONSTRAINT "low_balance_alert_threshold_positive" CHECK ("low_balance_alert"."threshold_micro_sar" is null or "low_balance_alert"."threshold_micro_sar" > 0);--> statement-breakpoint
 
 -- a hold records the official rate, the spread and the effective rate it was sized at; its
 -- settlement converts at the same rate. Holds taken before this migration were in USD,

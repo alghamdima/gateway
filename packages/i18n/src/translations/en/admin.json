@@ -1049,6 +1049,48 @@
       }
     }
   },
+  "notificationDefaults": {
+    "header": {
+      "title": "Notification defaults",
+      "description": "What every account's alerts start from before it chooses its own."
+    },
+    "form": {
+      "title": "Defaults",
+      "description": "An account that has not chosen its own values uses these. Each change is recorded below.",
+      "saved": "Notification defaults saved.",
+      "invalidAmount": "Enter an amount in riyals and halalas.",
+      "threshold": {
+        "label": "Low-balance amount (SAR)",
+        "description": "An account's low-balance alert fires below this until it sets its own amount."
+      },
+      "margin": {
+        "label": "Re-alert margin (SAR)",
+        "description": "After an alert, the balance must come back this far above the amount before the next dip alerts again."
+      },
+      "recentUse": {
+        "label": "Recent use (days)",
+        "description": "A model counts as in recent use for the model alerts when the account used it within this many days.",
+        "invalid": "Enter a whole number of days from 1 to 365."
+      },
+      "shares": {
+        "label": "Budget and key alert shares (%)",
+        "description": "The shares of a limit that budget and key alerts start from, separated by commas, such as 80, 100.",
+        "invalid": "Enter up to five whole percents from 1 to 100, separated by commas."
+      }
+    },
+    "changes": {
+      "title": "Changes",
+      "empty": "No changes yet.",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "fields": {
+        "lowBalanceThresholdMicroSar": "Low-balance amount",
+        "lowBalanceRearmMarginMicroSar": "Re-alert margin",
+        "recentUseDays": "Recent use",
+        "sharesPercent": "Shares"
+      }
+    }
+  },
   "accountSettings": {
     "header": {
       "title": "Account limits",

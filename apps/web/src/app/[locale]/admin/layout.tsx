@@ -60,6 +60,11 @@ const menu = [
         icon: <Icons.Key />,
       },
       {
+        title: "notificationDefaults",
+        href: pathsConfig.admin.notificationDefaults.index,
+        icon: <Icons.Bell />,
+      },
+      {
         title: "accountSettings",
         href: pathsConfig.admin.accountSettings.index,
         icon: <Icons.UsersRound />,

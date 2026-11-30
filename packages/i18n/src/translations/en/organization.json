@@ -304,6 +304,30 @@
       "success": "Management key deleted. The API keys it made stay."
     }
   },
+  "notifications": {
+    "title": "Notifications",
+    "description": "Choose which alerts this account sends and who receives them. Only owners and admins see and change these settings.",
+    "saved": "Notification settings saved.",
+    "error": {
+      "load": "The notification settings could not be loaded. Try again.",
+      "notAMember": "Choose a member of this account."
+    },
+    "lowBalance": {
+      "title": "Low balance",
+      "description": "One email when the credits you can spend drop below an amount. It is not sent again until the balance has come back clearly above it.",
+      "amount": "Alert below",
+      "amountHint": "Leave it empty to use the platform's default, {{amount}}.",
+      "invalid": "Enter an amount above 0, in riyals and halalas.",
+      "recipient": "Send to",
+      "recipientHint": "One member of this account receives it.",
+      "owner": "The owner ({{name}})"
+    },
+    "banner": {
+      "title": "Your credits are running low",
+      "description": "You have {{available}} left, below your alert amount of {{threshold}}. When credits run out, requests are refused.",
+      "cta": "Add credits"
+    }
+  },
   "keys": {
     "title": "API keys",
     "description": "Keys call the models through the API and spend this organization's credits. Each member manages the keys they made; owners and admins see and manage every key.",
@@ -466,13 +490,6 @@
   },
   "credits": {
     "lowBalance": {
-      "title": "Low-balance email",
-      "on": "Owners and admins are emailed when available credits drop below {{threshold}}, once until credits are added.",
-      "off": "Low-balance emails are off.",
-      "threshold": "Email below",
-      "invalid": "Enter an amount above 0, in riyals and halalas.",
-      "turnOff": "Turn off",
-      "saved": "Low-balance email saved.",
       "email": {
         "subject": "{{organization}} is running low on credits",
         "subjectShort": "Your credits are running low",
@@ -876,7 +893,8 @@
       "workspaceBudgets": "Workspace budgets",
       "memberBudgets": "Member budgets",
       "keyLimits": "A spending limit per key",
-      "managementKeys": "Management keys"
+      "managementKeys": "Management keys",
+      "advancedNotifications": "Advanced notifications"
     },
     "locked": {
       "title": "{{feature}} is not included in your {{plan}} plan.",
@@ -901,7 +919,8 @@
         "workspaceBudgets": "Your plan does not include workspace budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
         "memberBudgets": "Your plan does not include member budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
         "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Change your plan on the Credits page (Enterprise through us).",
-        "managementKeys": "Your plan does not include management keys. Change your plan on the Credits page."
+        "managementKeys": "Your plan does not include management keys. Change your plan on the Credits page.",
+        "advancedNotifications": "Your plan does not include advanced notifications. Change your plan on the Credits page."
       },
       "throughUs": "Enterprise is arranged with us. Contact us to move to or from it.",
       "tooSoon": "Your plan was changed recently. You can change it again later.",

@@ -161,6 +161,22 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: { action: "keys.defaults", target: "key-settings" },
   },
 
+  // the notification defaults (ADMIN-14): values staff set for customers, as the key defaults
+  {
+    method: "GET",
+    path: /^\/notification-defaults(\/changes)?$/,
+    needs: { pricing: ["read"] },
+  },
+  {
+    method: "PUT",
+    path: /^\/notification-defaults$/,
+    needs: { pricing: ["update"] },
+    audit: {
+      action: "notifications.defaults",
+      target: "notification-defaults",
+    },
+  },
+
   // how many organizations a user may own, for everyone and for one user (ADR 0020)
   {
     method: "GET",
@@ -597,6 +613,7 @@ export const auditTarget = (path: string) => {
     segments[0] === "pricing" ||
     segments[0] === "payments" ||
     segments[0] === "key-settings" ||
+    segments[0] === "notification-defaults" ||
     // /account-settings/users/u1 is about user u1
     segments[0] === "account-settings" ||
     segments[0] === "catalog-settings" ||

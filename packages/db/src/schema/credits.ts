@@ -505,34 +505,6 @@ export type SelectCreditRefund = z.infer<typeof selectCreditRefundSchema>;
 export type CreditEntryKind = (typeof creditEntryKindEnum.enumValues)[number];
 
 /**
- * When to email an organization that its credits are running out (step 10.2).
- * No row: the default threshold, alerts on. notifiedAt is set when the email
- * goes out and cleared once the balance is back above the threshold, so one
- * dip sends one email.
- */
-export const lowBalanceAlert = pgTable(
-  "low_balance_alert",
-  {
-    organizationId: text()
-      .primaryKey()
-      .references(() => organization.id, { onDelete: "cascade" }),
-    /** micro-SAR; null turns the alert off. */
-    thresholdMicroSar: microSar(),
-    notifiedAt: timestamp(),
-    updatedAt: timestamp()
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (t) => [
-    check(
-      "low_balance_alert_threshold_positive",
-      sql`${t.thresholdMicroSar} is null or ${t.thresholdMicroSar} > 0`,
-    ),
-  ],
-);
-
-/**
  * Each account's free-model requests per UTC day (SPEC C3, PLANS-03). The
  * credits plugin adds one in a single statement that refuses past the day's
  * limit, so concurrent requests never exceed it. One row per account and day.

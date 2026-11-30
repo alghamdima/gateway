@@ -19,6 +19,7 @@ import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
 import { DashboardSidebarSkeleton } from "~/modules/common/layout/dashboard/sidebar/skeleton";
+import { LowBalanceBanner } from "~/modules/notifications/low-balance-banner";
 import { organization } from "~/modules/organization/lib/api";
 
 import type { Menu } from "~/modules/common/layout/dashboard/sidebar/types";
@@ -55,6 +56,11 @@ const menu = ({
               title: "managementKeys",
               href: pathsConfig.dashboard.organization(slug).managementKeys,
               icon: <Icons.KeyRound />,
+            },
+            {
+              title: "notifications",
+              href: pathsConfig.dashboard.organization(slug).notifications,
+              icon: <Icons.Bell />,
             },
           ]
         : []),
@@ -151,11 +157,44 @@ export default function DashboardLayout({
           <AuthenticatedOrgActionBar params={params} />
         </Suspense>
         <DashboardInset>
-          <SidebarQueries params={params}>{children}</SidebarQueries>
+          <SidebarQueries params={params}>
+            <Suspense fallback={null}>
+              <LowBalanceNotice params={params} />
+            </Suspense>
+            {children}
+          </SidebarQueries>
         </DashboardInset>
       </SidebarInset>
     </SidebarProvider>
   );
+}
+
+/** The low-balance banner (BILL-09), for those who see the account's credits. */
+async function LowBalanceNotice({
+  params,
+}: {
+  params: Promise<{ organization: string }>;
+}) {
+  const session = await getSession();
+  const slug = (await params).organization;
+  const activeOrganization = await getOrganization({ slug });
+  if (!session?.user || !activeOrganization) {
+    return null;
+  }
+  const member = await getMemberByUserId({
+    organizationId: activeOrganization.id,
+    userId: session.user.id,
+  });
+  const seesCredits = authClient.organization.checkRolePermission({
+    permissions: { billing: ["read"] },
+    role: toMemberRole(member?.role),
+  });
+  return seesCredits ? (
+    <LowBalanceBanner
+      organizationId={activeOrganization.id}
+      organizationSlug={slug}
+    />
+  ) : null;
 }
 
 async function getWorkspace(params: Promise<{ organization: string }>) {

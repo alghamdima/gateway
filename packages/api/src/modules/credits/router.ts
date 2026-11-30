@@ -11,7 +11,6 @@ import {
 import { customerPromoCodeSchema } from "../promo-codes/schema";
 import { getBalance, getEntries } from "./ledger";
 import { getCreditLots } from "./lots";
-import { getLowBalanceSetting, setLowBalanceSetting } from "./low-balance";
 import { requestRefund } from "./refund";
 import {
   getTopUpOptions,
@@ -138,44 +137,6 @@ export const creditsRouter = new Hono()
           lotId: c.req.param("lotId"),
           userId: c.var.user.id,
         }),
-      ),
-  )
-  .get(
-    "/:organizationId/low-balance-alert",
-    async (c, next) =>
-      enforceOrganizationPermission({
-        organizationId: c.req.param("organizationId"),
-        permissions: { billing: ["read"] },
-      })(c, next),
-    async (c) =>
-      c.json(await getLowBalanceSetting(c.req.param("organizationId"))),
-  )
-  .put(
-    "/:organizationId/low-balance-alert",
-    async (c, next) =>
-      enforceOrganizationPermission({
-        organizationId: c.req.param("organizationId"),
-        permissions: { billing: ["update"] },
-      })(c, next),
-    validate(
-      "json",
-      z.object({
-        // micro-SAR, whole halalas; null turns the alert off
-        thresholdMicroSar: z
-          .number()
-          .int()
-          .positive()
-          .max(1_000_000 * 1_000_000)
-          .refine((value) => value % 10_000 === 0)
-          .nullable(),
-      }),
-    ),
-    async (c) =>
-      c.json(
-        await setLowBalanceSetting(
-          c.req.param("organizationId"),
-          c.req.valid("json").thresholdMicroSar,
-        ),
       ),
   )
   .get(
