@@ -14,6 +14,7 @@ export {
   syncProviderPrices,
   updateProviderKey,
 } from "./accounts";
+export { getKindOfProvider, getProviderKinds } from "./kinds";
 export { logoTypeOf } from "./logo";
 export {
   blankProviderProfile,

@@ -1,19 +1,19 @@
-import {
-  GatewayError,
-  GatewayNotConfiguredError,
-  getGateway,
-} from "@workspace/gateway-client/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
-import { HttpException } from "@workspace/shared/utils";
+import { getGateway } from "@workspace/gateway-client/server";
 
+import { assertKeyConfig, configOfKind, keyForAudit } from "./key-config";
+import { getKindOfProvider, getProviderKinds } from "./kinds";
 import { removeProviderTerms } from "./terms";
+import { viaGateway } from "./via-gateway";
 
 import type {
   CreateProviderAccountInput,
   CreateProviderKeyInput,
   UpdateProviderKeyInput,
 } from "../../schema";
-import type { GatewayClient } from "@workspace/gateway-client/server";
+import type {
+  GatewayClient,
+  GatewayProviderKeyDetails,
+} from "@workspace/gateway-client/server";
 
 /**
  * Providers and their keys, managed by staff (docs/platform/PLAN.md, "Gateway
@@ -23,69 +23,28 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
  * on our side.
  */
 
-/** What the gateway said when it refused, for the staff member to act on. */
-const refusalReason = (error: GatewayError) => {
-  const body = error.message.slice(error.message.indexOf("{"));
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "error" in parsed &&
-      typeof parsed.error === "object" &&
-      parsed.error !== null &&
-      "message" in parsed.error &&
-      typeof parsed.error.message === "string"
-    ) {
-      return parsed.error.message;
-    }
-  } catch {
-    // not JSON: the status alone decides
-  }
-  return undefined;
-};
-
-const viaGateway = async <T>(run: () => Promise<T>): Promise<T> => {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof GatewayNotConfiguredError) {
-      throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
-        code: "error.general",
-      });
-    }
-    if (!(error instanceof GatewayError)) {
-      throw error;
-    }
-    if (error.status === HttpStatusCode.CONFLICT) {
-      throw new HttpException(HttpStatusCode.CONFLICT, {
-        code: "admin:providers.accounts.error.exists",
-      });
-    }
-    if (error.status === HttpStatusCode.NOT_FOUND) {
-      throw new HttpException(HttpStatusCode.NOT_FOUND, {
-        code: "error.notFound",
-      });
-    }
-    if (
-      error.status === HttpStatusCode.BAD_REQUEST ||
-      error.status === HttpStatusCode.FORBIDDEN
-    ) {
-      // its own checks: a name it does not know, an address it will not call
-      throw new HttpException(HttpStatusCode.BAD_REQUEST, {
-        code: "admin:providers.accounts.error.refused",
-        message: refusalReason(error),
-      });
-    }
-    throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
-      code: "error.general",
-    });
-  }
-};
-
+/** Every provider with its keys; each key shows the blocks its kind describes. */
 export const listProviderAccounts = async (
   gateway: GatewayClient = getGateway(),
-) => viaGateway(() => gateway.listProviders());
+) => {
+  const [providers, kinds] = await Promise.all([
+    viaGateway(() => gateway.listProviders()),
+    getProviderKinds(gateway),
+  ]);
+  return providers.map((provider) => {
+    const kind = kinds.providers.find(
+      (candidate) =>
+        candidate.name === (provider.baseProvider ?? provider.name),
+    );
+    return {
+      ...provider,
+      keys: provider.keys.map((key) => ({
+        ...key,
+        config: configOfKind(key.config, kind),
+      })),
+    };
+  });
+};
 
 export const createProviderAccount = async (
   input: CreateProviderAccountInput,
@@ -113,18 +72,65 @@ export const deleteProviderAccount = async (
   }
 };
 
+/**
+ * A key as it was before a change and as it is after, for the audit log: what
+ * the gateway shows of it, its secrets blanked.
+ */
+export interface ProviderKeyChange {
+  key: GatewayProviderKeyDetails;
+  audit: { before: unknown; after: unknown };
+}
+
+/**
+ * The gateway saves the key and at once lists the provider's models with it:
+ * the key that comes back says whether that worked (`status`) and, if not,
+ * what the provider answered (`statusMessage`).
+ */
 export const createProviderKey = async (
   provider: string,
   input: CreateProviderKeyInput,
   gateway: GatewayClient = getGateway(),
-) => viaGateway(() => gateway.createProviderKey(provider, input));
+): Promise<ProviderKeyChange> => {
+  const kind = await getKindOfProvider(provider, gateway);
+  assertKeyConfig(kind, input.config);
+  const created = await viaGateway(() =>
+    gateway.createProviderKey(provider, input),
+  );
+  const key = { ...created, config: configOfKind(created.config, kind) };
+  return { key, audit: { before: null, after: keyForAudit(key, kind) } };
+};
 
+/**
+ * Only what is named changes. A block in `config` replaces that block, so the
+ * form sends its secrets back as they were read: the gateway keeps a secret
+ * whose mask comes back unchanged.
+ */
 export const updateProviderKey = async (
   provider: string,
   keyId: string,
   input: UpdateProviderKeyInput,
   gateway: GatewayClient = getGateway(),
-) => viaGateway(() => gateway.updateProviderKey(provider, keyId, input));
+): Promise<ProviderKeyChange> => {
+  const kind = await getKindOfProvider(provider, gateway);
+  assertKeyConfig(kind, input.config);
+  const before = await viaGateway(() =>
+    gateway.getProviderKey(provider, keyId),
+  );
+  const updated = await viaGateway(() =>
+    gateway.updateProviderKey(provider, keyId, input),
+  );
+  const key = { ...updated, config: configOfKind(updated.config, kind) };
+  return {
+    key,
+    audit: {
+      before: keyForAudit(
+        before && { ...before, config: configOfKind(before.config, kind) },
+        kind,
+      ),
+      after: keyForAudit(key, kind),
+    },
+  };
+};
 
 export const deleteProviderKey = async (
   provider: string,

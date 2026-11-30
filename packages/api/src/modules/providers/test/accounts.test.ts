@@ -3,7 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fakeGatewayClient } from "@workspace/gateway-client/testing";
 
 import type { TestDatabase } from "@workspace/db/testing";
-import type { GatewayProvider } from "@workspace/gateway-client/server";
+import type {
+  GatewayProvider,
+  GatewayProviderKinds,
+} from "@workspace/gateway-client/server";
 import type postgres from "postgres";
 
 // Needs real Postgres: deleting a key removes its terms. Skips without DATABASE_URL.
@@ -38,6 +41,15 @@ const fakeGateway = (
     }
   };
   const client = fakeGatewayClient({
+    // what a key needs: read without a trace in `calls`, as the kinds are background
+    listProviderKinds: async () => KINDS,
+    getProviderBase: async (name) =>
+      providers.find((provider) => provider.name === name)?.baseProvider ??
+      name,
+    getProviderKey: async (_provider, keyId) =>
+      providers
+        .flatMap((provider) => provider.keys)
+        .find((key) => key.id === keyId),
     syncPrices: async () => act("syncPrices"),
     listProviders: async () => {
       await act("listProviders");
@@ -59,6 +71,39 @@ const fakeGateway = (
       act("refreshProviderModels", provider),
   });
   return { client, calls };
+};
+
+/** Two kinds as the gateway would describe them: a plain key, and one with a block. */
+const KINDS: GatewayProviderKinds = {
+  providers: [
+    {
+      name: "openai",
+      isCustomBase: true,
+      isKeyValueOptional: false,
+      keySchema: { type: "object", properties: {} },
+      secretFields: ["value"],
+    },
+    {
+      name: "azure",
+      isCustomBase: false,
+      isKeyValueOptional: true,
+      keySchema: {
+        type: "object",
+        properties: {
+          azure_key_config: {
+            type: "object",
+            properties: {
+              endpoint: { type: "string" },
+              client_secret: { type: "string" },
+            },
+          },
+        },
+      },
+      secretFields: ["value", "azure_key_config.client_secret"],
+    },
+  ],
+  customRequestTypes: ["chat_completion"],
+  maxCustomNameLength: 50,
 };
 
 const HUMAIN: GatewayProvider = {
@@ -119,7 +164,7 @@ describe.skipIf(!adminUrl)("provider accounts", () => {
       },
       gateway.client,
     );
-    const key = await accounts.createProviderKey(
+    const { key } = await accounts.createProviderKey(
       "humain",
       { name: "riyadh", value: "sk-live-secret" },
       gateway.client,
@@ -174,6 +219,114 @@ describe.skipIf(!adminUrl)("provider accounts", () => {
       code: "admin:providers.accounts.error.refused",
       message: "Invalid base URL: private address",
     });
+  });
+
+  it("sends a key's blocks when they have the shape its provider's kind describes", async () => {
+    const gateway = fakeGateway([
+      { ...HUMAIN, name: "azure", baseProvider: null },
+    ]);
+    const config = {
+      azure_key_config: {
+        endpoint: "https://lemru.openai.azure.com",
+        client_secret: "azure-client-secret",
+      },
+    };
+    const { audit } = await accounts.createProviderKey(
+      "azure",
+      { name: "main", config },
+      gateway.client,
+    );
+
+    expect(gateway.calls).toEqual([
+      ["createProviderKey", "azure", { name: "main", config }],
+    ]);
+    // the audit entry is the key as the gateway showed it, never what was typed
+    expect(JSON.stringify(audit)).not.toContain("azure-client-secret");
+    expect(audit.before).toBeNull();
+  });
+
+  it.each([
+    [
+      "a field the kind does not have",
+      { azure_key_config: { endpoint: "https://a.example", api_version: "1" } },
+      "azure_key_config.api_version is not a field of this provider's key",
+    ],
+    [
+      "a block of another provider",
+      { vertex_key_config: { region: "me-central2" } },
+      "vertex_key_config is not a field of this provider's key",
+    ],
+    [
+      "a reference to the gateway's own secrets",
+      { azure_key_config: { endpoint: "env.DATABASE_URL" } },
+      "azure_key_config.endpoint must be the value itself, not a reference",
+    ],
+    [
+      "an object where text belongs",
+      { azure_key_config: { endpoint: { value: "x", type: "env" } } },
+      "azure_key_config.endpoint must be text",
+    ],
+  ])(
+    "refuses %s before the gateway is asked",
+    async (_what, config, message) => {
+      const gateway = fakeGateway([
+        { ...HUMAIN, name: "azure", baseProvider: null },
+      ]);
+      await expect(
+        accounts.createProviderKey(
+          "azure",
+          { name: "main", config },
+          gateway.client,
+        ),
+      ).rejects.toMatchObject({ status: 400, message });
+      await expect(
+        accounts.updateProviderKey(
+          "azure",
+          "k_riyadh",
+          { config },
+          gateway.client,
+        ),
+      ).rejects.toMatchObject({ status: 400, message });
+      expect(gateway.calls).toEqual([]);
+    },
+  );
+
+  it("records a changed key as it was and as it is, its secrets blanked", async () => {
+    const stored = {
+      id: "k_az",
+      ...KEY,
+      config: {
+        azure_key_config: {
+          endpoint: "https://old.example",
+          client_secret: "abcd****wxyz",
+        },
+        use_anthropic_endpoints: false,
+      },
+    };
+    const gateway = fakeGateway([
+      { ...HUMAIN, name: "azure", baseProvider: null, keys: [stored] },
+    ]);
+    const { key, audit } = await accounts.updateProviderKey(
+      "azure",
+      "k_az",
+      { weight: 2 },
+      gateway.client,
+    );
+
+    expect(audit.before).toMatchObject({
+      id: "k_az",
+      config: {
+        azure_key_config: {
+          endpoint: "https://old.example",
+          client_secret: "[redacted]",
+        },
+      },
+    });
+    expect(JSON.stringify(audit)).not.toContain("abcd****wxyz");
+    expect(JSON.stringify(audit)).not.toContain(KEY.maskedValue);
+    // a switch of another provider's kind is not this key's
+    expect(audit.before).not.toHaveProperty("config.use_anthropic_endpoints");
+    expect(key.id).toBe("k_az");
   });
 
   it("asks the gateway to read its price list again", async () => {

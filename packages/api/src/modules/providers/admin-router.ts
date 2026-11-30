@@ -26,6 +26,7 @@ import {
   syncProviderPrices,
   updateProviderKey,
 } from "./accounts";
+import { getProviderKinds } from "./kinds";
 import {
   getProviderProfile,
   listProviderProfiles,
@@ -114,6 +115,8 @@ export const providersRouter = new Hono<{
     await syncProviderPrices();
     return c.json({ isSynced: true });
   })
+  // what each provider the gateway supports needs from a key (ADR 0021)
+  .get("/kinds", async (c) => c.json(await getProviderKinds()))
   // the providers themselves and their keys, which live in the gateway
   .get("/accounts", async (c) => c.json(await listProviderAccounts()))
   .post(
@@ -147,13 +150,14 @@ export const providersRouter = new Hono<{
     "/accounts/:provider/keys",
     validate("param", accountParamSchema),
     validate("json", createProviderKeySchema),
-    async (c) =>
-      c.json(
-        await createProviderKey(
-          c.req.valid("param").provider,
-          c.req.valid("json"),
-        ),
-      ),
+    async (c) => {
+      const { key, audit } = await createProviderKey(
+        c.req.valid("param").provider,
+        c.req.valid("json"),
+      );
+      c.set("auditChange", audit);
+      return c.json(key);
+    },
   )
   .put(
     "/accounts/:provider/keys/:keyId",
@@ -161,9 +165,13 @@ export const providersRouter = new Hono<{
     validate("json", updateProviderKeySchema),
     async (c) => {
       const { provider, keyId } = c.req.valid("param");
-      return c.json(
-        await updateProviderKey(provider, keyId, c.req.valid("json")),
+      const { key, audit } = await updateProviderKey(
+        provider,
+        keyId,
+        c.req.valid("json"),
       );
+      c.set("auditChange", audit);
+      return c.json(key);
     },
   )
   .delete(

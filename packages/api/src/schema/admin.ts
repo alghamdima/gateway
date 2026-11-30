@@ -513,12 +513,23 @@ export const gatewayLiteral = (max: number) =>
     .max(max)
     .refine((value) => !isGatewayReference(value));
 
-/** `value` is the secret. It is sent to the gateway and stored nowhere else. */
+/**
+ * The blocks some providers' keys need, by the gateway's field names. Their
+ * shape is the provider's kind, which only the gateway knows: it is checked
+ * against that after this (modules/providers/kinds.ts).
+ */
+const providerKeyConfigSchema = z.record(z.string().max(100), z.unknown());
+
+/**
+ * `value` is the secret. It is sent to the gateway and stored nowhere else.
+ * Some providers keep their credentials in `config` and take no value.
+ */
 export const createProviderKeySchema = z.object({
   name: z.string().trim().min(1).max(100),
-  value: gatewayLiteral(4000),
+  value: gatewayLiteral(4000).optional(),
   models: providerKeyModelsSchema.optional(),
   weight: z.number().min(0).max(100).optional(),
+  config: providerKeyConfigSchema.optional(),
 });
 
 export type CreateProviderKeyInput = z.infer<typeof createProviderKeySchema>;
@@ -530,6 +541,7 @@ export const updateProviderKeySchema = z
     models: providerKeyModelsSchema.optional(),
     weight: z.number().min(0).max(100).optional(),
     isEnabled: z.boolean().optional(),
+    config: providerKeyConfigSchema.optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined));
 

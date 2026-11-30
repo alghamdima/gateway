@@ -1125,6 +1125,38 @@ export const createGatewayClient = ({
     },
 
     /**
+     * Which provider's protocol a provider speaks: its own name, or for a
+     * provider of our own the one it is built on. Undefined when the gateway
+     * has no such provider.
+     */
+    getProviderBase: async (name: string): Promise<string | undefined> => {
+      const provider = await call<ProviderResponse>(
+        "GET",
+        `/api/providers/${encodeURIComponent(name)}`,
+        undefined,
+        { allowNotFound: true },
+      );
+      if (!provider) {
+        return undefined;
+      }
+      return provider.custom_provider_config?.base_provider_type || name;
+    },
+
+    /** One key as the gateway shows it: masked. Undefined when it has no such key. */
+    getProviderKey: async (
+      provider: string,
+      keyId: string,
+    ): Promise<GatewayProviderKeyDetails | undefined> => {
+      const key = await call<ProviderKeyDetailsResponse>(
+        "GET",
+        `/api/providers/${encodeURIComponent(provider)}/keys/${encodeURIComponent(keyId)}`,
+        undefined,
+        { allowNotFound: true },
+      );
+      return key ? toProviderKey(key) : undefined;
+    },
+
+    /**
      * What each provider this gateway supports needs from a key (ADR 0021).
      * The gateway is the only place that knows: nothing here lists providers.
      */

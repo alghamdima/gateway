@@ -391,6 +391,11 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
   // the provider catalog and each key's data terms (ADR 0015)
   { method: "GET", path: /^\/providers$/, needs: { providers: ["read"] } },
   {
+    method: "GET",
+    path: /^\/providers\/kinds$/,
+    needs: { providers: ["read"] },
+  },
+  {
     method: "POST",
     path: /^\/providers\/price-sync$/,
     needs: { providers: ["update"] },
@@ -456,7 +461,8 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: {
       action: "provider.key-create",
       target: "provider",
-      secrets: ["value"],
+      // config holds secrets by names only the gateway knows: the route records the key as the gateway shows it
+      secrets: ["value", "config"],
     },
   },
   {
@@ -466,7 +472,8 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: {
       action: "provider.key-update",
       target: "provider",
-      secrets: ["value"],
+      // config holds secrets by names only the gateway knows: the route records the key as the gateway shows it
+      secrets: ["value", "config"],
     },
   },
   {
