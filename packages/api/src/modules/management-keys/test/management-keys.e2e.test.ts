@@ -309,12 +309,34 @@ describe.skipIf(!adminUrl || !binary)(
       expect(JSON.stringify(rows)).not.toContain(value);
     });
 
-    it("a key it makes without a member is the organization's: it calls a model, charges the organization and no member, and outlives a member leaving", async () => {
+    it("a key it makes without naming a member is the maker's, as OpenRouter's", async () => {
+      const mk = await makeManagementKey();
+      const { data } = await created(
+        await api(mk, "", { method: "POST", body: { name: "maker's" } }),
+      );
+      expect(data.creator_user_id).toBe("u_owner");
+      const [row] = await sql<
+        {
+          created_by: string | null;
+          created_by_management_key_id: string | null;
+        }[]
+      >`
+        select created_by, created_by_management_key_id from api_key where id = ${data.hash}`;
+      expect(row?.created_by).toBe("u_owner");
+      expect(row?.created_by_management_key_id).toBeTruthy();
+    });
+
+    it("a key it makes with creator_user_id null is the organization's: it calls a model, charges the organization and no member, and outlives a member leaving", async () => {
       const mk = await makeManagementKey();
       const { data, key } = await created(
         await api(mk, "", {
           method: "POST",
-          body: { name: "org key", limit: 2, limit_reset: "monthly" },
+          body: {
+            name: "org key",
+            limit: 2,
+            limit_reset: "monthly",
+            creator_user_id: null,
+          },
         }),
       );
       expect(data).toMatchObject({

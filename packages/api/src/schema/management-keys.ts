@@ -43,7 +43,10 @@ export const createKeyThroughApiSchema = z.object({
   limit_reset: z.enum(API_KEY_LIMIT_RESETS).nullable().optional(),
   expires_at: z.iso.datetime({ offset: true }).nullable().optional(),
   workspace_id: z.string().min(1).max(64).optional(),
-  /** The member the key is for; omitted or null: the organization's own key. */
+  /**
+   * The member the key is for. Omitted: the member who made the management key, as
+   * OpenRouter's. null: the organization's own key, no member's.
+   */
   creator_user_id: z.string().min(1).max(64).nullable().optional(),
 });
 

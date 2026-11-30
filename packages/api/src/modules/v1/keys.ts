@@ -305,8 +305,13 @@ export const managementKeysApi = new Hono<{
     if (expiresAt && expiresAt <= now) {
       return apiError(400, "expires_at must be in the future");
     }
-    let creator: Viewer | null = null;
-    if (input.creator_user_id) {
+    // whose key it is, as OpenRouter's: omitted, the member who made the management key (its
+    // example creates a key without the field and answers with a creator); a member named, theirs;
+    // null, the organization's own key, which no member's budget or leaving touches
+    let creator: Viewer | null = actorOf(key);
+    if (input.creator_user_id === null) {
+      creator = null;
+    } else if (input.creator_user_id !== undefined) {
       const member = await viewerIn(key.organizationId, input.creator_user_id);
       if (!member) {
         return conflict("creator_user_id is not a member of the organization");
