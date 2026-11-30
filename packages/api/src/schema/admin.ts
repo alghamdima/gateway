@@ -495,10 +495,28 @@ const providerKeyModelsSchema = z
   .min(1)
   .max(500);
 
+/**
+ * The gateway reads a value that starts with `env.` or `vault.` as a reference
+ * and puts its own environment variable or vault entry in its place
+ * (apps/gateway/core/schemas/secretvar.go). A value typed by staff is always
+ * the value itself: with a provider address of their choosing, a reference
+ * would send one of the gateway's own secrets to that address (ADR 0021).
+ */
+export const isGatewayReference = (value: string) =>
+  /^(env|vault)\./.test(value.trimStart());
+
+/** A value staff type for the gateway to hold: never a reference to the gateway's own secrets. */
+export const gatewayLiteral = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((value) => !isGatewayReference(value));
+
 /** `value` is the secret. It is sent to the gateway and stored nowhere else. */
 export const createProviderKeySchema = z.object({
   name: z.string().trim().min(1).max(100),
-  value: z.string().min(1).max(4000),
+  value: gatewayLiteral(4000),
   models: providerKeyModelsSchema.optional(),
   weight: z.number().min(0).max(100).optional(),
 });
@@ -508,7 +526,7 @@ export type CreateProviderKeyInput = z.infer<typeof createProviderKeySchema>;
 export const updateProviderKeySchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
-    value: z.string().min(1).max(4000).optional(),
+    value: gatewayLiteral(4000).optional(),
     models: providerKeyModelsSchema.optional(),
     weight: z.number().min(0).max(100).optional(),
     isEnabled: z.boolean().optional(),

@@ -1,0 +1,90 @@
+import { Hono } from "hono";
+import { describe, expect, it, vi } from "vitest";
+
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
+import {
+  createProviderKeySchema,
+  updateProviderKeySchema,
+} from "../../../schema";
+
+import type { GatewayClient } from "@workspace/gateway-client/server";
+
+// The routes under test only talk to the gateway. Skips without DATABASE_URL,
+// which the modules beside them open on import.
+const adminUrl = process.env.DATABASE_URL;
+
+const gatewayRef = vi.hoisted(() => ({
+  current: undefined as GatewayClient | undefined,
+}));
+
+vi.mock("@workspace/gateway-client/server", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@workspace/gateway-client/server")>();
+  return {
+    ...actual,
+    getGateway: () => {
+      if (!gatewayRef.current) {
+        throw new Error("no gateway for this test");
+      }
+      return gatewayRef.current;
+    },
+  };
+});
+// the session layer brings the email templates with it; these routes need neither
+vi.mock("@workspace/auth/server", () => ({ auth: { api: {} } }));
+vi.mock("@workspace/i18n", async () => {
+  const z = await import("zod");
+  return { getValidationLocale: () => z.locales.en };
+});
+vi.mock("@workspace/i18n/server", () => ({ getLocaleFromRequest: () => "en" }));
+
+describe.skipIf(!adminUrl)("the staff routes of a provider", () => {
+  it("names the provider it made for the audit entry", async () => {
+    const created: unknown[] = [];
+    gatewayRef.current = fakeGatewayClient({
+      createProvider: async (input) => {
+        created.push(input);
+      },
+    });
+    const { providersRouter } = await import("../admin-router");
+    let target: string | undefined;
+    const app = new Hono<{ Variables: { auditTargetId?: string } }>()
+      .use(async (c, next) => {
+        await next();
+        target = c.var.auditTargetId;
+      })
+      .route("/providers", providersRouter as never);
+
+    const response = await app.request("/providers/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "acme" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(created).toEqual([{ name: "acme" }]);
+    expect(target).toBe("acme");
+  });
+});
+
+describe("a key value typed by staff", () => {
+  it.each(["env.DATABASE_URL", "vault.kv/prod", "  env.X"])(
+    "is refused when it is a reference to the gateway's own secrets: %s",
+    (value) => {
+      expect(
+        createProviderKeySchema.safeParse({ name: "main", value }).success,
+      ).toBe(false);
+      expect(updateProviderKeySchema.safeParse({ value }).success).toBe(false);
+    },
+  );
+
+  it.each(["sk-live-123", "environment", '{"type":"service_account"}'])(
+    "is accepted when it is the value itself: %s",
+    (value) => {
+      expect(
+        createProviderKeySchema.safeParse({ name: "main", value }).success,
+      ).toBe(true);
+    },
+  );
+});
