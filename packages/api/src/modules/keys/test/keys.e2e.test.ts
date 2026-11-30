@@ -154,9 +154,11 @@ describe.skipIf(!adminUrl || !binary)(
     };
 
     beforeAll(async () => {
-      const { createTestDatabase, publishCatalogModel } =
+      const { createTestDatabase, liftPlanRateLimits, publishCatalogModel } =
         await import("@workspace/db/testing");
       database = await createTestDatabase(adminUrl ?? "");
+      // these tests send faster than a plan allows; rate limits have their own tests
+      await liftPlanRateLimits(database.url);
       // the model the requests name: the gateway serves published models only
       await publishCatalogModel(database.url, "openai", "gpt-4o-mini");
       sql = (await import("postgres")).default(database.url, { max: 2 });
@@ -552,6 +554,7 @@ describe.skipIf(!adminUrl || !binary)(
       await rateLimit.setOrganizationRateLimit({
         organizationId: "org_rl",
         staffId: "staff_e2e",
+        requestsPerSecond: null,
         requestsPerMinute: 2,
         tokensPerMinute: null,
       });
@@ -590,10 +593,11 @@ describe.skipIf(!adminUrl || !binary)(
       >`select count(*) as n from credit_reservation where organization_id = 'org_rl' and settled_at is null`;
       expect(Number(open?.n)).toBe(0);
 
-      // removing the limit lets the organization through again
+      // its own limits with nothing set are no limit at all
       await rateLimit.setOrganizationRateLimit({
         organizationId: "org_rl",
         staffId: "staff_e2e",
+        requestsPerSecond: null,
         requestsPerMinute: null,
         tokensPerMinute: null,
       });

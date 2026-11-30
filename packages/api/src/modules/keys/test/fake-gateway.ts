@@ -2,7 +2,6 @@ import { fakeGatewayClient } from "@workspace/gateway-client/testing";
 
 import type {
   CreateVirtualKeyInput,
-  CustomerRateLimit,
   UpdateVirtualKeyInput,
 } from "@workspace/gateway-client/server";
 
@@ -23,8 +22,6 @@ export const fakeGateway = () => {
     updates: [] as [string, UpdateVirtualKeyInput][],
     deletedKeys: [] as string[],
     deletedCustomers: [] as string[],
-    rateLimits: [] as [string, CustomerRateLimit | null][],
-    failRateLimit: false,
     failCreateKey: false,
     /** When set, updating a key fails, as a gateway that is down. */
     failUpdateKey: false,
@@ -109,15 +106,6 @@ export const fakeGateway = () => {
         }
         key.expiresAt = input.expiresAt;
       }
-    },
-    setCustomerRateLimit: async (id, limit) => {
-      if (state.failRateLimit) {
-        // loaded here: a static import would open the database before the test points it at its own
-        const { GatewayError } =
-          await import("@workspace/gateway-client/server");
-        throw new GatewayError("gateway down");
-      }
-      state.rateLimits.push([id, limit]);
     },
     deleteVirtualKey: async (id) => {
       state.keys.delete(id);

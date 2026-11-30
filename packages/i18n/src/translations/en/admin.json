@@ -112,12 +112,19 @@
         "description": "Higher or lower than the default, for this organization only. An empty field uses the default's value. From the day after the last valid day the default applies again by itself. Every change is kept with its value before and after."
       },
       "rateLimit": {
-        "requests": "Requests per minute",
-        "tokens": "Tokens per minute",
+        "requestsPerSecond": "Requests per second",
+        "requestsPerMinute": "Requests per minute",
+        "tokensPerMinute": "Tokens per minute",
         "none": "No limit",
         "invalid": "Enter a whole number above 0, or leave it empty for no limit.",
-        "saved": "Rate limit saved.",
-        "description": "Applies to all the organization's keys together. Requests over it are refused with 429 before reaching a provider, and are not charged. Leave both empty to remove the limit. With more than one gateway instance, each instance counts on its own."
+        "saved": "Rate limits saved.",
+        "removed": "The organization is back on its plan's limits.",
+        "fromPlan": "From its plan, {{plan}}",
+        "own": "Its own limits",
+        "ownHelp": "These replace all three of the plan's limits. An empty field is no limit of that kind.",
+        "setOwn": "Set its own limits",
+        "usePlan": "Use the plan's limits",
+        "description": "Applies to all the organization's keys together, from the next request. A request over a limit is refused with 429 before it reaches a provider and is not charged. Requests are counted as they arrive; tokens once the answer is known."
       },
       "credits": {
         "available": "Available",
@@ -1376,6 +1383,13 @@
     "feePercent": "Top-up fee (%)",
     "feeMinimum": "Minimum fee (SAR)",
     "maxWorkspaces": "Workspaces",
+    "rateLimits": {
+      "title": "Rate limits",
+      "requestsPerSecond": "Requests per second",
+      "requestsPerMinute": "Requests per minute",
+      "tokensPerMinute": "Tokens per minute",
+      "help": "What every account on this plan may send, across all its keys, from the next request. The per-second limit stops a burst; the per-minute limits are the ones to publish. Empty is no limit of that kind. An organization's own limits, on its admin page, replace these."
+    },
     "platformDefault": "Platform default",
     "noLimit": "No limit",
     "terms": {

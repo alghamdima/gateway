@@ -371,8 +371,11 @@
       "byokAllowance": "A monthly allowance of list price inference with no fees, a small fee after",
       "requestsPerDay_one": "{{count}} request/day",
       "requestsPerDay_other": "{{count}} requests/day",
-      "passthrough": "Passthrough from the provider(s)",
-      "higherAllowances": "Higher allowances available",
+      "requestsPerMinute": "{{perMinute}} requests/minute",
+      "requestsPerDayAndMinute_one": "{{count}} request/day, {{perMinute}}/minute",
+      "requestsPerDayAndMinute_other": "{{count}} requests/day, {{perMinute}}/minute",
+      "requestsPerSecond": "{{perSecond}} requests/second",
+      "noRateLimit": "No limit of ours",
       "communitySupport": "Community support",
       "emailSupport": "Email support",
       "dedicatedSupport": "Dedicated support team"

@@ -55,6 +55,12 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     needs: { organizations: ["update"] },
     audit: { action: "organization.rate-limit", target: "organization" },
   },
+  {
+    method: "DELETE",
+    path: new RegExp(`^/organizations/${ID}/rate-limit$`),
+    needs: { organizations: ["update"] },
+    audit: { action: "organization.rate-limit-remove", target: "organization" },
+  },
   // an organization's own top-up fee (ADMIN-24): the same permission as the default fee
   {
     method: "GET",

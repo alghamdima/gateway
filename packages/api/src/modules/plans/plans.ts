@@ -54,6 +54,9 @@ export const listPlans = async () => {
       topupFeeBps: row.topupFeeBps,
       topupFeeMinMicroSar: row.topupFeeMinMicroSar,
       maxWorkspaces: row.maxWorkspaces,
+      requestsPerSecond: row.requestsPerSecond,
+      requestsPerMinute: row.requestsPerMinute,
+      tokensPerMinute: row.tokensPerMinute,
       updatedAt: row.updatedAt,
     };
   });
@@ -320,6 +323,9 @@ export interface UpdatePlanInput {
   topupFeeBps: number | null;
   topupFeeMinMicroSar: number | null;
   maxWorkspaces: number | null;
+  requestsPerSecond: number | null;
+  requestsPerMinute: number | null;
+  tokensPerMinute: number | null;
   staffId: string;
 }
 
@@ -332,6 +338,9 @@ export const updatePlan = async ({
   topupFeeBps,
   topupFeeMinMicroSar,
   maxWorkspaces,
+  requestsPerSecond,
+  requestsPerMinute,
+  tokensPerMinute,
   staffId,
 }: UpdatePlanInput) =>
   db.transaction(async (tx) => {
@@ -357,6 +366,9 @@ export const updatePlan = async ({
       topupFeeBps: current.topupFeeBps,
       topupFeeMinMicroSar: current.topupFeeMinMicroSar,
       maxWorkspaces: current.maxWorkspaces,
+      requestsPerSecond: current.requestsPerSecond,
+      requestsPerMinute: current.requestsPerMinute,
+      tokensPerMinute: current.tokensPerMinute,
     };
     const after = {
       name,
@@ -365,6 +377,9 @@ export const updatePlan = async ({
       topupFeeBps,
       topupFeeMinMicroSar,
       maxWorkspaces,
+      requestsPerSecond,
+      requestsPerMinute,
+      tokensPerMinute,
     };
     await tx
       .update(plan)
@@ -374,6 +389,9 @@ export const updatePlan = async ({
         topupFeeBps,
         topupFeeMinMicroSar,
         maxWorkspaces,
+        requestsPerSecond,
+        requestsPerMinute,
+        tokensPerMinute,
         updatedAt: new Date(),
         updatedBy: staffId,
       })
@@ -548,6 +566,9 @@ export const getPlanComparison = async () => {
         topupFeeBps,
         topupFeeMinMicroSar,
         maxWorkspaces,
+        requestsPerSecond,
+        requestsPerMinute,
+        tokensPerMinute,
       }) => ({
         id,
         name,
@@ -560,6 +581,8 @@ export const getPlanComparison = async () => {
           minMicroSar: topupFeeMinMicroSar ?? settings.topupFeeMinMicroSar,
         },
         maxWorkspaces,
+        // what its accounts may send (ADR 0022); null is no limit of that kind
+        rateLimits: { requestsPerSecond, requestsPerMinute, tokensPerMinute },
       }),
     ),
     fee: {

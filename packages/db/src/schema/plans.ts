@@ -56,6 +56,10 @@ export const MAX_PLAN_DESCRIPTION_LENGTH = 500;
 export const MAX_PLAN_NOTE_LENGTH = 500;
 /** A ceiling against a typo on a plan's workspace limit (OpenRouter's Business: 1,000). */
 export const MAX_PLAN_WORKSPACES = 100_000;
+/** Ceilings against a typo on a rate limit: requests a second, requests a minute, tokens a minute. */
+export const MAX_REQUESTS_PER_SECOND = 10_000;
+export const MAX_REQUESTS_PER_MINUTE = 600_000;
+export const MAX_TOKENS_PER_MINUTE = 10_000_000_000;
 
 const planIdList = sql.raw(PLAN_IDS.map((id) => `'${id}'`).join(", "));
 
@@ -78,11 +82,26 @@ export const plan = pgTable(
     topupFeeMinMicroSar: bigint({ mode: "number" }),
     /** How many workspaces an account may have, Default included (PLANS-04). Null: no limit. */
     maxWorkspaces: integer(),
+    /**
+     * What an account on the plan may send (ADR 0022): requests a second (the
+     * burst), requests a minute and tokens a minute. Null: no limit of that
+     * kind. An organization's own limits (`organization_rate_limit`) replace
+     * all three.
+     */
+    requestsPerSecond: integer(),
+    requestsPerMinute: integer(),
+    tokensPerMinute: bigint({ mode: "number" }),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
   (t) => [
     check("plan_id", sql`${t.id} in (${planIdList})`),
+    check(
+      "plan_rate_limits",
+      sql`(${t.requestsPerSecond} is null or ${t.requestsPerSecond} between 1 and ${sql.raw(String(MAX_REQUESTS_PER_SECOND))})
+        and (${t.requestsPerMinute} is null or ${t.requestsPerMinute} between 1 and ${sql.raw(String(MAX_REQUESTS_PER_MINUTE))})
+        and (${t.tokensPerMinute} is null or ${t.tokensPerMinute} between 1 and ${sql.raw(String(MAX_TOKENS_PER_MINUTE))})`,
+    ),
     check(
       "plan_topup_fee",
       sql`(${t.topupFeeBps} is null or ${t.topupFeeBps} between 0 and ${sql.raw(String(MAX_TOPUP_FEE_BPS))})

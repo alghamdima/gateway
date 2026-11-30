@@ -27,8 +27,10 @@ export interface CellText {
     | "invoicing"
     | "byokAllowance"
     | "requestsPerDay"
-    | "passthrough"
-    | "higherAllowances"
+    | "requestsPerMinute"
+    | "requestsPerDayAndMinute"
+    | "requestsPerSecond"
+    | "noRateLimit"
     | "communitySupport"
     | "emailSupport"
     | "dedicatedSupport";
@@ -91,6 +93,8 @@ const percent = (plan: Plan) =>
     plan.fee.bps / 100,
   );
 
+const format = (value: number) => new Intl.NumberFormat("en").format(value);
+
 /**
  * The comparison table of the pricing page, row for row as OpenRouter's
  * (owner, 2026-11-29: ticks and dashes as theirs, with no "coming soon"; to be
@@ -98,7 +102,7 @@ const percent = (plan: Plan) =>
  * processing inside Saudi Arabia instead of EU and US routing, and without
  * workload identity federation, private endpoints, managed policy enforcement
  * and contractual SLAs (an SLA is agreed in an Enterprise account's terms). The fees,
- * counts, workspace limits, the Free plan's daily requests and the features
+ * counts, workspace limits, rate limits, the Free plan's daily requests and the features
  * that exist (budgets, data policy) are read from what staff set.
  */
 export const comparisonRows = (data: PlanComparison): Row[] => {
@@ -219,14 +223,24 @@ export const comparisonRows = (data: PlanComparison): Row[] => {
     {
       key: "rateLimits",
       cells: every((plan) => {
-        switch (plan.id) {
-          case "free":
-            return text("requestsPerDay", { count: data.freeDailyRequests });
-          case "enterprise":
-            return text("higherAllowances");
-          default:
-            return text("passthrough");
+        const { requestsPerSecond, requestsPerMinute } = plan.rateLimits;
+        const perMinute =
+          requestsPerMinute === null ? null : format(requestsPerMinute);
+        if (plan.id === "free") {
+          // the Free plan also has its day's requests
+          return perMinute === null
+            ? text("requestsPerDay", { count: data.freeDailyRequests })
+            : text("requestsPerDayAndMinute", {
+                count: data.freeDailyRequests,
+                perMinute,
+              });
         }
+        if (perMinute !== null) {
+          return text("requestsPerMinute", { perMinute });
+        }
+        return requestsPerSecond === null
+          ? text("noRateLimit")
+          : text("requestsPerSecond", { perSecond: format(requestsPerSecond) });
       }),
     },
     {

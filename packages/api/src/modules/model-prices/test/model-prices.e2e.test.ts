@@ -117,9 +117,11 @@ describe.skipIf(!adminUrl || !binary)(
       });
 
     beforeAll(async () => {
-      const { createTestDatabase, publishCatalogModel } =
+      const { createTestDatabase, liftPlanRateLimits, publishCatalogModel } =
         await import("@workspace/db/testing");
       database = await createTestDatabase(adminUrl ?? "");
+      // these tests send faster than a plan allows; rate limits have their own tests
+      await liftPlanRateLimits(database.url);
       // the model the requests name: the gateway serves published models only
       await publishCatalogModel(database.url, "openai", "gpt-4o-mini");
       sql = (await import("postgres")).default(database.url, { max: 2 });

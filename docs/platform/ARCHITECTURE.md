@@ -63,7 +63,7 @@ flowchart LR
 1. The customer calls `POST /v1/chat/completions` (or another supported route) with `Authorization: Bearer <customer key>`.
 2. The edge forwards only allowlisted inference paths (ADR 0007).
 3. Gateway auth resolves the key to a **virtual key**, which belongs to the **customer** whose id is the organization id (ADR 0004).
-4. The **governance** plugin applies key rules: allowed providers and models, customer-set spend caps and rate limits.
+4. The **governance** plugin applies key rules: allowed providers and models. Rate limits are the credits plugin's (ADR 0022).
 5. The **credits** plugin estimates the request's maximum cost and atomically **reserves** it against the organization's balance. If the balance cannot cover it, the request ends with `402` before any provider call (ADR 0001).
 6. The gateway calls the provider, with retries and fallbacks.
 7. After the response (or the final stream chunk), the credits plugin **settles**: actual provider cost converted to SAR at the effective rate, with no markup (ADR 0010, 0017), written as one append-only ledger entry with an idempotency key, and the hold is released (ADR 0002).

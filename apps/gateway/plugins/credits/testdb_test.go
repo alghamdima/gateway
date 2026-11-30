@@ -97,6 +97,12 @@ func newTestDB(t *testing.T) *testDB {
 		}
 	}
 
+	// the migrations give every plan rate limits; a test of anything else sends as fast as it likes,
+	// and a test of the limits sets its own (planLimits)
+	if _, err := admin.Exec(ctx, `UPDATE plan SET requests_per_second = NULL, requests_per_minute = NULL, tokens_per_minute = NULL`); err != nil {
+		t.Fatalf("clear plan rate limits: %v", err)
+	}
+
 	ledgerCfg := cfg.Copy()
 	ledgerCfg.MaxConns = 20
 	ledgerCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {

@@ -81,9 +81,11 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
   };
 
   beforeAll(async () => {
-    const { createTestDatabase, publishCatalogModel } =
+    const { createTestDatabase, liftPlanRateLimits, publishCatalogModel } =
       await import("@workspace/db/testing");
     database = await createTestDatabase(adminUrl ?? "");
+    // these tests send faster than a plan allows; rate limits have their own tests
+    await liftPlanRateLimits(database.url);
     await publishCatalogModel(database.url, PROVIDER, MODEL);
 
     // an OpenAI-compatible provider: it lists one model and answers chat with usage

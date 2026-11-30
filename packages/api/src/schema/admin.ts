@@ -10,6 +10,9 @@ import {
   CATALOG_INPUT_MODALITIES,
   CATALOG_OUTPUT_MODALITIES,
   MAX_CREDIT_EXPIRY_DAYS,
+  MAX_REQUESTS_PER_MINUTE,
+  MAX_REQUESTS_PER_SECOND,
+  MAX_TOKENS_PER_MINUTE,
   MAX_REFUND_WINDOW_HOURS,
   MAX_TOPUP_FEE_BPS,
   MAX_TOPUP_FEE_MIN_MICRO_SAR,
@@ -252,14 +255,18 @@ export const getCustomersResponseSchema = z.object({
 
 export type GetCustomersResponse = z.infer<typeof getCustomersResponseSchema>;
 
-const perMinuteSchema = (max: number) =>
+const rateSchema = (max: number) =>
   z.number().int().positive().max(max).nullable();
 
-/** Both null removes the organization's rate limit. */
-export const setOrganizationRateLimitSchema = z.object({
-  requestsPerMinute: perMinuteSchema(1_000_000),
-  tokensPerMinute: perMinuteSchema(10_000_000_000),
+/** Rate limits (ADR 0022): each null is no limit of that kind. */
+export const rateLimitsSchema = z.object({
+  requestsPerSecond: rateSchema(MAX_REQUESTS_PER_SECOND),
+  requestsPerMinute: rateSchema(MAX_REQUESTS_PER_MINUTE),
+  tokensPerMinute: rateSchema(MAX_TOKENS_PER_MINUTE),
 });
+
+/** An organization's own limits, which replace its plan's. */
+export const setOrganizationRateLimitSchema = rateLimitsSchema;
 
 export const adjustOrganizationCreditsSchema = z.object({
   /** Signed micro-SAR (1 SAR = 1,000,000): positive adds credit, negative removes it. */

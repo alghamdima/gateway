@@ -1,36 +1,39 @@
 "use client";
 
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Controller, useForm } from "react-hook-form";
-import * as z from "zod";
+import { useState } from "react";
 
 import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui-web/field";
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
 import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { api } from "~/lib/api/client";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 
-const toNumber = (value: string) => (value === "" ? null : Number(value));
+/** The three limits and the most each may be, as the API's (ADR 0022). */
+const FIELDS = [
+  { key: "requestsPerSecond", max: 10_000 },
+  { key: "requestsPerMinute", max: 600_000 },
+  { key: "tokensPerMinute", max: 10_000_000_000 },
+] as const;
+type Key = (typeof FIELDS)[number]["key"];
+type Draft = Record<Key, string>;
+
+/** A typed number, or null when left empty. */
+const typed = (value: string) => (value.trim() === "" ? null : Number(value));
 
 interface OrganizationRateLimitProps {
   readonly organizationId: string;
 }
 
 /**
- * Requests and tokens per minute across all the organization's keys
- * (step G1). The gateway refuses what goes over with 429.
+ * What the organization may send across all its keys (ADR 0022): its plan's
+ * limits, or limits of its own that staff set here.
  */
 export const OrganizationRateLimit = ({
   organizationId,
@@ -39,6 +42,7 @@ export const OrganizationRateLimit = ({
   const queryClient = useQueryClient();
   const canUpdate = useStaffPermission({ organizations: ["update"] });
   const queryKey = ["admin", "organizations", organizationId, "rate-limit"];
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   const current = useQuery({
     queryKey,
@@ -48,131 +52,176 @@ export const OrganizationRateLimit = ({
       }),
   });
 
-  const perMinute = (max: number) =>
-    z
-      .string()
-      .trim()
-      .refine(
-        (value) =>
-          value === "" ||
-          (/^\d+$/.test(value) && Number(value) > 0 && Number(value) <= max),
-        {
-          message: t("admin:organizations.organization.rateLimit.invalid"),
-        },
-      );
-  const schema = z.object({
-    requests: perMinute(1_000_000),
-    tokens: perMinute(10_000_000_000),
-  });
-
-  const form = useForm({
-    resolver: standardSchemaResolver(schema),
-    values: {
-      requests: current.data?.requestsPerMinute?.toString() ?? "",
-      tokens: current.data?.tokensPerMinute?.toString() ?? "",
-    },
-  });
-
+  const done = async (title: string) => {
+    setDraft(null);
+    await queryClient.invalidateQueries({ queryKey });
+    toast.add({ title, type: "success" });
+  };
   const save = useMutation({
-    mutationFn: (input: {
-      requestsPerMinute: number | null;
-      tokensPerMinute: number | null;
-    }) =>
+    mutationFn: (json: Record<Key, number | null>) =>
       handle(api.admin.organizations[":id"]["rate-limit"].$put)({
         param: { id: organizationId },
-        json: input,
+        json,
       }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey });
-      toast.add({
-        title: t("admin:organizations.organization.rateLimit.saved"),
-        type: "success",
-      });
-    },
+    onSuccess: () =>
+      done(t("admin:organizations.organization.rateLimit.saved")),
+  });
+  const remove = useMutation({
+    mutationFn: () =>
+      handle(api.admin.organizations[":id"]["rate-limit"].$delete)({
+        param: { id: organizationId },
+      }),
+    onSuccess: () =>
+      done(t("admin:organizations.organization.rateLimit.removed")),
   });
 
+  if (current.isPending) {
+    return <Skeleton className="h-24 w-full" />;
+  }
+  if (!current.data) {
+    return (
+      <p className="text-destructive text-sm">{t("common:error.general")}</p>
+    );
+  }
+
+  const { own, plan } = current.data;
+  const inForce = own ?? plan;
   const number = (value: number | null) =>
     value === null
       ? t("admin:organizations.organization.rateLimit.none")
       : new Intl.NumberFormat(i18n.language).format(value);
-
-  if (current.isPending) {
-    return <Skeleton className="h-14 w-full" />;
-  }
-
-  const figures = [
-    {
-      label: t("admin:organizations.organization.rateLimit.requests"),
-      value: current.data?.requestsPerMinute ?? null,
-    },
-    {
-      label: t("admin:organizations.organization.rateLimit.tokens"),
-      value: current.data?.tokensPerMinute ?? null,
-    },
-  ];
+  const isValid =
+    draft !== null &&
+    FIELDS.every(({ key, max }) => {
+      const value = typed(draft[key]);
+      return (
+        value === null ||
+        (Number.isInteger(value) && value >= 1 && value <= max)
+      );
+    });
+  const isBusy = save.isPending || remove.isPending;
 
   return (
     <div className="flex flex-col gap-6">
-      <dl className="grid gap-4 sm:grid-cols-2">
-        {figures.map((figure) => (
-          <div key={figure.label}>
-            <dt className="text-muted-foreground text-sm">{figure.label}</dt>
-            <dd className="text-xl font-semibold tabular-nums">
-              {number(figure.value)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      {canUpdate && (
-        <form
-          id="admin-rate-limit-form"
-          noValidate
-          onSubmit={form.handleSubmit((values) =>
-            save.mutateAsync({
-              requestsPerMinute: toNumber(values.requests),
-              tokensPerMinute: toNumber(values.tokens),
-            }),
-          )}
-          className="flex flex-wrap items-start gap-4"
-        >
-          {(["requests", "tokens"] as const).map((name) => (
-            <Controller
-              key={name}
-              name={name}
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="w-56">
-                  <FieldLabel htmlFor={`admin-rate-limit-${name}`}>
-                    {t(`admin:organizations.organization.rateLimit.${name}`)}
-                  </FieldLabel>
-                  <Input
-                    id={`admin-rate-limit-${name}`}
-                    inputMode="numeric"
-                    placeholder={t(
-                      "admin:organizations.organization.rateLimit.none",
-                    )}
-                    {...field}
-                    aria-invalid={fieldState.invalid}
-                    disabled={form.formState.isSubmitting}
-                  />
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
-                  )}
-                </Field>
-              )}
-            />
+      <div className="flex flex-col gap-3">
+        <Badge variant="outline" className="w-fit">
+          {own
+            ? t("admin:organizations.organization.rateLimit.own")
+            : t("admin:organizations.organization.rateLimit.fromPlan", {
+                plan: plan.name,
+              })}
+        </Badge>
+        <dl className="grid gap-4 sm:grid-cols-3">
+          {FIELDS.map(({ key }) => (
+            <div key={key}>
+              <dt className="text-muted-foreground text-sm">
+                {t(`admin:organizations.organization.rateLimit.${key}`)}
+              </dt>
+              <dd className="text-xl font-semibold tabular-nums">
+                {number(inForce[key])}
+              </dd>
+            </div>
           ))}
+        </dl>
+        <FieldDescription>
+          {t("admin:organizations.organization.rateLimit.description")}
+        </FieldDescription>
+      </div>
+
+      {canUpdate && draft === null && (
+        <div className="flex flex-wrap gap-2">
           <Button
-            type="submit"
-            className="mt-6"
-            disabled={form.formState.isSubmitting}
+            variant="outline"
+            className="h-10 sm:h-9"
+            disabled={isBusy}
+            onClick={() =>
+              setDraft({
+                requestsPerSecond: inForce.requestsPerSecond?.toString() ?? "",
+                requestsPerMinute: inForce.requestsPerMinute?.toString() ?? "",
+                tokensPerMinute: inForce.tokensPerMinute?.toString() ?? "",
+              })
+            }
           >
-            {form.formState.isSubmitting ? <Spinner /> : t("common:save")}
+            {own
+              ? t("common:edit")
+              : t("admin:organizations.organization.rateLimit.setOwn")}
           </Button>
-          <FieldDescription className="w-full">
-            {t("admin:organizations.organization.rateLimit.description")}
+          {own && (
+            <Button
+              variant="ghost"
+              className="h-10 sm:h-9"
+              disabled={isBusy}
+              onClick={() => remove.mutate()}
+            >
+              {t("admin:organizations.organization.rateLimit.usePlan")}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {canUpdate && draft !== null && (
+        <form
+          noValidate
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (isValid) {
+              save.mutate({
+                requestsPerSecond: typed(draft.requestsPerSecond),
+                requestsPerMinute: typed(draft.requestsPerMinute),
+                tokensPerMinute: typed(draft.tokensPerMinute),
+              });
+            }
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            {FIELDS.map(({ key, max }) => (
+              <Field key={key}>
+                <FieldLabel htmlFor={`admin-rate-limit-${key}`}>
+                  {t(`admin:organizations.organization.rateLimit.${key}`)}
+                </FieldLabel>
+                <Input
+                  id={`admin-rate-limit-${key}`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={max}
+                  step={1}
+                  placeholder={t(
+                    "admin:organizations.organization.rateLimit.none",
+                  )}
+                  value={draft[key]}
+                  disabled={isBusy}
+                  onChange={(event) =>
+                    setDraft({ ...draft, [key]: event.target.value })
+                  }
+                />
+              </Field>
+            ))}
+          </div>
+          <FieldDescription>
+            {isValid
+              ? t("admin:organizations.organization.rateLimit.ownHelp")
+              : t("admin:organizations.organization.rateLimit.invalid")}
           </FieldDescription>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              className="h-10 sm:h-9"
+              disabled={!isValid || isBusy}
+            >
+              {t("common:save")}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-10 sm:h-9"
+              disabled={isBusy}
+              onClick={() => setDraft(null)}
+            >
+              {t("common:cancel")}
+            </Button>
+          </div>
         </form>
       )}
     </div>

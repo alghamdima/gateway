@@ -38,16 +38,16 @@ Status of each feature here:
 
 ## Keys and spend control
 
-| OpenRouter                                                     | Status                               | Notes                                                                                   |
-| -------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------- |
-| API keys shown once, stored hashed                             | Done                                 |                                                                                         |
-| Per-key credit limit with daily/weekly/monthly reset           | Done, on the charged amount          | ADR 0013                                                                                |
-| Key expiry, disable, rename, delete                            | Done                                 |                                                                                         |
-| `GET /api/v1/key`, `GET /api/v1/credits`, `GET /api/v1/models` | Done                                 | Step 8.2                                                                                |
-| Management keys and the key management API (`/api/v1/keys`)    | Not planned yet                      | Customers manage keys in the dashboard; add when a customer needs automation            |
-| Distinct 401 messages                                          | Done                                 |                                                                                         |
-| GitHub secret scanning for leaked keys                         | Not planned yet                      | Needs our key prefix registered with GitHub; after the brand name                       |
-| Rate limits                                                    | Planned: G1 (organization), G2 (key) | OpenRouter has none on paid models; we add them to protect capacity. Decision: defaults |
+| OpenRouter                                                     | Status                                                          | Notes                                                                                   |
+| -------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| API keys shown once, stored hashed                             | Done                                                            |                                                                                         |
+| Per-key credit limit with daily/weekly/monthly reset           | Done, on the charged amount                                     | ADR 0013                                                                                |
+| Key expiry, disable, rename, delete                            | Done                                                            |                                                                                         |
+| `GET /api/v1/key`, `GET /api/v1/credits`, `GET /api/v1/models` | Done                                                            | Step 8.2                                                                                |
+| Management keys and the key management API (`/api/v1/keys`)    | Not planned yet                                                 | Customers manage keys in the dashboard; add when a customer needs automation            |
+| Distinct 401 messages                                          | Done                                                            |                                                                                         |
+| GitHub secret scanning for leaked keys                         | Not planned yet                                                 | Needs our key prefix registered with GitHub; after the brand name                       |
+| Rate limits                                                    | Have per plan and organization (ADR 0022); per key planned (G2) | OpenRouter has none on paid models; we add them to protect capacity. Decision: defaults |
 
 ## Organizations
 

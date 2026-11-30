@@ -13,6 +13,8 @@ import {
   PLAN_IDS,
 } from "@workspace/db/schema";
 
+import { rateLimitsSchema } from "./admin";
+
 export { PLAN_FEATURES, PLAN_IDS };
 
 export const planIdSchema = z.enum(PLAN_IDS);
@@ -38,6 +40,8 @@ export const updatePlanSchema = z.object({
     .nullable(),
   /** How many workspaces an account may have, Default included (PLANS-04); null: no limit. */
   maxWorkspaces: z.number().int().min(1).max(MAX_PLAN_WORKSPACES).nullable(),
+  /** What an account on the plan may send (ADR 0022); each null is no limit of that kind. */
+  ...rateLimitsSchema.shape,
 });
 
 export const setStartingPlanSchema = z.object({ planId: planIdSchema });

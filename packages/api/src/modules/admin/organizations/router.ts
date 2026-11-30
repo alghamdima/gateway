@@ -32,6 +32,7 @@ import { updateOrganization } from "./mutations";
 import { getOrganizations, getOrganization } from "./queries";
 import {
   getOrganizationRateLimit,
+  removeOrganizationRateLimit,
   setOrganizationRateLimit,
 } from "./rate-limit";
 
@@ -70,15 +71,21 @@ export const organizationsRouter = new Hono<{
   .put(
     "/:id/rate-limit",
     validate("json", setOrganizationRateLimitSchema),
-    async (c) =>
-      c.json(
-        await setOrganizationRateLimit({
-          organizationId: c.req.param("id"),
-          staffId: c.var.user.id,
-          ...c.req.valid("json"),
-        }),
-      ),
+    async (c) => {
+      const change = await setOrganizationRateLimit({
+        organizationId: c.req.param("id"),
+        staffId: c.var.user.id,
+        ...c.req.valid("json"),
+      });
+      c.set("auditChange", change);
+      return c.json(await getOrganizationRateLimit(c.req.param("id")));
+    },
   )
+  // back to the plan's limits
+  .delete("/:id/rate-limit", async (c) => {
+    c.set("auditChange", await removeOrganizationRateLimit(c.req.param("id")));
+    return c.json(await getOrganizationRateLimit(c.req.param("id")));
+  })
   // the organization's own top-up fee (ADMIN-24): pricing permission, as the default fee
   .get("/:id/top-up-fee", async (c) =>
     c.json(await getOrganizationTopupFee(c.req.param("id"))),

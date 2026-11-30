@@ -78,6 +78,21 @@ type fakeLedger struct {
 	freeErr   error
 	freeCalls atomic.Int64
 	freeInput atomic.Int64 // the input CountFree was last given
+
+	rateBreach *RateBreach // when set, CountRequest refuses with it
+	rateErr    error
+	rateCalls  atomic.Int64
+	rateTokens atomic.Int64 // the tokens AddRateTokens was given, in all
+}
+
+func (f *fakeLedger) CountRequest(context.Context, string) (RateCount, error) {
+	f.rateCalls.Add(1)
+	return RateCount{Breach: f.rateBreach}, f.rateErr
+}
+
+func (f *fakeLedger) AddRateTokens(_ context.Context, _ string, tokens int64) error {
+	f.rateTokens.Add(tokens)
+	return nil
 }
 
 func (f *fakeLedger) CountFree(_ context.Context, _, _ string, inputTokens int) (FreeCount, error) {

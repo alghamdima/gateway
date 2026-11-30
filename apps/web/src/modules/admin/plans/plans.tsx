@@ -37,6 +37,13 @@ type PlansResponse = InferResponseType<(typeof api.admin.plans)["$get"], 200>;
 type Plan = PlansResponse["plans"][number];
 type Features = Plan["features"];
 
+/** A plan's rate limits and the most each may be, as the API's (ADR 0022). */
+const RATE_LIMIT_FIELDS = [
+  { key: "requestsPerSecond", max: 10_000 },
+  { key: "requestsPerMinute", max: 600_000 },
+  { key: "tokensPerMinute", max: 10_000_000_000 },
+] as const;
+
 /** A typed number, or null when left empty. */
 const asNumber = (text: string) =>
   text.trim() === "" ? null : Number(text.trim());
@@ -142,6 +149,10 @@ const PlanEditor = ({
     feePercent: string;
     feeMinSar: string;
     maxWorkspaces: string;
+    /** As typed; empty means no limit of that kind. */
+    requestsPerSecond: string;
+    requestsPerMinute: string;
+    tokensPerMinute: string;
   } | null>(null);
   const values = draft ?? {
     name: plan.name,
@@ -154,10 +165,18 @@ const PlanEditor = ({
         : String(plan.topupFeeMinMicroSar / 1_000_000),
     maxWorkspaces:
       plan.maxWorkspaces === null ? "" : String(plan.maxWorkspaces),
+    requestsPerSecond: plan.requestsPerSecond?.toString() ?? "",
+    requestsPerMinute: plan.requestsPerMinute?.toString() ?? "",
+    tokensPerMinute: plan.tokensPerMinute?.toString() ?? "",
   };
   const feePercent = asNumber(values.feePercent);
   const feeMinSar = asNumber(values.feeMinSar);
   const maxWorkspaces = asNumber(values.maxWorkspaces);
+  const rateLimits = {
+    requestsPerSecond: asNumber(values.requestsPerSecond),
+    requestsPerMinute: asNumber(values.requestsPerMinute),
+    tokensPerMinute: asNumber(values.tokensPerMinute),
+  };
   const save = useMutation({
     mutationFn: () =>
       handle(api.admin.plans[":planId"].$put)({
@@ -172,6 +191,7 @@ const PlanEditor = ({
           topupFeeMinMicroSar:
             feeMinSar === null ? null : Math.round(feeMinSar * 100) * 10_000,
           maxWorkspaces,
+          ...rateLimits,
         },
       }),
     onSuccess: async () => {
@@ -186,7 +206,14 @@ const PlanEditor = ({
     (feePercent === null || (feePercent >= 0 && feePercent <= 100)) &&
     (feeMinSar === null || (feeMinSar >= 0 && feeMinSar <= 400)) &&
     (maxWorkspaces === null ||
-      (Number.isInteger(maxWorkspaces) && maxWorkspaces >= 1));
+      (Number.isInteger(maxWorkspaces) && maxWorkspaces >= 1)) &&
+    RATE_LIMIT_FIELDS.every(({ key, max }) => {
+      const value = rateLimits[key];
+      return (
+        value === null ||
+        (Number.isInteger(value) && value >= 1 && value <= max)
+      );
+    });
 
   return (
     <Card>
@@ -285,6 +312,37 @@ const PlanEditor = ({
             />
           </Field>
         </div>
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">
+            {t("admin:plans.rateLimits.title")}
+          </legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {RATE_LIMIT_FIELDS.map(({ key, max }) => (
+              <Field key={key}>
+                <FieldLabel htmlFor={`plan-${plan.id}-${key}`}>
+                  {t(`admin:plans.rateLimits.${key}`)}
+                </FieldLabel>
+                <Input
+                  id={`plan-${plan.id}-${key}`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={max}
+                  step={1}
+                  placeholder={t("admin:plans.noLimit")}
+                  value={values[key]}
+                  disabled={!canEdit}
+                  onChange={(event) =>
+                    setDraft({ ...values, [key]: event.target.value })
+                  }
+                />
+              </Field>
+            ))}
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {t("admin:plans.rateLimits.help")}
+          </p>
+        </fieldset>
         <div className="space-y-3">
           {features.map((feature) => (
             <div

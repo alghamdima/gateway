@@ -68,6 +68,8 @@ type ledger interface {
 	Extend(ctx context.Context, reservationID string, ttl time.Duration) (bool, error)
 	Shortfall(ctx context.Context, organizationID, virtualKeyID string) (Shortfall, error)
 	CountFree(ctx context.Context, organizationID, virtualKeyID string, inputTokens int) (FreeCount, error)
+	CountRequest(ctx context.Context, organizationID string) (RateCount, error)
+	AddRateTokens(ctx context.Context, organizationID string, tokens int64) error
 }
 
 // reaper releases holds whose settlement never arrived.
@@ -110,6 +112,8 @@ type Plugin struct {
 
 	settleBackoff time.Duration
 	shutdownGrace time.Duration
+	// rateTokens counts the token counts still on their way to the database (ratelimit.go)
+	rateTokens sync.WaitGroup
 }
 
 // hold is what PreLLMHook leaves on the context for the matching PostLLMHook.
@@ -214,6 +218,7 @@ func (p *Plugin) Cleanup() error {
 	if p.background != nil {
 		p.background.stop()
 	}
+	p.rateTokens.Wait()
 	if p.pool != nil {
 		p.pool.Close()
 	}
@@ -294,6 +299,11 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		return req, refuseNoOrganization(), nil
 	}
 
+	// the rate limit before anything is priced or held: a request over it costs the ledger one statement
+	if refusal := p.countRequest(ctx, req, organizationID); refusal != nil {
+		return req, refusal, nil
+	}
+
 	rate := p.rate.Load()
 	if rate == nil {
 		return req, refuseLedgerUnavailable("Prices could not be loaded. Try again shortly."), nil
@@ -350,6 +360,10 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError, error) {
 	held, _ := ctx.Value(holdContextKey).(*hold)
 	if held == nil {
+		// a free request: nothing to charge, but its tokens count in the rate limit
+		if counted, _ := ctx.Value(rateContextKey).(*rated); counted != nil && isLastOfAttempt(ctx, counted.requestType, bifrostErr) {
+			p.countTokens(ctx, resp, bifrostErr)
+		}
 		return resp, bifrostErr, nil
 	}
 	if bifrostErr == nil && bifrost.IsStreamRequestType(held.requestType) && !bifrost.IsFinalChunk(ctx) {
@@ -359,6 +373,7 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	if !held.settled.CompareAndSwap(false, true) {
 		return resp, bifrostErr, nil
 	}
+	p.countTokens(ctx, resp, bifrostErr)
 
 	requestType, provider, model, _ := bifrost.GetResponseFields(resp, bifrostErr)
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))

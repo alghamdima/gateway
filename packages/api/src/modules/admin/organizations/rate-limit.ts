@@ -1,127 +1,120 @@
 import { eq } from "@workspace/db";
-import { organization, organizationRateLimit } from "@workspace/db/schema";
-import { db } from "@workspace/db/server";
 import {
-  GatewayError,
-  GatewayNotConfiguredError,
-  getGateway,
-} from "@workspace/gateway-client/server";
+  accountPlan,
+  organization,
+  organizationRateLimit,
+  plan,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { ensureGatewayCustomer } from "../../keys/customer";
-
-import type { GatewayClient } from "@workspace/gateway-client/server";
-
 /**
- * What staff allow an organization per minute (step G1 in
- * docs/platform/PLAN.md). The gateway enforces it as its customer's rate
- * limit across all the organization's keys; this table is the record.
+ * An organization's rate limits (ADR 0022): its plan's, unless staff gave it
+ * limits of its own, which replace all three. The credits plugin reads both on
+ * each request, so a change here applies to the next one.
  */
 
-export interface OrganizationRateLimit {
+/** Requests a second, requests a minute and tokens a minute; null is no limit of that kind. */
+export interface RateLimits {
+  requestsPerSecond: number | null;
   requestsPerMinute: number | null;
   tokensPerMinute: number | null;
-  updatedBy: string | null;
-  updatedAt: Date | null;
 }
 
-const NO_LIMIT: OrganizationRateLimit = {
-  requestsPerMinute: null,
-  tokensPerMinute: null,
-  updatedBy: null,
-  updatedAt: null,
-};
+export interface OrganizationRateLimit {
+  /** The organization's own limits; null while it follows its plan. */
+  own: (RateLimits & { updatedBy: string; updatedAt: Date }) | null;
+  /** The plan it is on and that plan's limits. */
+  plan: RateLimits & { id: string; name: string };
+}
+
+const limitsOf = (row: RateLimits): RateLimits => ({
+  requestsPerSecond: row.requestsPerSecond,
+  requestsPerMinute: row.requestsPerMinute,
+  tokensPerMinute: row.tokensPerMinute,
+});
+
+const notFound = () =>
+  new HttpException(HttpStatusCode.NOT_FOUND, { code: "error.notFound" });
 
 export const getOrganizationRateLimit = async (
   organizationId: string,
 ): Promise<OrganizationRateLimit> => {
   const [row] = await db
-    .select({
-      requestsPerMinute: organizationRateLimit.requestsPerMinute,
-      tokensPerMinute: organizationRateLimit.tokensPerMinute,
-      updatedBy: organizationRateLimit.updatedBy,
-      updatedAt: organizationRateLimit.updatedAt,
-    })
-    .from(organizationRateLimit)
-    .where(eq(organizationRateLimit.organizationId, organizationId));
-  return row ?? NO_LIMIT;
+    .select({ plan, own: organizationRateLimit })
+    .from(accountPlan)
+    .innerJoin(plan, eq(plan.id, accountPlan.planId))
+    .leftJoin(
+      organizationRateLimit,
+      eq(organizationRateLimit.organizationId, accountPlan.organizationId),
+    )
+    .where(eq(accountPlan.organizationId, organizationId));
+  if (!row) {
+    throw notFound();
+  }
+  return {
+    own: row.own
+      ? {
+          ...limitsOf(row.own),
+          updatedBy: row.own.updatedBy,
+          updatedAt: row.own.updatedAt,
+        }
+      : null,
+    plan: { id: row.plan.id, name: row.plan.name, ...limitsOf(row.plan) },
+  };
 };
 
-export interface SetOrganizationRateLimitInput {
+export interface SetOrganizationRateLimitInput extends RateLimits {
   organizationId: string;
   staffId: string;
-  requestsPerMinute: number | null;
-  tokensPerMinute: number | null;
 }
 
 /**
- * The gateway first: the limit must take effect even if recording it fails,
- * and a retry sets the same values again. Both null removes the limit.
+ * Gives the organization limits of its own; all three null is no limit at all.
+ * Returns what it replaced and what it set, for the audit log.
  */
-export const setOrganizationRateLimit = async (
-  {
-    organizationId,
-    staffId,
-    requestsPerMinute,
-    tokensPerMinute,
-  }: SetOrganizationRateLimitInput,
-  gateway: GatewayClient = getGateway(),
-): Promise<OrganizationRateLimit> => {
-  const [org] = await db
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.id, organizationId));
-  if (!org) {
-    throw new HttpException(HttpStatusCode.NOT_FOUND, {
-      code: "error.notFound",
-    });
-  }
-
-  const isRemoval = requestsPerMinute === null && tokensPerMinute === null;
-  try {
-    const customerId = await ensureGatewayCustomer(organizationId, gateway);
-    await gateway.setCustomerRateLimit(
-      customerId,
-      isRemoval ? null : { requestsPerMinute, tokensPerMinute },
-    );
-  } catch (error) {
-    if (
-      error instanceof GatewayError ||
-      error instanceof GatewayNotConfiguredError
-    ) {
-      throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
-        code: "error.general",
-      });
+export const setOrganizationRateLimit = async ({
+  organizationId,
+  staffId,
+  ...limits
+}: SetOrganizationRateLimitInput) =>
+  db.transaction(async (tx) => {
+    const [org] = await tx
+      .select({ id: organization.id })
+      .from(organization)
+      .where(eq(organization.id, organizationId))
+      .for("update");
+    if (!org) {
+      throw notFound();
     }
-    throw error;
-  }
-
-  if (isRemoval) {
-    await db
-      .delete(organizationRateLimit)
+    const [current] = await tx
+      .select()
+      .from(organizationRateLimit)
       .where(eq(organizationRateLimit.organizationId, organizationId));
-    return NO_LIMIT;
-  }
+    const values = {
+      ...limitsOf(limits),
+      updatedBy: staffId,
+      updatedAt: new Date(),
+    };
+    await tx
+      .insert(organizationRateLimit)
+      .values({ organizationId, ...values })
+      .onConflictDoUpdate({
+        target: organizationRateLimit.organizationId,
+        set: values,
+      });
+    return {
+      before: current ? limitsOf(current) : null,
+      after: limitsOf(limits),
+    };
+  });
 
-  const values = {
-    requestsPerMinute,
-    tokensPerMinute,
-    updatedBy: staffId,
-    updatedAt: new Date(),
-  };
-  const [row] = await db
-    .insert(organizationRateLimit)
-    .values({ organizationId, ...values })
-    .onConflictDoUpdate({
-      target: organizationRateLimit.organizationId,
-      set: values,
-    })
-    .returning({
-      requestsPerMinute: organizationRateLimit.requestsPerMinute,
-      tokensPerMinute: organizationRateLimit.tokensPerMinute,
-      updatedBy: organizationRateLimit.updatedBy,
-      updatedAt: organizationRateLimit.updatedAt,
-    });
-  return row ?? NO_LIMIT;
+/** Puts the organization back on its plan's limits. Returns what it removed, or null when it had none. */
+export const removeOrganizationRateLimit = async (organizationId: string) => {
+  const [removed] = await db
+    .delete(organizationRateLimit)
+    .where(eq(organizationRateLimit.organizationId, organizationId))
+    .returning();
+  return { before: removed ? limitsOf(removed) : null, after: null };
 };

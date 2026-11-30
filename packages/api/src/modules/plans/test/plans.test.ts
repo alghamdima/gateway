@@ -166,6 +166,9 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       topupFeeBps: 700,
       topupFeeMinMicroSar: null,
       maxWorkspaces: 50,
+      requestsPerSecond: 40,
+      requestsPerMinute: null,
+      tokensPerMinute: 5_000_000,
       staffId: "staff_1",
     });
     // migration 0060's starting values: Business 8% with the default minimum, 1,000 workspaces
@@ -175,18 +178,28 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       topupFeeBps: 800,
       topupFeeMinMicroSar: 3_000_000,
       maxWorkspaces: 1000,
+      // migration 0069's starting rate limits
+      requestsPerSecond: 30,
+      requestsPerMinute: 1000,
+      tokensPerMinute: 4_000_000,
     });
     expect(edited.after).toMatchObject({
       name: "Teams",
       topupFeeBps: 700,
       topupFeeMinMicroSar: null,
       maxWorkspaces: 50,
+      requestsPerSecond: 40,
+      requestsPerMinute: null,
+      tokensPerMinute: 5_000_000,
     });
     expect((await plans.listPlans())[2]).toMatchObject({
       name: "Teams",
       features: { ...ALL_ON, keyLimits: false },
       topupFeeBps: 700,
       maxWorkspaces: 50,
+      requestsPerSecond: 40,
+      requestsPerMinute: null,
+      tokensPerMinute: 5_000_000,
     });
     // the other plans' starting values
     expect(
@@ -236,6 +249,9 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       topupFeeBps: 800,
       topupFeeMinMicroSar: 3_000_000,
       maxWorkspaces: 1000,
+      requestsPerSecond: 30,
+      requestsPerMinute: 1000,
+      tokensPerMinute: 4_000_000,
       staffId: "staff_1",
     });
   });

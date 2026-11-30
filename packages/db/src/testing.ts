@@ -43,6 +43,20 @@ export const createTestDatabase = async (
 };
 
 /**
+ * Removes every plan's rate limits in the database at `url` (the migrations
+ * give each plan some, ADR 0022). For tests of something else that send
+ * requests through the gateway faster than a customer's plan allows.
+ */
+export const liftPlanRateLimits = async (url: string) => {
+  const client = postgres(url, { max: 1, onnotice: () => undefined });
+  try {
+    await client`update plan set requests_per_second = null, requests_per_minute = null, tokens_per_minute = null`;
+  } finally {
+    await client.end();
+  }
+};
+
+/**
  * Publishes a (provider, model) pair in the catalog of the database at `url`,
  * as staff do in the admin (docs/platform/plans/catalog-foundation.md): the
  * gateway serves, and `/api/v1/models` lists, published models only. For

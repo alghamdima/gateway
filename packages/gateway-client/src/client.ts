@@ -367,12 +367,6 @@ interface ProviderKeyResponse {
   enabled?: boolean | null;
 }
 
-/** Per-minute ceilings for a customer; null fields are no limit of that kind. */
-export interface CustomerRateLimit {
-  requestsPerMinute: number | null;
-  tokensPerMinute: number | null;
-}
-
 interface CustomerResponse {
   customer: { id: string };
 }
@@ -906,29 +900,6 @@ export const createGatewayClient = ({
         `/api/governance/virtual-keys/${encodeURIComponent(id)}`,
         accessBody(access),
       );
-    },
-
-    /**
-     * Replaces the customer's rate limit, in one-minute windows; null (or both
-     * fields null) removes it. The gateway refuses a request over it with 429.
-     */
-    setCustomerRateLimit: async (
-      id: string,
-      limit: CustomerRateLimit | null,
-    ) => {
-      const requests = limit?.requestsPerMinute ?? null;
-      const tokens = limit?.tokensPerMinute ?? null;
-      await call("PUT", `/api/governance/customers/${encodeURIComponent(id)}`, {
-        // both maximums absent is the gateway's "remove the rate limit"
-        rate_limit: {
-          ...(requests === null
-            ? {}
-            : { request_max_limit: requests, request_reset_duration: "1m" }),
-          ...(tokens === null
-            ? {}
-            : { token_max_limit: tokens, token_reset_duration: "1m" }),
-        },
-      });
     },
 
     /** The gateway's log of one request, or undefined when it has none (or it expired). */
