@@ -379,6 +379,8 @@ export interface GatewayProvider {
   /** Set for a provider of our own that speaks another provider's protocol. */
   baseProvider: string | null;
   baseUrl: string | null;
+  /** For a provider of our own: how it ends a stream. Null for a built-in provider. */
+  stream: ProviderStreamEnding | null;
   status: string;
   keys: GatewayProviderKeyDetails[];
 }
@@ -441,6 +443,8 @@ export interface GatewayProviderKinds {
   /** The request types a provider of our own may allow. */
   customRequestTypes: string[];
   maxCustomNameLength: number;
+  /** The modes a custom model may be defined under. */
+  modelModes: string[];
 }
 
 interface ProviderKindsResponse {
@@ -453,6 +457,18 @@ interface ProviderKindsResponse {
   }[];
   custom_request_types?: string[] | null;
   max_custom_name_length?: number;
+  model_modes?: string[] | null;
+}
+
+/** How a provider of our own ends a stream, where it differs from its base provider. */
+export interface ProviderStreamEnding {
+  /** It ends after the finish reason, with no `data: [DONE]` line. */
+  sendsNoDoneMarker: boolean;
+  /**
+   * Its usage arrives after the finish reason: keep reading for it. Without
+   * this such a request is recorded with no tokens and no cost.
+   */
+  usageComesLast: boolean;
 }
 
 export interface NewGatewayProvider {
@@ -460,6 +476,7 @@ export interface NewGatewayProvider {
   /** With a base provider this is a provider of our own behind `baseUrl`. */
   baseProvider?: string;
   baseUrl?: string;
+  stream?: ProviderStreamEnding;
 }
 
 export interface NewGatewayProviderKey {
@@ -490,7 +507,11 @@ interface ProviderResponse {
   name?: string;
   provider_status?: string;
   network_config?: { base_url?: string };
-  custom_provider_config?: { base_provider_type?: string } | null;
+  custom_provider_config?: {
+    base_provider_type?: string;
+    does_not_send_done_marker?: boolean;
+    wait_for_usage?: boolean;
+  } | null;
 }
 
 interface ProviderKeyDetailsResponse {
@@ -667,9 +688,28 @@ export interface GatewayDatasheetEntry {
   provider: string;
   model: string;
   mode: string;
+  /** A row staff defined, for a model the synced datasheet does not have. */
   isCustom: boolean;
   upstream: Record<string, unknown> | null;
   effective: Record<string, unknown> | null;
+  /** The datasheet overrides on this row; deleting the one of a custom row removes the row. */
+  overrideIds: string[];
+}
+
+/**
+ * What the datasheet would say about a model it does not know (ADR 0021): how
+ * requests to it are priced (`mode`), and its limits and modalities. No cost:
+ * prices are the control plane's and go out as pricing overrides.
+ */
+export interface CustomModelDefinition {
+  provider: string;
+  model: string;
+  mode: string;
+  contextLength?: number;
+  maxInputTokens?: number;
+  maxOutputTokens: number;
+  inputModalities: string[];
+  outputModalities: string[];
 }
 
 interface DatasheetPageResponse {
@@ -680,6 +720,7 @@ interface DatasheetPageResponse {
     is_custom?: boolean;
     upstream?: Record<string, unknown> | null;
     effective?: Record<string, unknown> | null;
+    overrides?: { id?: string }[] | null;
   }[];
   total_count?: number;
 }
@@ -1116,6 +1157,15 @@ export const createGatewayClient = ({
               baseProvider:
                 provider.custom_provider_config?.base_provider_type ?? null,
               baseUrl: provider.network_config?.base_url || null,
+              stream: provider.custom_provider_config
+                ? {
+                    sendsNoDoneMarker:
+                      provider.custom_provider_config
+                        .does_not_send_done_marker ?? false,
+                    usageComesLast:
+                      provider.custom_provider_config.wait_for_usage ?? false,
+                  }
+                : null,
               status: provider.provider_status ?? "",
               keys: (keys?.keys ?? []).map(toProviderKey),
             })),
@@ -1182,6 +1232,7 @@ export const createGatewayClient = ({
         ),
         customRequestTypes: answer?.custom_request_types ?? [],
         maxCustomNameLength: answer?.max_custom_name_length ?? 0,
+        modelModes: answer?.model_modes ?? [],
       };
     },
 
@@ -1190,11 +1241,18 @@ export const createGatewayClient = ({
       name,
       baseProvider,
       baseUrl,
+      stream,
     }: NewGatewayProvider) => {
       await call("POST", "/api/providers", {
         provider: name,
         ...(baseProvider
-          ? { custom_provider_config: { base_provider_type: baseProvider } }
+          ? {
+              custom_provider_config: {
+                base_provider_type: baseProvider,
+                does_not_send_done_marker: stream?.sendsNoDoneMarker ?? false,
+                wait_for_usage: stream?.usageComesLast ?? false,
+              },
+            }
           : {}),
         ...(baseUrl ? { network_config: { base_url: baseUrl } } : {}),
       });
@@ -1310,6 +1368,51 @@ export const createGatewayClient = ({
       );
     },
 
+    /**
+     * Defines a model the datasheet does not know, or replaces its definition.
+     * The gateway refuses it for a model the synced datasheet does have.
+     */
+    saveCustomModel: async ({
+      provider,
+      model,
+      mode,
+      contextLength,
+      maxInputTokens,
+      maxOutputTokens,
+      inputModalities,
+      outputModalities,
+    }: CustomModelDefinition) => {
+      await call("PUT", "/api/models/datasheet/overrides", {
+        provider,
+        model,
+        mode,
+        is_custom: true,
+        pricing_patch: {
+          ...(contextLength === undefined
+            ? {}
+            : { context_length: contextLength }),
+          ...(maxInputTokens === undefined
+            ? {}
+            : { max_input_tokens: maxInputTokens }),
+          max_output_tokens: maxOutputTokens,
+          architecture: {
+            input_modalities: inputModalities,
+            output_modalities: outputModalities,
+          },
+        },
+      });
+    },
+
+    /** Removes a datasheet override; for a custom row, the row with it. Already gone counts as removed. */
+    deleteDatasheetOverride: async (id: string) => {
+      await call(
+        "DELETE",
+        `/api/models/datasheet/overrides/${encodeURIComponent(id)}`,
+        undefined,
+        { allowNotFound: true },
+      );
+    },
+
     /** Every datasheet row of one provider, as the gateway synced it and as it charges it. */
     listDatasheetEntries: async (
       provider: string,
@@ -1335,6 +1438,9 @@ export const createGatewayClient = ({
             isCustom: row.is_custom ?? false,
             upstream: row.upstream ?? null,
             effective: row.effective ?? null,
+            overrideIds: (row.overrides ?? []).flatMap((override) =>
+              override.id ? [override.id] : [],
+            ),
           })),
         );
         if (

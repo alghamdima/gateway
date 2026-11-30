@@ -37,6 +37,7 @@ const gatewayAnswering = () => {
         ],
         customRequestTypes: [],
         maxCustomNameLength: 50,
+        modelModes: [],
       };
     },
   });

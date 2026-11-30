@@ -455,6 +455,23 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: { action: "provider.refresh-models", target: "provider" },
   },
   {
+    method: "GET",
+    path: new RegExp(`^/providers/accounts/${ID}/models$`),
+    needs: { providers: ["read"] },
+  },
+  {
+    method: "PUT",
+    path: new RegExp(`^/providers/accounts/${ID}/models$`),
+    needs: { providers: ["update"] },
+    audit: { action: "provider.model-define", target: "provider" },
+  },
+  {
+    method: "POST",
+    path: new RegExp(`^/providers/accounts/${ID}/models/remove$`),
+    needs: { providers: ["update"] },
+    audit: { action: "provider.model-undefine", target: "provider" },
+  },
+  {
     method: "POST",
     path: new RegExp(`^/providers/accounts/${ID}/keys$`),
     needs: { providers: ["update"] },

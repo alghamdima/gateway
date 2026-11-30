@@ -52,12 +52,15 @@ func TestProviderKinds_ListProviderKinds(t *testing.T) {
 		} `json:"providers"`
 		CustomRequestTypes  []string `json:"custom_request_types"`
 		MaxCustomNameLength int      `json:"max_custom_name_length"`
+		ModelModes          []string `json:"model_modes"`
 	}
 	require.NoError(t, json.Unmarshal(ctx.Response.Body(), &answer))
 	assert.Len(t, answer.Providers, len(schemas.StandardProviders))
 	assert.Contains(t, answer.CustomRequestTypes, "chat_completion")
 	assert.Contains(t, answer.CustomRequestTypes, "embedding")
 	assert.Equal(t, 50, answer.MaxCustomNameLength)
+	assert.Contains(t, answer.ModelModes, "chat")
+	assert.Contains(t, answer.ModelModes, "embedding")
 }
 
 func TestProviderKinds_EveryStandardProviderHasAKind(t *testing.T) {

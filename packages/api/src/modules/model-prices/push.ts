@@ -10,6 +10,7 @@ import { ratesByField, toPatch } from "./rates";
 import type { ModelPriceVersion, PriceTarget } from "./prices";
 import type {
   GatewayClient,
+  GatewayModel,
   GatewayPricingOverride,
   PricingOverrideInput,
 } from "@workspace/gateway-client/server";
@@ -307,6 +308,7 @@ export const DRIFT_KINDS = [
   "foreign_override",
   "effective_price",
   "not_in_catalog",
+  "no_datasheet_row",
 ] as const;
 export type DriftKind = (typeof DRIFT_KINDS)[number];
 
@@ -337,6 +339,17 @@ const differingFields = (
   [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
     .filter((field) => expected[field] !== actual[field])
     .sort();
+
+/**
+ * Whether the gateway's model list shows anything the datasheet would have
+ * given this model. A model with none of it may have no datasheet row at all.
+ */
+const hasDatasheetFacts = (model: GatewayModel) =>
+  model.context_length !== undefined ||
+  model.max_input_tokens !== undefined ||
+  model.max_output_tokens !== undefined ||
+  model.input_cost_per_token !== undefined ||
+  model.output_cost_per_token !== undefined;
 
 const DISPLAYED_FIELDS = [
   "input_cost_per_token",
@@ -485,6 +498,7 @@ export const checkModelPrices = async (
     }
   }
 
+  const listedOnly: PriceTarget[] = [];
   // what the gateway's catalog says it charges, provider-wide
   const catalogByModel = new Map(
     catalog.map((model) => [
@@ -507,6 +521,10 @@ export const checkModelPrices = async (
       );
       continue;
     }
+    if (!hasDatasheetFacts(entry)) {
+      // listed by its provider but unknown to the datasheet: confirmed below, once per provider
+      listedOnly.push(version);
+    }
     const ourRates = ratesByField(version);
     const differing = DISPLAYED_FIELDS.filter((field) => {
       const ours = ourRates[field];
@@ -518,6 +536,32 @@ export const checkModelPrices = async (
     });
     if (differing.length > 0) {
       report(version, "effective_price", differing.join(", "));
+    }
+  }
+
+  // The gateway refuses a model with no datasheet row as unpriced, whatever
+  // price we pushed (ADR 0021): a provider of our own has no rows until staff
+  // define its models. The datasheet is asked only for the providers in doubt.
+  const rowsByProvider = new Map<string, Set<string>>();
+  for (const provider of new Set(listedOnly.map((item) => item.provider))) {
+    rowsByProvider.set(
+      provider,
+      new Set(
+        (await gateway.listDatasheetEntries(provider)).map((row) =>
+          row.model.toLowerCase(),
+        ),
+      ),
+    );
+  }
+  for (const version of listedOnly) {
+    if (
+      !rowsByProvider.get(version.provider)?.has(version.model.toLowerCase())
+    ) {
+      report(
+        version,
+        "no_datasheet_row",
+        "the gateway has no datasheet row for this model: requests are refused as unpriced until the model is defined on its provider",
+      );
     }
   }
 

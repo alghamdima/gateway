@@ -30,9 +30,9 @@ Each step ends green (lint, types, the API suite with the binary, the Go baselin
 
 ### 3. A custom (OpenAI-compatible) provider, to a charged request
 
-- Base type from the engine's list, address, request types, keyless, streaming quirks; the permanent-name notice.
-- A custom model's definition (mode, context, most output, modalities): table, staff form on the provider's page, pushed as the engine's custom row; removed with the model. The price check reports `not_in_catalog`.
-- _Proven by_: an end-to-end test with the binary and a fake OpenAI-compatible upstream: define, price, publish, request, charge, settle, second sync keeps the row; a keyless one; a refused request type.
+- Base type from the engine's list, address, the two streaming switches; the permanent-name notice. Request types stay the engine's default (all) and keyless providers are not offered (ADR 0021, decisions 2 and 3).
+- A custom model's definition (mode, context, most output, modalities): the engine's custom datasheet row is where it lives; staff form on the provider's card, written through and read back, audited before and after; removed with the provider. The price check reports a priced model with no datasheet row.
+- _Proven by_: an end-to-end test with the binary and a fake OpenAI-compatible upstream, through the control plane's own functions: add the provider and its key, define, price, publish, request, charge, settle; a second sync keeps the row; deleting the provider removes its definitions.
 
 ### 4. One page per provider, with readiness
 

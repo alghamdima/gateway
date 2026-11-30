@@ -7,6 +7,8 @@ import { HttpException } from "@workspace/shared/utils";
 import { validate } from "../../middleware";
 import {
   createProviderAccountSchema,
+  defineProviderModelSchema,
+  removeProviderModelDefinitionSchema,
   createProviderKeySchema,
   providerKeyIdSchema,
   providerNameSchema,
@@ -27,6 +29,11 @@ import {
   updateProviderKey,
 } from "./accounts";
 import { getProviderKinds } from "./kinds";
+import {
+  defineProviderModel,
+  listProviderModels,
+  removeProviderModelDefinition,
+} from "./model-definitions";
 import {
   getProviderProfile,
   listProviderProfiles,
@@ -144,6 +151,39 @@ export const providersRouter = new Hono<{
     async (c) => {
       await refreshProviderModels(c.req.valid("param").provider);
       return c.json({ isRefreshed: true });
+    },
+  )
+  // a provider's models, and the definitions of those the datasheet does not know
+  .get(
+    "/accounts/:provider/models",
+    validate("param", accountParamSchema),
+    async (c) =>
+      c.json(await listProviderModels(c.req.valid("param").provider)),
+  )
+  .put(
+    "/accounts/:provider/models",
+    validate("param", accountParamSchema),
+    validate("json", defineProviderModelSchema),
+    async (c) => {
+      const { audit } = await defineProviderModel(
+        c.req.valid("param").provider,
+        c.req.valid("json"),
+      );
+      c.set("auditChange", audit);
+      return c.json({ isDefined: true });
+    },
+  )
+  .post(
+    "/accounts/:provider/models/remove",
+    validate("param", accountParamSchema),
+    validate("json", removeProviderModelDefinitionSchema),
+    async (c) => {
+      const { audit } = await removeProviderModelDefinition(
+        c.req.valid("param").provider,
+        c.req.valid("json").model,
+      );
+      c.set("auditChange", audit);
+      return c.json({ isRemoved: true });
     },
   )
   .post(

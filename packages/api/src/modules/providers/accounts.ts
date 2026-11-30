@@ -2,6 +2,7 @@ import { getGateway } from "@workspace/gateway-client/server";
 
 import { assertKeyConfig, configOfKind, keyForAudit } from "./key-config";
 import { getKindOfProvider, getProviderKinds } from "./kinds";
+import { removeProviderModelDefinitions } from "./model-definitions";
 import { removeProviderTerms } from "./terms";
 import { viaGateway } from "./via-gateway";
 
@@ -60,6 +61,8 @@ export const deleteProviderAccount = async (
   staffId: string,
   gateway: GatewayClient = getGateway(),
 ) => {
+  // first what the gateway would leave behind: the provider's model definitions
+  await removeProviderModelDefinitions(name, gateway);
   const keys = await viaGateway(async () => {
     const provider = (await gateway.listProviders()).find(
       (candidate) => candidate.name === name,

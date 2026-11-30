@@ -22,6 +22,7 @@ import (
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/framework/configstore"
+	"github.com/maximhq/bifrost/framework/modelcatalog/datasheet"
 	transports "github.com/maximhq/bifrost/transports/v2"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/lib"
 	"github.com/valyala/fasthttp"
@@ -68,6 +69,9 @@ type providerKindsResponse struct {
 	CustomRequestTypes []string `json:"custom_request_types"`
 	// MaxCustomNameLength is the longest name a custom provider may take.
 	MaxCustomNameLength int `json:"max_custom_name_length"`
+	// ModelModes are the modes a model is priced under: what a custom
+	// datasheet row (PUT /api/models/datasheet/overrides) may state as its mode.
+	ModelModes []string `json:"model_modes"`
 }
 
 // providerKinds is built once: every source is fixed at build time.
@@ -109,6 +113,7 @@ func buildProviderKinds(rawSchema string) (*providerKindsResponse, error) {
 		Providers:           kinds,
 		CustomRequestTypes:  jsonFieldNames(reflect.TypeFor[schemas.AllowedRequests]()),
 		MaxCustomNameLength: lib.MaxCustomProviderNameLength,
+		ModelModes:          datasheet.PricingLookupModes(),
 	}, nil
 }
 

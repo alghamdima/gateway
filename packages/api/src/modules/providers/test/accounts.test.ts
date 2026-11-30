@@ -4,6 +4,7 @@ import { fakeGatewayClient } from "@workspace/gateway-client/testing";
 
 import type { TestDatabase } from "@workspace/db/testing";
 import type {
+  GatewayDatasheetEntry,
   GatewayProvider,
   GatewayProviderKinds,
 } from "@workspace/gateway-client/server";
@@ -27,6 +28,8 @@ const KEY = {
 const fakeGateway = (
   providers: GatewayProvider[],
   fail?: { status?: number; body?: string },
+  /** The provider's rows in the gateway's datasheet. */
+  datasheet: GatewayDatasheetEntry[] = [],
 ) => {
   const calls: unknown[][] = [];
   const act = async (...call: unknown[]) => {
@@ -50,6 +53,8 @@ const fakeGateway = (
       providers
         .flatMap((provider) => provider.keys)
         .find((key) => key.id === keyId),
+    listDatasheetEntries: async () => datasheet,
+    deleteDatasheetOverride: async (id) => act("deleteDatasheetOverride", id),
     syncPrices: async () => act("syncPrices"),
     listProviders: async () => {
       await act("listProviders");
@@ -104,12 +109,14 @@ const KINDS: GatewayProviderKinds = {
   ],
   customRequestTypes: ["chat_completion"],
   maxCustomNameLength: 50,
+  modelModes: ["chat", "embedding"],
 };
 
 const HUMAIN: GatewayProvider = {
   name: "humain",
   baseProvider: "openai",
   baseUrl: "https://api.humain.example",
+  stream: { sendsNoDoneMarker: false, usageComesLast: false },
   status: "active",
   keys: [
     { id: "k_riyadh", ...KEY, name: "riyadh" },
@@ -384,6 +391,28 @@ describe.skipIf(!adminUrl)("provider accounts", () => {
       ["deleteProvider", "humain"],
     ]);
     expect(await termsOf()).toEqual([]);
+  });
+
+  it("removes a deleted provider's model definitions first: the gateway would keep them", async () => {
+    const row = {
+      provider: "humain",
+      mode: "chat",
+      upstream: null,
+      effective: null,
+    };
+    const gateway = fakeGateway([HUMAIN], undefined, [
+      { ...row, model: "allam-2", isCustom: true, overrideIds: ["o1"] },
+      // a row the gateway synced is not ours to remove
+      { ...row, model: "known", isCustom: false, overrideIds: ["o2"] },
+    ]);
+
+    await accounts.deleteProviderAccount("humain", "staff1", gateway.client);
+
+    expect(gateway.calls).toEqual([
+      ["deleteDatasheetOverride", "o1"],
+      ["listProviders"],
+      ["deleteProvider", "humain"],
+    ]);
   });
 });
 

@@ -816,7 +816,8 @@
       "orphan": "Left over",
       "foreign_override": "Other override",
       "effective_price": "Charged differently",
-      "not_in_catalog": "Not in the catalog"
+      "not_in_catalog": "Not in the catalog",
+      "no_datasheet_row": "Model not defined"
     }
   },
   "keySettings": {

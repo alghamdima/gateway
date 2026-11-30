@@ -71,6 +71,7 @@ const datasheetRow = (name: string, input: number, output = 6e-7) => ({
   model: name,
   mode: "chat",
   isCustom: false,
+  overrideIds: [],
   upstream: { input_cost_per_token: input, output_cost_per_token: output },
   effective: { input_cost_per_token: input, output_cost_per_token: output },
 });
@@ -609,6 +610,35 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
         expect.objectContaining({ kind: "not_in_catalog", model: name }),
       );
     });
+
+    it("reports a listed model with no datasheet row: it is refused as unpriced", async () => {
+      const name = model("undefined-model");
+      await create({ model: name });
+      // its provider lists it, and that is all the gateway knows of it
+      fake.models = [{ name, provider: "openai" }];
+      fake.datasheet = [];
+      const check = await push.checkModelPrices(fake.client);
+      expect(check.drift).toContainEqual(
+        expect.objectContaining({ kind: "no_datasheet_row", model: name }),
+      );
+
+      // once it has a row, defined by staff or synced, it is no longer reported
+      fake.datasheet = [
+        {
+          provider: "openai",
+          model: name,
+          mode: "chat",
+          isCustom: true,
+          overrideIds: ["o1"],
+          upstream: null,
+          effective: { max_output_tokens: 1000 },
+        },
+      ];
+      const after = await push.checkModelPrices(fake.client);
+      expect(after.drift).not.toContainEqual(
+        expect.objectContaining({ kind: "no_datasheet_row", model: name }),
+      );
+    });
   });
 
   describe("suggestions", () => {
@@ -794,6 +824,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
           model: name,
           mode: "chat",
           isCustom: false,
+          overrideIds: [],
           upstream: { input_cost_per_token: 1 },
           effective: {
             input_cost_per_token: 5.0000000000000004e-8,

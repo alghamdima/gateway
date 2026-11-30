@@ -17,6 +17,11 @@ export {
 export { getKindOfProvider, getProviderKinds } from "./kinds";
 export { logoTypeOf } from "./logo";
 export {
+  defineProviderModel,
+  listProviderModels,
+  removeProviderModelDefinition,
+} from "./model-definitions";
+export {
   blankProviderProfile,
   getProviderLogo,
   getProviderProfile,
@@ -34,5 +39,6 @@ export {
   setProviderTerms,
 } from "./terms";
 
+export type { ProviderModel } from "./model-definitions";
 export type { ProviderProfileFields, ProviderProfileRow } from "./profile";
 export type { ProviderCatalogEntry } from "./terms";

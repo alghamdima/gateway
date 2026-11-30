@@ -7,6 +7,8 @@ import {
   UserRole,
 } from "@workspace/auth";
 import {
+  CATALOG_INPUT_MODALITIES,
+  CATALOG_OUTPUT_MODALITIES,
   MAX_CREDIT_EXPIRY_DAYS,
   MAX_REFUND_WINDOW_HOURS,
   MAX_TOPUP_FEE_BPS,
@@ -470,7 +472,8 @@ export type SetProviderTermsInput = z.infer<typeof setProviderTermsSchema>;
 export const providerNameSchema = z
   .string()
   .trim()
-  .regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
+  // at most 50 characters: the width of the gateway's pricing table (ADR 0021)
+  .regex(/^[a-z0-9][a-z0-9_-]{0,49}$/);
 
 /**
  * A provider the gateway knows by name, or one of our own: then `baseProvider`
@@ -481,10 +484,47 @@ export const createProviderAccountSchema = z
     name: providerNameSchema,
     baseProvider: providerNameSchema.optional(),
     baseUrl: z.url().max(500).optional(),
+    /** How a provider of our own ends a stream, where it differs from its base. */
+    stream: z
+      .object({
+        sendsNoDoneMarker: z.boolean(),
+        usageComesLast: z.boolean(),
+      })
+      .optional(),
   })
   .refine((value) => Boolean(value.baseProvider) === Boolean(value.baseUrl), {
     path: ["baseUrl"],
+  })
+  .refine((value) => !value.stream || Boolean(value.baseProvider), {
+    path: ["stream"],
   });
+
+const MAX_MODEL_TOKENS = 100_000_000;
+const modelTokens = z.number().int().min(1).max(MAX_MODEL_TOKENS);
+
+/**
+ * What the gateway's datasheet would say about a model it does not know
+ * (ADR 0021). `mode` is one of the gateway's own pricing modes, checked
+ * against its list. No price: prices are in the price table.
+ */
+export const defineProviderModelSchema = z.object({
+  model: z.string().trim().min(1).max(200),
+  mode: z.string().trim().min(1).max(40),
+  contextLength: modelTokens.optional(),
+  maxInputTokens: modelTokens.optional(),
+  /** The most one answer may be: what a request's hold is sized by. */
+  maxOutputTokens: modelTokens,
+  inputModalities: z.array(z.enum(CATALOG_INPUT_MODALITIES)).min(1).max(8),
+  outputModalities: z.array(z.enum(CATALOG_OUTPUT_MODALITIES)).min(1).max(8),
+});
+
+export type DefineProviderModelInput = z.infer<
+  typeof defineProviderModelSchema
+>;
+
+export const removeProviderModelDefinitionSchema = z.object({
+  model: z.string().trim().min(1).max(200),
+});
 
 export type CreateProviderAccountInput = z.infer<
   typeof createProviderAccountSchema
