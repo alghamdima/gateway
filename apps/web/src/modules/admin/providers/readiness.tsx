@@ -58,6 +58,24 @@ export const ReadinessBadge = ({
   );
 };
 
+/** Done, to do, or for a step it can serve without, recommended. */
+const StepState = ({ step }: { readonly step: Step }) => {
+  const { t } = useTranslation(["common", "admin"]);
+
+  if (step.isDone) {
+    return (
+      <Badge variant="success">{t("admin:providers.readiness.done")}</Badge>
+    );
+  }
+  return step.isNeeded ? (
+    <Badge variant="secondary">{t("admin:providers.readiness.todo")}</Badge>
+  ) : (
+    <Badge variant="outline">
+      {t("admin:providers.readiness.recommended")}
+    </Badge>
+  );
+};
+
 /**
  * What a provider still needs before its models can be served (ADR 0021):
  * the steps in the order they are done, each with its state and where to do it.
@@ -87,11 +105,7 @@ export const ReadinessList = ({
                 <span className="text-sm font-medium">
                   {t(`admin:providers.readiness.step.${step.id}.title`)}
                 </span>
-                <Badge variant={step.isDone ? "success" : "secondary"}>
-                  {step.isDone
-                    ? t("admin:providers.readiness.done")
-                    : t("admin:providers.readiness.todo")}
-                </Badge>
+                <StepState step={step} />
               </div>
               <p className="text-muted-foreground text-xs">
                 {t(`admin:providers.readiness.step.${step.id}.detail`, {

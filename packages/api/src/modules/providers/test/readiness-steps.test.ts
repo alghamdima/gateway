@@ -8,6 +8,7 @@ import type { ProviderFacts } from "../readiness-steps";
 const READY: ProviderFacts = {
   keys: [{ isEnabled: true, status: "success" }],
   keysWithTerms: 1,
+  undefinedSoldModels: 0,
   undefinedModels: 0,
   pricedModels: 3,
   publishedModels: 2,
@@ -37,7 +38,29 @@ describe("a provider's readiness", () => {
   it("serves without a logo: the profile is how it looks, not whether it works", () => {
     const readiness = readinessOf({ ...READY, hasLogo: false });
     expect(readiness.isReady).toBe(true);
-    expect(stepOf({ ...READY, hasLogo: false }, "profile")?.isDone).toBe(false);
+    expect(stepOf({ ...READY, hasLogo: false }, "profile")).toMatchObject({
+      isDone: false,
+      isNeeded: false,
+    });
+  });
+
+  it("serves without data terms: only a customer whose data policy asks for more is turned away", () => {
+    const facts = { ...READY, keysWithTerms: 0 };
+    expect(readinessOf(facts).isReady).toBe(true);
+    expect(stepOf(facts, "terms")).toMatchObject({
+      isDone: false,
+      isNeeded: false,
+    });
+  });
+
+  it("is not held back by models it lists and we do not sell", () => {
+    const facts = { ...READY, undefinedModels: 300, undefinedSoldModels: 0 };
+    expect(readinessOf(facts).isReady).toBe(true);
+    expect(stepOf(facts, "models")).toMatchObject({
+      isDone: true,
+      count: 0,
+      total: 300,
+    });
   });
 
   it.each<[string, Partial<ProviderFacts>, string]>([
@@ -57,8 +80,11 @@ describe("a provider's readiness", () => {
       { keys: [{ isEnabled: true, status: "" }] },
       "key",
     ],
-    ["a key without data terms", { keysWithTerms: 0 }, "terms"],
-    ["a model the datasheet does not know", { undefinedModels: 2 }, "models"],
+    [
+      "a model we sell that the datasheet does not know",
+      { undefinedSoldModels: 2, undefinedModels: 2 },
+      "models",
+    ],
     ["no price", { pricedModels: 0 }, "prices"],
     ["a published model without a price", { publishedUnpriced: 1 }, "prices"],
     ["nothing published", { publishedModels: 0 }, "published"],
@@ -76,7 +102,7 @@ describe("a provider's readiness", () => {
         pricedModels: 0,
         publishedModels: 0,
       }).next,
-    ).toBe("terms");
+    ).toBe("prices");
   });
 
   it("counts what each step is about", () => {
@@ -87,11 +113,16 @@ describe("a provider's readiness", () => {
         { isEnabled: true, status: "list_models_failed" },
       ],
       keysWithTerms: 1,
-      undefinedModels: 4,
+      undefinedSoldModels: 4,
+      undefinedModels: 9,
     };
     expect(stepOf(facts, "key")).toMatchObject({ count: 1, total: 2 });
     expect(stepOf(facts, "terms")).toMatchObject({ count: 1, total: 2 });
-    expect(stepOf(facts, "models")).toMatchObject({ count: 4, isDone: false });
+    expect(stepOf(facts, "models")).toMatchObject({
+      count: 4,
+      total: 9,
+      isDone: false,
+    });
     expect(stepOf(facts, "prices")).toMatchObject({ count: 3 });
     expect(stepOf(facts, "published")).toMatchObject({ count: 2 });
   });

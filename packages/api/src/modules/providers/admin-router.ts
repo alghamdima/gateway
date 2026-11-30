@@ -144,7 +144,11 @@ export const providersRouter = new Hono<{
     "/accounts/:provider",
     validate("param", accountParamSchema),
     async (c) => {
-      await deleteProviderAccount(c.req.valid("param").provider, c.var.user.id);
+      const removed = await deleteProviderAccount(
+        c.req.valid("param").provider,
+        c.var.user.id,
+      );
+      c.set("auditChange", { before: removed, after: null });
       return c.json({ isDeleted: true, ...(await pushPolicies()) });
     },
   )

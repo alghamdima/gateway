@@ -296,13 +296,20 @@ const OwnProvider = ({
               label={t("admin:providers.picker.noDoneMarker")}
               hint={t("admin:providers.picker.noDoneMarkerHint")}
               isOn={sendsNoDoneMarker}
-              onChange={setSendsNoDoneMarker}
+              onChange={(isOn) => {
+                setSendsNoDoneMarker(isOn);
+                // the gateway reads on for the usage only when there is no [DONE] line
+                if (!isOn) {
+                  setUsageComesLast(false);
+                }
+              }}
             />
             <SwitchRow
               id={ids.usage}
               label={t("admin:providers.picker.usageLast")}
               hint={t("admin:providers.picker.usageLastHint")}
               isOn={usageComesLast}
+              isDisabled={!sendsNoDoneMarker}
               onChange={setUsageComesLast}
             />
           </div>
@@ -325,12 +332,14 @@ const SwitchRow = ({
   label,
   hint,
   isOn,
+  isDisabled = false,
   onChange,
 }: {
   id: string;
   label: string;
   hint: string;
   isOn: boolean;
+  isDisabled?: boolean;
   onChange: (isOn: boolean) => void;
 }) => (
   <div className="flex min-w-0 items-start justify-between gap-3">
@@ -338,6 +347,11 @@ const SwitchRow = ({
       <Label htmlFor={id}>{label}</Label>
       <p className="text-muted-foreground text-xs">{hint}</p>
     </div>
-    <Switch id={id} checked={isOn} onCheckedChange={onChange} />
+    <Switch
+      id={id}
+      checked={isOn}
+      disabled={isDisabled}
+      onCheckedChange={onChange}
+    />
   </div>
 );

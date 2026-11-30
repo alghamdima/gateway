@@ -52,17 +52,28 @@ export const createProviderAccount = async (
   gateway: GatewayClient = getGateway(),
 ) => viaGateway(() => gateway.createProvider(input));
 
+/** What went with a deleted provider, for the audit log. */
+export interface DeletedProvider {
+  keys: string[];
+  modelDefinitions: string[];
+}
+
 /**
- * The gateway deletes the provider's keys with it, so the terms we hold for
- * those keys go too; removing them marks every data policy to be pushed again.
+ * Deletes a provider and what belongs to it. The gateway deletes its keys
+ * with it; this removes what the gateway would keep or cannot know: the
+ * provider's model definitions (first, while the provider is still there),
+ * and the data terms of its keys (which marks every data policy to be pushed
+ * again). Its prices, its profile and its past requests stay: a provider's own
+ * price cannot be ended (ADR 0018 ends only a key's price), so a provider
+ * added again under the same name is served at them, and until then the price
+ * check lists them as not in the catalog.
  */
 export const deleteProviderAccount = async (
   name: string,
   staffId: string,
   gateway: GatewayClient = getGateway(),
-) => {
-  // first what the gateway would leave behind: the provider's model definitions
-  await removeProviderModelDefinitions(name, gateway);
+): Promise<DeletedProvider> => {
+  const modelDefinitions = await removeProviderModelDefinitions(name, gateway);
   const keys = await viaGateway(async () => {
     const provider = (await gateway.listProviders()).find(
       (candidate) => candidate.name === name,
@@ -73,6 +84,7 @@ export const deleteProviderAccount = async (
   for (const key of keys) {
     await removeProviderTerms(key.id, staffId);
   }
+  return { keys: keys.map((key) => key.name), modelDefinitions };
 };
 
 /**

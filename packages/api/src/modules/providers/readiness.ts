@@ -31,22 +31,24 @@ export interface ProviderWithReadiness extends ProviderReadiness {
 const pairOf = (provider: string, model: string) =>
   `${provider}/${model.toLowerCase()}`;
 
-/** Models the provider lists that have no datasheet row; the datasheet is asked only when one is in doubt. */
-const countUndefinedModels = async (
+/** The models a provider lists that have no datasheet row; the datasheet is asked only when one is in doubt. */
+const undefinedModelsOf = async (
   provider: string,
   listed: GatewayModel[],
   gateway: GatewayClient,
 ) => {
   const inDoubt = listed.filter((model) => !hasDatasheetFacts(model));
   if (inDoubt.length === 0) {
-    return 0;
+    return [];
   }
   const rows = new Set(
     (await gateway.listDatasheetEntries(provider)).map((row) =>
       row.model.toLowerCase(),
     ),
   );
-  return inDoubt.filter((model) => !rows.has(model.name.toLowerCase())).length;
+  return inDoubt
+    .map((model) => model.name)
+    .filter((name) => !rows.has(name.toLowerCase()));
 };
 
 export const listProviderReadiness = async (
@@ -84,6 +86,17 @@ export const listProviderReadiness = async (
   return Promise.all(
     providers.map(async ({ name, keys }) => {
       const served = published.filter((row) => row.provider === name);
+      const undefinedModels = await viaGateway(() =>
+        undefinedModelsOf(
+          name,
+          models.filter((model) => model.provider === name),
+          gateway,
+        ),
+      );
+      const sold = new Set([
+        ...priced,
+        ...served.map((row) => pairOf(row.provider, row.model)),
+      ]);
       const facts = {
         keys,
         keysWithTerms: terms.filter(
@@ -92,13 +105,10 @@ export const listProviderReadiness = async (
             entry.isInGateway &&
             entry.terms !== null,
         ).length,
-        undefinedModels: await viaGateway(() =>
-          countUndefinedModels(
-            name,
-            models.filter((model) => model.provider === name),
-            gateway,
-          ),
-        ),
+        undefinedSoldModels: undefinedModels.filter((model) =>
+          sold.has(pairOf(name, model)),
+        ).length,
+        undefinedModels: undefinedModels.length,
         pricedModels: [...priced].filter((pair) => pair.startsWith(`${name}/`))
           .length,
         publishedModels: served.length,

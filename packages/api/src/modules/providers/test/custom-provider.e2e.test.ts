@@ -23,6 +23,8 @@ const ADMIN_PASSWORD = "e2e-gateway-admin-password";
 const SAR = 1_000_000;
 const PROVIDER = "acme";
 const MODEL = "acme-chat";
+/** A model that is published and defined but never given a price. */
+const UNPRICED = "acme-unpriced";
 
 const freePort = () =>
   new Promise<number>((done) => {
@@ -48,7 +50,7 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
   let ledger: typeof import("../../credits/ledger");
   let getGateway: typeof import("@workspace/gateway-client/server").getGateway;
 
-  const chat = async () => {
+  const chat = async (model = MODEL) => {
     const response = await fetch(`${url}/v1/chat/completions`, {
       method: "POST",
       headers: {
@@ -56,7 +58,7 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: `${PROVIDER}/${MODEL}`,
+        model: `${PROVIDER}/${model}`,
         messages: [{ role: "user", content: "hi" }],
       }),
     });
@@ -288,13 +290,14 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
       status: 400,
       refusal: "credits_unpriced_model",
     });
-    // its readiness says the same: a working key, a price, a published model, and a model to define
+    // its readiness says the same: a working key, a price, a published model, and next a model to define
     expect(await stepsDone()).toMatchObject({
       key: true,
       terms: false,
       models: false,
       prices: true,
       published: true,
+      next: "models",
     });
   });
 
@@ -322,12 +325,13 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
       }),
     ]);
 
-    // all that is left is the key's data terms, which no policy is asking for here
+    // nothing it cannot serve without is left; its key's data terms are, for customers with a data policy
     expect(await stepsDone()).toMatchObject({
       models: true,
       prices: true,
       published: true,
-      next: "terms",
+      terms: false,
+      next: null,
     });
 
     const before = await settledBalance();
@@ -371,6 +375,24 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
     });
   });
 
+  it("is never served without a price: a definition is not a price", async () => {
+    const { publishCatalogModel } = await import("@workspace/db/testing");
+    await publishCatalogModel(database.url, PROVIDER, UNPRICED);
+    await definitions.defineProviderModel(PROVIDER, {
+      model: UNPRICED,
+      mode: "chat",
+      maxOutputTokens: 1000,
+      inputModalities: ["text"],
+      outputModalities: ["text"],
+    });
+    const before = await settledBalance();
+
+    const answer = await chat(UNPRICED);
+
+    expect(answer.status).not.toBe(200);
+    expect(await settledBalance()).toBe(before);
+  });
+
   it("is added by staff with how it ends a stream, and takes its definitions with it when deleted", async () => {
     await accounts.createProviderAccount({
       name: "beta",
@@ -396,10 +418,35 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
     });
     const datasheet = () => getGateway().listDatasheetEntries("beta");
     expect(await datasheet()).toHaveLength(1);
+    await prices.createPriceVersion({
+      staffId: "staff",
+      provider: "beta",
+      model: "beta-large",
+      providerKeyId: null,
+      rates: {
+        inputUsd: "0.000001",
+        outputUsd: "0.000002",
+        cacheReadUsd: null,
+        cacheWriteUsd: null,
+        cacheWrite1hUsd: null,
+        otherRates: {},
+      },
+    } as Parameters<typeof prices.createPriceVersion>[0]);
+    await push.syncModelPrices(getGateway());
 
-    await accounts.deleteProviderAccount("beta", "staff");
+    const removed = await accounts.deleteProviderAccount("beta", "staff");
 
+    expect(removed).toEqual({ keys: [], modelDefinitions: ["beta-large"] });
     expect(await datasheet()).toEqual([]);
+    // its price stays, as a provider's own price always does: the next sync
+    // does not fail on it, and the check says the gateway no longer lists the model
+    const after = await push.syncModelPrices(getGateway());
+    expect(after.pushed.failed).toBe(0);
+    expect(
+      after.check.drift
+        .filter((item) => item.provider === "beta")
+        .map((item) => item.kind),
+    ).toEqual(["not_in_catalog"]);
     expect(
       (await accounts.listProviderAccounts()).map((provider) => provider.name),
     ).not.toContain("beta");

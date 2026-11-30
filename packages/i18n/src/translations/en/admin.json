@@ -460,7 +460,7 @@
       "noDoneMarker": "Sends no [DONE] line",
       "noDoneMarkerHint": "It ends a stream after the finish reason, without the closing line.",
       "usageLast": "Usage comes after the finish reason",
-      "usageLastHint": "Keep reading for the usage. Without this such a request is recorded with no tokens and no cost."
+      "usageLastHint": "For a provider that sends no [DONE] line: keep reading for the usage. Without this such a request is recorded with no tokens and no cost."
     },
     "models": {
       "open": "Models",
@@ -501,7 +501,7 @@
     },
     "readiness": {
       "title": "Before its models can be served",
-      "description": "The steps in the order they are done. A provider serves when the first five are done.",
+      "description": "The steps in the order they are done. A provider serves once every step marked to do is done; the recommended ones do not stop a request.",
       "ready": "Ready",
       "next": "Next: {{step}}",
       "done": "Done",
@@ -515,14 +515,14 @@
         "terms": {
           "short": "data terms",
           "title": "Data terms on every key",
-          "detail": "{{count}} of {{total}} keys have terms. A key without them counts as the worst case in every data policy."
+          "detail": "{{count}} of {{total}} keys have terms. A key without them counts as the worst case, so customers whose data policy asks for more are not served by it."
         },
         "models": {
           "short": "define models",
           "title": "Every model known to the gateway",
-          "detail_one": "{{count}} model is not defined: requests to it are refused. Define it under Models.",
-          "detail_other": "{{count}} models are not defined: requests to them are refused. Define them under Models.",
-          "detail_zero": "No model is missing a definition."
+          "detail_zero": "No model we sell is missing a definition. {{total}} of the models it lists are not defined.",
+          "detail_one": "{{count}} model we sell is not defined: requests to it are refused. Define it under Models.",
+          "detail_other": "{{count}} models we sell are not defined: requests to them are refused. Define them under Models."
         },
         "prices": {
           "short": "prices",
@@ -543,17 +543,18 @@
           "title": "A logo in the catalog",
           "detail": "Shown on the public providers page. Its initial is shown until it has one."
         }
-      }
+      },
+      "recommended": "Recommended"
     },
     "delete": {
       "title": "Delete {{provider}}",
-      "description": "This cannot be undone. A new provider with the same name starts with nothing.",
+      "description": "This cannot be undone.",
       "keys_one": "Its {{count}} key and that key's data terms are deleted.",
       "keys_other": "Its {{count}} keys and their data terms are deleted.",
       "definitions": "The definitions of its models are deleted.",
       "published_one": "{{count}} published model loses this provider. If it has no other, requests to it are refused.",
       "published_other": "{{count}} published models lose this provider. Those with no other are refused.",
-      "kept": "Its prices, its profile and its past requests are kept as history.",
+      "kept": "Its prices and its profile stay: a provider added again under this name is served at those prices. Its past requests are kept.",
       "type": "Type {{provider}} to confirm",
       "confirm": "Delete provider"
     },

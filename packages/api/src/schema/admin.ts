@@ -497,7 +497,12 @@ export const createProviderAccountSchema = z
   })
   .refine((value) => !value.stream || Boolean(value.baseProvider), {
     path: ["stream"],
-  });
+  })
+  // the gateway reads past the finish reason only for a provider that sends no [DONE] line
+  .refine(
+    (value) => !value.stream?.usageComesLast || value.stream.sendsNoDoneMarker,
+    { path: ["stream", "usageComesLast"] },
+  );
 
 const MAX_MODEL_TOKENS = 100_000_000;
 const modelTokens = z.number().int().min(1).max(MAX_MODEL_TOKENS);

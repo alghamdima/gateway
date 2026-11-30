@@ -15,10 +15,14 @@ export const READINESS_STEPS = [
 ] as const;
 export type ReadinessStepId = (typeof READINESS_STEPS)[number];
 
-/** The steps a provider cannot serve without. The profile only changes how it looks. */
+/**
+ * The steps a provider cannot serve without. The other two do not stop a
+ * request: without data terms a key counts as the worst case, so it serves
+ * every customer except those whose data policy asks for more; the profile
+ * only changes how the provider looks.
+ */
 const NEEDED_TO_SERVE: ReadonlySet<ReadinessStepId> = new Set<ReadinessStepId>([
   "key",
-  "terms",
   "models",
   "prices",
   "published",
@@ -29,7 +33,12 @@ export interface ProviderFacts {
   keys: { isEnabled: boolean; status: string }[];
   /** How many of those keys have data terms recorded. */
   keysWithTerms: number;
-  /** Models the provider lists that the gateway's datasheet has no row for. */
+  /**
+   * Models we sell (priced or published) that the gateway's datasheet has no
+   * row for: requests to them are refused.
+   */
+  undefinedSoldModels: number;
+  /** Models the provider lists, sold or not, that the datasheet has no row for. */
   undefinedModels: number;
   /** Models of this provider with a price in force. */
   pricedModels: number;
@@ -44,6 +53,8 @@ export interface ProviderFacts {
 export interface ReadinessStep {
   id: ReadinessStepId;
   isDone: boolean;
+  /** Whether the provider cannot serve until this is done. */
+  isNeeded: boolean;
   /** What the step counts, where a number says more than done or not. */
   count: number;
   /** Out of how many, where the step is a share of something. */
@@ -64,7 +75,7 @@ export const readinessOf = (facts: ProviderFacts): ProviderReadiness => {
   const working = facts.keys.filter(
     (key) => key.isEnabled && key.status === WORKING,
   ).length;
-  const steps: ReadinessStep[] = [
+  const judged: Omit<ReadinessStep, "isNeeded">[] = [
     // a key the gateway tried and the provider accepted
     {
       id: "key",
@@ -80,12 +91,13 @@ export const readinessOf = (facts: ProviderFacts): ProviderReadiness => {
       count: facts.keysWithTerms,
       total: facts.keys.length,
     },
-    // a model the datasheet does not know is refused as unpriced
+    // a model the datasheet does not know is refused as unpriced: it matters
+    // for the models we sell, and a provider may list hundreds we do not
     {
       id: "models",
-      isDone: facts.undefinedModels === 0,
-      count: facts.undefinedModels,
-      total: null,
+      isDone: facts.undefinedSoldModels === 0,
+      count: facts.undefinedSoldModels,
+      total: facts.undefinedModels,
     },
     {
       id: "prices",
@@ -101,9 +113,11 @@ export const readinessOf = (facts: ProviderFacts): ProviderReadiness => {
     },
     { id: "profile", isDone: facts.hasLogo, count: 0, total: null },
   ];
-  const missing = steps.filter(
-    (step) => NEEDED_TO_SERVE.has(step.id) && !step.isDone,
-  );
+  const steps = judged.map((step) => ({
+    ...step,
+    isNeeded: NEEDED_TO_SERVE.has(step.id),
+  }));
+  const missing = steps.filter((step) => step.isNeeded && !step.isDone);
   return {
     steps,
     isReady: missing.length === 0,
