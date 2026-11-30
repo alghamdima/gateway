@@ -51,15 +51,10 @@ type RateCount struct {
 	Breach *RateBreach
 }
 
-// countRequestSQL counts a request in the organization's second and minute, unless a limit is
-// already reached. The limits are the organization's own row when it has one (a null column is no
-// limit of that kind), otherwise its plan's, and the starting plan's when it has no plan row. The
-// conditional upsert locks the organization's row, so requests at once never pass a limit.
-//
-// A window is the clock's own second or minute. A statement that waited for the row may carry an
-// older clock than the row already holds; it is counted in the row's window, never moving it back.
-// The last SELECT reads the row as it was before this statement, which is what a refusal reports.
-const countRequestSQL = `
+// rateLimitsCTE is the organization's limits and the clock's second and minute. The limits are the
+// organization's own row when it has one (a null column is no limit of that kind), otherwise its
+// plan's, and the starting plan's when it has no plan row.
+const rateLimitsCTE = `
 WITH lim AS (
   SELECT CASE WHEN o.organization_id IS NOT NULL THEN o.requests_per_second ELSE p.requests_per_second END AS rps,
          CASE WHEN o.organization_id IS NOT NULL THEN o.requests_per_minute ELSE p.requests_per_minute END AS rpm,
@@ -70,7 +65,15 @@ WITH lim AS (
                                         (SELECT id FROM plan WHERE is_default))
 ), t AS (
   SELECT date_trunc('second', now()) AS sec, date_trunc('minute', now()) AS min
-), counted AS (
+)`
+
+// countRequestSQL counts a request in the organization's second and minute, unless a limit is
+// already reached. The conditional upsert locks the organization's row, so requests at once never
+// pass a limit.
+//
+// A window is the clock's own second or minute. A statement that waited for the row may carry an
+// older clock than the row already holds; it is counted in the row's window, never moving it back.
+const countRequestSQL = rateLimitsCTE + `, counted AS (
   INSERT INTO rate_limit_usage AS u (organization_id, second_start, second_requests, minute_start, minute_requests, minute_tokens)
   SELECT $1, t.sec, 1, t.min, 1, 0 FROM t
   ON CONFLICT (organization_id) DO UPDATE SET
@@ -84,26 +87,58 @@ WITH lim AS (
     AND ((SELECT tpm FROM lim) IS NULL OR u.minute_start < excluded.minute_start OR u.minute_tokens < (SELECT tpm FROM lim))
   RETURNING 1
 )
-SELECT EXISTS (SELECT 1 FROM counted), lim.rps, lim.rpm, lim.tpm, t.sec, t.min,
+SELECT EXISTS (SELECT 1 FROM counted)`
+
+// rateBreachSQL reads the limits and the organization's counts, for a refusal to say which limit
+// was reached. It is its own statement: the counting statement sees the row as it was before it
+// waited for the lock, which under a burst is not the row that refused it.
+const rateBreachSQL = rateLimitsCTE + `
+SELECT lim.rps, lim.rpm, lim.tpm, t.sec, t.min,
        u.second_start, u.second_requests, u.minute_start, u.minute_requests, u.minute_tokens
   FROM lim CROSS JOIN t LEFT JOIN rate_limit_usage u ON u.organization_id = $1`
 
+// countAttempts is how often a request is counted again when it was refused but the limit that
+// refused it is no longer reached once read: its window ended in between.
+const countAttempts = 3
+
 // CountRequest counts one request of the organization, or says which limit it ran into.
 func (s *Store) CountRequest(ctx context.Context, organizationID string) (RateCount, error) {
-	var counted bool
+	var fallback RateBreach
+	for range countAttempts {
+		var counted bool
+		if err := s.pool.QueryRow(ctx, countRequestSQL, organizationID).Scan(&counted); err != nil {
+			return RateCount{}, fmt.Errorf("credits: count request: %w", err)
+		}
+		if counted {
+			return RateCount{}, nil
+		}
+		breach, soonest, err := s.rateBreach(ctx, organizationID)
+		if err != nil {
+			return RateCount{}, err
+		}
+		if breach != nil {
+			return RateCount{Breach: breach}, nil
+		}
+		fallback = soonest
+	}
+	// refused each time by a window that had ended by the time it was read: answer with the
+	// shortest wait, which is right for any of them
+	return RateCount{Breach: &fallback}, nil
+}
+
+// rateBreach reads which limit the organization has reached: the one whose window ends last,
+// since a request can go through only once every breach has reset. With none reached it returns
+// nil and the breach to answer with if that keeps happening: the tightest request limit, for a second.
+func (s *Store) rateBreach(ctx context.Context, organizationID string) (*RateBreach, RateBreach, error) {
 	var rps, rpm, tpm sql.NullInt64
 	var sec, min time.Time
 	var secondStart, minuteStart sql.NullTime
 	var secondRequests, minuteRequests, minuteTokens sql.NullInt64
-	err := s.pool.QueryRow(ctx, countRequestSQL, organizationID).Scan(&counted, &rps, &rpm, &tpm, &sec, &min,
+	err := s.pool.QueryRow(ctx, rateBreachSQL, organizationID).Scan(&rps, &rpm, &tpm, &sec, &min,
 		&secondStart, &secondRequests, &minuteStart, &minuteRequests, &minuteTokens)
 	if err != nil {
-		return RateCount{}, fmt.Errorf("credits: count request: %w", err)
+		return nil, RateBreach{}, fmt.Errorf("credits: read rate limit: %w", err)
 	}
-	if counted {
-		return RateCount{}, nil
-	}
-	// the breach whose window ends last: the request can go through only once every breach has reset
 	var breach *RateBreach
 	later := func(candidate RateBreach) {
 		if breach == nil || candidate.ResetsAt.After(breach.ResetsAt) {
@@ -119,12 +154,11 @@ func (s *Store) CountRequest(ctx context.Context, organizationID string) (RateCo
 	if tpm.Valid && minuteStart.Valid && !minuteStart.Time.Before(min) && minuteTokens.Int64 >= tpm.Int64 {
 		later(RateBreach{Kind: "tokens", Window: "1m", Limit: tpm.Int64, Used: minuteTokens.Int64, ResetsAt: minuteStart.Time.Add(time.Minute)})
 	}
-	if breach == nil {
-		// refused, yet the row read before the statement shows no limit reached: requests at once
-		// filled the window in between. The second is the shortest wait that can be right.
-		breach = &RateBreach{Kind: "requests", Window: "1s", Limit: rps.Int64, Used: rps.Int64, ResetsAt: sec.Add(time.Second)}
+	soonest := RateBreach{Kind: "requests", Window: "1s", Limit: rps.Int64, Used: rps.Int64, ResetsAt: sec.Add(time.Second)}
+	if !rps.Valid {
+		soonest.Window, soonest.Limit, soonest.Used = "1m", rpm.Int64, rpm.Int64
 	}
-	return RateCount{Breach: breach}, nil
+	return breach, soonest, nil
 }
 
 // addRateTokensSQL adds an answer's tokens to the minute it was answered in. An organization with

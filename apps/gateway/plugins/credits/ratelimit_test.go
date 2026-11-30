@@ -3,6 +3,7 @@ package credits
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -53,10 +54,14 @@ func inOneMinute(t *testing.T, body func()) {
 }
 
 // burst sends n requests at once and returns how many were counted and the last breach seen.
+// Every refusal of one burst must name the same limit: a request refused while others were
+// filling the window is told the limit that refused it, not a guess.
 func burst(t *testing.T, store *Store, organizationID string, n int) (int64, *RateBreach) {
 	t.Helper()
 	var allowed atomic.Int64
 	var last atomic.Pointer[RateBreach]
+	var mu sync.Mutex
+	named := map[string]int{}
 	var wg sync.WaitGroup
 	for range n {
 		wg.Add(1)
@@ -72,9 +77,15 @@ func burst(t *testing.T, store *Store, organizationID string, n int) (int64, *Ra
 				return
 			}
 			last.Store(count.Breach)
+			mu.Lock()
+			named[fmt.Sprintf("%s %s limit %d", count.Breach.Kind, count.Breach.Window, count.Breach.Limit)]++
+			mu.Unlock()
 		}()
 	}
 	wg.Wait()
+	if len(named) > 1 {
+		t.Errorf("the refusals of one burst name different limits: %v", named)
+	}
 	return allowed.Load(), last.Load()
 }
 
