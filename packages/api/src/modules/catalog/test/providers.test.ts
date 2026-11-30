@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { logoTypeOf } from "../logo";
+import { logoTypeOf } from "../../providers/logo";
 
 import type { TestDatabase } from "@workspace/db/testing";
 import type {
@@ -81,6 +81,8 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
   let providers: typeof import("../providers");
+  // the staff side of a provider (its profile and logo) is the providers module's
+  let profiles: typeof import("../../providers");
   let models: typeof import("../models");
   let v1: typeof import("../../v1/models");
   const now = new Date();
@@ -115,6 +117,7 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
     process.env.DATABASE_URL = database.url;
     sql = (await import("postgres")).default(database.url, { max: 4 });
     providers = await import("../providers");
+    profiles = await import("../../providers");
     models = await import("../models");
     v1 = await import("../../v1/models");
     gatewayRef.current = gateway;
@@ -237,7 +240,7 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
   });
 
   it("keeps staff's profile with its history, and the logo by its hash", async () => {
-    await providers.saveProviderProfile({
+    await profiles.saveProviderProfile({
       id: "azure",
       staffId: "staff",
       displayName: "Microsoft Azure",
@@ -247,14 +250,14 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       privacyUrl: null,
       acceptsByok: true,
     });
-    const logo = await providers.setProviderLogo({
+    const logo = await profiles.setProviderLogo({
       id: "azure",
       staffId: "staff",
       data: PNG.toString("base64"),
     });
     expect(logo.after.logoHash).toMatch(/^[0-9a-f]{64}$/);
     await expect(
-      providers.setProviderLogo({
+      profiles.setProviderLogo({
         id: "azure",
         staffId: "staff",
         data: Buffer.from("GIF89a").toString("base64"),
@@ -263,7 +266,7 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       code: "admin:providers.profile.error.logoType",
     });
 
-    const profile = await providers.getProviderProfile("azure");
+    const profile = await profiles.getProviderProfile("azure");
     expect(profile).toMatchObject({
       displayName: "Microsoft Azure",
       hasProfile: true,
@@ -294,8 +297,8 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       ),
     });
 
-    await providers.removeProviderLogo({ id: "azure", staffId: "staff" });
-    expect(await providers.getProviderLogo("azure")).toBeUndefined();
+    await profiles.removeProviderLogo({ id: "azure", staffId: "staff" });
+    expect(await profiles.getProviderLogo("azure")).toBeUndefined();
   });
 
   it("detaches a provider's model back to a draft of its own", async () => {

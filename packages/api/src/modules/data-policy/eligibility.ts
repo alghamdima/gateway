@@ -1,4 +1,4 @@
-import type { ProviderCatalogEntry } from "../admin/providers/providers";
+import type { ProviderCatalogEntry } from "../providers";
 import type { ProviderRegion } from "@workspace/db/schema";
 import type { VirtualKeyAccess } from "@workspace/gateway-client/server";
 

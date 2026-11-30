@@ -13,6 +13,7 @@ import { paymentsRouter } from "../payments/router";
 import { plansAdminRouter } from "../plans/admin-router";
 import { pricingRouter } from "../pricing/router";
 import { promoCodesAdminRouter } from "../promo-codes/router";
+import { providersRouter } from "../providers/admin-router";
 import { listReconciliationRuns } from "../reconciliation/reconcile";
 import {
   contactRequestsAdminRouter,
@@ -25,7 +26,6 @@ import { getCustomersCount } from "./customers/queries";
 import { customersRouter } from "./customers/router";
 import { getOrganizationsCount } from "./organizations/queries";
 import { organizationsRouter } from "./organizations/router";
-import { providersRouter } from "./providers/router";
 import { requestsRouter } from "./requests/router";
 import { getUsersCount } from "./users/queries";
 import { usersRouter } from "./users/router";

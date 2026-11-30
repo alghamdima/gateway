@@ -59,14 +59,14 @@ const TERMS = {
 describe.skipIf(!adminUrl)("provider catalog", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
-  let providers: typeof import("../providers");
+  let providers: typeof import("../terms");
 
   beforeAll(async () => {
     const { createTestDatabase } = await import("@workspace/db/testing");
     database = await createTestDatabase(adminUrl ?? "");
     process.env.DATABASE_URL = database.url;
     sql = (await import("postgres")).default(database.url, { max: 4 });
-    providers = await import("../providers");
+    providers = await import("../terms");
   });
 
   afterAll(async () => {

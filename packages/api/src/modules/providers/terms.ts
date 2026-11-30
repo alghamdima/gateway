@@ -9,7 +9,7 @@ import {
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { markPoliciesUnapplied } from "../../data-policy/pending";
+import { markPoliciesUnapplied } from "../data-policy/pending";
 
 import type { ProviderAgreement, ProviderRegion } from "@workspace/db/schema";
 import type { GatewayClient } from "@workspace/gateway-client/server";

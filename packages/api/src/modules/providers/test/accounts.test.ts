@@ -82,7 +82,7 @@ describe.skipIf(!adminUrl)("provider accounts", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
   let accounts: typeof import("../accounts");
-  let providers: typeof import("../providers");
+  let providers: typeof import("../terms");
 
   const termsOf = async () =>
     (await sql`select key_id from provider_endpoint order by key_id`).map(
@@ -95,7 +95,7 @@ describe.skipIf(!adminUrl)("provider accounts", () => {
     process.env.DATABASE_URL = database.url;
     sql = (await import("postgres")).default(database.url, { max: 4 });
     accounts = await import("../accounts");
-    providers = await import("../providers");
+    providers = await import("../terms");
     await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at) values ('staff1', 'Staff', 'staff@example.com', true, now(), now())`;
   });
 

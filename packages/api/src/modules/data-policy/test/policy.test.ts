@@ -82,7 +82,7 @@ describe.skipIf(!adminUrl)("organization data policy", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
   let policy: typeof import("../policy");
-  let providers: typeof import("../../admin/providers/providers");
+  let providers: typeof import("../../providers");
   let seq = 0;
 
   const createOrganization = async (keys: number) => {
@@ -127,7 +127,7 @@ describe.skipIf(!adminUrl)("organization data policy", () => {
     process.env.DATABASE_URL = database.url;
     sql = (await import("postgres")).default(database.url, { max: 4 });
     policy = await import("../policy");
-    providers = await import("../../admin/providers/providers");
+    providers = await import("../../providers");
     // riyadh: in the Kingdom, nothing kept, never trained on. virginia: nothing recorded.
     await riyadhTerms(0);
   });

@@ -15,12 +15,12 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
-import { getProviderCatalog } from "../admin/providers/providers";
 import { requireFeature } from "../plans/plans";
+import { getProviderCatalog } from "../providers";
 import { listOfferedWithKeys } from "../v1/models";
 import { accessFor, isOpen, OPEN_POLICY, satisfies } from "./eligibility";
 
-import type { ProviderCatalogEntry } from "../admin/providers/providers";
+import type { ProviderCatalogEntry } from "../providers";
 import type { DataPolicy } from "./eligibility";
 import type {
   GatewayClient,

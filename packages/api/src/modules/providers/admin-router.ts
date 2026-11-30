@@ -4,7 +4,7 @@ import * as z from "zod";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { validate } from "../../../middleware";
+import { validate } from "../../middleware";
 import {
   createProviderAccountSchema,
   createProviderKeySchema,
@@ -14,15 +14,8 @@ import {
   setProviderLogoSchema,
   setProviderTermsSchema,
   updateProviderKeySchema,
-} from "../../../schema";
-import {
-  getProviderProfile,
-  listProviderProfiles,
-  removeProviderLogo,
-  saveProviderProfile,
-  setProviderLogo,
-} from "../../catalog/providers";
-import { applyPendingPolicies } from "../../data-policy/policy";
+} from "../../schema";
+import { applyPendingPolicies } from "../data-policy/policy";
 import {
   createProviderAccount,
   createProviderKey,
@@ -34,12 +27,19 @@ import {
   updateProviderKey,
 } from "./accounts";
 import {
+  getProviderProfile,
+  listProviderProfiles,
+  removeProviderLogo,
+  saveProviderProfile,
+  setProviderLogo,
+} from "./profile";
+import {
   getProviderCatalog,
   removeProviderTerms,
   setProviderTerms,
-} from "./providers";
+} from "./terms";
 
-import type { AuditChange } from "../access-middleware";
+import type { AuditChange } from "../admin/access-middleware";
 import type { User } from "@workspace/auth";
 
 const keyParamSchema = z.object({ keyId: providerKeyIdSchema });

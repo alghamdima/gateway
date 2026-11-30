@@ -11,9 +11,10 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { enforceAuth, validate } from "../../middleware";
 import { catalogProviderIdSchema, catalogQuerySchema } from "../../schema";
+import { getProviderLogo } from "../providers";
 import { listCatalog, listPins, pinModel, unpinModel } from "./list";
 import { getModelPage } from "./model-page";
-import { getProviderLogo, getProviderPage, listProviders } from "./providers";
+import { getProviderPage, listProviders } from "./providers";
 import { queryCatalog } from "./query";
 
 import type { User } from "@workspace/auth";

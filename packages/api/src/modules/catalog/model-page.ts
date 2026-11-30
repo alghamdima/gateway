@@ -11,9 +11,9 @@ import {
 import { db } from "@workspace/db/server";
 
 import { toVersion } from "../model-prices/prices";
+import { providerLogoUrl } from "../providers";
 import { listPublicModels } from "../v1/models";
 import { topAppsForModel } from "./apps";
-import { providerLogoUrl } from "./providers";
 import { quantile } from "./quantile";
 
 import type { PublicModel } from "../v1/models";

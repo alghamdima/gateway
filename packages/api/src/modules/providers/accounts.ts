@@ -6,13 +6,13 @@ import {
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { removeProviderTerms } from "./providers";
+import { removeProviderTerms } from "./terms";
 
 import type {
   CreateProviderAccountInput,
   CreateProviderKeyInput,
   UpdateProviderKeyInput,
-} from "../../../schema";
+} from "../../schema";
 import type { GatewayClient } from "@workspace/gateway-client/server";
 
 /**

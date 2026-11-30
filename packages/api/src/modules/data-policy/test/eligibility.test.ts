@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { accessFor, isOpen, OPEN_POLICY, satisfies } from "../eligibility";
 
-import type { ProviderCatalogEntry } from "../../admin/providers/providers";
+import type { ProviderCatalogEntry } from "../../providers";
 import type { DataPolicy } from "../eligibility";
 
 const entry = (

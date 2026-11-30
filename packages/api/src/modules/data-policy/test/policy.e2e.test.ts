@@ -55,7 +55,7 @@ describe.skipIf(!adminUrl || !binary)(
     let keys: typeof import("../../keys/keys");
     let ledger: typeof import("../../credits/ledger");
     let policy: typeof import("../policy");
-    let providers: typeof import("../../admin/providers/providers");
+    let providers: typeof import("../../providers");
     let generations: typeof import("../../activity/generations");
     let models: typeof import("../../v1/models");
     let v1Router: typeof import("../../v1/router").v1Router;
@@ -262,7 +262,7 @@ describe.skipIf(!adminUrl || !binary)(
       keys = await import("../../keys/keys");
       ledger = await import("../../credits/ledger");
       policy = await import("../policy");
-      providers = await import("../../admin/providers/providers");
+      providers = await import("../../providers");
       generations = await import("../../activity/generations");
       models = await import("../../v1/models");
       ({ v1Router } = await import("../../v1/router"));
