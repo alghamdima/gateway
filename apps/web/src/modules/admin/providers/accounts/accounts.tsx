@@ -71,6 +71,7 @@ export const ProviderAccounts = () => {
             account={account}
             kind={kindOfAccount(kinds.data, account)}
             logoUrl={logos.get(account.name) ?? null}
+            modelModes={kinds.data?.modelModes ?? []}
             canEdit={canEdit}
           />
         ))}

@@ -11,6 +11,7 @@ import { ProviderLogo } from "~/modules/common/provider-logo";
 
 import { KeyDialog } from "./key-dialog";
 import { KeyRow } from "./key-row";
+import { ModelsDialog } from "./models-dialog";
 import { ConfirmButton, onError, ROW_BUTTON, useChanged } from "./shared";
 
 import type { ProviderAccount, ProviderKind } from "./types";
@@ -20,10 +21,13 @@ export const Account = ({
   account,
   kind,
   logoUrl,
+  modelModes,
   canEdit,
 }: {
   account: ProviderAccount;
   kind: ProviderKind | undefined;
+  /** The modes the gateway prices a model under, for a model's definition. */
+  modelModes: readonly string[];
   /** From the provider's catalog profile; without one its initial is shown. */
   logoUrl: string | null;
   canEdit: boolean;
@@ -71,25 +75,32 @@ export const Account = ({
             )}
           </div>
         </div>
-        {canEdit && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              className={ROW_BUTTON}
-              disabled={refresh.isPending}
-              onClick={() => refresh.mutate({ provider })}
-            >
-              {t("admin:providers.accounts.refresh")}
-            </Button>
-            <ConfirmButton
-              label={t("admin:providers.accounts.delete")}
-              isPending={remove.isPending}
-              onConfirm={() => remove.mutate({ provider })}
-            />
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <ModelsDialog
+            provider={provider}
+            modes={modelModes}
+            canEdit={canEdit}
+          />
+          {canEdit && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                className={ROW_BUTTON}
+                disabled={refresh.isPending}
+                onClick={() => refresh.mutate({ provider })}
+              >
+                {t("admin:providers.accounts.refresh")}
+              </Button>
+              <ConfirmButton
+                label={t("admin:providers.accounts.delete")}
+                isPending={remove.isPending}
+                onConfirm={() => remove.mutate({ provider })}
+              />
+            </>
+          )}
+        </div>
       </header>
 
       {account.keys.length === 0 && (

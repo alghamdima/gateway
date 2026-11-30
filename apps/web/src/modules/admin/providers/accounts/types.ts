@@ -12,6 +12,11 @@ export type ProviderAccount = InferResponseType<
 >[number];
 export type ProviderKey = ProviderAccount["keys"][number];
 
+/** One model of a provider, with where it stands with the gateway's datasheet. */
+export type ProviderModel = InferResponseType<
+  (typeof api.admin.providers.accounts)[":provider"]["models"]["$get"]
+>[number];
+
 /** The kind a provider's keys follow: its own, or the one it is built on. */
 export const kindOfAccount = (
   kinds: ProviderKinds | undefined,

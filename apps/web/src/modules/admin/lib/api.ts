@@ -307,6 +307,15 @@ const queries = {
         queryKey: [KEY, "providers", "accounts"],
         queryFn: () => handle(api.admin.providers.accounts.$get)(),
       }),
+    /** A provider's models and where each stands with the gateway's datasheet. */
+    getModels: (provider: string) =>
+      queryOptions({
+        queryKey: [KEY, "providers", "accounts", provider, "models"],
+        queryFn: () =>
+          handle(api.admin.providers.accounts[":provider"].models.$get)({
+            param: { provider },
+          }),
+      }),
     /** What each provider the gateway supports needs from a key (ADR 0021). */
     getKinds: () =>
       queryOptions({
@@ -687,6 +696,27 @@ const mutations = {
         handle(
           api.admin.providers.accounts[":provider"]["refresh-models"].$post,
         )({ param: { provider } }),
+    }),
+    defineModel: mutationOptions({
+      mutationKey: [KEY, "providers", "accounts", "models", "define"],
+      mutationFn: ({
+        provider,
+        ...json
+      }: InferRequestType<
+        (typeof api.admin.providers.accounts)[":provider"]["models"]["$put"]
+      >["json"] & { provider: string }) =>
+        handle(api.admin.providers.accounts[":provider"].models.$put)({
+          param: { provider },
+          json,
+        }),
+    }),
+    removeModelDefinition: mutationOptions({
+      mutationKey: [KEY, "providers", "accounts", "models", "remove"],
+      mutationFn: ({ provider, model }: { provider: string; model: string }) =>
+        handle(api.admin.providers.accounts[":provider"].models.remove.$post)({
+          param: { provider },
+          json: { model },
+        }),
     }),
     createKey: mutationOptions({
       mutationKey: [KEY, "providers", "accounts", "keys", "create"],
