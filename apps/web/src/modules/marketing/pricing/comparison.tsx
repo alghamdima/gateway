@@ -36,7 +36,8 @@ export interface ComparisonRow {
  * a phone a tab per plan and a two-column table for the plan picked, so
  * nothing is cut off or squeezed. The featured plan's column stands out among
  * the others on a wide screen; on a phone, where one plan is shown at a time,
- * every plan is drawn the same and the featured one is the tab picked first.
+ * every plan's column is shaded the same, and the featured one has the filled
+ * button and is the tab picked first (owner, 2026-11-30).
  */
 export const PlanComparison = ({
   plans,
@@ -88,7 +89,7 @@ export const PlanComparison = ({
               <span className="text-muted-foreground px-4 py-3 text-sm">
                 {featureLabel}
               </span>
-              <span className="flex flex-col items-center px-4 py-3 text-center">
+              <span className="bg-muted/50 flex h-full flex-col items-center justify-center px-4 py-3 text-center">
                 <span className="font-medium">{plan.name}</span>
                 {/* kept when empty, so every plan's header is the same height */}
                 <span className="text-muted-foreground min-h-4 text-xs">
@@ -105,7 +106,7 @@ export const PlanComparison = ({
                   <span className="text-sm">{row.label}</span>
                   {row.link && <RowLink link={row.link} />}
                 </div>
-                <div className="flex h-full items-center justify-center px-4 py-3 text-center">
+                <div className="bg-muted/50 flex h-full items-center justify-center px-4 py-3 text-center">
                   <CellValue cell={row.cells[plan.id]} />
                 </div>
               </div>
@@ -113,7 +114,12 @@ export const PlanComparison = ({
             <div className="border-t p-4">
               <TurboLink
                 href={plan.cta.href}
-                className={cn(buttonVariants(), "w-full")}
+                className={cn(
+                  buttonVariants({
+                    variant: plan.id === featured ? "default" : "outline",
+                  }),
+                  "w-full",
+                )}
               >
                 {plan.cta.label}
               </TurboLink>
