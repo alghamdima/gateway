@@ -44,7 +44,6 @@ import { LockedFeature } from "~/modules/plans/locked-feature";
 import { usePlan } from "~/modules/plans/use-plan";
 
 import type { InferResponseType } from "hono/client";
-import type { AccountPlan } from "~/modules/plans/use-plan";
 
 type Settings = InferResponseType<
   (typeof api.notifications)[":organizationId"]["$get"],
@@ -115,16 +114,32 @@ export const NotificationsPage = ({
             organizationId={organizationId}
             settings={settings.data}
           />
-          {settings.data.alerts.map((alert) => (
-            <AlertCard
-              key={alert.alert}
-              organizationId={organizationId}
-              alert={alert}
-              members={settings.data.members}
-              defaultShares={settings.data.defaultSharesPercent}
-              plan={plan}
-            />
-          ))}
+          {settings.data.alerts
+            .filter((alert) => alert.isAllowed)
+            .map((alert) => (
+              <AlertCard
+                key={alert.alert}
+                organizationId={organizationId}
+                alert={alert}
+                members={settings.data.members}
+                defaultShares={settings.data.defaultSharesPercent}
+              />
+            ))}
+          {/* what the plan does not have: said once, then each alert by name */}
+          {plan && settings.data.alerts.some((alert) => !alert.isAllowed) && (
+            <LockedFeature plan={plan} feature="advancedNotifications" />
+          )}
+          {settings.data.alerts
+            .filter((alert) => !alert.isAllowed)
+            .map((alert) => (
+              <AlertCard
+                key={alert.alert}
+                organizationId={organizationId}
+                alert={alert}
+                members={settings.data.members}
+                defaultShares={settings.data.defaultSharesPercent}
+              />
+            ))}
         </>
       )}
     </div>
@@ -297,13 +312,11 @@ const AlertCard = ({
   alert,
   members,
   defaultShares,
-  plan,
 }: {
   readonly organizationId: string;
   readonly alert: Settings["alerts"][number];
   readonly members: Settings["members"];
   readonly defaultShares: number[];
-  readonly plan: AccountPlan | undefined;
 }) => {
   const { t } = useTranslation(["common", "organization"]);
   const queryClient = useQueryClient();
@@ -365,102 +378,96 @@ const AlertCard = ({
           )}
         />
       </CardHeader>
-      <CardContent className="space-y-4">
-        {isLocked && plan ? (
-          <LockedFeature plan={plan} feature="advancedNotifications" />
-        ) : (
-          <>
-            {alert.hasShares && (
-              <Field data-invalid={!areSharesValid}>
-                <FieldLabel htmlFor={`${alert.alert}-shares`}>
-                  {t("organization:notifications.shares.label")}
-                </FieldLabel>
-                <Input
-                  id={`${alert.alert}-shares`}
-                  className="max-w-xs"
-                  inputMode="numeric"
-                  value={shares}
-                  disabled={!isEnabled}
-                  placeholder={defaultShares.join(", ")}
-                  onChange={(event) => setShares(event.target.value)}
-                />
-                <FieldDescription>
-                  {t("organization:notifications.shares.hint", {
-                    shares: defaultShares
-                      .map((share) => `${share}%`)
-                      .join(", "),
-                  })}
-                </FieldDescription>
-                {!areSharesValid && (
-                  <FieldError>
-                    {t("organization:notifications.shares.invalid")}
-                  </FieldError>
-                )}
-              </Field>
-            )}
-            <label
-              htmlFor={`${alert.alert}-admins`}
-              className="flex items-center gap-3 text-sm"
-            >
-              <Checkbox
-                id={`${alert.alert}-admins`}
-                checked={toAdmins}
+      {!isLocked && (
+        <CardContent className="space-y-4">
+          {alert.hasShares && (
+            <Field data-invalid={!areSharesValid}>
+              <FieldLabel htmlFor={`${alert.alert}-shares`}>
+                {t("organization:notifications.shares.label")}
+              </FieldLabel>
+              <Input
+                id={`${alert.alert}-shares`}
+                className="max-w-xs"
+                inputMode="numeric"
+                value={shares}
                 disabled={!isEnabled}
-                onCheckedChange={setToAdmins}
+                placeholder={defaultShares.join(", ")}
+                onChange={(event) => setShares(event.target.value)}
               />
-              {t("organization:notifications.recipients.admins")}
-            </label>
-            <fieldset className="space-y-2" disabled={!isEnabled}>
-              <legend className="text-sm font-medium">
-                {t("organization:notifications.recipients.named")}
-              </legend>
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {members.map((member) => (
-                  <li key={member.userId}>
-                    <label
-                      htmlFor={`${alert.alert}-${member.userId}`}
-                      className="flex items-start gap-3 text-sm"
-                    >
-                      <Checkbox
-                        id={`${alert.alert}-${member.userId}`}
-                        className="mt-0.5"
-                        checked={named.includes(member.userId)}
-                        disabled={!isEnabled}
-                        onCheckedChange={(checked) =>
-                          setNamed(
-                            checked
-                              ? [...named, member.userId]
-                              : named.filter((id) => id !== member.userId),
-                          )
-                        }
-                      />
-                      <span className="min-w-0">
-                        <span className="block [overflow-wrap:anywhere]">
-                          {member.name}
-                        </span>
-                        <span className="text-muted-foreground block text-xs [overflow-wrap:anywhere]">
-                          {member.email}
-                        </span>
+              <FieldDescription>
+                {t("organization:notifications.shares.hint", {
+                  shares: defaultShares.map((share) => `${share}%`).join(", "),
+                })}
+              </FieldDescription>
+              {!areSharesValid && (
+                <FieldError>
+                  {t("organization:notifications.shares.invalid")}
+                </FieldError>
+              )}
+            </Field>
+          )}
+          <label
+            htmlFor={`${alert.alert}-admins`}
+            className="flex items-center gap-3 text-sm"
+          >
+            <Checkbox
+              id={`${alert.alert}-admins`}
+              checked={toAdmins}
+              disabled={!isEnabled}
+              onCheckedChange={setToAdmins}
+            />
+            {t("organization:notifications.recipients.admins")}
+          </label>
+          <fieldset className="space-y-2" disabled={!isEnabled}>
+            <legend className="text-sm font-medium">
+              {t("organization:notifications.recipients.named")}
+            </legend>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {members.map((member) => (
+                <li key={member.userId}>
+                  <label
+                    htmlFor={`${alert.alert}-${member.userId}`}
+                    className="flex items-start gap-3 text-sm"
+                  >
+                    <Checkbox
+                      id={`${alert.alert}-${member.userId}`}
+                      className="mt-0.5"
+                      checked={named.includes(member.userId)}
+                      disabled={!isEnabled}
+                      onCheckedChange={(checked) =>
+                        setNamed(
+                          checked
+                            ? [...named, member.userId]
+                            : named.filter((id) => id !== member.userId),
+                        )
+                      }
+                    />
+                    <span className="min-w-0">
+                      <span className="block [overflow-wrap:anywhere]">
+                        {member.name}
                       </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </fieldset>
-            {reachesNoOne && (
-              <p className="text-destructive text-sm">
-                {t("organization:notifications.recipients.none")}
-              </p>
-            )}
-            <Button
-              onClick={() => save.mutate()}
-              disabled={save.isPending || reachesNoOne || !areSharesValid}
-            >
-              {save.isPending ? <Spinner /> : t("common:save")}
-            </Button>
-          </>
-        )}
-      </CardContent>
+                      <span className="text-muted-foreground block text-xs [overflow-wrap:anywhere]">
+                        {member.email}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+          {reachesNoOne && (
+            <p className="text-destructive text-sm">
+              {t("organization:notifications.recipients.none")}
+            </p>
+          )}
+          <Button
+            onClick={() => save.mutate()}
+            disabled={save.isPending || reachesNoOne || !areSharesValid}
+          >
+            {save.isPending ? <Spinner /> : t("common:save")}
+          </Button>
+        </CardContent>
+      )}
     </Card>
   );
 };
