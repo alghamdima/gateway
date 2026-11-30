@@ -420,6 +420,62 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       ),
     ).toMatchObject({ limitMicroSar: 5_000_000 });
   });
+  it("a plan is one account's: changing an organization's leaves the owner's personal account and other organizations as they were", async () => {
+    const org = await createOrganization();
+    const userId = org.owner.userId;
+    // the same user's personal account and a second organization, each on the starting plan
+    await sql`insert into organization (id, name, slug, created_at) values ('org_personal_x', 'Personal', 'personal-x', now())`;
+    await sql`insert into member (id, organization_id, user_id, role, created_at) values ('m_personal_x', 'org_personal_x', ${userId}, 'owner', now())`;
+    await sql`insert into personal_account (user_id, organization_id) values (${userId}, 'org_personal_x')`;
+    await sql`insert into organization (id, name, slug, created_at) values ('org_second_x', 'Acme Two', 'acme-two', now())`;
+    await sql`insert into member (id, organization_id, user_id, role, created_at) values ('m_second_x', 'org_second_x', ${userId}, 'member', now())`;
+
+    await plans.changeOwnPlan({
+      organizationId: org.id,
+      planId: "business",
+      viewer: org.owner,
+    });
+
+    // the personal account first, then the organizations by name
+    expect(await plans.listPlansOfUser(userId)).toEqual([
+      {
+        organizationId: "org_personal_x",
+        slug: "personal-x",
+        name: "Personal",
+        isPersonal: true,
+        planId: "standard",
+        planName: "Standard",
+      },
+      {
+        organizationId: "org_second_x",
+        slug: "acme-two",
+        name: "Acme Two",
+        isPersonal: false,
+        planId: "standard",
+        planName: "Standard",
+      },
+      {
+        organizationId: org.id,
+        slug: org.id,
+        name: org.id,
+        isPersonal: false,
+        planId: "business",
+        planName: expect.any(String),
+      },
+    ]);
+    // each plan answer names the account it belongs to
+    expect((await plans.getAccountPlan(org.id)).account).toEqual({
+      name: org.id,
+      isPersonal: false,
+    });
+    expect((await plans.getAccountPlan("org_personal_x")).account).toEqual({
+      name: "Personal",
+      isPersonal: true,
+    });
+    // someone in none of them sees none of them
+    expect(await plans.listPlansOfUser("nobody")).toEqual([]);
+  });
+
   it("shows the plans side by side to anyone, with the fee and the credit terms staff set", async () => {
     await sql`update pricing_settings set topup_fee_bps = 550, topup_fee_min_micro_sar = 3000000, credit_expiry_days = 365, refund_window_hours = 24`;
     const { plansRouter } = await import("../router");

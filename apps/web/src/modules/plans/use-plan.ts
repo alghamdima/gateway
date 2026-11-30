@@ -23,6 +23,13 @@ export const accountPlanQuery = (organizationId: string) =>
       }),
   });
 
+/** The plan of each account the signed-in user is in: a plan is one account's (ADR 0020). */
+export const myAccountPlansQuery = () =>
+  queryOptions({
+    queryKey: ["plans", "mine"],
+    queryFn: () => handle(api.plans.$get)(),
+  });
+
 /**
  * The account's plan and what it includes (SPEC B3). While it loads, every
  * feature counts as included, so nothing flashes locked; the API refuses

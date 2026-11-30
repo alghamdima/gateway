@@ -844,7 +844,12 @@
       "change": "Change your plan"
     },
     "card": {
-      "title": "Your plan: {{plan}}",
+      "titlePersonal": "Personal account plan: {{plan}}",
+      "titleOrganization": "{{account}} plan: {{plan}}",
+      "scopePersonal": "This is the plan of your personal account only. Each organization you are in has its own plan.",
+      "scopeOrganization": "This is the plan of {{account}} only. Your personal account and your other organizations each have their own.",
+      "others": "Your other accounts",
+      "personal": "Personal account",
       "compare": "Compare plans"
     },
     "error": {
@@ -863,9 +868,9 @@
       "title": "Change plan",
       "choose": "Choose a plan",
       "confirm": "Change to {{plan}}",
-      "done": "Your plan is changed.",
+      "done": "This account's plan is changed.",
       "throughUs": "Your Enterprise plan is arranged with us.",
-      "nextAt": "You can change your plan again on {{date}}.",
+      "nextAt": "This account's plan can be changed again on {{date}}.",
       "fee": "Top-up fee: {{fee}}",
       "defaultFee": "the platform's standard fee",
       "freeTerms": "Free models only, within a daily limit; no credit. Not possible while the account holds credit.",

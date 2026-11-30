@@ -1,10 +1,11 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
   Card,
@@ -26,7 +27,11 @@ import { toast } from "@workspace/ui-web/toast";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
 import { TurboLink } from "~/modules/common/turbo-link";
-import { accountPlanQuery, usePlan } from "~/modules/plans/use-plan";
+import {
+  accountPlanQuery,
+  myAccountPlansQuery,
+  usePlan,
+} from "~/modules/plans/use-plan";
 import { useCanManageWorkspaces } from "~/modules/workspaces/workspaces-page";
 
 import type { AccountPlan, PlanFeature } from "~/modules/plans/use-plan";
@@ -34,7 +39,9 @@ import type { AccountPlan, PlanFeature } from "~/modules/plans/use-plan";
 /**
  * The account's plan and what it includes (SPEC B3), and changing it (C3):
  * the owner or an admin picks Free, Standard or Business; Enterprise is
- * through us.
+ * through us. A plan is one account's, so the card names the account it is
+ * showing and lists where the user's other accounts stand: without that, a
+ * change made in an organization looks unsaved from the personal account.
  */
 export const PlanCard = ({
   organizationId,
@@ -50,10 +57,24 @@ export const PlanCard = ({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("plans.card.title", { plan: plan.name })}</CardTitle>
+        <CardTitle className="[overflow-wrap:anywhere]">
+          {plan.account.isPersonal
+            ? t("plans.card.titlePersonal", { plan: plan.name })
+            : t("plans.card.titleOrganization", {
+                account: plan.account.name,
+                plan: plan.name,
+              })}
+        </CardTitle>
         {plan.description && (
           <CardDescription>{plan.description}</CardDescription>
         )}
+        <CardDescription>
+          {plan.account.isPersonal
+            ? t("plans.card.scopePersonal")
+            : t("plans.card.scopeOrganization", {
+                account: plan.account.name,
+              })}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
@@ -73,6 +94,7 @@ export const PlanCard = ({
           ))}
         </ul>
         <ChangePlan organizationId={organizationId} plan={plan} />
+        <OtherAccounts organizationId={organizationId} />
         <p className="text-muted-foreground flex flex-wrap gap-x-4 text-sm">
           <TurboLink href={pathsConfig.marketing.pricing} className="underline">
             {t("plans.card.compare")}
@@ -83,6 +105,42 @@ export const PlanCard = ({
         </p>
       </CardContent>
     </Card>
+  );
+};
+
+/** The user's other accounts and the plan each is on, each a link to that account's own page. */
+const OtherAccounts = ({
+  organizationId,
+}: {
+  readonly organizationId: string;
+}) => {
+  const { t } = useTranslation("organization");
+  const mine = useQuery(myAccountPlansQuery());
+  const others = (mine.data ?? []).filter(
+    (account) => account.organizationId !== organizationId,
+  );
+  if (others.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border p-4">
+      <h3 className="text-sm font-medium">{t("plans.card.others")}</h3>
+      <ul className="flex flex-col">
+        {others.map((account) => (
+          <li key={account.organizationId}>
+            <TurboLink
+              href={pathsConfig.dashboard.organization(account.slug).credits}
+              className="hover:bg-muted/60 -mx-2 flex min-h-10 items-center justify-between gap-3 rounded-md px-2 text-sm"
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {account.isPersonal ? t("plans.card.personal") : account.name}
+              </span>
+              <Badge variant="outline">{account.planName}</Badge>
+            </TurboLink>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 };
 

@@ -4,6 +4,9 @@ import {
   accountSettings,
   creditAccount,
   enterpriseTerms,
+  member,
+  organization,
+  personalAccount,
   PLAN_FEATURES,
   plan,
   planChange,
@@ -202,8 +205,18 @@ export const changeOwnPlan = async ({
 /** The plan an account is on, with what it includes and the plans that include each feature. */
 export const getAccountPlan = async (organizationId: string) => {
   const [row] = await db
-    .select({ planId: accountPlan.planId, note: accountPlan.note })
+    .select({
+      planId: accountPlan.planId,
+      note: accountPlan.note,
+      accountName: organization.name,
+      personalOf: personalAccount.userId,
+    })
     .from(accountPlan)
+    .innerJoin(organization, eq(organization.id, accountPlan.organizationId))
+    .leftJoin(
+      personalAccount,
+      eq(personalAccount.organizationId, accountPlan.organizationId),
+    )
     .where(eq(accountPlan.organizationId, organizationId));
   if (!row) {
     // every organization has one (trigger, migration 0051): its absence is a broken database
@@ -221,6 +234,12 @@ export const getAccountPlan = async (organizationId: string) => {
     description: current.description,
     features: current.features,
     note: row.note,
+    /**
+     * The account the plan belongs to: a plan is one account's, a personal
+     * account's or an organization's, never a user's across their accounts
+     * (ADR 0020), so every page that shows it names the account.
+     */
+    account: { name: row.accountName, isPersonal: row.personalOf !== null },
     /** Changing plan itself (SPEC C3): which it may choose, the wait, and from when it may next change. */
     change: {
       choices: current.id === "enterprise" ? [] : [...SELF_SERVE_PLANS],
@@ -250,6 +269,39 @@ export const getAccountPlan = async (organizationId: string) => {
       ]),
     ) as Record<PlanFeature, { id: PlanId; name: string }[]>,
   };
+};
+
+/**
+ * The plan of each account the user is in, their personal account first and
+ * then their organizations by name: each account has its own plan, so the
+ * page of one shows where the others stand.
+ */
+export const listPlansOfUser = async (userId: string) => {
+  const rows = await db
+    .select({
+      organizationId: organization.id,
+      slug: organization.slug,
+      name: organization.name,
+      personalOf: personalAccount.userId,
+      planId: plan.id,
+      planName: plan.name,
+    })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .innerJoin(accountPlan, eq(accountPlan.organizationId, organization.id))
+    .innerJoin(plan, eq(plan.id, accountPlan.planId))
+    .leftJoin(
+      personalAccount,
+      eq(personalAccount.organizationId, organization.id),
+    )
+    .where(eq(member.userId, userId))
+    .orderBy(asc(organization.name));
+  return rows
+    .map(({ personalOf, ...row }) => ({
+      ...row,
+      isPersonal: personalOf !== null,
+    }))
+    .sort((a, b) => Number(b.isPersonal) - Number(a.isPersonal));
 };
 
 /** Whether the account's plan includes the feature. One query: called on every guarded change. */
