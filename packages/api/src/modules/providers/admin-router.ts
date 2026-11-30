@@ -29,6 +29,7 @@ import {
   updateProviderKey,
 } from "./accounts";
 import { getProviderKinds } from "./kinds";
+import { listProviderLimits } from "./limits";
 import {
   defineProviderModel,
   listProviderModels,
@@ -127,6 +128,8 @@ export const providersRouter = new Hono<{
   .get("/readiness", async (c) => c.json(await listProviderReadiness()))
   // what each provider the gateway supports needs from a key (ADR 0021)
   .get("/kinds", async (c) => c.json(await getProviderKinds()))
+  // what each provider says of our account's rate limits, and the refusals each key met (ADR 0023)
+  .get("/limits", async (c) => c.json(await listProviderLimits()))
   // the providers themselves and their keys, which live in the gateway
   .get("/accounts", async (c) => c.json(await listProviderAccounts()))
   .post(

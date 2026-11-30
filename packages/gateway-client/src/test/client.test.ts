@@ -241,6 +241,89 @@ describe("gateway client", () => {
     expect(JSON.stringify(keys)).not.toContain("secret");
   });
 
+  it("reads the providers' limits, keeping only entries that name what they are", async () => {
+    replies.push({
+      status: 200,
+      body: {
+        window_minutes: 60,
+        keys: [
+          {
+            provider: "openai",
+            key_id: "key-1",
+            key_name: "OpenAI main",
+            models: [
+              {
+                model: "gpt-6.1-terra",
+                observed_at: "2026-11-30T12:00:00Z",
+                reports_limits: true,
+                limits: [
+                  {
+                    name: "requests",
+                    limit: 5000,
+                    remaining: 4999,
+                    resets_at: "2026-11-30T12:00:00.012Z",
+                    lowest_remaining: 120,
+                    lowest_limit: 5000,
+                    lowest_at: "2026-11-30T11:40:00Z",
+                  },
+                  { limit: 1 },
+                ],
+              },
+              { model: "no-time" },
+            ],
+            refusals: [
+              {
+                class: "rate_limit",
+                in_window: 2,
+                last_at: "2026-11-30T11:59:00Z",
+              },
+            ],
+          },
+          { provider: "openai" },
+        ],
+      },
+    });
+    expect(await client().listProviderLimits()).toEqual({
+      windowMinutes: 60,
+      keys: [
+        {
+          provider: "openai",
+          keyId: "key-1",
+          keyName: "OpenAI main",
+          models: [
+            {
+              model: "gpt-6.1-terra",
+              observedAt: "2026-11-30T12:00:00Z",
+              reportsLimits: true,
+              limits: [
+                {
+                  name: "requests",
+                  limit: 5000,
+                  remaining: 4999,
+                  resetsAt: "2026-11-30T12:00:00.012Z",
+                  resetRaw: null,
+                  lowestRemaining: 120,
+                  lowestLimit: 5000,
+                  lowestAt: "2026-11-30T11:40:00Z",
+                },
+              ],
+            },
+          ],
+          refusals: [
+            {
+              class: "rate_limit",
+              inWindow: 2,
+              lastAt: "2026-11-30T11:59:00Z",
+            },
+          ],
+        },
+      ],
+    });
+    expect(seen.map((s) => [s.method, s.path])).toEqual([
+      ["GET", "/api/provider-limits"],
+    ]);
+  });
+
   it("treats a key or customer that is already gone as deleted", async () => {
     replies.push({ status: 404, body: { error: "not found" } });
     replies.push({ status: 404, body: { error: "not found" } });

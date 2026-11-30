@@ -245,6 +245,8 @@ func (h *ProviderHandler) RegisterRoutes(r *router.Router, middlewares ...schema
 	// Provider CRUD operations
 	// Lemru (ADR 0021): what each supported provider needs from a key
 	r.GET("/api/provider-kinds", lib.ChainMiddlewares(h.listProviderKinds, middlewares...))
+	// Lemru (ADR 0023): the rate limits providers last reported, and the refusals each key met
+	r.GET("/api/provider-limits", lib.ChainMiddlewares(h.listProviderLimits, middlewares...))
 	r.GET("/api/providers", lib.ChainMiddlewares(h.listProviders, middlewares...))
 	r.GET("/api/providers/{provider}", lib.ChainMiddlewares(h.getProvider, middlewares...))
 	r.GET("/api/providers/{provider}/keys", lib.ChainMiddlewares(h.listProviderKeys, middlewares...))

@@ -40,6 +40,42 @@ vi.mock("@workspace/i18n", async () => {
 vi.mock("@workspace/i18n/server", () => ({ getLocaleFromRequest: () => "en" }));
 
 describe.skipIf(!adminUrl)("the staff routes of a provider", () => {
+  it("passes the gateway's live limits on, for staff who may read providers", async () => {
+    const limits = {
+      windowMinutes: 60,
+      keys: [
+        {
+          provider: "openai",
+          keyId: "key-1",
+          keyName: "OpenAI main",
+          models: [],
+          refusals: [{ class: "quota" as const, inWindow: 1, lastAt: null }],
+        },
+      ],
+    };
+    gatewayRef.current = fakeGatewayClient({
+      listProviderLimits: async () => limits,
+    });
+    const { providersRouter } = await import("../admin-router");
+    const app = new Hono().route("/providers", providersRouter as never);
+
+    const response = await app.request("/providers/limits");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(limits);
+
+    const { canAccessAdminRoute, findAccessRule } =
+      await import("../../admin/access");
+    expect(findAccessRule("GET", "/providers/limits")?.audit).toBeUndefined();
+    expect(
+      canAccessAdminRoute({ role: "admin" }, "GET", "/providers/limits"),
+    ).toBe(true);
+    expect(
+      canAccessAdminRoute({ role: "support" }, "GET", "/providers/limits"),
+    ).toBe(
+      canAccessAdminRoute({ role: "support" }, "GET", "/providers/readiness"),
+    );
+  });
+
   it("names the provider it made for the audit entry", async () => {
     const created: unknown[] = [];
     gatewayRef.current = fakeGatewayClient({

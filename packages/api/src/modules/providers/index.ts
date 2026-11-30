@@ -15,6 +15,7 @@ export {
   updateProviderKey,
 } from "./accounts";
 export { getKindOfProvider, getProviderKinds } from "./kinds";
+export { listProviderLimits } from "./limits";
 export { logoTypeOf } from "./logo";
 export {
   defineProviderModel,

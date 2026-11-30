@@ -20,6 +20,7 @@ import { TurboLink } from "~/modules/common/turbo-link";
 
 import { Account } from "./accounts/account";
 import { kindOfAccount } from "./accounts/types";
+import { ProviderLimits } from "./limits";
 import { ProfileEditor } from "./profiles";
 import { ReadinessBadge, ReadinessList } from "./readiness";
 import { TermsCard } from "./terms-card";
@@ -120,6 +121,8 @@ export const ProviderPage = ({ provider }: { readonly provider: string }) => {
           )}
         </CardContent>
       </Card>
+
+      <ProviderLimits provider={provider} />
 
       <TermsCard provider={provider} />
 

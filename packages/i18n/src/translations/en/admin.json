@@ -506,6 +506,53 @@
       "gone": "The gateway has no provider with this name.",
       "keysDescription": "The keys the gateway calls this provider with, and its models. A secret is typed once and never shown again."
     },
+    "limits": {
+      "title": "Our limits with the providers",
+      "description": "What each provider last said about our account's rate limits, per key and model, and the refusals each key met in the last {{minutes}} minutes. All our customers share these limits. Read live from the gateway; it starts empty after a restart.",
+      "empty": "No readings yet. A key's limits appear after the first request it serves.",
+      "noAnswer": "Refused before any answer reported its limits.",
+      "keyGone": "A key that is no longer configured",
+      "updated": "Updated {{ago}}",
+      "notReported": "This provider does not report its limits in its answers.",
+      "left": "{{remaining}} of {{limit}} left",
+      "leftOnly": "{{remaining}} left",
+      "unknown": "Not reported",
+      "usedUp": "Used up",
+      "refilled": "Refilled since this reading",
+      "refillsNow": "Refills within a second",
+      "refillsAt": "Refills at {{at}}",
+      "resetRaw": "Resets: {{value}}",
+      "lowest": "Lowest in the window: {{remaining}} of {{limit}} left, at {{at}}",
+      "spendNote": "No provider reports a monthly spend cap or its balance in its answers: an empty balance or a reached spend cap shows here as \"out of credit\" refusals.",
+      "name": {
+        "requests": "Requests",
+        "tokens": "Tokens",
+        "input-tokens": "Input tokens",
+        "output-tokens": "Output tokens"
+      },
+      "refusal": {
+        "rate_limit": {
+          "label_one": "Rate limited once in {{minutes}} min, last at {{at}}",
+          "label_other": "Rate limited {{count}} times in {{minutes}} min, last at {{at}}",
+          "help": "The provider answered 429: our account was over one of its limits. The gateway retries and rotates keys."
+        },
+        "quota": {
+          "label_one": "Out of credit once in {{minutes}} min, last at {{at}}",
+          "label_other": "Out of credit {{count}} times in {{minutes}} min, last at {{at}}",
+          "help": "The provider said our account has no credit left or reached its spend cap. Top up or raise the cap at the provider."
+        },
+        "credential": {
+          "label_one": "Key refused once in {{minutes}} min, last at {{at}}",
+          "label_other": "Key refused {{count}} times in {{minutes}} min, last at {{at}}",
+          "help": "The provider refused the key itself: wrong, revoked or without permission."
+        },
+        "access": {
+          "label_one": "No access once in {{minutes}} min, last at {{at}}",
+          "label_other": "No access {{count}} times in {{minutes}} min, last at {{at}}",
+          "help": "The key cannot reach the model, or the provider refuses the account's location."
+        }
+      }
+    },
     "readiness": {
       "title": "Before its models can be served",
       "description": "The steps in the order they are done. A provider serves once every step marked to do is done; the recommended ones do not stop a request.",

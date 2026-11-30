@@ -17,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/plugins/telemetry"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/lib"
+	"github.com/maximhq/bifrost/transports/v2/bifrost-http/providerlimits"
 )
 
 // InferPluginTypes determines which interface types a plugin implements
@@ -181,6 +182,9 @@ func loadBuiltinPlugin(ctx context.Context, name string, pluginConfig any, bifro
 	case modelcatalogresolver.PluginName:
 		return modelcatalogresolver.Init(bifrostConfig.ModelCatalog, logger)
 
+	case providerlimits.PluginName:
+		return providerlimits.New(), nil
+
 	case credits.PluginName:
 		creditsConfig, err := MarshalPluginConfig[credits.Config](pluginConfig)
 		if err != nil {
@@ -325,6 +329,12 @@ func (s *BifrostHTTPServer) loadBuiltinPlugins(ctx context.Context) error {
 	}
 	s.registerPluginWithStatus(ctx, compat.PluginName, nil, compatCfg, false)
 	s.Config.SetPluginOrderInfo(compat.PluginName, builtinPlacement, schemas.Ptr(8))
+
+	// 9. Provider limits (Lemru, ADR 0023): always on. Reads, at the end of every attempt, the
+	// rate limits the provider reported and the refusals each try met, for GET /api/provider-limits.
+	// It changes nothing in a request or an answer.
+	s.registerPluginWithStatus(ctx, providerlimits.PluginName, nil, nil, false)
+	s.Config.SetPluginOrderInfo(providerlimits.PluginName, builtinPlacement, schemas.Ptr(9))
 
 	// 10. ModelCatalogResolver (last routing layer — fills req.Provider from catalog only when
 	// no earlier routing plugin (governance routing rules, governance VK LB, enterprise LB)

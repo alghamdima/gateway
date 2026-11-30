@@ -466,6 +466,83 @@ interface ProviderKindsResponse {
   model_modes?: string[] | null;
 }
 
+/** One limit a provider last reported for a model on a key (ADR 0023). */
+export interface GatewayProviderLimit {
+  /** What it counts, as the provider names it: requests, tokens, input-tokens, requests-day, ... */
+  name: string;
+  limit: number | null;
+  remaining: number | null;
+  resetsAt: string | null;
+  /** The reset as the provider sent it, when it is not a time the gateway could read. */
+  resetRaw: string | null;
+  /** The lowest remaining seen in the window, the limit then, and when. */
+  lowestRemaining: number | null;
+  lowestLimit: number | null;
+  lowestAt: string | null;
+}
+
+/** A kind of refusal a provider gave a key: a rate limit, an empty balance or spend cap, a refused key, or no access. */
+export type GatewayProviderRefusalClass =
+  | "rate_limit"
+  | "quota"
+  | "credential"
+  | "access";
+
+/** What the gateway knows of one provider key's limits and refusals (ADR 0023). */
+export interface GatewayProviderKeyLimits {
+  provider: string;
+  keyId: string;
+  /** Empty when the key is no longer configured. */
+  keyName: string;
+  models: {
+    model: string;
+    observedAt: string;
+    /** False when the provider answered without reporting any limit. */
+    reportsLimits: boolean;
+    limits: GatewayProviderLimit[];
+  }[];
+  refusals: {
+    class: GatewayProviderRefusalClass;
+    inWindow: number;
+    lastAt: string | null;
+  }[];
+}
+
+export interface GatewayProviderLimits {
+  /** How far back the lowest readings and the refusals reach. */
+  windowMinutes: number;
+  keys: GatewayProviderKeyLimits[];
+}
+
+interface ProviderLimitsResponse {
+  window_minutes?: number;
+  keys?: {
+    provider?: string;
+    key_id?: string;
+    key_name?: string;
+    models?: {
+      model?: string;
+      observed_at?: string;
+      reports_limits?: boolean;
+      limits?: {
+        name?: string;
+        limit?: number | null;
+        remaining?: number | null;
+        resets_at?: string | null;
+        reset_raw?: string;
+        lowest_remaining?: number | null;
+        lowest_limit?: number | null;
+        lowest_at?: string | null;
+      }[];
+    }[];
+    refusals?: {
+      class?: GatewayProviderRefusalClass;
+      in_window?: number;
+      last_at?: string | null;
+    }[];
+  }[];
+}
+
 /** How a provider of our own ends a stream, where it differs from its base provider. */
 export interface ProviderStreamEnding {
   /** It ends after the finish reason, with no `data: [DONE]` line. */
@@ -1193,6 +1270,72 @@ export const createGatewayClient = ({
      * What each provider this gateway supports needs from a key (ADR 0021).
      * The gateway is the only place that knows: nothing here lists providers.
      */
+    /**
+     * The rate limits each provider last reported per key and model, the lowest each was seen
+     * at, and the refusals each key met, in the gateway's window (ADR 0023). Live: the gateway
+     * keeps them in memory, so after a restart it starts empty.
+     */
+    listProviderLimits: async (): Promise<GatewayProviderLimits> => {
+      const answer = await call<ProviderLimitsResponse>(
+        "GET",
+        "/api/provider-limits",
+        undefined,
+      );
+      return {
+        windowMinutes: answer?.window_minutes ?? 60,
+        keys: (answer?.keys ?? []).flatMap((key) =>
+          key.provider && key.key_id
+            ? [
+                {
+                  provider: key.provider,
+                  keyId: key.key_id,
+                  keyName: key.key_name ?? "",
+                  models: (key.models ?? []).flatMap((model) =>
+                    model.model && model.observed_at
+                      ? [
+                          {
+                            model: model.model,
+                            observedAt: model.observed_at,
+                            reportsLimits: model.reports_limits ?? false,
+                            limits: (model.limits ?? []).flatMap((limit) =>
+                              limit.name
+                                ? [
+                                    {
+                                      name: limit.name,
+                                      limit: limit.limit ?? null,
+                                      remaining: limit.remaining ?? null,
+                                      resetsAt: limit.resets_at ?? null,
+                                      resetRaw: limit.reset_raw || null,
+                                      lowestRemaining:
+                                        limit.lowest_remaining ?? null,
+                                      lowestLimit: limit.lowest_limit ?? null,
+                                      lowestAt: limit.lowest_at ?? null,
+                                    },
+                                  ]
+                                : [],
+                            ),
+                          },
+                        ]
+                      : [],
+                  ),
+                  refusals: (key.refusals ?? []).flatMap((refusal) =>
+                    refusal.class
+                      ? [
+                          {
+                            class: refusal.class,
+                            inWindow: refusal.in_window ?? 0,
+                            lastAt: refusal.last_at ?? null,
+                          },
+                        ]
+                      : [],
+                  ),
+                },
+              ]
+            : [],
+        ),
+      };
+    },
+
     listProviderKinds: async (): Promise<GatewayProviderKinds> => {
       const answer = await call<ProviderKindsResponse>(
         "GET",

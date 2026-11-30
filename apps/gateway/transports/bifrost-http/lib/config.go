@@ -46,6 +46,7 @@ import (
 	"github.com/maximhq/bifrost/plugins/routing/rules"
 	"github.com/maximhq/bifrost/plugins/semanticcache"
 	"github.com/maximhq/bifrost/plugins/telemetry"
+	"github.com/maximhq/bifrost/transports/v2/bifrost-http/providerlimits"
 	"gorm.io/gorm"
 )
 
@@ -123,6 +124,8 @@ var builtinPluginNames = []string{
 	semanticcache.PluginName,
 	compat.PluginName,
 	routing.PluginName,
+	// Lemru (ADR 0023): always on, never configured
+	providerlimits.PluginName,
 }
 
 func GetBuiltinPluginNames() []string {

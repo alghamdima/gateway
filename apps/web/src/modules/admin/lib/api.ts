@@ -322,6 +322,16 @@ const queries = {
         queryKey: [KEY, "providers", "readiness"],
         queryFn: () => handle(api.admin.providers.readiness.$get)(),
       }),
+    /**
+     * What each provider last said of our account's rate limits, and the refusals each key met
+     * (ADR 0023). Live: read again while the page is open.
+     */
+    getLimits: () =>
+      queryOptions({
+        queryKey: [KEY, "providers", "limits"],
+        queryFn: () => handle(api.admin.providers.limits.$get)(),
+        refetchInterval: 15_000,
+      }),
     /** What each provider the gateway supports needs from a key (ADR 0021). */
     getKinds: () =>
       queryOptions({

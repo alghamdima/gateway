@@ -406,6 +406,12 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     path: /^\/providers\/readiness$/,
     needs: { providers: ["read"] },
   },
+  // what each provider says of our account's rate limits (ADR 0023): read only, live
+  {
+    method: "GET",
+    path: /^\/providers\/limits$/,
+    needs: { providers: ["read"] },
+  },
   {
     method: "POST",
     path: /^\/providers\/price-sync$/,

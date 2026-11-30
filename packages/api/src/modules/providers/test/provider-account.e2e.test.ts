@@ -353,5 +353,37 @@ describe.skipIf(!adminUrl || !binary)(
         },
       });
     });
+
+    it("staff read the account's limits and refusals, which customers never see", async () => {
+      const { listProviderLimits } = await import("../limits");
+      await (await send(MODEL)).text();
+      await (await send(BROKE)).text();
+
+      const limits = await listProviderLimits(getGateway());
+      expect(limits.windowMinutes).toBe(60);
+      const key = limits.keys.find((entry) => entry.provider === PROVIDER);
+      expect(key).toMatchObject({ keyName: "acme-key" });
+      const model = key?.models.find((entry) => entry.model === MODEL);
+      expect(model?.reportsLimits).toBe(true);
+      expect(model?.limits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: "requests",
+            limit: 731001,
+            remaining: 730999,
+            lowestRemaining: 730999,
+          }),
+          expect.objectContaining({ name: "tokens", remaining: 1999017 }),
+        ]),
+      );
+      // the empty balance, which no header reports, is counted against the key
+      expect(key?.refusals).toEqual([
+        expect.objectContaining({
+          class: "quota",
+          inWindow: expect.any(Number),
+        }),
+      ]);
+      expect(key?.refusals[0]?.inWindow).toBeGreaterThanOrEqual(1);
+    });
   },
 );
