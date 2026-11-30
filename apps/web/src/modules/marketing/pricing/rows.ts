@@ -51,6 +51,7 @@ export type RowKey =
   | "activity"
   | "routing"
   | "budgets"
+  | "alerts"
   | "notifications"
   | "caching"
   | "managementKeys"
@@ -159,6 +160,8 @@ export const comparisonRows = (data: PlanComparison): Row[] => {
           : no,
       ),
     },
+    // the basic alerts are on every plan (ORG-09, as OpenRouter's)
+    { key: "alerts", cells: ticked(ALL) },
     {
       key: "notifications",
       cells: every((plan) => (plan.features.advancedNotifications ? yes : no)),

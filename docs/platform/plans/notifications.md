@@ -65,6 +65,10 @@ Every send goes through one delivery table with a unique key per alert, recipien
 
 New cross tests: one per alert, that it fires once at its crossing and not again until it re-arms, goes only to the people it should (never a member who left, never another organization), stays silent when switched off or below the plan, and that a retried job sends nothing twice.
 
+## The plan page (owner, 2026-11-30)
+
+Whatever only Business and Enterprise get is named on the pricing page in the same change. The page has two rows: the basic alerts, ticked on every plan, and "Advanced notifications", ticked from the plan's `advancedNotifications`, whose label lists what is built so far (new model alerts now; the budget and key alerts join it in stage 3, Slack and webhooks in stage 4).
+
 ## Notes from building
 
 - "Recent use" is read from charges, which name the provider and model: a request to a free model charges nothing and does not count.
