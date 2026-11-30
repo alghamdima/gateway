@@ -1,13 +1,22 @@
 import { Hono } from "hono";
+import * as z from "zod";
 
 import {
   enforceAuth,
   enforceOrganizationPermission,
   validate,
 } from "../../middleware";
-import { updateLowBalanceAlertSchema } from "../../schema";
+import {
+  MODEL_ALERTS,
+  updateAlertSchema,
+  updateLowBalanceAlertSchema,
+} from "../../schema";
 import { lowBalanceStatus } from "./low-balance";
-import { getNotificationSettings, setLowBalanceAlert } from "./settings";
+import {
+  getNotificationSettings,
+  setAlert,
+  setLowBalanceAlert,
+} from "./settings";
 
 import type { User } from "@workspace/auth";
 
@@ -34,6 +43,23 @@ export const notificationsRouter = new Hono<{ Variables: { user: User } }>()
         await setLowBalanceAlert(
           c.req.param("organizationId"),
           c.var.user.id,
+          c.req.valid("json"),
+        ),
+      ),
+  )
+  .put(
+    "/:organizationId/alerts/:alert",
+    validate(
+      "param",
+      z.object({ organizationId: z.string(), alert: z.enum(MODEL_ALERTS) }),
+    ),
+    validate("json", updateAlertSchema),
+    async (c) =>
+      c.json(
+        await setAlert(
+          c.req.valid("param").organizationId,
+          c.var.user.id,
+          c.req.valid("param").alert,
           c.req.valid("json"),
         ),
       ),

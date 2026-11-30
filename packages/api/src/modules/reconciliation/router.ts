@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { timingSafeEqual } from "node:crypto";
 
+import { publicOrigin } from "../../lib/public-origin";
 import { runEndpointStatsJob } from "../catalog/stats-job";
 import { runCreditExpiryJob } from "../credits/expiry";
 import { applyPendingPolicies } from "../data-policy/policy";
@@ -12,6 +13,11 @@ import {
   runModelPriceSuggestionsJob,
 } from "../model-prices/jobs";
 import { checkLowBalances } from "../notifications/low-balance";
+import {
+  alertModelDeprecations,
+  alertNewModels,
+  sendPriceDropDigests,
+} from "../notifications/model-alerts";
 import { syncWorkspaceTeams } from "../workspaces/workspaces";
 import { runDailyReconciliation } from "./daily";
 import { env } from "./env";
@@ -33,7 +39,7 @@ const reconcileYesterday = async (c: Context) => {
     return c.json({ error: "unauthorized" }, 401);
   }
   const result = await runDailyReconciliation({
-    origin: new URL(c.req.url).origin,
+    origin: publicOrigin(c.req.url),
   });
   return c.json({
     id: result.id,
@@ -46,7 +52,29 @@ const lowBalances = async (c: Context) => {
   if (!isAuthorized(c.req.header("authorization"))) {
     return c.json({ error: "unauthorized" }, 401);
   }
-  return c.json(await checkLowBalances({ origin: new URL(c.req.url).origin }));
+  return c.json(await checkLowBalances({ origin: publicOrigin(c.req.url) }));
+};
+
+/** Retirement notices and new models, hourly: each tells an account once. */
+const modelAlerts = async (c: Context) => {
+  if (!isAuthorized(c.req.header("authorization"))) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+  const origin = publicOrigin(c.req.url);
+  return c.json({
+    deprecations: await alertModelDeprecations({ origin }),
+    newModels: await alertNewModels({ origin }),
+  });
+};
+
+/** The daily digest of price drops on endpoints each account used recently. */
+const priceDrops = async (c: Context) => {
+  if (!isAuthorized(c.req.header("authorization"))) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+  return c.json(
+    await sendPriceDropDigests({ origin: publicOrigin(c.req.url) }),
+  );
 };
 
 const dataPolicies = async (c: Context) => {
@@ -121,6 +149,9 @@ const endpointStats = async (c: Context) => {
  *
  * - /reconciliation: once a day, after 00:00 UTC (step 10.1)
  * - /low-balance: hourly (step 10.2)
+ * - /model-alerts: hourly; a model in recent use scheduled to be retired, and
+ *   new models, each told once (CAT-15, ORG-09)
+ * - /price-drops: daily; the digest of price drops on endpoints in recent use
  * - /data-policy: every few minutes; pushes data policies whose keys do not
  *   carry them yet, after a gateway failure (step D2)
  * - /model-prices: every minute; pushes model prices whose time has come or
@@ -146,6 +177,10 @@ export const internalRouter = new Hono()
   .post("/reconciliation", reconcileYesterday)
   .get("/low-balance", lowBalances)
   .post("/low-balance", lowBalances)
+  .get("/model-alerts", modelAlerts)
+  .post("/model-alerts", modelAlerts)
+  .get("/price-drops", priceDrops)
+  .post("/price-drops", priceDrops)
   .get("/data-policy", dataPolicies)
   .post("/data-policy", dataPolicies)
   .get("/model-prices", modelPrices)

@@ -54,6 +54,8 @@ interface Draft {
   releasedOn?: string;
   priceUnit?: PriceUnit;
   isFree?: boolean;
+  retiresOn?: string;
+  replacementModelId?: string;
 }
 
 /** The fields of a record a change can touch, other than its status. */
@@ -65,6 +67,8 @@ const RECORD_FIELDS = [
   "releasedOn",
   "priceUnit",
   "isFree",
+  "retiresOn",
+  "replacementModelId",
 ] as const;
 
 /** A list of strings in a recorded change (the endpoints before and after); null when it is not one. */
@@ -128,6 +132,14 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
   const releasedOn = draft.releasedOn ?? data.releasedOn ?? "";
   const priceUnit = draft.priceUnit ?? data.priceUnit;
   const isFree = draft.isFree ?? data.isFree;
+  const retiresOn = draft.retiresOn ?? data.retiresOn ?? "";
+  const replacementModelId =
+    draft.replacementModelId ?? data.replacementModelId ?? "";
+  // what every save sends: no date clears the replacement too
+  const retirement = {
+    retiresOn: retiresOn || null,
+    replacementModelId: retiresOn ? replacementModelId.trim() || null : null,
+  };
   const isValid =
     name.trim().length > 0 &&
     inputModalities.length > 0 &&
@@ -350,6 +362,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
                     releasedOn: releasedOn || null,
                     priceUnit,
                     isFree,
+                    ...retirement,
                     modalitiesFromProvider: true,
                   });
                 }}
@@ -421,6 +434,45 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
               </p>
             </div>
           </div>
+          <div className="grid gap-4 @md:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="catalog-model-retires">
+                {t("admin:catalog.models.detail.record.retiresOn")}
+              </Label>
+              <Input
+                id="catalog-model-retires"
+                type="date"
+                value={retiresOn}
+                disabled={!canEdit}
+                onChange={(event) =>
+                  setDraft({ ...draft, retiresOn: event.target.value })
+                }
+              />
+              <p className="text-muted-foreground text-xs">
+                {t("admin:catalog.models.detail.record.retiresOnHelp")}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="catalog-model-replacement">
+                {t("admin:catalog.models.detail.record.replacement")}
+              </Label>
+              <Input
+                id="catalog-model-replacement"
+                dir="ltr"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="openai/gpt-6.1-terra"
+                value={replacementModelId}
+                disabled={!canEdit || !retiresOn}
+                onChange={(event) =>
+                  setDraft({ ...draft, replacementModelId: event.target.value })
+                }
+              />
+              <p className="text-muted-foreground text-xs">
+                {t("admin:catalog.models.detail.record.replacementHelp")}
+              </p>
+            </div>
+          </div>
           {canEdit && (
             <Button
               className="self-start"
@@ -435,6 +487,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
                   releasedOn: releasedOn || null,
                   priceUnit,
                   isFree,
+                  ...retirement,
                 })
               }
             >

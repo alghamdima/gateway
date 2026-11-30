@@ -3,6 +3,7 @@ import * as z from "zod";
 
 import { auth } from "@workspace/auth/server";
 
+import { publicOrigin } from "../../lib/public-origin";
 import {
   enforceAuth,
   enforceOrganizationPermission,
@@ -186,7 +187,7 @@ export const creditsRouter = new Hono()
           organizationId: c.req.param("organizationId"),
           creditMicroSar: c.req.valid("json").amount,
           promoCode: c.req.valid("json").promoCode,
-          origin: new URL(c.req.url).origin,
+          origin: publicOrigin(c.req.url),
         }),
       ),
   );

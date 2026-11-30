@@ -411,9 +411,11 @@ describe.skipIf(!adminUrl)("admin payments (ADMIN-03)", () => {
 
     it("shows which secrets are set and the webhook URL, never a secret's value", async () => {
       setEnv({ ...configured, STRIPE_TEST_WEBHOOK_SECRET: undefined });
-      const response = await (
-        await app()
-      ).request("https://admin.example.com/");
+      // the provider calls the site's public address (URL), whatever address staff reached us on
+      const siteUrl = process.env.URL;
+      process.env.URL = "https://site.example.com/";
+      const response = await (await app()).request("http://localhost:3000/");
+      process.env.URL = siteUrl;
       expect(response.status).toBe(200);
       const text = await response.text();
 
@@ -430,7 +432,7 @@ describe.skipIf(!adminUrl)("admin payments (ADMIN-03)", () => {
             enabled: true,
             mode: "live",
             isActive: true,
-            webhookUrl: "https://admin.example.com/api/billing/webhook/stripe",
+            webhookUrl: "https://site.example.com/api/billing/webhook/stripe",
             secrets: {
               live: {
                 secretKey: { name: "STRIPE_SECRET_KEY", status: "present" },

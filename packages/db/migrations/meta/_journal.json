@@ -533,6 +533,13 @@
       "when": 1796063777333,
       "tag": "0075_drop_low_balance_alert",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796066223212,
+      "tag": "0076_model_retirement",
+      "breakpoints": true
     }
   ]
 }

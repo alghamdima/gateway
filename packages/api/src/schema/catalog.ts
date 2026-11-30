@@ -91,6 +91,10 @@ export const updateCatalogModelSchema = z.object({
   priceUnit: z.enum(CATALOG_PRICE_UNITS),
   /** Offered free (SPEC C3): free only while its price is also 0. Left out: unchanged. */
   isFree: z.boolean().optional(),
+  /** The day it is scheduled to be retired (CAT-15); null: none. Left out: unchanged. */
+  retiresOn: z.iso.date().nullable().optional(),
+  /** The published model to move to; only with a date. Left out: unchanged. */
+  replacementModelId: catalogModelIdSchema.nullable().optional(),
   /** Let the modalities follow the providers again (the ones sent are then ignored). */
   modalitiesFromProvider: z.boolean().optional(),
 });

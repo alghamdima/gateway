@@ -410,6 +410,50 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
     });
   });
 
+  it("schedules a retirement with a published replacement, recorded, and clears both together (CAT-15)", async () => {
+    await sql`insert into catalog_model (id, name, status) values
+      ('openai/retire-me', 'Retire me', 'published'), ('openai/move-here', 'Move here', 'published'),
+      ('openai/still-draft', 'Still draft', 'draft')`;
+    const fields = {
+      id: "openai/retire-me",
+      name: "Retire me",
+      description: "",
+      inputModalities: ["text" as const],
+      outputModalities: ["text" as const],
+      releasedOn: null,
+      priceUnit: "tokens" as const,
+      staffId: "staff",
+    };
+    // a replacement must be published, another model, and needs a date
+    for (const refused of [
+      { retiresOn: "2099-03-01", replacementModelId: "openai/still-draft" },
+      { retiresOn: "2099-03-01", replacementModelId: "openai/retire-me" },
+      { retiresOn: "2099-03-01", replacementModelId: "openai/nowhere" },
+    ]) {
+      await expect(
+        catalog.updateCatalogModel({ ...fields, ...refused }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+    const { before, after } = await catalog.updateCatalogModel({
+      ...fields,
+      retiresOn: "2099-03-01",
+      replacementModelId: "openai/move-here",
+    });
+    expect(before).toMatchObject({ retiresOn: null, replacementModelId: null });
+    expect(after).toMatchObject({
+      retiresOn: "2099-03-01",
+      replacementModelId: "openai/move-here",
+    });
+    // an edit that says nothing about it leaves it
+    expect(
+      (await catalog.updateCatalogModel({ ...fields, name: "Renamed" })).after,
+    ).toMatchObject({ retiresOn: "2099-03-01", name: "Renamed" });
+    // taking the date away takes the replacement too
+    expect(
+      (await catalog.updateCatalogModel({ ...fields, retiresOn: null })).after,
+    ).toMatchObject({ retiresOn: null, replacementModelId: null });
+  });
+
   it("takes a provider the gateway no longer has off the catalog: its drafts go, a published model with no provider left is hidden", async () => {
     await catalog.syncDraftsFromGateway([
       { ...listed("kev"), provider: "ollama" },

@@ -45,11 +45,20 @@ export interface CatalogModelFields {
   priceUnit: CatalogPriceUnit;
   /** Offered free (SPEC C3, D8): free only while its price is also 0. Left out: unchanged. */
   isFree?: boolean;
+  /**
+   * YYYY-MM-DD: the day it is scheduled to be retired, a notice to customers
+   * (CAT-15); null: none. Left out: unchanged.
+   */
+  retiresOn?: string | null;
+  /** The published model to move to, named in the notice; only with a date. Left out: unchanged. */
+  replacementModelId?: string | null;
 }
 
 export interface CatalogModel extends CatalogModelFields {
   id: string;
   isFree: boolean;
+  retiresOn: string | null;
+  replacementModelId: string | null;
   status: CatalogModelStatus;
   updatedAt: Date;
 }
@@ -63,6 +72,8 @@ const columns = {
   releasedOn: catalogModel.releasedOn,
   priceUnit: catalogModel.priceUnit,
   isFree: catalogModel.isFree,
+  retiresOn: catalogModel.retiresOn,
+  replacementModelId: catalogModel.replacementModelId,
   modalitiesByStaff: catalogModel.modalitiesByStaff,
   status: catalogModel.status,
   updatedAt: catalogModel.updatedAt,
@@ -77,6 +88,8 @@ const recordOf = ({
   releasedOn,
   priceUnit,
   isFree,
+  retiresOn,
+  replacementModelId,
   status,
 }: CatalogModel) => ({
   name,
@@ -86,6 +99,8 @@ const recordOf = ({
   releasedOn,
   priceUnit,
   isFree,
+  retiresOn,
+  replacementModelId,
   status,
 });
 
@@ -233,6 +248,33 @@ export const updateCatalogModel = async ({
     ) {
       throw new HttpException(HttpStatusCode.CONFLICT, {
         code: "admin:catalog.models.error.providerCharges",
+      });
+    }
+  }
+  // a retirement notice names what to move to: a published model, not this one; no date, no replacement
+  if (fields.retiresOn === null) {
+    fields.replacementModelId = null;
+  }
+  if (fields.replacementModelId) {
+    const [replacement] = await db
+      .select({ status: catalogModel.status })
+      .from(catalogModel)
+      .where(eq(catalogModel.id, fields.replacementModelId));
+    const hasDate =
+      fields.retiresOn ??
+      (
+        await db
+          .select({ retiresOn: catalogModel.retiresOn })
+          .from(catalogModel)
+          .where(eq(catalogModel.id, id))
+      )[0]?.retiresOn;
+    if (
+      replacement?.status !== "published" ||
+      fields.replacementModelId === id ||
+      !hasDate
+    ) {
+      throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+        code: "admin:catalog.models.error.replacement",
       });
     }
   }

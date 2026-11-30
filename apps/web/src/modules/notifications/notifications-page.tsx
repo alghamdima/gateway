@@ -10,6 +10,7 @@ import {
   MICRO_SAR,
   sarToMicroSar,
 } from "@workspace/shared/utils";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
   Card,
@@ -18,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui-web/card";
+import { Checkbox } from "@workspace/ui-web/checkbox";
 import {
   Field,
   FieldDescription,
@@ -38,8 +40,11 @@ import { Switch } from "@workspace/ui-web/switch";
 import { toast } from "@workspace/ui-web/toast";
 
 import { api } from "~/lib/api/client";
+import { LockedFeature } from "~/modules/plans/locked-feature";
+import { usePlan } from "~/modules/plans/use-plan";
 
 import type { InferResponseType } from "hono/client";
+import type { AccountPlan } from "~/modules/plans/use-plan";
 
 type Settings = InferResponseType<
   (typeof api.notifications)[":organizationId"]["$get"],
@@ -60,6 +65,7 @@ export const NotificationsPage = ({
   readonly organizationId: string;
 }) => {
   const { t } = useTranslation(["common", "organization"]);
+  const { plan } = usePlan(organizationId);
   const settings = useQuery({
     queryKey: ["notifications", organizationId],
     queryFn: () =>
@@ -85,10 +91,21 @@ export const NotificationsPage = ({
         </p>
       )}
       {settings.data && (
-        <LowBalanceCard
-          organizationId={organizationId}
-          settings={settings.data}
-        />
+        <>
+          <LowBalanceCard
+            organizationId={organizationId}
+            settings={settings.data}
+          />
+          {settings.data.alerts.map((alert) => (
+            <AlertCard
+              key={alert.alert}
+              organizationId={organizationId}
+              alert={alert}
+              members={settings.data.members}
+              plan={plan}
+            />
+          ))}
+        </>
       )}
     </div>
   );
@@ -245,6 +262,146 @@ const LowBalanceCard = ({
         >
           {save.isPending ? <Spinner /> : t("common:save")}
         </Button>
+      </CardContent>
+    </Card>
+  );
+};
+
+/**
+ * One alert: on or off, whether the owner and admins receive it, and the
+ * members named on top (OpenRouter: roles, plus specific people of the
+ * organization). An advanced alert is locked on a plan without it.
+ */
+const AlertCard = ({
+  organizationId,
+  alert,
+  members,
+  plan,
+}: {
+  readonly organizationId: string;
+  readonly alert: Settings["alerts"][number];
+  readonly members: Settings["members"];
+  readonly plan: AccountPlan | undefined;
+}) => {
+  const { t } = useTranslation(["common", "organization"]);
+  const queryClient = useQueryClient();
+  const [isEnabled, setIsEnabled] = useState(alert.isEnabled);
+  const [toAdmins, setToAdmins] = useState(alert.toAdmins);
+  const [named, setNamed] = useState<string[]>(alert.namedUserIds);
+  const isLocked = !alert.isAllowed;
+  const reachesNoOne = isEnabled && !toAdmins && named.length === 0;
+
+  const save = useMutation({
+    mutationFn: () =>
+      handle(api.notifications[":organizationId"].alerts[":alert"].$put)({
+        param: { organizationId, alert: alert.alert },
+        json: { isEnabled, toAdmins, recipientUserIds: named },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["notifications", organizationId],
+      });
+      toast.add({
+        title: t("organization:notifications.saved"),
+        type: "success",
+      });
+    },
+    onError: () =>
+      toast.add({ title: t("common:error.general"), type: "error" }),
+  });
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            {t(`organization:notifications.alerts.${alert.alert}.title`)}
+            {!alert.isBasic && (
+              <Badge variant="outline">
+                {t("organization:notifications.advanced")}
+              </Badge>
+            )}
+          </CardTitle>
+          <CardDescription>
+            {t(`organization:notifications.alerts.${alert.alert}.description`)}
+          </CardDescription>
+        </div>
+        <Switch
+          checked={isEnabled && !isLocked}
+          disabled={isLocked}
+          onCheckedChange={setIsEnabled}
+          aria-label={t(
+            `organization:notifications.alerts.${alert.alert}.title`,
+          )}
+        />
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {isLocked && plan ? (
+          <LockedFeature plan={plan} feature="advancedNotifications" />
+        ) : (
+          <>
+            <label
+              htmlFor={`${alert.alert}-admins`}
+              className="flex items-center gap-3 text-sm"
+            >
+              <Checkbox
+                id={`${alert.alert}-admins`}
+                checked={toAdmins}
+                disabled={!isEnabled}
+                onCheckedChange={setToAdmins}
+              />
+              {t("organization:notifications.recipients.admins")}
+            </label>
+            <fieldset className="space-y-2" disabled={!isEnabled}>
+              <legend className="text-sm font-medium">
+                {t("organization:notifications.recipients.named")}
+              </legend>
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {members.map((member) => (
+                  <li key={member.userId}>
+                    <label
+                      htmlFor={`${alert.alert}-${member.userId}`}
+                      className="flex items-start gap-3 text-sm"
+                    >
+                      <Checkbox
+                        id={`${alert.alert}-${member.userId}`}
+                        className="mt-0.5"
+                        checked={named.includes(member.userId)}
+                        disabled={!isEnabled}
+                        onCheckedChange={(checked) =>
+                          setNamed(
+                            checked
+                              ? [...named, member.userId]
+                              : named.filter((id) => id !== member.userId),
+                          )
+                        }
+                      />
+                      <span className="min-w-0">
+                        <span className="block [overflow-wrap:anywhere]">
+                          {member.name}
+                        </span>
+                        <span className="text-muted-foreground block text-xs [overflow-wrap:anywhere]">
+                          {member.email}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+            {reachesNoOne && (
+              <p className="text-destructive text-sm">
+                {t("organization:notifications.recipients.none")}
+              </p>
+            )}
+            <Button
+              onClick={() => save.mutate()}
+              disabled={save.isPending || reachesNoOne}
+            >
+              {save.isPending ? <Spinner /> : t("common:save")}
+            </Button>
+          </>
+        )}
       </CardContent>
     </Card>
   );

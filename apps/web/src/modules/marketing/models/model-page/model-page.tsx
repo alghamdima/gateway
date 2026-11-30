@@ -1,5 +1,7 @@
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Badge } from "@workspace/ui-web/badge";
 import { buttonVariants } from "@workspace/ui-web/button";
+import { Icons } from "@workspace/ui-web/icons";
 
 import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
@@ -202,6 +204,36 @@ console.log(completion.choices[0].message.content);`,
           </code>
           <CopyButton text={model.id} label={t("models.page.copyId")} />
         </div>
+        {model.expiration_date && (
+          <Alert className="border-amber-500/40 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <Icons.AlertTriangle className="size-4" />
+            <AlertTitle>
+              {t("models.page.retiring.title", {
+                date: new Intl.DateTimeFormat(locale, {
+                  dateStyle: "long",
+                  timeZone: "UTC",
+                }).format(new Date(`${model.expiration_date}T00:00:00Z`)),
+              })}
+            </AlertTitle>
+            <AlertDescription>
+              {model.replacement_model ? (
+                <>
+                  {t("models.page.retiring.moveTo")}{" "}
+                  <TurboLink
+                    href={pathsConfig.marketing.models.model(
+                      model.replacement_model,
+                    )}
+                    className="font-medium underline"
+                  >
+                    <span dir="ltr">{model.replacement_model}</span>
+                  </TurboLink>
+                </>
+              ) : (
+                t("models.page.retiring.noReplacement")
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
         {model.description && (
           <details className="group text-pretty">
             <summary className="line-clamp-3 cursor-pointer list-none group-open:line-clamp-none">

@@ -333,6 +333,14 @@ export const catalogModel = pgTable(
      * date by the catalog sync (owner, 2026-11-29).
      */
     modalitiesByStaff: boolean().notNull().default(false),
+    /**
+     * The day it is scheduled to be retired (CAT-15), as OpenRouter's
+     * `expiration_date`: a notice to customers. Nothing happens by itself on
+     * the day; staff unpublish the model (owner, 2026-11-30). Null: none.
+     */
+    retiresOn: date({ mode: "string" }),
+    /** What to move to: another catalog model, named in the notice. Only with a date. */
+    replacementModelId: text(),
     createdAt: at().notNull().defaultNow(),
     updatedAt: at().notNull().defaultNow(),
     /** Who last changed it; null: the catalog sync made it. */
@@ -358,6 +366,10 @@ export const catalogModel = pgTable(
         and ${t.inputModalities} <@ ${asTextArray(CATALOG_INPUT_MODALITIES)}
         and cardinality(${t.outputModalities}) between 1 and ${sql.raw(String(CATALOG_OUTPUT_MODALITIES.length))}
         and ${t.outputModalities} <@ ${asTextArray(CATALOG_OUTPUT_MODALITIES)}`,
+    ),
+    check(
+      "catalog_model_replacement",
+      sql`${t.replacementModelId} is null or (${t.retiresOn} is not null and ${t.replacementModelId} <> ${t.id})`,
     ),
     check(
       "catalog_model_price_unit",

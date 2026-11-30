@@ -61,6 +61,13 @@ export interface PublicModel {
    * A free request counts against the account's daily free requests.
    */
   is_free: boolean;
+  /**
+   * The date after which the model may be removed, as OpenRouter's
+   * (YYYY-MM-DD), or null. A notice: staff retire a model by hand (CAT-15).
+   */
+  expiration_date: string | null;
+  /** The model to move to before then, when staff named one (ours, not OpenRouter's). */
+  replacement_model: string | null;
 }
 
 type PublishedModel = NonNullable<
@@ -267,5 +274,7 @@ const toPublicModel = (
       max_completion_tokens: model.max_output_tokens ?? null,
     },
     is_free: record.isFree && isZeroPrice(price),
+    expiration_date: record.retiresOn,
+    replacement_model: record.replacementModelId,
   };
 };

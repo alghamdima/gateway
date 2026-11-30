@@ -1334,7 +1334,8 @@
         "alreadyAttached": "This provider's model already serves this model.",
         "providerAlreadyServes": "This provider already serves this model. A model has one endpoint per provider.",
         "onlyEndpoint": "This is the model's only provider. Attach another one before detaching it.",
-        "ownEndpoint": "This provider's model is the model itself. Detach the other providers instead."
+        "ownEndpoint": "This provider's model is the model itself. Detach the other providers instead.",
+        "replacement": "The replacement must be another published model, and needs a retirement date."
       },
       "detail": {
         "back": "All models",
@@ -1366,7 +1367,11 @@
           "isFreeHelp": "Only a model its provider offers free (price 0 in the provider's list), as OpenRouter's free models. Served at no charge within each account's free daily limit, once its price here is 0 too. The mark comes off by itself if the provider starts charging.",
           "modalitiesFromProvider": "Filled in from what the providers say about this model, and kept up to date. Change them only if the providers are wrong.",
           "modalitiesByStaff": "Set by hand: no longer updated from the providers.",
-          "followProvider": "Use the providers' again"
+          "followProvider": "Use the providers' again",
+          "retiresOn": "Retires on",
+          "retiresOnHelp": "A notice to customers: accounts that used the model recently are emailed, and the model page shows the date. The model stays on offer until you unpublish it.",
+          "replacement": "Replacement model",
+          "replacementHelp": "The published model customers should move to, by its id. Needs a retirement date."
         },
         "history": {
           "title": "History",
@@ -1380,7 +1385,9 @@
             "outputModalities": "Output",
             "releasedOn": "Released on",
             "priceUnit": "Price unit",
-            "isFree": "Offered free"
+            "isFree": "Offered free",
+            "retiresOn": "Retirement date",
+            "replacementModelId": "Replacement model"
           },
           "endpoints": "Providers"
         },

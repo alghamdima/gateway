@@ -40,6 +40,9 @@ export const EmailTemplate = {
   CONTACT_FORM: "contact-form",
   RECONCILIATION_ALERT: "reconciliation-alert",
   LOW_BALANCE: "low-balance",
+  MODEL_DEPRECATION: "model-deprecation",
+  PRICE_DROPS: "price-drops",
+  NEW_MODELS: "new-models",
 } as const;
 
 export type EmailTemplate = (typeof EmailTemplate)[keyof typeof EmailTemplate];
@@ -67,5 +70,35 @@ export type EmailVariables = AuthEmailVariables & {
     /** Formatted amounts, e.g. "$1.20". */
     available: string;
     threshold: string;
+  };
+  [EmailTemplate.MODEL_DEPRECATION]: {
+    url: string;
+    organization: string;
+    /** The model as customers name it, and as it is shown. */
+    modelId: string;
+    modelName: string;
+    /** The day it is scheduled to be retired, written out. */
+    retiresOn: string;
+    /** What to move to; null when none is named. */
+    replacementId: string | null;
+    replacementUrl: string | null;
+  };
+  [EmailTemplate.PRICE_DROPS]: {
+    url: string;
+    organization: string;
+    /** The busiest endpoints first, each with its old and new price per million tokens. */
+    drops: {
+      model: string;
+      provider: string;
+      input: { before: string; after: string } | null;
+      output: { before: string; after: string } | null;
+    }[];
+    /** The rest, by name on one line. */
+    others: string[];
+  };
+  [EmailTemplate.NEW_MODELS]: {
+    url: string;
+    organization: string;
+    models: { id: string; name: string; url: string }[];
   };
 };

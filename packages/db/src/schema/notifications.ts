@@ -218,3 +218,13 @@ export const notificationDelivery = pgTable(
     ),
   ],
 );
+
+/**
+ * Where each alert job stopped: the price-drop digest and the new-model alert
+ * look at what changed since their last run, so nothing is skipped when a run
+ * is late and nothing is told twice.
+ */
+export const notificationJobCursor = pgTable("notification_job_cursor", {
+  job: text().primaryKey(),
+  cursor: at().notNull(),
+});

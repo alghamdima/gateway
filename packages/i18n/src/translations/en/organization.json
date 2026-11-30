@@ -326,7 +326,58 @@
       "title": "Your credits are running low",
       "description": "You have {{available}} left, below your alert amount of {{threshold}}. When credits run out, requests are refused.",
       "cta": "Add credits"
-    }
+    },
+    "email": {
+      "footer": "You receive this because of your account's notification settings. An owner or admin can change them on the Notifications page.",
+      "deprecation": {
+        "subject": "{{modelName}} is scheduled to be retired",
+        "subjectShort": "A model you use is scheduled to be retired",
+        "preview": "{{modelName}} is scheduled to be retired on {{retiresOn}}",
+        "body": "{{organization}} used {{modelName}} ({{modelId}}) recently. It is scheduled to be retired on {{retiresOn}}. After that day requests to it may be refused.",
+        "replacement": "We suggest moving to:",
+        "noReplacement": "See the model list for what to move to.",
+        "cta": "Open the model"
+      },
+      "priceDrops": {
+        "subject": "Price drops on models you use",
+        "preview_one": "{{count}} price drop on a model you use",
+        "preview_other": "{{count}} price drops on models you use",
+        "body": "These models {{organization}} used recently now cost less, busiest first. Prices are per million tokens.",
+        "input": "Input: {{before}} → {{after}}",
+        "output": "Output: {{before}} → {{after}}",
+        "others": "Also lower: {{models}}",
+        "cta": "See the models"
+      },
+      "newModels": {
+        "subject_one": "A new model is available",
+        "subject_other": "{{count}} new models are available",
+        "subjectShort": "New models are available",
+        "preview_one": "{{count}} new model you can use",
+        "preview_other": "{{count}} new models you can use",
+        "body": "{{organization}} can now use:",
+        "cta": "See the models"
+      }
+    },
+    "alerts": {
+      "model_deprecation": {
+        "title": "Model retirement",
+        "description": "When a model this account used recently is scheduled to be retired: the model, the date and what to move to."
+      },
+      "price_drop": {
+        "title": "Price drops",
+        "description": "A daily summary of lower prices on models this account used recently, busiest first."
+      },
+      "new_model": {
+        "title": "New models",
+        "description": "When new models this account can use are added."
+      }
+    },
+    "recipients": {
+      "admins": "The owner and admins",
+      "named": "Also send to",
+      "none": "No one receives this alert: turn on the owner and admins, or name a member."
+    },
+    "advanced": "Advanced"
   },
   "keys": {
     "title": "API keys",

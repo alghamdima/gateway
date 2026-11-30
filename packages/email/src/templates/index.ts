@@ -10,6 +10,9 @@ import { ResetPassword } from "./auth/reset-password";
 import { SignInOtp } from "./auth/sign-in-otp";
 import { ContactForm } from "./contact-form";
 import { LowBalance } from "./low-balance";
+import { ModelDeprecation } from "./model-deprecation";
+import { NewModels } from "./new-models";
+import { PriceDrops } from "./price-drops";
 import { ReconciliationAlert } from "./reconciliation-alert";
 
 import type { CommonEmailProps, EmailVariables } from "../types";
@@ -34,6 +37,9 @@ export const templates: {
   [EmailTemplate.CONTACT_FORM]: ContactForm,
   [EmailTemplate.RECONCILIATION_ALERT]: ReconciliationAlert,
   [EmailTemplate.LOW_BALANCE]: LowBalance,
+  [EmailTemplate.MODEL_DEPRECATION]: ModelDeprecation,
+  [EmailTemplate.PRICE_DROPS]: PriceDrops,
+  [EmailTemplate.NEW_MODELS]: NewModels,
 } as const;
 
 export const getTemplate = async <T extends EmailTemplate>({

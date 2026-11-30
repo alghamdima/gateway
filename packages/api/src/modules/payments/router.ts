@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import * as z from "zod";
 
+import { publicOrigin } from "../../lib/public-origin";
 import { validate } from "../../middleware";
 import {
   paymentProviderSchema,
@@ -23,7 +24,7 @@ export const paymentsRouter = new Hono<{ Variables: { user: User } }>()
   .get("/", async (c) => {
     const overview = await getPaymentsOverview();
     // the URL the provider's dashboard must call, on the site staff are using
-    const origin = new URL(c.req.url).origin;
+    const origin = publicOrigin(c.req.url);
     return c.json({
       ...overview,
       providers: overview.providers.map(({ webhookPath, ...provider }) => ({

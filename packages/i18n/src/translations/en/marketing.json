@@ -162,6 +162,11 @@
         "title": "Apps",
         "description": "The apps that used this model most over the last 30 days. An app is listed once we have checked it.",
         "tokens": "{{tokens}} tokens"
+      },
+      "retiring": {
+        "title": "This model is scheduled to be retired on {{date}}",
+        "moveTo": "We suggest moving to",
+        "noReplacement": "After that day requests to it may be refused."
       }
     },
     "list": {

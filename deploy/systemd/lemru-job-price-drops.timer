@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job price-drops (*-*-* 03:00:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+Unit=lemru-job@price-drops.service
+
+[Install]
+WantedBy=timers.target

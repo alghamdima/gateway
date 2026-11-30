@@ -10,10 +10,17 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import { MODEL_ALERTS } from "../../schema";
+import { requireFeature } from "../plans/plans";
 import { viewerIn } from "../workspaces/workspaces";
 import { getNotificationDefaults } from "./defaults";
+import { alertSettingOf, isBasicAlert, planAllowsAlert } from "./recipients";
 
-import type { UpdateLowBalanceAlertInput } from "../../schema";
+import type {
+  ModelAlert,
+  UpdateAlertInput,
+  UpdateLowBalanceAlertInput,
+} from "../../schema";
 
 /**
  * An account's notification settings (docs/platform/plans/notifications.md),
@@ -116,8 +123,17 @@ export const getNotificationSettings = async (
   userId: string,
 ) => {
   await requireManager(organizationId, userId);
-  const [lowBalance, members] = await Promise.all([
+  const [lowBalance, alerts, members] = await Promise.all([
     lowBalanceAlertOf(organizationId),
+    Promise.all(
+      MODEL_ALERTS.map(async (alert) => ({
+        alert,
+        /** On every plan, or only with advanced notifications. */
+        isBasic: isBasicAlert(alert),
+        isAllowed: await planAllowsAlert(organizationId, alert),
+        ...(await alertSettingOf(organizationId, alert)),
+      })),
+    ),
     db
       .select({ userId: user.id, name: user.name, email: user.email })
       .from(member)
@@ -125,7 +141,66 @@ export const getNotificationSettings = async (
       .where(eq(member.organizationId, organizationId))
       .orderBy(user.name),
   ]);
-  return { lowBalance, members };
+  return { lowBalance, alerts, members };
+};
+
+/**
+ * Sets one alert: on or off, whether the owner and admins receive it, and
+ * the members named on top (only members of the account). Turning on an
+ * advanced alert needs the plan; turning one off never does.
+ */
+export const setAlert = async (
+  organizationId: string,
+  userId: string,
+  alert: ModelAlert,
+  input: UpdateAlertInput,
+) => {
+  await requireManager(organizationId, userId);
+  if (input.isEnabled && !isBasicAlert(alert)) {
+    await requireFeature(organizationId, "advancedNotifications");
+  }
+  const named = [...new Set(input.recipientUserIds)];
+  for (const id of named) {
+    if (!(await memberContact(organizationId, id))) {
+      throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+        code: "organization:notifications.error.notAMember",
+      });
+    }
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(notificationSetting)
+      .values({
+        organizationId,
+        alert,
+        isEnabled: input.isEnabled,
+        toAdmins: input.toAdmins,
+        updatedBy: userId,
+      })
+      .onConflictDoUpdate({
+        target: [notificationSetting.organizationId, notificationSetting.alert],
+        set: {
+          isEnabled: input.isEnabled,
+          toAdmins: input.toAdmins,
+          updatedAt: new Date(),
+          updatedBy: userId,
+        },
+      });
+    await tx
+      .delete(notificationRecipient)
+      .where(
+        and(
+          eq(notificationRecipient.organizationId, organizationId),
+          eq(notificationRecipient.alert, alert),
+        ),
+      );
+    if (named.length > 0) {
+      await tx
+        .insert(notificationRecipient)
+        .values(named.map((id) => ({ organizationId, alert, userId: id })));
+    }
+  });
+  return { alert, ...(await alertSettingOf(organizationId, alert)) };
 };
 
 /** A new amount or address starts a new watch: the next dip below it alerts. */
