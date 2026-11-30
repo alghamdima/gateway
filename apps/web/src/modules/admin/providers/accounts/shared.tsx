@@ -52,3 +52,21 @@ export const ConfirmButton = ({
     </Button>
   );
 };
+
+/**
+ * The open state of a dialog whose form starts fresh at each opening. The form
+ * is keyed by `opening`, so it is made anew when the dialog opens and stays
+ * while it closes: taking it away at once left the drawer waiting for a
+ * closing animation that never ended, and the next tap on the page was lost.
+ */
+export const useFreshDialog = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [opening, setOpening] = useState(0);
+  const onOpenChange = (isNowOpen: boolean) => {
+    if (isNowOpen) {
+      setOpening((count) => count + 1);
+    }
+    setIsOpen(isNowOpen);
+  };
+  return { isOpen, opening, onOpenChange, close: () => setIsOpen(false) };
+};

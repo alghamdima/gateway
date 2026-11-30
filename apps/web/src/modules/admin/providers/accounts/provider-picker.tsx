@@ -22,7 +22,7 @@ import { admin } from "~/modules/admin/lib/api";
 import { ProviderLogo } from "~/modules/common/provider-logo";
 
 import { fieldsOf } from "./key-schema";
-import { onError, useChanged } from "./shared";
+import { onError, useChanged, useFreshDialog } from "./shared";
 
 import type { ProviderKinds } from "./types";
 
@@ -41,14 +41,10 @@ interface PickerProps {
  */
 export const ProviderPicker = (props: PickerProps) => {
   const { t } = useTranslation(["common", "admin"]);
-  const [isOpen, setIsOpen] = useState(false);
+  const { isOpen, opening, onOpenChange, close } = useFreshDialog();
 
   return (
-    <Modal
-      open={isOpen}
-      drawer={{ onOpenChange: setIsOpen }}
-      dialog={{ onOpenChange: setIsOpen }}
-    >
+    <Modal open={isOpen} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
       <ModalTrigger
         render={
           <Button type="button" className="w-full sm:w-auto">
@@ -57,7 +53,7 @@ export const ProviderPicker = (props: PickerProps) => {
         }
       />
       <ModalContent>
-        {isOpen && <Picker {...props} onDone={() => setIsOpen(false)} />}
+        {opening > 0 && <Picker key={opening} {...props} onDone={close} />}
       </ModalContent>
     </Modal>
   );

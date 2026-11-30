@@ -226,7 +226,7 @@ const TextField = ({
       value={shown()}
       placeholder={
         typeof storedMask === "string" && storedMask
-          ? t("admin:providers.key.keepSecret", { masked: storedMask })
+          ? t("admin:providers.key.keepSecret")
           : kind === "list"
             ? t("admin:providers.key.listHint")
             : undefined

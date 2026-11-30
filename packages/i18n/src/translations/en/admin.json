@@ -422,7 +422,7 @@
       "editTitle": "Edit {{name}}",
       "description": "The gateway tries the key as soon as it is saved and says how that went.",
       "required": " (required)",
-      "keepSecret": "{{masked}}: leave empty to keep",
+      "keepSecret": "Leave empty to keep",
       "valueOptional": "Leave empty when this provider's credentials are in the fields below.",
       "listHint": "Separate with commas",
       "unset": "Not set",
@@ -435,7 +435,8 @@
       "working": "Working",
       "failed": "Check failed",
       "notChecked": "Not checked",
-      "checkFailed": "Saved, but the provider did not accept the key."
+      "checkFailed": "Saved, but the provider did not accept the key.",
+      "stored": "Stored: {{masked}}"
     },
     "picker": {
       "title": "Add a provider",

@@ -25,7 +25,7 @@ import { admin } from "~/modules/admin/lib/api";
 
 import { KeyConfigFields } from "./key-config-fields";
 import { fieldsOf } from "./key-schema";
-import { onError, useChanged } from "./shared";
+import { onError, useChanged, useFreshDialog } from "./shared";
 
 import type { ProviderKey, ProviderKind } from "./types";
 import type { NestedRecord } from "@workspace/shared/utils";
@@ -67,23 +67,19 @@ export const KeyDialog = ({
   stored,
   render,
 }: KeyDialogProps) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const { isOpen, opening, onOpenChange, close } = useFreshDialog();
 
   return (
-    <Modal
-      open={isOpen}
-      drawer={{ onOpenChange: setIsOpen }}
-      dialog={{ onOpenChange: setIsOpen }}
-    >
+    <Modal open={isOpen} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
       <ModalTrigger render={render} />
       <ModalContent>
-        {/* mounted on open, so each opening starts from what is stored now */}
-        {isOpen && (
+        {opening > 0 && (
           <KeyForm
+            key={opening}
             provider={provider}
             kind={kind}
             stored={stored}
-            onDone={() => setIsOpen(false)}
+            onDone={close}
           />
         )}
       </ModalContent>
@@ -168,7 +164,7 @@ const KeyForm = ({
 
   return (
     <form
-      className="flex min-h-0 flex-col"
+      className="flex max-h-[80dvh] min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -184,7 +180,7 @@ const KeyForm = ({
           {t("admin:providers.key.description")}
         </ModalDescription>
       </ModalHeader>
-      <ModalBody className="flex flex-col gap-4 overflow-y-auto">
+      <ModalBody className="flex flex-col gap-4 overflow-y-auto py-4 md:-mx-1 md:px-1">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={ids.name}>
             {t("admin:providers.accounts.keyName")}
@@ -208,15 +204,18 @@ const KeyForm = ({
             value={value}
             placeholder={
               stored?.maskedValue
-                ? t("admin:providers.key.keepSecret", {
-                    masked: stored.maskedValue,
-                  })
+                ? t("admin:providers.key.keepSecret")
                 : undefined
             }
             onChange={(event) => setValue(event.target.value)}
             required={!stored && !kind?.isKeyValueOptional}
           />
-          {kind?.isKeyValueOptional && (
+          {stored?.maskedValue && (
+            <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+              {t("admin:providers.key.stored", { masked: stored.maskedValue })}
+            </p>
+          )}
+          {!stored && kind?.isKeyValueOptional && (
             <p className="text-muted-foreground text-xs">
               {t("admin:providers.key.valueOptional")}
             </p>
