@@ -72,6 +72,7 @@ describe.skipIf(!adminUrl || !binary)(
     let managementKeys: typeof import("../management-keys");
     let v1: (typeof import("../../v1/router"))["v1Router"];
     let ledger: typeof import("../../credits/ledger");
+    let policy: typeof import("../../data-policy/policy");
 
     const chat = (key: string) =>
       fetch(`${gatewayUrl}/v1/chat/completions`, {
@@ -260,6 +261,7 @@ describe.skipIf(!adminUrl || !binary)(
       managementKeys = await import("../management-keys");
       ({ v1Router: v1 } = await import("../../v1/router"));
       ledger = await import("../../credits/ledger");
+      policy = await import("../../data-policy/policy");
 
       // an organization on Standard (management keys are in it), an owner, an admin and a member
       await sql`insert into organization (id, name, slug, created_at) values (${ORG}, 'MK', 'mk', now())`;
@@ -485,6 +487,115 @@ describe.skipIf(!adminUrl || !binary)(
         }),
         404,
       );
+    });
+
+    it("refuses a disabled or expired management key, and works again once enabled", async () => {
+      const value = await makeManagementKey();
+      const [row] = await sql<{ id: string }[]>`
+        select id from management_key order by created_at desc limit 1`;
+      const id = row?.id ?? "";
+      await managementKeys.setManagementKeyDisabled(ORG, "u_owner", id, true);
+      expect((await errorOf(await api(value, ""), 401)).metadata?.reason).toBe(
+        "key_disabled",
+      );
+      await managementKeys.setManagementKeyDisabled(ORG, "u_owner", id, false);
+      expect((await api(value, "")).status).toBe(200);
+      await sql`update management_key set expires_at = now() - interval '1 second' where id = ${id}`;
+      expect((await errorOf(await api(value, ""), 401)).metadata?.reason).toBe(
+        "key_expired",
+      );
+      // a member may not stop one
+      await expect(
+        managementKeys.setManagementKeyDisabled(ORG, "u_member", id, true),
+      ).rejects.toMatchObject({ status: 403 });
+    });
+
+    it("a key it makes for a member is held by that member's budget, through the gateway (C2)", async () => {
+      const mk = await makeManagementKey();
+      const { key } = await created(
+        await api(mk, "", {
+          method: "POST",
+          body: { name: "budgeted", creator_user_id: "u_member" },
+        }),
+      );
+      await sql`insert into member_budget (organization_id, user_id, "window", limit_micro_sar)
+                values (${ORG}, 'u_member', 'daily', 1)`;
+      const response = await chat(key);
+      const text = await response.text();
+      expect({ status: response.status, body: text }).toMatchObject({
+        status: 402,
+      });
+      expect(text).toContain("member_budget");
+      await sql`delete from member_budget where organization_id = ${ORG} and user_id = 'u_member'`;
+      expect((await chat(key)).status).toBe(200);
+      await settled();
+    });
+
+    it("a key it makes takes the organization's data policy from its first request (ADR 0015)", async () => {
+      const mk = await makeManagementKey();
+      // in the Kingdom only: the one provider key here declares no terms, so nothing may serve
+      await policy.setDataPolicy({
+        organizationId: ORG,
+        userId: "u_owner",
+        requireZeroRetention: true,
+        forbidTraining: true,
+        allowedRegions: ["sa"],
+        allowedProviders: null,
+      });
+      const { key } = await created(
+        await api(mk, "", { method: "POST", body: { name: "under policy" } }),
+      );
+      expect((await chat(key)).status).not.toBe(200);
+      await policy.setDataPolicy({
+        organizationId: ORG,
+        userId: "u_owner",
+        requireZeroRetention: false,
+        forbidTraining: false,
+        allowedRegions: null,
+        allowedProviders: null,
+      });
+      expect((await chat(key)).status).toBe(200);
+      await settled();
+    });
+
+    it("keeps a workspace-scoped key to its workspace when changing keys, and a member's key where its member belongs", async () => {
+      const orgWide = await makeManagementKey();
+      const scoped = await makeManagementKey("read_write", "ws_b");
+      const outside = await created(
+        await api(orgWide, "", {
+          method: "POST",
+          body: { name: "default only" },
+        }),
+      );
+      await errorOf(
+        await api(scoped, `/${outside.data.hash}`, {
+          method: "PATCH",
+          body: { name: "taken" },
+        }),
+        404,
+      );
+      // u_member belongs to Default only: their key cannot move to B (OpenRouter's 409)
+      const theirs = await created(
+        await api(orgWide, "", {
+          method: "POST",
+          body: { name: "member's", creator_user_id: "u_member" },
+        }),
+      );
+      await errorOf(
+        await api(orgWide, `/${theirs.data.hash}`, {
+          method: "PATCH",
+          body: { workspace_id: "ws_b" },
+        }),
+        409,
+      );
+      // the organization's own key moves
+      const moved = await api(orgWide, `/${outside.data.hash}`, {
+        method: "PATCH",
+        body: { workspace_id: "ws_b" },
+      });
+      expect(
+        ((await moved.json()) as { data: ApiKeyBody }).data.workspace_id,
+      ).toBe("ws_b");
     });
 
     it("stops working when its maker is no longer an owner or admin, or the plan no longer has it", async () => {
