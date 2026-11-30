@@ -178,9 +178,9 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       topupFeeBps: 800,
       topupFeeMinMicroSar: 3_000_000,
       maxWorkspaces: 1000,
-      // migration 0069's starting rate limits
-      requestsPerSecond: 30,
-      requestsPerMinute: 1000,
+      // the starting rate limits (migrations 0069 and 0070)
+      requestsPerSecond: 50,
+      requestsPerMinute: 3000,
       tokensPerMinute: 4_000_000,
     });
     expect(edited.after).toMatchObject({
@@ -249,8 +249,8 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       topupFeeBps: 800,
       topupFeeMinMicroSar: 3_000_000,
       maxWorkspaces: 1000,
-      requestsPerSecond: 30,
-      requestsPerMinute: 1000,
+      requestsPerSecond: 50,
+      requestsPerMinute: 3000,
       tokensPerMinute: 4_000_000,
       staffId: "staff_1",
     });
