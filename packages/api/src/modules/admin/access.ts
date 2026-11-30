@@ -56,6 +56,21 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     audit: { action: "organization.rate-limit", target: "organization" },
   },
   {
+    method: "PUT",
+    path: new RegExp(`^/organizations/${ID}/workspace-limit$`),
+    needs: { organizations: ["update"] },
+    audit: { action: "organization.workspace-limit", target: "organization" },
+  },
+  {
+    method: "DELETE",
+    path: new RegExp(`^/organizations/${ID}/workspace-limit$`),
+    needs: { organizations: ["update"] },
+    audit: {
+      action: "organization.workspace-limit-remove",
+      target: "organization",
+    },
+  },
+  {
     method: "DELETE",
     path: new RegExp(`^/organizations/${ID}/rate-limit$`),
     needs: { organizations: ["update"] },

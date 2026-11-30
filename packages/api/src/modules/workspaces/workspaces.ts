@@ -10,8 +10,6 @@ import {
   sql,
 } from "@workspace/db";
 import {
-  accountPlan,
-  plan,
   apiKey,
   member,
   user,
@@ -28,6 +26,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { ensureGatewayCustomer } from "../keys/customer";
 import { requireFeature } from "../plans/plans";
+import { workspaceLimitInForce } from "./limit";
 
 import type {
   WorkspaceBudgetWindow,
@@ -304,25 +303,22 @@ export const createWorkspace = async ({
   await requireFeature(organizationId, "workspaces");
   try {
     return await db.transaction(async (tx) => {
-      // the plan's workspace limit (PLANS-04), Default included: counted under a lock per
-      // organization, so two creations at once cannot both pass it
+      // the workspace limit (PLANS-04), Default included: the organization's own when staff set
+      // one, else its plan's; counted under a lock per organization, so two creations at once
+      // cannot both pass it
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`workspaces:${organizationId}`}, 0))`,
       );
-      const [limit] = await tx
-        .select({ maxWorkspaces: plan.maxWorkspaces })
-        .from(accountPlan)
-        .innerJoin(plan, eq(plan.id, accountPlan.planId))
-        .where(eq(accountPlan.organizationId, organizationId));
-      if (limit?.maxWorkspaces != null) {
+      const maxWorkspaces = await workspaceLimitInForce(tx, organizationId);
+      if (maxWorkspaces !== null) {
         const existing = await tx.$count(
           workspace,
           eq(workspace.organizationId, organizationId),
         );
-        if (existing >= limit.maxWorkspaces) {
+        if (existing >= maxWorkspaces) {
           throw new HttpException(HttpStatusCode.FORBIDDEN, {
             code: "organization:workspaces.error.limitReached",
-            message: `Your plan allows ${limit.maxWorkspaces} workspaces.`,
+            message: `This account may have ${maxWorkspaces} workspaces.`,
           });
         }
       }

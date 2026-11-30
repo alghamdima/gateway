@@ -18,6 +18,7 @@ import { MembersDataTable } from "~/modules/admin/organizations/organization/mem
 import { OrganizationPlan } from "~/modules/admin/organizations/organization/plan";
 import { OrganizationRateLimit } from "~/modules/admin/organizations/organization/rate-limit";
 import { OrganizationTopupFee } from "~/modules/admin/organizations/organization/topup-fee";
+import { OrganizationWorkspaceLimit } from "~/modules/admin/organizations/organization/workspace-limit";
 
 export const generateMetadata = async ({
   params,
@@ -80,6 +81,10 @@ export default async function OrganizationPage({
     {
       label: t("rateLimit"),
       component: <OrganizationRateLimit organizationId={id} />,
+    },
+    {
+      label: t("workspaceLimit"),
+      component: <OrganizationWorkspaceLimit organizationId={id} />,
     },
     {
       label: t("dataPolicy"),

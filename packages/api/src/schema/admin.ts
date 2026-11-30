@@ -10,6 +10,7 @@ import {
   CATALOG_INPUT_MODALITIES,
   CATALOG_OUTPUT_MODALITIES,
   MAX_CREDIT_EXPIRY_DAYS,
+  MAX_PLAN_WORKSPACES,
   MAX_REQUESTS_PER_MINUTE,
   MAX_REQUESTS_PER_SECOND,
   MAX_TOKENS_PER_MINUTE,
@@ -267,6 +268,11 @@ export const rateLimitsSchema = z.object({
 
 /** An organization's own limits, which replace its plan's. */
 export const setOrganizationRateLimitSchema = rateLimitsSchema;
+
+/** An organization's own workspace limit, which replaces its plan's; null is no limit. */
+export const setOrganizationWorkspaceLimitSchema = z.object({
+  maxWorkspaces: z.number().int().min(1).max(MAX_PLAN_WORKSPACES).nullable(),
+});
 
 export const adjustOrganizationCreditsSchema = z.object({
   /** Signed micro-SAR (1 SAR = 1,000,000): positive adds credit, negative removes it. */

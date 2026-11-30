@@ -111,6 +111,20 @@
         "nothingSet": "Set a fee or a minimum, or use Back to default.",
         "description": "Higher or lower than the default, for this organization only. An empty field uses the default's value. From the day after the last valid day the default applies again by itself. Every change is kept with its value before and after."
       },
+      "workspaceLimit": {
+        "label": "Workspaces it may have",
+        "none": "No limit",
+        "own": "Its own limit",
+        "fromPlan": "From its plan, {{plan}}",
+        "planHas": "Its plan, {{plan}}, allows {{limit}}.",
+        "description": "Default included. A lower limit keeps the workspaces it already has and stops new ones.",
+        "setOwn": "Set its own limit",
+        "usePlan": "Use the plan's limit",
+        "ownHelp": "Replaces the plan's limit for this organization only. Empty is no limit.",
+        "invalid": "Enter a whole number from 1 to 100,000, or leave it empty for no limit.",
+        "saved": "Workspace limit saved.",
+        "removed": "The organization is back on its plan's workspace limit."
+      },
       "rateLimit": {
         "requestsPerSecond": "Requests per second",
         "requestsPerMinute": "Requests per minute",

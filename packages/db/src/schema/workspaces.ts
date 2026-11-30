@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -16,6 +17,7 @@ import {
 import { generateId } from "@workspace/shared/utils";
 
 import { organization, user } from "./auth";
+import { MAX_PLAN_WORKSPACES } from "./plans";
 
 /**
  * Workspaces (docs/platform/plans/workspaces.md, SPEC B2, ORG-14): groups of
@@ -102,6 +104,29 @@ export const workspaceMember = pgTable(
 );
 
 /** A budget's window: the key limit's UTC calendar windows (migration 0040), or the whole life of the workspace. */
+/**
+ * An organization's own workspace limit, set by staff on its admin page: it
+ * replaces its plan's (PLANS-04), Default included. Null is no limit. No row:
+ * the plan's limit. Each change is in the audit log.
+ */
+export const organizationWorkspaceLimit = pgTable(
+  "organization_workspace_limit",
+  {
+    organizationId: text()
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    maxWorkspaces: integer(),
+    updatedBy: text().notNull(),
+    updatedAt: at().notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "organization_workspace_limit_range",
+      sql`${t.maxWorkspaces} is null or ${t.maxWorkspaces} between 1 and ${sql.raw(String(MAX_PLAN_WORKSPACES))}`,
+    ),
+  ],
+);
+
 export const WORKSPACE_BUDGET_WINDOWS = [
   "daily",
   "weekly",

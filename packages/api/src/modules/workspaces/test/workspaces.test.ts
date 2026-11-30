@@ -434,4 +434,100 @@ describe.skipIf(!adminUrl)("workspaces (SPEC B2)", () => {
       }),
     ).rejects.toMatchObject({ status: 403 });
   });
+
+  it("an organization's own limit replaces its plan's: raised, lowered, lifted, and given back", async () => {
+    const limit = await import("../limit");
+    const org = await createOrganization();
+    // Standard allows 5; staff raise this one to 7
+    await limit.setOrganizationWorkspaceLimit({
+      organizationId: org.id,
+      maxWorkspaces: 7,
+      staffId: "staff",
+    });
+    for (const slug of ["a", "b", "c", "d", "e", "f"]) {
+      await workspaces.createWorkspace({
+        organizationId: org.id,
+        viewer: org.owner,
+        ...fields(slug),
+      });
+    }
+    await expect(
+      workspaces.createWorkspace({
+        organizationId: org.id,
+        viewer: org.owner,
+        ...fields("g"),
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "organization:workspaces.error.limitReached",
+    });
+    expect(await limit.getWorkspaceLimit(org.id)).toMatchObject({
+      own: { maxWorkspaces: 7, updatedBy: "staff" },
+      plan: { id: "standard", maxWorkspaces: 5 },
+      maxWorkspaces: 7,
+    });
+
+    // its own limit with nothing set is no limit at all
+    expect(
+      await limit.setOrganizationWorkspaceLimit({
+        organizationId: org.id,
+        maxWorkspaces: null,
+        staffId: "staff",
+      }),
+    ).toEqual({ before: { maxWorkspaces: 7 }, after: { maxWorkspaces: null } });
+    await workspaces.createWorkspace({
+      organizationId: org.id,
+      viewer: org.owner,
+      ...fields("g"),
+    });
+
+    // given back to its plan: the 8 it has stay, and no more are made
+    expect(await limit.removeOrganizationWorkspaceLimit(org.id)).toEqual({
+      before: { maxWorkspaces: null },
+      after: null,
+    });
+    expect((await limit.getWorkspaceLimit(org.id)).maxWorkspaces).toBe(5);
+    expect(await workspaces.listWorkspaces(org.id, org.owner)).toHaveLength(8);
+    await expect(
+      workspaces.createWorkspace({
+        organizationId: org.id,
+        viewer: org.owner,
+        ...fields("h"),
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    await expect(
+      limit.setOrganizationWorkspaceLimit({
+        organizationId: "org_missing",
+        maxWorkspaces: 3,
+        staffId: "staff",
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      sql`insert into organization_workspace_limit (organization_id, max_workspaces, updated_by) values (${org.id}, 0, 's')`,
+    ).rejects.toMatchObject({
+      constraint_name: "organization_workspace_limit_range",
+    });
+  });
+
+  it("only staff who may update organizations change a workspace limit, and each change is audited", async () => {
+    const { canAccessAdminRoute, findAccessRule } =
+      await import("../../admin/access");
+    const path = "/organizations/o1/workspace-limit";
+    expect(findAccessRule("PUT", path)?.audit).toEqual({
+      action: "organization.workspace-limit",
+      target: "organization",
+    });
+    expect(findAccessRule("DELETE", path)?.audit).toEqual({
+      action: "organization.workspace-limit-remove",
+      target: "organization",
+    });
+    for (const method of ["PUT", "DELETE"]) {
+      expect(canAccessAdminRoute({ role: "admin" }, method, path)).toBe(true);
+      expect(canAccessAdminRoute({ role: "support" }, method, path)).toBe(
+        false,
+      );
+    }
+    expect(canAccessAdminRoute({ role: "support" }, "GET", path)).toBe(true);
+  });
 });

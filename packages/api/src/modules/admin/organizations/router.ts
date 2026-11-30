@@ -9,6 +9,7 @@ import {
   getMembersInputSchema,
   getOrganizationsInputSchema,
   setOrganizationRateLimitSchema,
+  setOrganizationWorkspaceLimitSchema,
   setOrganizationTopupFeeSchema,
 } from "../../../schema";
 import { adjustCredits } from "../../credits/adjust";
@@ -22,6 +23,11 @@ import {
   getOrganizationTopupFeeChanges,
   setOrganizationTopupFee,
 } from "../../pricing/organization-fee";
+import {
+  getWorkspaceLimit,
+  removeOrganizationWorkspaceLimit,
+  setOrganizationWorkspaceLimit,
+} from "../../workspaces/limit";
 import {
   deleteOrganization,
   deleteOrganizationInvitation,
@@ -81,6 +87,30 @@ export const organizationsRouter = new Hono<{
       return c.json(await getOrganizationRateLimit(c.req.param("id")));
     },
   )
+  // how many workspaces it may have: its plan's, or its own (PLANS-04)
+  .get("/:id/workspace-limit", async (c) =>
+    c.json(await getWorkspaceLimit(c.req.param("id"))),
+  )
+  .put(
+    "/:id/workspace-limit",
+    validate("json", setOrganizationWorkspaceLimitSchema),
+    async (c) => {
+      const change = await setOrganizationWorkspaceLimit({
+        organizationId: c.req.param("id"),
+        staffId: c.var.user.id,
+        ...c.req.valid("json"),
+      });
+      c.set("auditChange", change);
+      return c.json(await getWorkspaceLimit(c.req.param("id")));
+    },
+  )
+  .delete("/:id/workspace-limit", async (c) => {
+    c.set(
+      "auditChange",
+      await removeOrganizationWorkspaceLimit(c.req.param("id")),
+    );
+    return c.json(await getWorkspaceLimit(c.req.param("id")));
+  })
   // back to the plan's limits
   .delete("/:id/rate-limit", async (c) => {
     c.set("auditChange", await removeOrganizationRateLimit(c.req.param("id")));
