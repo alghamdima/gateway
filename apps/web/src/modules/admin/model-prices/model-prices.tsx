@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { handle } from "@workspace/api/utils";
@@ -84,7 +85,9 @@ export const ModelPrices = () => {
   const queryClient = useQueryClient();
   const canEdit = useStaffPermission({ pricing: ["update"] });
   const [search, setSearch] = useState("");
-  const [provider, setProvider] = useState("");
+  // a provider's page opens this list already narrowed to it
+  const searchParams = useSearchParams();
+  const [provider, setProvider] = useState(searchParams.get("provider") ?? "");
   const [scope, setScope] = useState<Scope>("all");
   const [history, setHistory] = useState<{
     provider: string;

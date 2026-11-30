@@ -54,6 +54,7 @@ The mobile app and the browser extension of the template were removed on 2026-11
 
 - Credits ledger with reserve and settle, key spending limits, low-balance handling, reconciliation against the gateway's log.
 - Keys, credits, activity and data-policy pages for the customer; public model catalog at `/models`.
+- Provider integration (ADR 0021, `plans/provider-integration.md`): the gateway says what each of its 38 providers needs from a key (`GET /api/provider-kinds`) and the admin draws the form from it; a provider of our own (OpenAI-compatible and the other base types) gets its models defined so they can be charged; each provider has one page with its readiness. `packages/api/src/modules/providers` owns it.
 - Data policy (ADR 0015): provider terms per gateway key, a policy per organization pushed to the gateway as key allowlists, evidence per request as of the time it was made.
 - Admin: users, organizations (credits, rate limit, data policy), pricing (the top-up fee, the top-up limits and quick picks, ADMIN-05, and the USD→SAR rate with the bank's spread, ADMIN-06, all in SAR), providers and their keys, the request log, the audit log, reconciliation. Staff roles admin, finance and support, all with two-factor sign-in.
 - Brand: the control plane says Lemru everywhere; CI fails if the template's name comes back outside an allowlist.

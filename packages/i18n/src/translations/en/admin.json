@@ -356,8 +356,8 @@
       "gone": "This key is no longer in the gateway. Its terms can only be removed."
     },
     "accounts": {
-      "title": "Providers and keys",
-      "description": "The providers the gateway can call and the keys it calls them with. A secret is typed once and never shown again.",
+      "title": "Providers",
+      "description": "The providers the gateway can call. Open one for its keys, models, data terms and profile.",
       "empty": "No provider yet.",
       "noKeys": "No key yet: requests to this provider will fail until it has one.",
       "custom": "speaks {{base}}",
@@ -383,7 +383,9 @@
       },
       "syncPrices": "Sync prices now",
       "pricesSynced": "Prices synced.",
-      "syncPricesHint": "The gateway reads provider prices on a schedule. Use this after a provider changes its prices and you do not want to wait."
+      "syncPricesHint": "The gateway reads provider prices on a schedule. Use this after a provider changes its prices and you do not want to wait.",
+      "keyCount_one": "{{count}} key",
+      "keyCount_other": "{{count}} keys"
     },
     "profile": {
       "title": "How providers appear in the catalog",
@@ -489,6 +491,75 @@
       "unlisted": "A model the provider does not list",
       "unlistedHint": "Its name exactly as the provider expects it.",
       "noneListed": "This provider lists no models. Define the ones it serves by name."
+    },
+    "page": {
+      "back": "All providers",
+      "keys": "Keys and models",
+      "profile": "Catalog profile",
+      "gone": "The gateway has no provider with this name.",
+      "keysDescription": "The keys the gateway calls this provider with, and its models. A secret is typed once and never shown again."
+    },
+    "readiness": {
+      "title": "Before its models can be served",
+      "description": "The steps in the order they are done. A provider serves when the first five are done.",
+      "ready": "Ready",
+      "next": "Next: {{step}}",
+      "done": "Done",
+      "todo": "To do",
+      "step": {
+        "key": {
+          "short": "a working key",
+          "title": "A key the provider accepts",
+          "detail": "{{count}} of {{total}} keys working. The gateway tries a key when it is saved."
+        },
+        "terms": {
+          "short": "data terms",
+          "title": "Data terms on every key",
+          "detail": "{{count}} of {{total}} keys have terms. A key without them counts as the worst case in every data policy."
+        },
+        "models": {
+          "short": "define models",
+          "title": "Every model known to the gateway",
+          "detail_one": "{{count}} model is not defined: requests to it are refused. Define it under Models.",
+          "detail_other": "{{count}} models are not defined: requests to them are refused. Define them under Models.",
+          "detail_zero": "No model is missing a definition."
+        },
+        "prices": {
+          "short": "prices",
+          "title": "A price for what it sells",
+          "detail_one": "{{count}} model has a price. A published model without one is refused.",
+          "detail_other": "{{count}} models have a price. A published model without one is refused.",
+          "action": "Open prices"
+        },
+        "published": {
+          "short": "publish a model",
+          "title": "A published model",
+          "detail_one": "{{count}} published model is served by this provider.",
+          "detail_other": "{{count}} published models are served by this provider.",
+          "action": "Open catalog"
+        },
+        "profile": {
+          "short": "a logo",
+          "title": "A logo in the catalog",
+          "detail": "Shown on the public providers page. Its initial is shown until it has one."
+        }
+      }
+    },
+    "delete": {
+      "title": "Delete {{provider}}",
+      "description": "This cannot be undone. A new provider with the same name starts with nothing.",
+      "keys_one": "Its {{count}} key and that key's data terms are deleted.",
+      "keys_other": "Its {{count}} keys and their data terms are deleted.",
+      "definitions": "The definitions of its models are deleted.",
+      "published_one": "{{count}} published model loses this provider. If it has no other, requests to it are refused.",
+      "published_other": "{{count}} published models lose this provider. Those with no other are refused.",
+      "kept": "Its prices, its profile and its past requests are kept as history.",
+      "type": "Type {{provider}} to confirm",
+      "confirm": "Delete provider"
+    },
+    "terms": {
+      "title": "Data terms of provider keys",
+      "description": "Every provider key in the gateway, with what we know about where it processes data, how long it keeps it and whether it trains on it. A data policy relies only on what is recorded here: anything unknown counts as kept and trained on."
     }
   },
   "reconciliation": {

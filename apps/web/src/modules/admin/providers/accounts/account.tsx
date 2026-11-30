@@ -9,12 +9,14 @@ import { Button } from "@workspace/ui-web/button";
 import { admin } from "~/modules/admin/lib/api";
 import { ProviderLogo } from "~/modules/common/provider-logo";
 
+import { DeleteProviderDialog } from "./delete-provider-dialog";
 import { KeyDialog } from "./key-dialog";
 import { KeyRow } from "./key-row";
 import { ModelsDialog } from "./models-dialog";
-import { ConfirmButton, onError, ROW_BUTTON, useChanged } from "./shared";
+import { onError, ROW_BUTTON, useChanged } from "./shared";
 
 import type { ProviderAccount, ProviderKind } from "./types";
+import type { ProviderReadiness } from "~/modules/admin/providers/readiness";
 
 /** One provider the gateway holds, with its keys. */
 export const Account = ({
@@ -22,12 +24,15 @@ export const Account = ({
   kind,
   logoUrl,
   modelModes,
+  readiness,
   canEdit,
 }: {
   account: ProviderAccount;
   kind: ProviderKind | undefined;
   /** The modes the gateway prices a model under, for a model's definition. */
   modelModes: readonly string[];
+  /** What the provider still needs, for what its deletion would take down. */
+  readiness: ProviderReadiness | undefined;
   /** From the provider's catalog profile; without one its initial is shown. */
   logoUrl: string | null;
   canEdit: boolean;
@@ -41,12 +46,6 @@ export const Account = ({
     onSuccess: () => changed(t("admin:providers.accounts.refreshed")),
     onError,
   });
-  const remove = useMutation({
-    ...admin.mutations.providers.deleteAccount,
-    onSuccess: () => changed(t("admin:providers.accounts.deleted")),
-    onError,
-  });
-
   return (
     <section
       className="flex flex-col gap-3 rounded-lg border p-4"
@@ -93,10 +92,12 @@ export const Account = ({
               >
                 {t("admin:providers.accounts.refresh")}
               </Button>
-              <ConfirmButton
-                label={t("admin:providers.accounts.delete")}
-                isPending={remove.isPending}
-                onConfirm={() => remove.mutate({ provider })}
+              <DeleteProviderDialog
+                account={account}
+                published={
+                  readiness?.steps.find((step) => step.id === "published")
+                    ?.count ?? 0
+                }
               />
             </>
           )}

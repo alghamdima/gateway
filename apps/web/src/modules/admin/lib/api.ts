@@ -316,6 +316,12 @@ const queries = {
             param: { provider },
           }),
       }),
+    /** What each provider still needs before its models can be served (ADR 0021). */
+    getReadiness: () =>
+      queryOptions({
+        queryKey: [KEY, "providers", "readiness"],
+        queryFn: () => handle(api.admin.providers.readiness.$get)(),
+      }),
     /** What each provider the gateway supports needs from a key (ADR 0021). */
     getKinds: () =>
       queryOptions({

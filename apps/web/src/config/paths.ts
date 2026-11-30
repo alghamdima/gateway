@@ -69,6 +69,9 @@ const pathsConfig = {
     },
     providers: {
       index: `${ADMIN_PREFIX}/providers`,
+      /** A provider's name is lowercase letters, digits, - and _. */
+      provider: (name: string) =>
+        `${ADMIN_PREFIX}/providers/${encodeURIComponent(name)}`,
     },
     audit: {
       index: `${ADMIN_PREFIX}/audit`,

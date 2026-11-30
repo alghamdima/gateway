@@ -149,12 +149,14 @@ const countryName = (code: string) => {
   }
 };
 
-const ProfileEditor = ({
+/** One provider's profile and logo, with its history. */
+export const ProfileEditor = ({
   provider,
   onDone,
 }: {
   readonly provider: string;
-  readonly onDone: () => void;
+  /** Called after a save or a cancel, where the editor can be closed. */
+  readonly onDone?: () => void;
 }) => {
   const { t } = useTranslation(["common", "admin"]);
   const queryClient = useQueryClient();
@@ -174,16 +176,15 @@ const ProfileEditor = ({
       : null);
 
   const refresh = async (title: string) => {
-    await queryClient.invalidateQueries({
-      queryKey: ["admin", "providers", "profiles"],
-    });
+    // the profile also feeds the provider's readiness
+    await queryClient.invalidateQueries({ queryKey: ["admin", "providers"] });
     toast.add({ title, type: "success" });
   };
   const save = useMutation({
     ...admin.mutations.providers.saveProfile,
     onSuccess: async () => {
       await refresh(t("admin:providers.profile.saved"));
-      onDone();
+      onDone?.();
     },
   });
   const setLogo = useMutation({
@@ -244,18 +245,20 @@ const ProfileEditor = ({
       <h3 className="font-medium">
         {t("admin:providers.profile.editing", { provider })}
       </h3>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <ProviderLogo
           url={profile.data?.logoUrl ?? null}
           size={48}
           name={provider}
         />
-        <label className="text-sm">
+        {/* a file input is as wide as its own text: it must be told it may shrink */}
+        <label className="min-w-0 flex-1 text-sm">
           <span className="sr-only">
             {t("admin:providers.profile.fields.logo")}
           </span>
           <input
             type="file"
+            className="min-h-10 w-full max-w-full min-w-0"
             accept="image/png,image/webp,image/svg+xml"
             disabled={setLogo.isPending}
             onChange={(event) => onFile(event.target.files?.[0])}
@@ -326,9 +329,11 @@ const ProfileEditor = ({
         >
           {t("common:save")}
         </Button>
-        <Button variant="ghost" onClick={onDone}>
-          {t("common:cancel")}
-        </Button>
+        {onDone && (
+          <Button variant="ghost" onClick={onDone}>
+            {t("common:cancel")}
+          </Button>
+        )}
       </div>
       {profile.data && profile.data.changes.length > 0 && (
         <details className="text-sm">

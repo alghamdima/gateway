@@ -16,21 +16,21 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 
-import { Account } from "./account";
 import { ProviderPicker } from "./provider-picker";
+import { ProviderRow } from "./provider-row";
 import { onError, useChanged } from "./shared";
-import { kindOfAccount } from "./types";
 
 /**
- * The providers and their keys, which live in the gateway. Staff with the
- * update permission add and remove them here. What a provider's key needs is
- * the gateway's to say (ADR 0021): this card asks it and draws the form.
+ * The providers the gateway holds, each with what it still needs before its
+ * models can be served. Staff add one here from the gateway's own list; a
+ * provider's keys, models, terms and profile are on its page (ADR 0021).
  */
 export const ProviderAccounts = () => {
   const { t } = useTranslation(["common", "admin"]);
   const accounts = useQuery(admin.queries.providers.getAccounts());
   const kinds = useQuery(admin.queries.providers.getKinds());
   const profiles = useQuery(admin.queries.providers.getProfiles());
+  const readiness = useQuery(admin.queries.providers.getReadiness());
   const canEdit = useStaffPermission({ providers: ["update"] });
   const logos = new Map(
     (profiles.data ?? []).map((profile) => [profile.id, profile.logoUrl]),
@@ -65,16 +65,18 @@ export const ProviderAccounts = () => {
             {t("admin:providers.accounts.empty")}
           </p>
         )}
-        {accounts.data?.map((account) => (
-          <Account
-            key={account.name}
-            account={account}
-            kind={kindOfAccount(kinds.data, account)}
-            logoUrl={logos.get(account.name) ?? null}
-            modelModes={kinds.data?.modelModes ?? []}
-            canEdit={canEdit}
-          />
-        ))}
+        <ul className="flex flex-col gap-2">
+          {accounts.data?.map((account) => (
+            <ProviderRow
+              key={account.name}
+              account={account}
+              logoUrl={logos.get(account.name) ?? null}
+              readiness={readiness.data?.find(
+                (item) => item.provider === account.name,
+              )}
+            />
+          ))}
+        </ul>
         {canEdit && <PriceSync />}
       </CardContent>
     </Card>
