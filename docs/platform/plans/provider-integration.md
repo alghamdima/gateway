@@ -18,8 +18,8 @@ Each step ends green (lint, types, the API suite with the binary, the Go baselin
 
 ### 1. The engine says what a provider needs
 
-- Embed `config.schema.json`; `GET /api/providers/kinds`; the schema-and-structs test; remove `api_version` from the Azure key schema; refuse a custom name that normalises to another provider; names at most 50 characters. `MODIFICATIONS.md`, the Go baseline.
-- _Proven by_: Go tests (every built-in provider has a kind; every `SecretVar` field is marked secret; the drift test), and a call on staging.
+- Embed `config.schema.json`; `GET /api/provider-kinds` (the key schema per provider with references resolved, the secret fields found from the engine's own masking, the base types and request types of a custom provider); the schema-and-structs test; remove `api_version` from the Azure key schema; refuse a custom name that normalises to another provider; names at most 50 characters. `MODIFICATIONS.md`, the Go baseline.
+- _Proven by_: Go tests (every built-in provider has a kind; `client_secret` is secret and `region` is not; no schema keyword the form cannot draw; the drift test); with the rebuilt binary, an Ollama key created, read back, and updated with its masked value sent back unchanged; a call on staging.
 
 ### 2. Add any built-in provider, with the right key form
 
