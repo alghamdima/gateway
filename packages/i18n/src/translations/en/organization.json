@@ -110,7 +110,7 @@
         "90": "Last 90 days",
         "all": "All time"
       },
-      "unattributed": "{{amount}} was spent through keys deleted before each charge recorded its member, so it is in your activity but not under any member."
+      "unattributed": "{{amount}} was spent through keys that belong to no member: keys made with a management key for the organization, and keys deleted before each charge recorded its member. It is in your activity but not under any member."
     },
     "profile": {
       "title": "Member",
@@ -261,6 +261,46 @@
       "invalidResource": "The resource is invalid.",
       "cannotDeletePreDefinedRole": "You cannot delete a pre-defined role.",
       "roleNameAlreadyTaken": "The role name is already taken."
+    }
+  },
+  "managementKeys": {
+    "title": "Management keys",
+    "description": "Management keys make, list, change and delete this organization's API keys through the API (/api/v1/keys). They cannot call a model. Only owners and admins make them, and one stops working if the person who made it is no longer an owner or admin.",
+    "create": {
+      "cta": "New management key",
+      "title": "Create a management key",
+      "description": "Its access, scope and expiration are set now and cannot be changed later.",
+      "submit": "Create"
+    },
+    "form": {
+      "nameRequired": "Enter a name of up to 100 characters.",
+      "access": "Access",
+      "accessHint": {
+        "read_write": "Lists, makes, changes and deletes API keys.",
+        "read_only": "Only lists and reads API keys."
+      },
+      "scope": "Scope"
+    },
+    "access": {
+      "read_write": "Read and write",
+      "read_only": "Read only"
+    },
+    "scope": {
+      "organization": "Whole organization"
+    },
+    "list": {
+      "empty": "No management keys yet.",
+      "error": "The management keys could not be loaded. Try again.",
+      "details": "{{scope}} · Last used: {{lastUsed}} · Expires: {{expires}}"
+    },
+    "disable": {
+      "success": "Management key disabled."
+    },
+    "enable": {
+      "success": "Management key enabled."
+    },
+    "delete": {
+      "success": "Management key deleted. The API keys it made stay."
     }
   },
   "keys": {
@@ -834,7 +874,8 @@
       "workspaces": "More workspaces",
       "workspaceBudgets": "Workspace budgets",
       "memberBudgets": "Member budgets",
-      "keyLimits": "A spending limit per key"
+      "keyLimits": "A spending limit per key",
+      "managementKeys": "Management keys"
     },
     "locked": {
       "title": "{{feature}} is not included in your {{plan}} plan.",
@@ -858,7 +899,8 @@
         "workspaces": "Your plan does not include workspaces beyond Default. Change your plan on the Credits page (Enterprise through us).",
         "workspaceBudgets": "Your plan does not include workspace budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
         "memberBudgets": "Your plan does not include member budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
-        "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Change your plan on the Credits page (Enterprise through us)."
+        "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Change your plan on the Credits page (Enterprise through us).",
+        "managementKeys": "Your plan does not include management keys. Change your plan on the Credits page."
       },
       "throughUs": "Enterprise is arranged with us. Contact us to move to or from it.",
       "tooSoon": "Your plan was changed recently. You can change it again later.",

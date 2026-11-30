@@ -269,6 +269,7 @@ describe.skipIf(!adminUrl || !binary)("rate limits on the real gateway", () => {
         workspaceBudgets: true,
         memberBudgets: true,
         keyLimits: true,
+        managementKeys: true,
       },
       topupFeeBps: null,
       topupFeeMinMicroSar: null,

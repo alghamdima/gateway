@@ -78,7 +78,13 @@ export const keyPrefix = (value: string) => value.slice(0, 12);
 
 export interface CreateKeyInput {
   organizationId: string;
-  userId: string;
+  /**
+   * The member it belongs to (SPEC B2). null: the organization's own key, made
+   * by a management key naming no member (KEYS-07); then managementKeyId is set.
+   */
+  userId: string | null;
+  /** The management key that made it, when one did. */
+  managementKeyId?: string;
   /**
    * The workspace it goes in (docs/platform/plans/workspaces.md); the caller
    * has checked the user may use it. Omitted: the Default workspace.
@@ -112,6 +118,7 @@ export const createKey = async (
   {
     organizationId,
     userId,
+    managementKeyId,
     workspaceId,
     name,
     limit,
@@ -165,6 +172,7 @@ export const createKey = async (
         id,
         organizationId,
         createdBy: userId,
+        createdByManagementKeyId: managementKeyId ?? null,
         workspaceId: keyWorkspaceId,
         gatewayTeamId: teamId,
         name,
@@ -202,14 +210,20 @@ export const createKey = async (
  */
 /**
  * Whose keys a caller may reach (SPEC B2, ORG-02): every key of the
- * organization for its owner and admins, only the keys they made for a member.
+ * organization for its owner and admins, only the keys they made for a member,
+ * only one workspace's for a management key scoped to it.
  */
 export interface KeyScope {
   createdBy?: string;
+  /** Only this workspace's keys: a workspace-scoped management key (KEYS-07). */
+  workspaceId?: string;
 }
 
 const inScope = (scope: KeyScope) =>
-  scope.createdBy ? eq(apiKey.createdBy, scope.createdBy) : undefined;
+  and(
+    scope.createdBy ? eq(apiKey.createdBy, scope.createdBy) : undefined,
+    scope.workspaceId ? eq(apiKey.workspaceId, scope.workspaceId) : undefined,
+  );
 
 export const listKeys = async (
   organizationId: string,

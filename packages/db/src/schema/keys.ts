@@ -87,8 +87,19 @@ export const apiKey = pgTable(
     organizationId: text()
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    /** The user who created it: who a request made with it is attributed to (SPEC B2). */
-    createdBy: text().notNull(),
+    /**
+     * The member it belongs to: who a request made with it is attributed to
+     * (SPEC B2), whose member budgets it counts against, and whose leaving
+     * stops it. Null for a key a management key made without naming a member
+     * (`creator_user_id`, as OpenRouter): the organization's own key.
+     */
+    createdBy: text(),
+    /**
+     * The management key that made it, when one did (KEYS-07). Kept as an id,
+     * not a reference: a key outlives the management key that made it, and
+     * this still says where it came from.
+     */
+    createdByManagementKeyId: text(),
     /**
      * The workspace it is in (docs/platform/plans/workspaces.md): its budgets
      * apply, and its gateway key is owned by the workspace's team. A workspace
@@ -135,6 +146,11 @@ export const apiKey = pgTable(
     index("api_key_stop_requested_idx")
       .on(t.stopRequestedAt)
       .where(sql`${t.stopRequestedAt} is not null`),
+    // a key is a member's, or was made by a management key for the organization: never neither
+    check(
+      "api_key_origin",
+      sql`${t.createdBy} is not null or ${t.createdByManagementKeyId} is not null`,
+    ),
     check(
       "api_key_limit_positive",
       sql`${t.limitMicroSar} is null or ${t.limitMicroSar} > 0`,
@@ -229,3 +245,44 @@ export const selectApiKeySchema = createSelectSchema(apiKey);
 export type SelectApiKey = z.infer<typeof selectApiKeySchema>;
 export const selectKeySettingsSchema = createSelectSchema(keySettings);
 export type SelectKeySettings = z.infer<typeof selectKeySettingsSchema>;
+
+export const MANAGEMENT_KEY_ACCESS = ["read_write", "read_only"] as const;
+export type ManagementKeyAccess = (typeof MANAGEMENT_KEY_ACCESS)[number];
+export const MAX_MANAGEMENT_KEY_NAME_LENGTH = 100;
+
+/**
+ * Management keys (KEYS-07, ORG-10; docs/platform/plans/management-keys.md):
+ * keys that manage the organization's API keys through /api/v1/keys, as
+ * OpenRouter's, and cannot call a model: the gateway does not know them. Made
+ * by the organization's owner or an admin, for the whole organization or one
+ * workspace; access and expiry are fixed when made. Only a hash of the value
+ * is kept.
+ */
+export const managementKey = pgTable(
+  "management_key",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    organizationId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Null: the whole organization. Else only this workspace's keys. */
+    workspaceId: text().references(() => workspace.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    prefix: text().notNull(),
+    valueHash: text().notNull().unique(),
+    access: text({ enum: MANAGEMENT_KEY_ACCESS }).notNull(),
+    expiresAt: timestamp(),
+    disabledAt: timestamp(),
+    /** Who made it; each use checks they are still an owner or admin of the organization. */
+    createdBy: text().notNull(),
+    lastUsedAt: timestamp(),
+    createdAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [
+    index("management_key_organization_idx").on(t.organizationId),
+    check(
+      "management_key_name",
+      sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_MANAGEMENT_KEY_NAME_LENGTH))}`,
+    ),
+  ],
+);

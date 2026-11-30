@@ -41,6 +41,8 @@ export type PlanId = (typeof PLAN_IDS)[number];
  * - memberBudgets: budgets on a member, across all their keys (ORG-15)
  * - keyLimits: a key's own spending limit (KEYS-06); without it a key gets
  *   the platform's default limit
+ * - managementKeys: keys that manage the account's API keys through
+ *   /api/v1/keys and cannot call models (KEYS-07, ORG-10)
  */
 export const PLAN_FEATURES = [
   "dataPolicy",
@@ -48,6 +50,7 @@ export const PLAN_FEATURES = [
   "workspaceBudgets",
   "memberBudgets",
   "keyLimits",
+  "managementKeys",
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 

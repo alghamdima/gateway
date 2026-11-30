@@ -48,6 +48,16 @@ const menu = ({
         exact: false,
         icon: <Icons.Key />,
       },
+      // owners and admins: keys that manage API keys through the API (KEYS-07); the API checks the same
+      ...(member?.role === "owner" || member?.role === "admin"
+        ? [
+            {
+              title: "managementKeys",
+              href: pathsConfig.dashboard.organization(slug).managementKeys,
+              icon: <Icons.KeyRound />,
+            },
+          ]
+        : []),
       {
         title: "workspaces",
         href: pathsConfig.dashboard.organization(slug).workspaces,

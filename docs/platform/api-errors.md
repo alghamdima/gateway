@@ -78,6 +78,23 @@ A request the product refuses before any provider is called gets an HTTP error s
 
 A refusal names only the caller's own key and organization; it never carries another customer's data or a provider key.
 
+## Management keys (`/api/v1/keys`)
+
+The routes for managing API keys (KEYS-07) take a management key and answer refusals in the same envelope, with `limit_source: "management_key"`:
+
+| Status | `reason`            | When                                                                                       |
+| ------ | ------------------- | ------------------------------------------------------------------------------------------ |
+| 401    | `key_missing`       | No `Authorization: Bearer` header                                                          |
+| 401    | `key_invalid`       | Not a management key: unknown, or an API key                                               |
+| 401    | `key_disabled`      | The management key is disabled                                                             |
+| 401    | `key_expired`       | The management key has expired                                                             |
+| 403    | `creator_not_admin` | The member who made it is no longer an owner or admin of the organization                  |
+| 403    | `not_in_plan`       | The organization's plan no longer has management keys                                      |
+| 403    | `read_only`         | A read-only management key tried anything but reading                                      |
+| 404    | `key_not_found`     | No such API key within the management key's reach (its organization, or its one workspace) |
+
+A body that does not fit is a 400 naming the field; a `creator_user_id` who is not a member, or a key moved to a workspace its member does not belong to, is a 409, as OpenRouter's. A management key sent to `/api/v1/key`, `/api/v1/credits` or an inference route is refused there as an unknown API key.
+
 ## Checking a key before calling
 
 `GET /api/v1/key` with the key itself (`Authorization: Bearer <key>`) returns its `label`, `name`, `limit`, `limit_remaining`, `limit_reset` (`daily`, `weekly`, `monthly` or null), `limit_resets_at`, `usage` (all time, and `usage_daily`, `usage_weekly`, `usage_monthly`), `expires_at` and `currency: "SAR"`. Windows are UTC calendar days, ISO weeks (from Monday) and calendar months. A refused key gets the 401s above.

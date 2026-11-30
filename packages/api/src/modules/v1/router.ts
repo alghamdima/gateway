@@ -16,11 +16,12 @@ import {
   KEY_REMEDY_HINTS,
   readKey,
 } from "./auth";
+import { apiError } from "./errors";
+import { managementKeysApi } from "./keys";
 import { listPublicModels } from "./models";
 import { describeCredits, describeKey } from "./queries";
 
 import type { CallingKey, KeyRefusal } from "./auth";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 /**
  * The OpenRouter-compatible endpoints the control plane answers
@@ -29,38 +30,6 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
  * (SPEC API-08, docs/platform/api-errors.md): { error: { code, message,
  * metadata? } }, with metadata on refusals the caller can act on.
  */
-
-interface RefusalMetadata {
-  limit_source: string;
-  reason: string;
-  remedy_hint: string;
-}
-
-const apiError = (
-  status: ContentfulStatusCode,
-  message: string,
-  metadata?: RefusalMetadata,
-  retryAfterSeconds?: number,
-) =>
-  Response.json(
-    {
-      error: metadata
-        ? {
-            code: status,
-            message,
-            metadata: retryAfterSeconds
-              ? { ...metadata, retry_after_seconds: retryAfterSeconds }
-              : metadata,
-          }
-        : { code: status, message },
-    },
-    {
-      status,
-      headers: retryAfterSeconds
-        ? { "Retry-After": String(retryAfterSeconds) }
-        : undefined,
-    },
-  );
 
 /** Seconds to wait when the gateway is briefly unreachable. */
 const CATALOG_RETRY_AFTER_SECONDS = 5;
@@ -219,6 +188,8 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       },
     });
   })
+  // a management key's routes (KEYS-07): registered before the API keys' own, which never see one
+  .route("/keys", managementKeysApi)
   .use("/key", enforceKey)
   .use("/credits", enforceKey)
   .use("/generation", enforceKey)

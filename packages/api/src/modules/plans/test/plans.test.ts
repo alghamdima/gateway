@@ -43,6 +43,7 @@ const ALL_ON = {
   workspaceBudgets: true,
   memberBudgets: true,
   keyLimits: true,
+  managementKeys: true,
 };
 const ALL_OFF = {
   dataPolicy: false,
@@ -50,6 +51,7 @@ const ALL_OFF = {
   workspaceBudgets: false,
   memberBudgets: false,
   keyLimits: false,
+  managementKeys: false,
 };
 
 /** What requireFeature throws for a feature outside the plan. */

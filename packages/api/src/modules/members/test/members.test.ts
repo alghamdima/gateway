@@ -100,6 +100,12 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
     await key(org.id, org.owner.userId, "vk_o_gone");
     await charge(org.id, "vk_o_gone", 4 * SAR, null);
     await sql`delete from api_key where id = 'vk_o_gone'`;
+    // the organization's own key, made by a management key naming no member (KEYS-07): nobody's too
+    await sql`insert into api_key (id, organization_id, created_by, created_by_management_key_id, name, virtual_key_id,
+                                   prefix, value_hash, workspace_id)
+      values ('vk_org', ${org.id}, null, 'mk_1', 'vk_org', 'vk_org', 'sk-bf-org', 'vk_org',
+              (select id from workspace where organization_id = ${org.id} and is_default))`;
+    await charge(org.id, "vk_org", 2 * SAR, null);
 
     const page = await members.memberFigures({
       organizationId: org.id,
@@ -120,7 +126,7 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
       workspaces: 1,
       spend: 0,
     });
-    expect(page.unattributedSpend).toBe(4 * SAR);
+    expect(page.unattributedSpend).toBe(6 * SAR);
 
     const allTime = await members.memberFigures({
       organizationId: org.id,

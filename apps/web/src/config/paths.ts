@@ -130,6 +130,8 @@ const pathsConfig = {
         `${DASHBOARD_PREFIX}/${slug}/members/${encodeURIComponent(userId)}`,
       keys: `${DASHBOARD_PREFIX}/${slug}/keys`,
       key: (id: string) => `${DASHBOARD_PREFIX}/${slug}/keys/${id}`,
+      /** KEYS-07: owners and admins. */
+      managementKeys: `${DASHBOARD_PREFIX}/${slug}/management-keys`,
       workspaces: `${DASHBOARD_PREFIX}/${slug}/workspaces`,
       workspace: (id: string) => `${DASHBOARD_PREFIX}/${slug}/workspaces/${id}`,
       credits: `${DASHBOARD_PREFIX}/${slug}/credits`,

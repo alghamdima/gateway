@@ -231,3 +231,53 @@ func TestReserve_TheKeyOfAMemberWhoLeftIsRefusedUntilItIsDisabled(t *testing.T) 
 		t.Fatalf("enabled again by an admin: %d", outcome)
 	}
 }
+
+// A key a management key made for the organization, naming no member (KEYS-07), is no one's: it
+// counts against no member's budget, its charges carry no member, and no one leaving stops it. Its
+// workspace's budgets still apply.
+func TestReserve_TheOrganizationsOwnKeyCountsAgainstNoMember(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 100*usd)
+	db.user(t, "u_admin")
+	if _, err := db.admin.Exec(ctx, `INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('m_admin', $1, 'u_admin', 'admin', now())`, org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.admin.Exec(ctx, `
+INSERT INTO api_key (id, organization_id, created_by, created_by_management_key_id, name, virtual_key_id, prefix, value_hash, workspace_id)
+VALUES ('vk_org', $1, NULL, 'mk_1', 'vk_org', 'vk_org', 'sk-test', 'vk_org',
+        (SELECT id FROM workspace WHERE organization_id = $1 AND is_default))`, org); err != nil {
+		t.Fatalf("organization's key: %v", err)
+	}
+	// a member's tight budget does not touch it, and the admin leaving does not stop it
+	db.memberBudget(t, org, "u_admin", "monthly", 1)
+	if _, err := db.admin.Exec(ctx, `DELETE FROM member WHERE user_id = 'u_admin'`); err != nil {
+		t.Fatal(err)
+	}
+	hold, outcome, err := store.Reserve(ctx, org, "vk_org", 3*usd, testFX, time.Minute)
+	if err != nil || outcome != Reserved {
+		t.Fatalf("hold: %d %v", outcome, err)
+	}
+	must[SettleResult](t)(store.Settle(ctx, Settlement{ReservationID: hold, OrganizationID: org, Cost: 2 * usd, FX: testFX, IdempotencyKey: "usage:" + hold}))
+	var onEntry *string
+	if err := db.admin.QueryRow(ctx, `SELECT member_user_id FROM credit_ledger_entry WHERE idempotency_key = $1`, "usage:"+hold).Scan(&onEntry); err != nil || onEntry != nil {
+		t.Fatalf("usage entry member = %v, %v", onEntry, err)
+	}
+	// its workspace's budget still holds it
+	if _, err := db.admin.Exec(ctx, `
+INSERT INTO workspace_budget (workspace_id, "window", limit_micro_sar)
+SELECT id, 'monthly', $2 FROM workspace WHERE organization_id = $1 AND is_default`, org, 3*usd); err != nil {
+		t.Fatal(err)
+	}
+	if _, outcome, _ := store.Reserve(ctx, org, "vk_org", 2*usd, testFX, time.Minute); outcome != WorkspaceBudgetReached {
+		t.Fatalf("over the workspace's room: %d", outcome)
+	}
+	// and a key with neither a member nor a management key behind it cannot exist
+	if _, err := db.admin.Exec(ctx, `
+INSERT INTO api_key (id, organization_id, name, virtual_key_id, prefix, value_hash, workspace_id)
+VALUES ('vk_none', $1, 'vk_none', 'vk_none', 'sk-test', 'vk_none',
+        (SELECT id FROM workspace WHERE organization_id = $1 AND is_default))`, org); err == nil {
+		t.Fatal("a key with no origin was stored")
+	}
+}

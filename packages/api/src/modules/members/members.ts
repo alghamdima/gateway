@@ -93,7 +93,8 @@ const spend = sql<string>`coalesce(-sum(${creditLedgerEntry.amount}), 0)`;
 /**
  * Spend per member since `from` (all time when null), in micro-SAR: charges
  * that record their member, plus older ones through a key that still exists.
- * `unattributed` is what older charges of keys since deleted spent.
+ * `unattributed` is what no member can be named for: older charges of keys
+ * since deleted, and the organization's own keys (KEYS-07).
  */
 const spendByMember = async (organizationId: string, from: Date | null) => {
   const [recorded, throughKeys, [orphaned]] = await Promise.all([
@@ -141,12 +142,16 @@ const spendByMember = async (organizationId: string, from: Date | null) => {
       ),
   ]);
   const byUser = new Map<string, number>();
+  // the organization's own keys (made by a management key naming no member, KEYS-07) are no one's
+  let unattributed = Number(orphaned?.spend ?? 0);
   for (const row of [...recorded, ...throughKeys]) {
     if (row.userId) {
       byUser.set(row.userId, (byUser.get(row.userId) ?? 0) + Number(row.spend));
+    } else {
+      unattributed += Number(row.spend);
     }
   }
-  return { byUser, unattributed: Number(orphaned?.spend ?? 0) };
+  return { byUser, unattributed };
 };
 
 // the period starts at midnight of its first day in the platform's zone (Saudi time to start)
@@ -169,8 +174,8 @@ export interface MemberFigures {
  * The members page's figures: for each member, how many keys and workspaces
  * they have and what they spent over the last `days` days (all time when
  * null). The owner and admins get everyone's; a member gets only their own.
- * `unattributedSpend` is what older charges of keys since deleted spent,
- * which no member can be named for (managers only).
+ * `unattributedSpend` is what no member can be named for: older charges of
+ * keys since deleted, and the organization's own keys (managers only).
  */
 export const memberFigures = async ({
   organizationId,

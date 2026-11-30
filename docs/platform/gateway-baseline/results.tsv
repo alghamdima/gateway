@@ -7628,6 +7628,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewa
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewayRoleReadsOnlyTheBudgetColumnsItNeeds	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewayRoleReadsOnlyTheMemberColumnsItNeeds	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheKeyOfAMemberWhoLeftIsRefusedUntilItIsDisabled	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheOrganizationsOwnKeyCountsAgainstNoMember	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_WorkspaceBudgetCountsEveryKeyOfTheWorkspace	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AFullQueueIsWrittenByTheCallerNotDropped	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AnUnchargedAttemptKeepsWhatTheProviderBilled	skip
