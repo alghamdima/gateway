@@ -7,6 +7,9 @@ import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { toast } from "@workspace/ui-web/toast";
 
+/** A small button in a row is a full tap target on a phone (lemru-design, rule 5). */
+export const ROW_BUTTON = "h-10 sm:h-9";
+
 /** After a change: read the provider lists again and say what happened. */
 export const useChanged = () => {
   const queryClient = useQueryClient();
@@ -37,6 +40,7 @@ export const ConfirmButton = ({
       variant={isArmed ? "destructive" : "ghost"}
       size="sm"
       type="button"
+      className={ROW_BUTTON}
       disabled={isPending}
       onBlur={() => setIsArmed(false)}
       onClick={() => {

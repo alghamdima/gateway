@@ -496,14 +496,45 @@ const providerKeyModelsSchema = z
   .max(500);
 
 /**
- * The gateway reads a value that starts with `env.` or `vault.` as a reference
- * and puts its own environment variable or vault entry in its place
- * (apps/gateway/core/schemas/secretvar.go). A value typed by staff is always
- * the value itself: with a provider address of their choosing, a reference
- * would send one of the gateway's own secrets to that address (ADR 0021).
+ * The gateway reads some values as a reference and puts its own environment
+ * variable or vault entry in their place (apps/gateway/core/schemas/secretvar.go):
+ * text that starts with `env.` or `vault.`, the same inside quotes or
+ * backquotes, and a JSON object written the way the gateway stores a
+ * reference (`value`, or `ref` with `type`, or `env_var` with `from_env`).
+ * A value typed by staff is always the value itself: with a provider address
+ * of their choosing, a reference would send one of the gateway's own secrets
+ * to that address (ADR 0021). A provider's own JSON, such as a Google service
+ * account, has none of those fields and passes.
  */
-export const isGatewayReference = (value: string) =>
-  /^(env|vault)\./.test(value.trimStart());
+export const isGatewayReference = (value: string, depth = 0): boolean => {
+  const text = value.trim();
+  if (/^(env|vault)\./.test(text)) {
+    return true;
+  }
+  if (depth > 2) {
+    return false;
+  }
+  if (text.length > 1 && text.startsWith("`") && text.endsWith("`")) {
+    return isGatewayReference(text.slice(1, -1), depth + 1);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (typeof parsed === "string") {
+    return isGatewayReference(parsed, depth + 1);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return false;
+  }
+  return (
+    "value" in parsed ||
+    ("ref" in parsed && "type" in parsed) ||
+    ("env_var" in parsed && "from_env" in parsed)
+  );
+};
 
 /** A value staff type for the gateway to hold: never a reference to the gateway's own secrets. */
 export const gatewayLiteral = (max: number) =>

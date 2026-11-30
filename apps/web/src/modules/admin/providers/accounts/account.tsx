@@ -11,7 +11,7 @@ import { ProviderLogo } from "~/modules/common/provider-logo";
 
 import { KeyDialog } from "./key-dialog";
 import { KeyRow } from "./key-row";
-import { ConfirmButton, onError, useChanged } from "./shared";
+import { ConfirmButton, onError, ROW_BUTTON, useChanged } from "./shared";
 
 import type { ProviderAccount, ProviderKind } from "./types";
 
@@ -77,6 +77,7 @@ export const Account = ({
               variant="outline"
               size="sm"
               type="button"
+              className={ROW_BUTTON}
               disabled={refresh.isPending}
               onClick={() => refresh.mutate({ provider })}
             >
@@ -117,7 +118,9 @@ export const Account = ({
               variant="outline"
               size="sm"
               type="button"
-              className="w-full sm:w-auto sm:self-start"
+              className={`${ROW_BUTTON} w-full sm:w-auto sm:self-start`}
+              // what the key needs is the gateway's to say: no form before it has
+              disabled={!kind}
             >
               {t("admin:providers.accounts.addKey")}
             </Button>

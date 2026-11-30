@@ -69,7 +69,16 @@ describe.skipIf(!adminUrl)("the staff routes of a provider", () => {
 });
 
 describe("a key value typed by staff", () => {
-  it.each(["env.DATABASE_URL", "vault.kv/prod", "  env.X"])(
+  it.each([
+    "env.DATABASE_URL",
+    "vault.kv/prod",
+    "  env.X",
+    '"env.DATABASE_URL"',
+    "`vault.kv/prod`",
+    '{"ref":"env.DATABASE_URL","type":"env"}',
+    '{"value":"","ref":"env.X","type":"env"}',
+    '{"env_var":"env.X","from_env":true}',
+  ])(
     "is refused when it is a reference to the gateway's own secrets: %s",
     (value) => {
       expect(
@@ -79,12 +88,15 @@ describe("a key value typed by staff", () => {
     },
   );
 
-  it.each(["sk-live-123", "environment", '{"type":"service_account"}'])(
-    "is accepted when it is the value itself: %s",
-    (value) => {
-      expect(
-        createProviderKeySchema.safeParse({ name: "main", value }).success,
-      ).toBe(true);
-    },
-  );
+  it.each([
+    "sk-live-123",
+    "environment",
+    '{"type":"service_account","project_id":"p","private_key":"k"}',
+    '"quoted but plain"',
+    "[1,2]",
+  ])("is accepted when it is the value itself: %s", (value) => {
+    expect(
+      createProviderKeySchema.safeParse({ name: "main", value }).success,
+    ).toBe(true);
+  });
 });

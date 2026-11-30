@@ -415,7 +415,7 @@ var secretVarType = reflect.TypeFor[schemas.SecretVar]()
 // reports the fields that did not come back as they went in.
 var maskedKeyFields = sync.OnceValue(func() []string {
 	probe := schemas.Key{}
-	fillKeyProbe(reflect.ValueOf(&probe).Elem(), 0)
+	fillKeyProbeWith(reflect.ValueOf(&probe).Elem(), keyProbeMarker, 0)
 	masked := (&configstore.ProviderConfig{Keys: []schemas.Key{probe}}).Redacted().Keys[0]
 
 	fields := []string{}
@@ -424,9 +424,9 @@ var maskedKeyFields = sync.OnceValue(func() []string {
 	return slices.Compact(fields)
 })
 
-// fillKeyProbe sets every text field reachable from v to the marker, creating
-// the optional blocks on the way.
-func fillKeyProbe(v reflect.Value, depth int) {
+// fillKeyProbeWith sets every text field reachable from v to the marker,
+// creating the optional blocks on the way.
+func fillKeyProbeWith(v reflect.Value, marker string, depth int) {
 	if depth > maxKeyProbeDepth || !v.CanSet() {
 		return
 	}
@@ -435,29 +435,29 @@ func fillKeyProbe(v reflect.Value, depth int) {
 		if v.IsNil() {
 			v.Set(reflect.New(v.Type().Elem()))
 		}
-		fillKeyProbe(v.Elem(), depth+1)
+		fillKeyProbeWith(v.Elem(), marker, depth+1)
 	case reflect.Struct:
 		if v.Type() == secretVarType {
-			v.Set(reflect.ValueOf(*schemas.NewSecretVar(keyProbeMarker)))
+			v.Set(reflect.ValueOf(*schemas.NewSecretVar(marker)))
 			return
 		}
 		for i := range v.NumField() {
-			fillKeyProbe(v.Field(i), depth+1)
+			fillKeyProbeWith(v.Field(i), marker, depth+1)
 		}
 	case reflect.String:
-		v.SetString(keyProbeMarker)
+		v.SetString(marker)
 	case reflect.Map:
 		if v.Type().Key().Kind() != reflect.String {
 			return
 		}
 		entry := reflect.New(v.Type().Elem()).Elem()
-		fillKeyProbe(entry, depth+1)
+		fillKeyProbeWith(entry, marker, depth+1)
 		filled := reflect.MakeMap(v.Type())
 		filled.SetMapIndex(reflect.ValueOf("probe").Convert(v.Type().Key()), entry)
 		v.Set(filled)
 	case reflect.Slice:
 		element := reflect.New(v.Type().Elem()).Elem()
-		fillKeyProbe(element, depth+1)
+		fillKeyProbeWith(element, marker, depth+1)
 		v.Set(reflect.Append(reflect.MakeSlice(v.Type(), 0, 1), element))
 	}
 }

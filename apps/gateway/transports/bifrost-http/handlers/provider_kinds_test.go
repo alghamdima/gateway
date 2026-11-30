@@ -9,6 +9,7 @@ import (
 
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/framework/configstore"
 	transports "github.com/maximhq/bifrost/transports/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -317,4 +318,88 @@ func TestProviderKinds_MaskedKeyFieldsReadsTheWholeKey(t *testing.T) {
 	assert.NotContains(t, fields, "name", "a key's name is shown")
 	assert.NotContains(t, fields, "id")
 	assert.True(t, slices.IsSorted(fields))
+}
+
+// plainKeyJSON is a key as a control plane sends it back: every text field a
+// plain string, where the gateway's own answer writes {"value": ..., "type": ...}.
+func plainKeyJSON(t *testing.T, key schemas.Key) []byte {
+	t.Helper()
+	raw, err := json.Marshal(key)
+	require.NoError(t, err)
+	var tree any
+	require.NoError(t, json.Unmarshal(raw, &tree))
+
+	var plain func(node any) any
+	plain = func(node any) any {
+		switch value := node.(type) {
+		case []any:
+			for i := range value {
+				value[i] = plain(value[i])
+			}
+			return value
+		case map[string]any:
+			text, isText := value["value"].(string)
+			isSecretVar := isText
+			for field := range value {
+				if field != "value" && field != "type" && field != "ref" {
+					isSecretVar = false
+				}
+			}
+			if isSecretVar {
+				return text
+			}
+			for field := range value {
+				value[field] = plain(value[field])
+			}
+			return value
+		default:
+			return node
+		}
+	}
+	body, err := json.Marshal(plain(tree))
+	require.NoError(t, err)
+	return body
+}
+
+// An edit form shows a stored secret as its mask and sends the mask back when
+// staff did not touch it. For every field the gateway masks, the update must
+// then keep the stored secret: a field that did not would have its mask saved
+// as the credential, and the key would stop working without a word.
+func TestProviderKinds_AMaskSentBackKeepsEveryStoredSecret(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		marker string
+	}{
+		{name: "a long secret, masked in the middle", marker: keyProbeMarker},
+		{name: "a short secret, masked whole", marker: "short12"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			stored := schemas.Key{}
+			fillKeyProbeWith(reflect.ValueOf(&stored).Elem(), tt.marker, 0)
+			shown := (&configstore.ProviderConfig{Keys: []schemas.Key{stored}}).Redacted().Keys[0]
+
+			masked := []string{}
+			collectMaskedFields(reflect.ValueOf(stored), reflect.ValueOf(shown), "", &masked)
+			require.Contains(t, masked, "value", "the probe must come back masked for the test to mean anything")
+
+			sentBack, err := decodeKeyUpdate(plainKeyJSON(t, shown), stored)
+			require.NoError(t, err)
+			// what came back is the masks, so the comparison below can see a lost secret
+			unmerged := []string{}
+			collectMaskedFields(reflect.ValueOf(stored), reflect.ValueOf(sentBack), "", &unmerged)
+			require.ElementsMatch(t, masked, unmerged)
+
+			merged, err := (&ProviderHandler{}).mergeUpdatedKey(stored, sentBack)
+			require.NoError(t, err)
+
+			lost := []string{}
+			collectMaskedFields(reflect.ValueOf(stored), reflect.ValueOf(merged), "", &lost)
+			assert.Empty(t, lost, "these fields did not keep their stored value when their mask was sent back")
+		})
+	}
 }

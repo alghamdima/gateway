@@ -144,7 +144,11 @@ const KeyForm = ({
       weight: Number(weight),
     };
     if (stored) {
-      const blocks = changedBlocks(withoutBlanks(config), storedConfig);
+      // blanks are left out of both sides: an empty field the gateway answered with is no change
+      const blocks = changedBlocks(
+        withoutBlanks(config),
+        withoutBlanks(storedConfig),
+      );
       update.mutate({
         ...common,
         keyId: stored.id,

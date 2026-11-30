@@ -9,7 +9,7 @@ import { Button } from "@workspace/ui-web/button";
 import { admin } from "~/modules/admin/lib/api";
 
 import { KeyDialog } from "./key-dialog";
-import { ConfirmButton, onError, useChanged } from "./shared";
+import { ConfirmButton, onError, ROW_BUTTON, useChanged } from "./shared";
 
 import type { ProviderKey, ProviderKind } from "./types";
 
@@ -89,7 +89,13 @@ export const KeyRow = ({
             kind={kind}
             stored={key}
             render={
-              <Button variant="outline" size="sm" type="button">
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                className={ROW_BUTTON}
+                disabled={!kind}
+              >
                 {t("admin:providers.key.edit")}
               </Button>
             }
@@ -98,6 +104,7 @@ export const KeyRow = ({
             variant="ghost"
             size="sm"
             type="button"
+            className={ROW_BUTTON}
             disabled={update.isPending}
             onClick={() =>
               update.mutate({

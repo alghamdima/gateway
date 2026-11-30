@@ -9893,6 +9893,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPr
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKeyWeight_RejectsNegative	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKeyWrites_AnthropicWorkloadIdentity	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKeyWrites_RejectUnknownOAuthKeyConfigFields	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_AMaskSentBackKeepsEveryStoredSecret	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_EveryStandardProviderHasAKind	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_KeySchema	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_KeySchemaMatchesTheGoStructs	pass
