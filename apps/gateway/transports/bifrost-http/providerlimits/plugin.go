@@ -72,7 +72,7 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	}
 	// the key of the last try answered last: its headers are the ones on the context
 	headers, _ := ctx.Value(schemas.BifrostContextKeyProviderResponseHeaders).(map[string]string)
-	p.tracker.Observe(string(provider), trail[len(trail)-1].KeyID, model, headers, now)
+	p.tracker.Observe(string(provider), trail[len(trail)-1].KeyID, model, headers, bifrostErr == nil, now)
 	return resp, bifrostErr, nil
 }
 

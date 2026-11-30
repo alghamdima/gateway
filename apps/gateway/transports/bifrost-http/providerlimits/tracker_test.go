@@ -27,9 +27,9 @@ func onlyKey(t *testing.T, snapshot []KeyReading) KeyReading {
 func TestTracker_KeepsTheLatestReadingAndTheLowestOfTheHour(t *testing.T) {
 	tracker := NewTracker()
 	start := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
-	tracker.Observe("openai", "key-1", "gpt-6.1-terra", openAIHeaders(4999), start)
-	tracker.Observe("openai", "key-1", "gpt-6.1-terra", openAIHeaders(120), start.Add(10*time.Second))
-	tracker.Observe("openai", "key-1", "gpt-6.1-terra", openAIHeaders(4990), start.Add(20*time.Minute))
+	tracker.Observe("openai", "key-1", "gpt-6.1-terra", openAIHeaders(4999), true, start)
+	tracker.Observe("openai", "key-1", "gpt-6.1-terra", openAIHeaders(120), true, start.Add(10*time.Second))
+	tracker.Observe("openai", "key-1", "gpt-6.1-terra", openAIHeaders(4990), true, start.Add(20*time.Minute))
 
 	key := onlyKey(t, tracker.Snapshot(start.Add(21*time.Minute)))
 	require.Len(t, key.Models, 1)
@@ -54,9 +54,11 @@ func TestTracker_KeepsTheLatestReadingAndTheLowestOfTheHour(t *testing.T) {
 func TestTracker_AProviderThatReportsNothingIsShownAsSuch(t *testing.T) {
 	tracker := NewTracker()
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
-	tracker.Observe("deepseek", "key-1", "deepseek-flash", map[string]string{"content-type": "application/json"}, now)
+	tracker.Observe("deepseek", "key-1", "deepseek-flash", map[string]string{"content-type": "application/json"}, true, now)
 	// no headers at all: no provider answered, nothing is recorded
-	tracker.Observe("deepseek", "key-2", "deepseek-flash", nil, now)
+	tracker.Observe("deepseek", "key-2", "deepseek-flash", nil, true, now)
+	// an error without limits says nothing about whether the provider reports them
+	tracker.Observe("anthropic", "key-3", "claude-opus-5-5", map[string]string{"request-id": "req"}, false, now)
 
 	key := onlyKey(t, tracker.Snapshot(now))
 	assert.Equal(t, "key-1", key.KeyID)
@@ -90,7 +92,7 @@ func TestTracker_KeepsAtMostItsBound(t *testing.T) {
 	tracker.maxReadings = 3
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	for i := range 5 {
-		tracker.Observe("openai", "key-1", fmt.Sprintf("model-%d", i), openAIHeaders(10), now.Add(time.Duration(i)*time.Second))
+		tracker.Observe("openai", "key-1", fmt.Sprintf("model-%d", i), openAIHeaders(10), true, now.Add(time.Duration(i)*time.Second))
 	}
 	models := onlyKey(t, tracker.Snapshot(now.Add(time.Minute))).Models
 	require.Len(t, models, 3)
@@ -106,7 +108,7 @@ func TestTracker_IsSafeForConcurrentUse(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			tracker.Observe("openai", "key-1", "gpt", openAIHeaders(i), now)
+			tracker.Observe("openai", "key-1", "gpt", openAIHeaders(i), true, now)
 			tracker.Refuse("openai", "key-1", RefusalRateLimit, now)
 			_ = tracker.Snapshot(now)
 		}()

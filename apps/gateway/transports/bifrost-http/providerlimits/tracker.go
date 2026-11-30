@@ -91,14 +91,19 @@ func NewTracker() *Tracker {
 	}
 }
 
-// Observe records the limits in one answer of provider to a request served by keyID for model. An
-// answer whose headers report no limit is recorded too, so the provider can be shown as one that
-// does not report them; an empty set of headers means no provider answered, and is ignored.
-func (t *Tracker) Observe(provider, keyID, model string, headers map[string]string, now time.Time) {
+// Observe records the limits in one answer of provider to a request served by keyID for model.
+// answered says the provider served the request. A served answer whose headers report no limit is
+// recorded too, so the provider can be shown as one that does not report them; an error without
+// limits says nothing either way (Anthropic reports them on its answers, not on an empty-balance
+// error), and an empty set of headers means no provider answered. Both are ignored.
+func (t *Tracker) Observe(provider, keyID, model string, headers map[string]string, answered bool, now time.Time) {
 	if provider == "" || keyID == "" || model == "" || len(headers) == 0 {
 		return
 	}
 	dimensions := Parse(headers, now)
+	if len(dimensions) == 0 && !answered {
+		return
+	}
 	key := readingKey{keyRef{provider, keyID}, model}
 
 	t.mu.Lock()
