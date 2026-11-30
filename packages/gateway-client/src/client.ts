@@ -391,6 +391,68 @@ export interface GatewayProviderKeyDetails {
   models: string[];
   weight: number;
   isEnabled: boolean;
+  /**
+   * What the gateway found when it last listed the provider's models with this
+   * key: "success", "list_models_failed", or "" when it has not tried.
+   */
+  status: string;
+  /** The provider's own words when that failed. */
+  statusMessage: string;
+  /**
+   * Everything else the key carries, by the gateway's field names: the blocks
+   * some providers need (`azure_key_config`, ...). A secret in here is masked.
+   */
+  config: Record<string, unknown>;
+}
+
+/** One node of a key schema, in the JSON Schema keywords the gateway keeps. */
+export interface KeySchemaNode {
+  type?: string;
+  description?: string;
+  properties?: Record<string, KeySchemaNode>;
+  /** The order of `properties` as the gateway's schema wrote them. */
+  "x-order"?: string[];
+  required?: string[];
+  enum?: string[];
+  items?: KeySchemaNode;
+  default?: unknown;
+  minLength?: number;
+  minimum?: number;
+  maximum?: number;
+  pattern?: string;
+  additionalProperties?: boolean | KeySchemaNode;
+}
+
+/** What one provider needs from a key, as the gateway says it (ADR 0021). */
+export interface GatewayProviderKind {
+  name: string;
+  /** A provider of our own may be built on this one. */
+  isCustomBase: boolean;
+  /** A key may have no value: the credentials are in its blocks. */
+  isKeyValueOptional: boolean;
+  /** An object schema of the blocks a key of this provider accepts. */
+  keySchema: KeySchemaNode;
+  /** Dotted paths of the fields the gateway never shows again, "value" among them. */
+  secretFields: string[];
+}
+
+export interface GatewayProviderKinds {
+  providers: GatewayProviderKind[];
+  /** The request types a provider of our own may allow. */
+  customRequestTypes: string[];
+  maxCustomNameLength: number;
+}
+
+interface ProviderKindsResponse {
+  providers?: {
+    name?: string;
+    is_custom_base?: boolean;
+    is_key_value_optional?: boolean;
+    key_schema?: KeySchemaNode;
+    secret_fields?: string[] | null;
+  }[];
+  custom_request_types?: string[] | null;
+  max_custom_name_length?: number;
 }
 
 export interface NewGatewayProvider {
@@ -402,18 +464,26 @@ export interface NewGatewayProvider {
 
 export interface NewGatewayProviderKey {
   name: string;
-  value: string;
+  /** Empty for a provider whose credentials are in its key blocks. */
+  value?: string;
   models?: string[];
   weight?: number;
+  /** The provider's key blocks, by the gateway's field names. */
+  config?: Record<string, unknown>;
 }
 
-/** Only the fields named are changed; the gateway keeps the rest, the value included. */
+/**
+ * Only the fields named are changed; the gateway keeps the rest, the value
+ * included. A block in `config` replaces that block: send a secret of it back
+ * as it was read (masked) and the gateway keeps the stored one.
+ */
 export interface GatewayProviderKeyChange {
   name?: string;
   value?: string;
   models?: string[];
   weight?: number;
   isEnabled?: boolean;
+  config?: Record<string, unknown>;
 }
 
 interface ProviderResponse {
@@ -430,7 +500,50 @@ interface ProviderKeyDetailsResponse {
   models?: string[] | null;
   weight?: number;
   enabled?: boolean;
+  status?: string;
+  description?: string;
+  [field: string]: unknown;
 }
+
+/** The fields of a key that this client names itself; the rest is the key's `config`. */
+const KEY_FIELDS_NAMED_HERE = new Set([
+  "id",
+  "name",
+  "value",
+  "models",
+  "blacklisted_models",
+  "weight",
+  "enabled",
+  "status",
+  "description",
+  "config_hash",
+]);
+
+/** The gateway answers a text field that may hold a reference as `{ value, type }`. */
+const SECRET_VAR_FIELDS = new Set(["value", "type", "ref"]);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A key block as plain values: every `{ value, type }` becomes its value. */
+const plainConfig = (node: unknown): unknown => {
+  if (Array.isArray(node)) {
+    return node.map(plainConfig);
+  }
+  if (!isRecord(node)) {
+    return node;
+  }
+  const fields = Object.keys(node);
+  if (
+    typeof node.value === "string" &&
+    fields.every((field) => SECRET_VAR_FIELDS.has(field))
+  ) {
+    return node.value;
+  }
+  return Object.fromEntries(
+    fields.map((field) => [field, plainConfig(node[field])]),
+  );
+};
 
 const toProviderKey = (
   key: ProviderKeyDetailsResponse,
@@ -441,6 +554,13 @@ const toProviderKey = (
   models: key.models ?? [],
   weight: key.weight ?? 1,
   isEnabled: key.enabled ?? true,
+  status: key.status ?? "",
+  statusMessage: key.description ?? "",
+  config: Object.fromEntries(
+    Object.entries(key)
+      .filter(([field]) => !KEY_FIELDS_NAMED_HERE.has(field))
+      .map(([field, value]) => [field, plainConfig(value)]),
+  ),
 });
 
 /**
@@ -1004,6 +1124,35 @@ export const createGatewayClient = ({
       );
     },
 
+    /**
+     * What each provider this gateway supports needs from a key (ADR 0021).
+     * The gateway is the only place that knows: nothing here lists providers.
+     */
+    listProviderKinds: async (): Promise<GatewayProviderKinds> => {
+      const answer = await call<ProviderKindsResponse>(
+        "GET",
+        "/api/provider-kinds",
+        undefined,
+      );
+      return {
+        providers: (answer?.providers ?? []).flatMap((kind) =>
+          kind.name
+            ? [
+                {
+                  name: kind.name,
+                  isCustomBase: kind.is_custom_base ?? false,
+                  isKeyValueOptional: kind.is_key_value_optional ?? false,
+                  keySchema: kind.key_schema ?? { type: "object" },
+                  secretFields: kind.secret_fields ?? ["value"],
+                },
+              ]
+            : [],
+        ),
+        customRequestTypes: answer?.custom_request_types ?? [],
+        maxCustomNameLength: answer?.max_custom_name_length ?? 0,
+      };
+    },
+
     /** The gateway checks the name and the address; its refusal comes back as a GatewayError. */
     createProvider: async ({
       name,
@@ -1032,12 +1181,19 @@ export const createGatewayClient = ({
     /** The value goes to the gateway and nowhere else; what comes back is masked. */
     createProviderKey: async (
       provider: string,
-      { name, value, models, weight }: NewGatewayProviderKey,
+      { name, value, models, weight, config }: NewGatewayProviderKey,
     ): Promise<GatewayProviderKeyDetails> => {
       const key = await call<ProviderKeyDetailsResponse>(
         "POST",
         `/api/providers/${encodeURIComponent(provider)}/keys`,
-        { name, value, models: models ?? ["*"], weight: weight ?? 1 },
+        {
+          // the blocks first: no block may replace a field named here
+          ...config,
+          name,
+          value: value ?? "",
+          models: models ?? ["*"],
+          weight: weight ?? 1,
+        },
       );
       return toProviderKey(key ?? {});
     },
@@ -1045,12 +1201,21 @@ export const createGatewayClient = ({
     updateProviderKey: async (
       provider: string,
       keyId: string,
-      { name, value, models, weight, isEnabled }: GatewayProviderKeyChange,
+      {
+        name,
+        value,
+        models,
+        weight,
+        isEnabled,
+        config,
+      }: GatewayProviderKeyChange,
     ): Promise<GatewayProviderKeyDetails> => {
       const key = await call<ProviderKeyDetailsResponse>(
         "PUT",
         `/api/providers/${encodeURIComponent(provider)}/keys/${encodeURIComponent(keyId)}`,
         {
+          // the blocks first: no block may replace a field named here
+          ...config,
           ...(name === undefined ? {} : { name }),
           ...(value === undefined ? {} : { value }),
           ...(models === undefined ? {} : { models }),

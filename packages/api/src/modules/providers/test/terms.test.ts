@@ -12,22 +12,6 @@ const adminUrl = process.env.DATABASE_URL;
 /** A gateway that holds the given provider keys. */
 const fakeGateway = (keys: GatewayProviderKey[], isDown = false) => {
   const client = fakeGatewayClient({
-    createProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
-    updateProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
     listProviderKeys: async () => {
       if (isDown) {
         // loaded here: a static import would open the database before the test points it at its own

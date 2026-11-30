@@ -1,4 +1,5 @@
 import { GatewayError } from "@workspace/gateway-client/server";
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
 
 import type {
   GatewayClient,
@@ -23,10 +24,6 @@ export interface FakeGateway {
   failNext: (status: number) => void;
 }
 
-const notUsed = async (): Promise<never> => {
-  throw new Error("not used by the model price tests");
-};
-
 export const fakeGateway = (): FakeGateway => {
   const overrides = new Map<string, GatewayPricingOverride>();
   const calls: string[] = [];
@@ -40,34 +37,13 @@ export const fakeGateway = (): FakeGateway => {
     failNext: (status) => {
       failure = status;
     },
-    client: {
+    client: fakeGatewayClient({
       createTeam: async () => ({ id: "team" }),
       deleteTeam: async () => {},
       moveVirtualKeyToTeam: async () => {},
-      createCustomer: notUsed,
-      deleteCustomer: notUsed,
-      createVirtualKey: notUsed,
-      updateVirtualKey: notUsed,
-      setVirtualKeyAccess: notUsed,
-      setCustomerRateLimit: notUsed,
-      getLog: notUsed,
-      searchRequests: notUsed,
-      getCustomerCosts: notUsed,
-      getEndpointStats: notUsed,
-      getGenerationSummary: notUsed,
-      getAttempts: notUsed,
       listModels: async () => state.models,
       // the public model list names every key to learn which serve each model; this gateway holds none
       listProviderKeys: async () => [],
-      listProviders: notUsed,
-      createProvider: notUsed,
-      deleteProvider: notUsed,
-      createProviderKey: notUsed,
-      updateProviderKey: notUsed,
-      syncPrices: notUsed,
-      deleteProviderKey: notUsed,
-      refreshProviderModels: notUsed,
-      deleteVirtualKey: notUsed,
       listPricingOverrides: async () => [...overrides.values()],
       createPricingOverride: async (input) => {
         calls.push(`create ${input.name}`);
@@ -95,7 +71,7 @@ export const fakeGateway = (): FakeGateway => {
       },
       listDatasheetEntries: async (provider) =>
         state.datasheet.filter((entry) => entry.provider === provider),
-    },
+    }),
   };
 
   const throwIfFailing = () => {

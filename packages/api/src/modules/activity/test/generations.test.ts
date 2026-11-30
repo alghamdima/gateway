@@ -23,22 +23,6 @@ const gatewayWithLogs = (
       (options.attempts ?? []).filter(
         (a) => a.id === id || a.parent_request_id === id,
       ),
-    createProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
-    updateProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
     getLog: async (id) => {
       if (options.isDown) {
         // loaded here: a static import would open the database before the test points it at its own

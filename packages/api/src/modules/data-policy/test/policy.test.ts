@@ -33,22 +33,6 @@ const fakeGateway = () => {
     failingKeys: new Set<string>(),
   };
   const client = fakeGatewayClient({
-    createProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
-    updateProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
     listProviderKeys: async () => {
       state.catalogReads++;
       if (state.isDown) {

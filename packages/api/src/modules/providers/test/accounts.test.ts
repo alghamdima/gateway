@@ -15,6 +15,9 @@ const KEY = {
   models: ["*"],
   weight: 1,
   isEnabled: true,
+  status: "success",
+  statusMessage: "",
+  config: {},
 };
 
 /** A gateway holding the given providers, recording what it is asked to do. */

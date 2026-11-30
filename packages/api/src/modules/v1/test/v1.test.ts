@@ -36,22 +36,6 @@ const gatewayWith = (models: GatewayModel[]): GatewayClient =>
   fakeGatewayClient({
     listProviderKeys: async () => [],
     listModels: async () => models,
-    createProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
-    updateProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
   });
 
 describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {

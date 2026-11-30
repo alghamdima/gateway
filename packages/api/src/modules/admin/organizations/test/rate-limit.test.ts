@@ -32,22 +32,6 @@ const fakeGateway = () => {
       }
       return { id: `cust_${++state.customers}` };
     },
-    createProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
-    updateProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
     setCustomerRateLimit: async (id, limit) => {
       if (state.isDown) {
         throw await down();

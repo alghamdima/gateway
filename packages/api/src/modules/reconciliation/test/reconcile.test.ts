@@ -40,22 +40,6 @@ const gatewayReporting = (
   options: { isDown?: boolean } = {},
 ): GatewayClient =>
   fakeGatewayClient({
-    createProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
-    updateProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
     getCustomerCosts: async () => {
       if (options.isDown) {
         // loaded here: a static import would open the database before the test points it at its own

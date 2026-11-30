@@ -110,22 +110,6 @@ export const fakeGateway = () => {
         key.expiresAt = input.expiresAt;
       }
     },
-    createProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
-    updateProviderKey: async () => ({
-      id: "pk",
-      name: "",
-      maskedValue: "",
-      models: [],
-      weight: 1,
-      isEnabled: true,
-    }),
     setCustomerRateLimit: async (id, limit) => {
       if (state.failRateLimit) {
         // loaded here: a static import would open the database before the test points it at its own
