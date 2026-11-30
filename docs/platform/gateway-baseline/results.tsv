@@ -10598,6 +10598,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestInherit
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestInheritGlobalProxy_BareAddressKeepsTheProxy	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestIsGatewayOwnedResponseHeader	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestIsPasswordHash	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestIsProviderAccountHeader	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestKeyHashComparison_AzureConfigSyncScenarios	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestKeyHashComparison_AzureDeploymentsChange	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestKeyHashComparison_BedrockConfigSyncScenarios	pass

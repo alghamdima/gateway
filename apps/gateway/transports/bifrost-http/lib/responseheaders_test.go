@@ -46,7 +46,8 @@ func TestApplyBifrostResponseHeaders(t *testing.T) {
 		assert.Equal(t, "claude-sonnet-4-6", string(ctx.Response.Header.Peek(HeaderBifrostOriginalModel)))
 		assert.Equal(t, "us.anthropic.claude-sonnet-4-6", string(ctx.Response.Header.Peek(HeaderBifrostResolvedModel)))
 		assert.Equal(t, string(schemas.ChatCompletionRequest), string(ctx.Response.Header.Peek(HeaderBifrostRequestType)))
-		assert.Equal(t, "req-789", string(ctx.Response.Header.Peek("x-amzn-requestid")))
+		// the provider's own headers are not forwarded (forwardedProviderResponseHeaders)
+		assert.Empty(t, string(ctx.Response.Header.Peek("x-amzn-requestid")))
 		// No fallback fired — header must be absent.
 		assert.Empty(t, string(ctx.Response.Header.Peek(HeaderBifrostFallbackIndex)))
 	})
@@ -169,7 +170,6 @@ func TestApplyBifrostResponseHeaders(t *testing.T) {
 
 		assert.Equal(t, "bedrock", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoProvider)))
 		assert.Equal(t, "claude-sonnet-4-6", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoModel)))
-		assert.Equal(t, "prod-key-1", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoKey)))
 		assert.Equal(t, "us.anthropic.claude-sonnet-4-6", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoAliasModelID)))
 		assert.Equal(t, "sonnet-prod", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoAliasModelName)))
 		assert.Equal(t, "claude", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoAliasModelFamily)))
@@ -193,7 +193,8 @@ func TestApplyBifrostResponseHeaders(t *testing.T) {
 
 		assert.Equal(t, "openai", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoProvider)))
 		assert.Equal(t, "gpt-5.6", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoModel)))
-		assert.Equal(t, "openai-key", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoKey)))
+		// the platform's own name for its key is not a caller's to read
+		assert.Empty(t, string(ctx.Response.Header.Peek("x-bifrost-routing-info-key")))
 		assert.Empty(t, string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoAliasModelID)))
 		assert.Empty(t, string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoIsFallback)),
 			"is-fallback header must be absent on primary-route success")
@@ -202,10 +203,11 @@ func TestApplyBifrostResponseHeaders(t *testing.T) {
 		assert.Empty(t, string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoServerSideFallbackModel)))
 	})
 
-	// The provider is another Bifrost: its x-bifrost-* headers describe its own hop and must not
-	// replace or add to this gateway's, including the ones this hop leaves unset. Its other
-	// headers, x-request-id among them, are forwarded as before.
-	t.Run("a chained upstream's x-bifrost headers are not forwarded", func(t *testing.T) {
+	// No header of the provider reaches the caller: they describe the platform's account with it
+	// (organization, project, workspace, rate limits) and the provider's own ids. When the
+	// provider is another Bifrost, its x-bifrost-* headers describe its own hop and must not
+	// replace or add to this gateway's either.
+	t.Run("no provider header is forwarded", func(t *testing.T) {
 		ctx := &fasthttp.RequestCtx{}
 		ctx.Response.Header.Set("x-bifrost-request-id", "gateway-req")
 		bifrostCtx := newBifrostCtx()
@@ -213,20 +215,45 @@ func TestApplyBifrostResponseHeaders(t *testing.T) {
 		ApplyBifrostResponseHeaders(ctx, bifrostCtx, schemas.BifrostResponseExtraFields{
 			Provider: schemas.OpenAI,
 			ProviderResponseHeaders: map[string]string{
-				"X-Bifrost-Request-Id":       "upstream-req",
-				"X-Bifrost-Routing-Info-Key": "upstream-key",
-				"X-Request-Id":               "req_upstream",
-				"x-ratelimit-remaining":      "41",
+				"X-Bifrost-Request-Id":                 "upstream-req",
+				"X-Bifrost-Routing-Info-Key":           "upstream-key",
+				"X-Request-Id":                         "req_upstream",
+				"Openai-Organization":                  "org-platform",
+				"Openai-Project":                       "proj_platform",
+				"Anthropic-Organization-Id":            "org-uuid",
+				"X-Ratelimit-Remaining-Requests":       "41",
+				"Anthropic-Ratelimit-Tokens-Remaining": "999",
+				"Cf-Ray":                               "ray",
 			},
 		})
 
 		assert.Equal(t, "gateway-req", string(ctx.Response.Header.Peek("x-bifrost-request-id")))
-		assert.Empty(t, string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoKey)),
-			"the upstream hop's key name must not surface as this hop's")
 		assert.Equal(t, "openai", string(ctx.Response.Header.Peek(HeaderBifrostProvider)))
-		assert.Equal(t, "req_upstream", string(ctx.Response.Header.Peek("x-request-id")))
-		assert.Equal(t, "41", string(ctx.Response.Header.Peek("x-ratelimit-remaining")))
+		for _, name := range []string{"x-bifrost-routing-info-key", "x-request-id", "openai-organization", "openai-project",
+			"anthropic-organization-id", "x-ratelimit-remaining-requests", "anthropic-ratelimit-tokens-remaining", "cf-ray"} {
+			assert.Empty(t, string(ctx.Response.Header.Peek(name)), name)
+		}
 	})
+}
+
+// TestIsProviderAccountHeader pins the provider headers a passthrough route does not forward:
+// those naming the platform's account with the provider.
+func TestIsProviderAccountHeader(t *testing.T) {
+	for name, want := range map[string]bool{
+		"openai-organization":              true,
+		"OpenAI-Project":                   true,
+		"anthropic-organization-id":        true,
+		"anthropic-workspace-id":           true,
+		"x-ratelimit-remaining-requests":   true,
+		"anthropic-ratelimit-tokens-reset": true,
+		"x-ratelimit-limit-tokens-minute":  true,
+		"content-type":                     false,
+		"x-request-id":                     false,
+		"x-amzn-requestid":                 false,
+		"":                                 false,
+	} {
+		assert.Equal(t, want, IsProviderAccountHeader(name), name)
+	}
 }
 
 // TestIsGatewayOwnedResponseHeader pins which provider response header names are never forwarded:
@@ -274,7 +301,6 @@ func TestApplyBifrostStreamResponseHeaders(t *testing.T) {
 		assert.Equal(t, string(schemas.ChatCompletionStreamRequest), string(ctx.Response.Header.Peek(HeaderBifrostRequestType)))
 		assert.Equal(t, "bedrock", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoProvider)))
 		assert.Equal(t, "claude-sonnet-4-6", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoModel)))
-		assert.Equal(t, "prod-key-1", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoKey)))
 		assert.Equal(t, "us.anthropic.claude-sonnet-4-6", string(ctx.Response.Header.Peek(HeaderBifrostRoutingInfoAliasModelID)))
 		// Deprecated triplet derived from RoutingInfo via the shared sync rules.
 		assert.Equal(t, "bedrock", string(ctx.Response.Header.Peek(HeaderBifrostProvider)))

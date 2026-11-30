@@ -132,8 +132,9 @@ func TestTryStreamLargeResponse_AppliesRoutedIdentityHeaders(t *testing.T) {
 	assert.Equal(t, string(schemas.SpeechRequest), string(ctx.Response.Header.Peek(lib.HeaderBifrostRequestType)))
 	assert.Equal(t, "openai", string(ctx.Response.Header.Peek(lib.HeaderBifrostRoutingInfoProvider)))
 	assert.Equal(t, "tts-1", string(ctx.Response.Header.Peek(lib.HeaderBifrostRoutingInfoModel)))
-	assert.Equal(t, "openai-key", string(ctx.Response.Header.Peek(lib.HeaderBifrostRoutingInfoKey)))
-	assert.Equal(t, "req_upstream", string(ctx.Response.Header.Peek("x-request-id")))
+	assert.Empty(t, string(ctx.Response.Header.Peek("x-bifrost-routing-info-key")))
+	// the provider's own request id is not forwarded
+	assert.NotEqual(t, "req_upstream", string(ctx.Response.Header.Peek("x-request-id")))
 }
 
 // TestSendHelpers_ExtraFieldsPlacement pins client.extra_fields_placement on the integration

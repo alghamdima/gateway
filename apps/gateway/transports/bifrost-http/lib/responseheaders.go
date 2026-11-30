@@ -22,9 +22,9 @@ const (
 	// the caller's x-request-id, or the UUID generated when it sent none.
 	HeaderBifrostRequestID = "x-bifrost-request-id"
 	HeaderBifrostTraceID   = "x-bifrost-trace-id"
-	// HeaderRequestID carries the same value as HeaderBifrostRequestID until a provider answers
-	// with its own x-request-id (OpenAI does), which then replaces it. It is deprecated for
-	// callers as a way to read this gateway's request id, and kept for compatibility.
+	// HeaderRequestID carries the same value as HeaderBifrostRequestID. It is deprecated for
+	// callers as a way to read this gateway's request id, and kept for compatibility. A
+	// provider's own x-request-id is not forwarded (ForwardProviderResponseHeaders).
 	HeaderRequestID = "x-request-id"
 )
 
@@ -41,16 +41,37 @@ func IsGatewayOwnedResponseHeader(name string) bool {
 		strings.EqualFold(name[:len(gatewayOwnedResponseHeaderPrefix)], gatewayOwnedResponseHeaderPrefix)
 }
 
-// ForwardProviderResponseHeaders copies a provider's response headers onto the response, except
-// the gateway-owned ones (see IsGatewayOwnedResponseHeader). The provider's values still reach
-// the caller in extra_fields.provider_response_headers on routes that return extra_fields.
+// forwardedProviderResponseHeaders are the provider response headers a caller receives: none
+// (Lemru, 2026-11-30). A provider's headers describe the platform's account with it, not the
+// caller's request: OpenAI's openai-organization and openai-project, Anthropic's
+// anthropic-organization-id and anthropic-workspace-id, the account's rate limits
+// (x-ratelimit-*, anthropic-ratelimit-*) and the provider's request and trace ids. The product
+// answers in its own words (docs/platform/api-errors.md), as OpenRouter does: its own refusals,
+// its own Retry-After (ApplyRefusalHeaders) and its own request id. A header the product decides
+// to pass on is named here, lowercased.
+var forwardedProviderResponseHeaders = map[string]bool{}
+
+// ForwardProviderResponseHeaders copies onto the response the provider response headers a caller
+// receives (forwardedProviderResponseHeaders). Every route that answers with a provider's result
+// calls it, so this is where that decision is made. The gateway still reads all of them inside:
+// they reach plugins on the context and in the response's extra fields, which callers do not
+// receive (BifrostResponseExtraFields.ProviderResponseHeaders is not serialized).
 func ForwardProviderResponseHeaders(ctx *fasthttp.RequestCtx, headers map[string]string) {
 	for key, value := range headers {
-		if IsGatewayOwnedResponseHeader(key) {
+		if !forwardedProviderResponseHeaders[strings.ToLower(key)] {
 			continue
 		}
 		ctx.Response.Header.Set(key, value)
 	}
+}
+
+// IsProviderAccountHeader reports whether a provider response header names the platform's
+// account with that provider: its organization, project or workspace, or its rate limits. A
+// passthrough route forwards a provider's response as it is, except these.
+func IsProviderAccountHeader(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.Contains(lower, "ratelimit") || strings.Contains(lower, "organization") ||
+		strings.Contains(lower, "project") || strings.Contains(lower, "workspace")
 }
 
 // HTTP response header names for the routed identity. Set on success and error
@@ -85,7 +106,6 @@ const (
 const (
 	HeaderBifrostRoutingInfoProvider                = "x-bifrost-routing-info-provider"
 	HeaderBifrostRoutingInfoModel                   = "x-bifrost-routing-info-model"
-	HeaderBifrostRoutingInfoKey                     = "x-bifrost-routing-info-key"
 	HeaderBifrostRoutingInfoAliasModelID            = "x-bifrost-routing-info-alias-model-id"
 	HeaderBifrostRoutingInfoAliasModelName          = "x-bifrost-routing-info-alias-model-name"
 	HeaderBifrostRoutingInfoAliasModelFamily        = "x-bifrost-routing-info-alias-model-family"
@@ -140,7 +160,7 @@ var ExposedResponseHeaders = strings.Join([]string{
 	HeaderBifrostRequestID, HeaderBifrostTraceID, HeaderRequestID,
 	HeaderBifrostProvider, HeaderBifrostOriginalModel, HeaderBifrostResolvedModel,
 	HeaderBifrostFallbackIndex, HeaderBifrostRequestType, HeaderBifrostUpstreamLatency,
-	HeaderBifrostRoutingInfoProvider, HeaderBifrostRoutingInfoModel, HeaderBifrostRoutingInfoKey,
+	HeaderBifrostRoutingInfoProvider, HeaderBifrostRoutingInfoModel,
 	HeaderBifrostRoutingInfoAliasModelID, HeaderBifrostRoutingInfoAliasModelName, HeaderBifrostRoutingInfoAliasModelFamily,
 	HeaderBifrostRoutingInfoIsFallback, HeaderBifrostRoutingInfoPrimaryProvider, HeaderBifrostRoutingInfoPrimaryModel,
 	HeaderBifrostRoutingInfoServerSideFallbackModel, HeaderBifrostRoutingInfoRequestedProvider, HeaderBifrostRoutingInfoRequestedModel,
@@ -351,9 +371,6 @@ func applyBifrostResponseHeaders(ctx *fasthttp.RequestCtx, bifrostCtx *schemas.B
 	}
 	if ri.Model != "" {
 		ctx.Response.Header.Set(HeaderBifrostRoutingInfoModel, ri.Model)
-	}
-	if ri.Key != "" {
-		ctx.Response.Header.Set(HeaderBifrostRoutingInfoKey, ri.Key)
 	}
 	if ri.ResolvedKeyAlias != nil {
 		if ri.ResolvedKeyAlias.ModelID != "" {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/valyala/fasthttp"
 )
@@ -50,7 +51,7 @@ func sanitizeFallbackAttempts(attempts []schemas.FallbackAttempt) []schemas.Fall
 			message = ClientSafeInternalErrorMessage
 		} else if attempt.FromProvider && attempt.StatusCode != nil {
 			// a fallback's provider failed for a reason the caller is not told (see below)
-			if class := providerErrorClassOf(*attempt.StatusCode, attempt.Type, "", attempt.Message); class != nil {
+			if class := providerErrorClassOf(*attempt.StatusCode, attemptFailureClass(attempt), attempt.Type+" "+attempt.Message); class != nil {
 				message = class.message
 			}
 		}
@@ -141,29 +142,48 @@ var (
 	}
 )
 
-// providerErrorClassOf says what a caller is told when a provider answered with this status, or
-// nil when the provider's own message is about the caller's request and is passed on.
+// providerErrorClassOf says what a caller is told when a provider answered with this status and
+// the engine classed the failure as failure (bifrost.ClassifyFailure), or nil when the provider's
+// own message is about the caller's request and is passed on. text is the provider's error type,
+// code and message.
 //
 // A provider's 401, 402, 403 and 429 are about the platform's account with that provider: its
 // key, its permissions, its quota, its billing, its rate limit. The caller can do nothing about
 // them and must not read them: "add credits at <the provider's billing page>" tells a customer
-// whose own balance is fine that the platform has not paid its supplier. A 5xx or a timeout is the
-// provider's outage, and its text names internals (request ids, support addresses). A 400, 404,
-// 413 or 422 is about the request itself (a bad parameter, a prompt that is too long) and is what
-// the developer needs to fix it, so it is passed on as it is.
-func providerErrorClassOf(status int, errorType, code, message string) *providerErrorClass {
+// whose own balance is fine that the platform has not paid its supplier. So is any failure the
+// engine classes as the account's, at whatever status the provider chose for it: an empty
+// balance (Anthropic answers it with a 400 invalid_request_error), the key's access to a model,
+// or the account's location. A 5xx or a timeout is the provider's outage, and its text names
+// internals (request ids, support addresses). Any other 400, 404, 413 or 422 is about the
+// request itself (a bad parameter, a prompt that is too long) and is what the developer needs to
+// fix it, so it is passed on as it is.
+func providerErrorClassOf(status int, failure schemas.FailureClass, text string) *providerErrorClass {
+	isAccountFailure := failure == schemas.FailureClassQuota || failure == schemas.FailureClassCredential ||
+		failure == schemas.FailureClassModelAccess || failure == schemas.FailureClassRegionBlocked
 	switch {
 	case status == fasthttp.StatusUnauthorized, status == fasthttp.StatusPaymentRequired, status == fasthttp.StatusForbidden:
 		return providerUnavailable
 	case status == fasthttp.StatusTooManyRequests:
-		if isQuotaOrBilling(errorType + " " + code + " " + message) {
+		if isAccountFailure || isQuotaOrBilling(text) {
 			return providerUnavailable
 		}
 		return providerRateLimited
 	case status == fasthttp.StatusRequestTimeout, status >= fasthttp.StatusInternalServerError:
 		return providerFailed
+	case isAccountFailure:
+		return providerUnavailable
 	}
 	return nil
+}
+
+// attemptFailureClass classes a fallback's failure as the engine classes an error, from what the
+// fallback record keeps of it.
+func attemptFailureClass(attempt schemas.FallbackAttempt) schemas.FailureClass {
+	errorType := attempt.Type
+	return bifrost.ClassifyFailure(&schemas.BifrostError{
+		StatusCode: attempt.StatusCode,
+		Error:      &schemas.ErrorField{Type: &errorType, Message: attempt.Message},
+	})
 }
 
 // isQuotaOrBilling tells a spent quota or an unpaid account from a rate limit: both arrive as 429,
@@ -195,7 +215,7 @@ func hideProviderAccountError(err *schemas.BifrostError) *schemas.BifrostError {
 	if err.Error.Type != nil {
 		errorType = *err.Error.Type
 	}
-	class := providerErrorClassOf(*err.StatusCode, errorType, code, err.Error.Message)
+	class := providerErrorClassOf(*err.StatusCode, bifrost.ClassifyFailure(err), errorType+" "+code+" "+err.Error.Message)
 	if class == nil {
 		return nil
 	}

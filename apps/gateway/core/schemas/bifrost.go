@@ -1638,15 +1638,15 @@ type BifrostResponseExtraFields struct {
 	// web_search requested against a non-Nova Bedrock model). Currently populated
 	// only by the Bedrock provider.
 	DroppedUnsupportedTools []string          `json:"dropped_unsupported_tools,omitempty"`
-	ProviderResponseHeaders map[string]string `json:"provider_response_headers,omitempty"` // HTTP response headers from the provider (filtered to exclude transport-level headers)
-	PassthroughPath         string            `json:"passthrough_path,omitempty"`          // Stripped provider path for passthrough requests, e.g. "/v1/chat/completions"
+	ProviderResponseHeaders map[string]string `json:"-"`                          // HTTP response headers from the provider (filtered to exclude transport-level headers). Read by plugins; never serialized to a caller (Lemru: they name the platform's account with the provider)
+	PassthroughPath         string            `json:"passthrough_path,omitempty"` // Stripped provider path for passthrough requests, e.g. "/v1/chat/completions"
 }
 
 type RoutingInfo struct {
 	// What actually handled this attempt
 	Provider ModelProvider `json:"provider,omitempty"`
 	Model    string        `json:"model,omitempty"` // model name passed to this attempt's key
-	Key      string        `json:"key,omitempty"`   // KeyName of the key used
+	Key      string        `json:"-"`               // KeyName of the key used; not serialized to a caller (Lemru: the platform's own name for its key)
 
 	// Populated only when Model matched an entry in this key's Aliases map
 	ResolvedKeyAlias *ResolvedKeyAlias `json:"resolved_key_alias,omitempty"`

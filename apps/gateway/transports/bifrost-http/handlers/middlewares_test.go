@@ -3790,9 +3790,9 @@ func TestTracingMiddleware_SetsCorrelationHeaders(t *testing.T) {
 		}
 	})
 
-	// An upstream that answers with its own x-request-id (OpenAI does) takes over the deprecated
-	// header, as it always has. x-bifrost-request-id and x-bifrost-trace-id stay this gateway's,
-	// even against a chained upstream Bifrost that sends its own.
+	// A provider's own x-request-id (OpenAI sends one) is not forwarded, so the deprecated header
+	// keeps this gateway's id, the one its records join on. x-bifrost-request-id and
+	// x-bifrost-trace-id stay this gateway's too, even against a chained upstream Bifrost.
 	t.Run("provider headers never replace the gateway's correlation headers", func(t *testing.T) {
 		ctx := newCtx()
 		ctx.Request.Header.Set("x-request-id", "req-abc-123")
@@ -3810,8 +3810,8 @@ func TestTracingMiddleware_SetsCorrelationHeaders(t *testing.T) {
 		if got := string(ctx.Response.Header.Peek("x-bifrost-trace-id")); got == "" || got == "upstream-trace" {
 			t.Errorf("x-bifrost-trace-id = %q, want this gateway's trace id", got)
 		}
-		if got := string(ctx.Response.Header.Peek("x-request-id")); got != "req_upstream" {
-			t.Errorf("x-request-id = %q, want the provider's req_upstream", got)
+		if got := string(ctx.Response.Header.Peek("x-request-id")); got != "req-abc-123" {
+			t.Errorf("x-request-id = %q, want this gateway's req-abc-123", got)
 		}
 	})
 

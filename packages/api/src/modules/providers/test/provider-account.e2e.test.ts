@@ -1,0 +1,357 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { TestDatabase } from "@workspace/db/testing";
+import type { ChildProcess } from "node:child_process";
+import type { Server } from "node:http";
+import type postgres from "postgres";
+
+// What a customer receives of our account with a provider: nothing. The real
+// gateway, in front of an OpenAI-compatible provider that answers the way
+// OpenAI and Anthropic do, with the account's organization and project, its
+// rate limits and its request id in the headers, and an empty balance
+// reported as a 400 (Anthropic's wording, captured 2026-11-30). Before this
+// change a customer received all of it, in the headers and in the body.
+// Skips without DATABASE_URL and GATEWAY_E2E_BINARY.
+const adminUrl = process.env.DATABASE_URL;
+const binary = process.env.GATEWAY_E2E_BINARY;
+const ADMIN_USER = "control-plane";
+const ADMIN_PASSWORD = "e2e-gateway-admin-password";
+const SAR = 1_000_000;
+const PROVIDER = "acme";
+const MODEL = "acme-chat";
+/** A model whose provider says the platform's account has no credit left. */
+const BROKE = "acme-broke";
+
+/** The headers a provider answers with about the account that called it. */
+const ACCOUNT_HEADERS: Record<string, string> = {
+  "openai-organization": "org-platform-secret",
+  "openai-project": "proj_platform_secret",
+  "anthropic-organization-id": "11111111-2222-3333-4444-555555555555",
+  "anthropic-workspace-id": "wrkspc_platform_secret",
+  "x-ratelimit-limit-requests": "731001",
+  "x-ratelimit-remaining-requests": "730999",
+  "x-ratelimit-reset-requests": "13.25s",
+  "anthropic-ratelimit-tokens-remaining": "1999017",
+  "x-request-id": "req_upstream_secret",
+  "request-id": "req_upstream_secret",
+  "cf-ray": "upstream-ray",
+};
+
+const freePort = () =>
+  new Promise<number>((done) => {
+    const probe = createNetServer().listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      probe.close(() => done(port));
+    });
+  });
+
+const answer = (stream: boolean) =>
+  stream
+    ? [
+        `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: MODEL, choices: [{ index: 0, delta: { role: "assistant", content: "hello" }, finish_reason: null }] })}`,
+        `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: MODEL, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })}`,
+        "data: [DONE]",
+        "",
+      ].join("\n\n")
+    : JSON.stringify({
+        id: "c1",
+        object: "chat.completion",
+        created: 1,
+        model: MODEL,
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "hello" },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      });
+
+describe.skipIf(!adminUrl || !binary)(
+  "what a customer receives of our provider account",
+  () => {
+    let database: TestDatabase;
+    let sql: postgres.Sql;
+    let upstream: Server;
+    let gateway: ChildProcess;
+    let url = "";
+    let key = "";
+    let definitions: typeof import("../model-definitions");
+    let prices: typeof import("../../model-prices/prices");
+    let push: typeof import("../../model-prices/push");
+    let ledger: typeof import("../../credits/ledger");
+    let getGateway: typeof import("@workspace/gateway-client/server").getGateway;
+
+    beforeAll(async () => {
+      const { createTestDatabase, liftPlanRateLimits, publishCatalogModel } =
+        await import("@workspace/db/testing");
+      database = await createTestDatabase(adminUrl ?? "");
+      await liftPlanRateLimits(database.url);
+      await publishCatalogModel(database.url, PROVIDER, MODEL);
+      await publishCatalogModel(database.url, PROVIDER, BROKE);
+
+      upstream = createServer((request, response) => {
+        let body = "";
+        request.on("data", (chunk: Buffer) => (body += chunk.toString()));
+        request.on("end", () => {
+          for (const [name, value] of Object.entries(ACCOUNT_HEADERS)) {
+            response.setHeader(name, value);
+          }
+          if (!request.url?.endsWith("/chat/completions")) {
+            response.setHeader("Content-Type", "application/json");
+            response.end(
+              JSON.stringify({
+                object: "list",
+                data: [
+                  { id: MODEL, object: "model" },
+                  { id: BROKE, object: "model" },
+                ],
+              }),
+            );
+            return;
+          }
+          const sent = JSON.parse(body || "{}") as {
+            model?: string;
+            stream?: boolean;
+          };
+          if (sent.model === BROKE) {
+            response.statusCode = 400;
+            response.setHeader("Content-Type", "application/json");
+            response.end(
+              JSON.stringify({
+                error: {
+                  type: "invalid_request_error",
+                  message:
+                    "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+                },
+              }),
+            );
+            return;
+          }
+          response.setHeader(
+            "Content-Type",
+            sent.stream ? "text/event-stream" : "application/json",
+          );
+          response.end(answer(sent.stream === true));
+        });
+      });
+      await new Promise<void>((done) => upstream.listen(0, "127.0.0.1", done));
+      const address = upstream.address();
+      const upstreamPort =
+        typeof address === "object" && address ? address.port : 0;
+
+      const ledgerUrl = new URL(database.url);
+      ledgerUrl.searchParams.set("options", "-c role=gateway_ledger");
+      const pricing = resolve(
+        __dirname,
+        "../../../../../../apps/gateway/examples/configs/withlocalpricingfiles",
+      );
+      const appDir = mkdtempSync(join(tmpdir(), "provider-account-e2e-"));
+      writeFileSync(
+        join(appDir, "config.json"),
+        JSON.stringify({
+          client: { enforce_auth_on_inference: true },
+          auth_config: {
+            admin_username: ADMIN_USER,
+            admin_password: ADMIN_PASSWORD,
+            is_enabled: true,
+          },
+          // The provider is in the file because its address is this machine: staff
+          // cannot add a private address, and the file is how a test may.
+          providers: {
+            [PROVIDER]: {
+              keys: [
+                {
+                  name: "acme-key",
+                  value: "sk-mock",
+                  models: ["*"],
+                  weight: 1,
+                },
+              ],
+              network_config: {
+                base_url: `http://127.0.0.1:${upstreamPort}`,
+                allow_private_network: true,
+                max_retries: 0,
+              },
+              custom_provider_config: { base_provider_type: "openai" },
+            },
+          },
+          plugins: [
+            {
+              name: "credits",
+              enabled: true,
+              config: { database_url: ledgerUrl.toString() },
+            },
+          ],
+          framework: {
+            pricing: {
+              pricing_url: `file://${join(pricing, "pricing.json")}`,
+              model_parameters_url: `file://${join(pricing, "model-parameters.json")}`,
+            },
+          },
+        }),
+      );
+      const port = await freePort();
+      url = `http://127.0.0.1:${port}`;
+      gateway = spawn(
+        binary ?? "",
+        [
+          "-allow-sqlite",
+          "-app-dir",
+          appDir,
+          "-port",
+          String(port),
+          "-host",
+          "127.0.0.1",
+        ],
+        { stdio: "ignore" },
+      );
+      for (let attempt = 0; attempt < 300; attempt++) {
+        const isUp = await fetch(`${url}/health`).then(
+          (response) => response.ok,
+          () => false,
+        );
+        if (isUp) {
+          break;
+        }
+        await new Promise((done) => setTimeout(done, 300));
+      }
+      process.env.DATABASE_URL = database.url;
+      process.env.GATEWAY_URL = url;
+      process.env.GATEWAY_ADMIN_USERNAME = ADMIN_USER;
+      process.env.GATEWAY_ADMIN_PASSWORD = ADMIN_PASSWORD;
+      process.env.SKIP_ENV_VALIDATION = "1";
+
+      sql = (await import("postgres")).default(database.url, { max: 2 });
+      definitions = await import("../model-definitions");
+      prices = await import("../../model-prices/prices");
+      push = await import("../../model-prices/push");
+      ledger = await import("../../credits/ledger");
+      ({ getGateway } = await import("@workspace/gateway-client/server"));
+      const keys = await import("../../keys/keys");
+
+      await sql`insert into organization (id, name, slug, created_at) values ('org_custom', 'Custom', 'custom', now())`;
+      await ledger.applyEntry({
+        organizationId: "org_custom",
+        amount: SAR,
+        kind: "adjustment",
+        idempotencyKey: "custom-credit",
+      });
+      ({ key } = await keys.createKey({
+        organizationId: "org_custom",
+        userId: "user_custom",
+        name: "custom",
+      }));
+      for (const model of [MODEL, BROKE]) {
+        await definitions.defineProviderModel(PROVIDER, {
+          model,
+          mode: "chat",
+          contextLength: 8000,
+          maxInputTokens: 8000,
+          maxOutputTokens: 1000,
+          inputModalities: ["text"],
+          outputModalities: ["text"],
+        });
+        await prices.createPriceVersion({
+          staffId: "staff",
+          source: "manual",
+          provider: PROVIDER,
+          model,
+          providerKeyId: null,
+          rates: {
+            inputUsd: "0.000001",
+            outputUsd: "0.000002",
+            cacheReadUsd: null,
+            cacheWriteUsd: null,
+            cacheWrite1hUsd: null,
+            otherRates: {},
+          },
+        } as Parameters<typeof prices.createPriceVersion>[0]);
+      }
+      await push.syncModelPrices(getGateway());
+    }, 120_000);
+
+    afterAll(async () => {
+      gateway?.kill();
+      await new Promise<void>((done) => upstream?.close(() => done()));
+      const { db } = await import("@workspace/db/server");
+      await db.$client.end();
+      await sql?.end();
+      await database?.drop();
+    });
+
+    const send = (model: string, stream = false) =>
+      fetch(`${url}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: `${PROVIDER}/${model}`,
+          stream,
+          messages: [{ role: "user", content: "hi" }],
+        }),
+      });
+
+    /** Every header and every byte of the body that names the provider account. */
+    const leaks = (response: Response, body: string) => [
+      ...[...response.headers.keys()].filter(
+        (name) => name in ACCOUNT_HEADERS && name !== "x-request-id",
+      ),
+      ...Object.values(ACCOUNT_HEADERS).filter((value) => body.includes(value)),
+      ...(response.headers.get("x-request-id") === "req_upstream_secret"
+        ? ["x-request-id"]
+        : []),
+      ...["provider_response_headers", "acme-key", "routing-info-key"].filter(
+        (word) => body.includes(word),
+      ),
+      ...[...response.headers.keys()].filter(
+        (name) => name === "x-bifrost-routing-info-key",
+      ),
+    ];
+
+    it("an answer carries no header, field or value of the provider account", async () => {
+      const response = await send(MODEL);
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(leaks(response, body)).toEqual([]);
+      // the request id a customer reads is the gateway's own, the one its record joins on
+      expect(response.headers.get("x-request-id")).toBe(
+        response.headers.get("x-bifrost-request-id"),
+      );
+    });
+
+    it("a streamed answer carries none either", async () => {
+      const response = await send(MODEL, true);
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(body).toContain("hello");
+      expect(leaks(response, body)).toEqual([]);
+    });
+
+    it("an empty balance at the provider is the product's refusal, not the provider's words", async () => {
+      const response = await send(BROKE);
+      const body = await response.text();
+      expect(response.status).toBe(503);
+      expect(leaks(response, body)).toEqual([]);
+      expect(body).not.toMatch(/credit balance|Plans & Billing|Anthropic/);
+      expect(JSON.parse(body)).toMatchObject({
+        error: {
+          metadata: {
+            limit_source: "provider",
+            reason: "provider_unavailable",
+          },
+        },
+      });
+    });
+  },
+);

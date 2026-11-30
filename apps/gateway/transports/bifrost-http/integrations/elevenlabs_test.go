@@ -209,8 +209,9 @@ func TestElevenlabsRouterServesTextToSpeech(t *testing.T) {
 				assert.Equal(t, tc.wantBody, string(ctx.Response.Body()))
 			}
 			assert.Contains(t, string(ctx.Response.Header.ContentType()), tc.wantType)
-			assert.Equal(t, "req-123", string(ctx.Response.Header.Peek("request-id")), "ElevenLabs' own headers come back")
-			assert.Equal(t, "22", string(ctx.Response.Header.Peek("character-cost")))
+			// ElevenLabs' own headers, its request id and what it billed the platform, are not the caller's
+			assert.Empty(t, string(ctx.Response.Header.Peek("request-id")))
+			assert.Empty(t, string(ctx.Response.Header.Peek("character-cost")))
 
 			upstream := gateway.lastUpstream(t)
 			assert.Equal(t, tc.path, upstream.path)

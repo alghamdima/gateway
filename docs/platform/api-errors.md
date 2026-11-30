@@ -85,6 +85,7 @@ A refusal names only the caller's own key and organization; it never carries ano
 ## Where it is built
 
 - The envelope: `apps/gateway/core/schemas/refusal.go` (`Refusal`, `NewRefusalError`), written by `ErrorField.MarshalJSON` (`core/schemas/bifrost.go`); `Retry-After` by `lib.ApplyRefusalHeaders` (`transports/bifrost-http/lib/responseheaders.go`); the Anthropic shape in `core/providers/anthropic/errors.go`.
+- A provider's own response headers never reach the caller (`ForwardProviderResponseHeaders`, `apps/gateway/transports/bifrost-http/lib/responseheaders.go`): they name the platform's account with it (organization, project, workspace, rate limits) and its request ids. Nor does `extra_fields.provider_response_headers` or the routing key's name. A provider's error is replaced by the product's when its status says it is about the account (401, 402, 403, 429) or when the engine classes it as the account's at any status (an empty balance, a key's access to a model, the account's location; `bifrost.ClassifyFailure`).
 - Credits, key limits, request types, the ledger: `apps/gateway/plugins/credits/refusals.go`. Rate limits: `apps/gateway/plugins/credits/ratelimit.go` (ADR 0022).
 - Provider errors the caller is not shown: `apps/gateway/transports/bifrost-http/lib/errorsanitizer.go` (`hideProviderAccountError`).
 - Keys, data policy, budgets: `apps/gateway/plugins/governance/main.go` (`refusal`, `defaultRefusal`, `unusablePermit`). The engine's own rate limits (`store.go`, `RateLimitError`, reason `rate_limited`) are not set by the product.

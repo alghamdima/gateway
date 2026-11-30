@@ -3914,7 +3914,7 @@ func (g *GenericRouter) handlePassthroughNonStream(
 
 	ctx.SetStatusCode(resp.StatusCode)
 	for k, v := range resp.Headers {
-		if lib.IsGatewayOwnedResponseHeader(k) {
+		if lib.IsGatewayOwnedResponseHeader(k) || lib.IsProviderAccountHeader(k) {
 			continue
 		}
 		switch strings.ToLower(k) {

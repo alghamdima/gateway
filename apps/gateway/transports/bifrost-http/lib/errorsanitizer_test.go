@@ -151,6 +151,10 @@ func TestSanitizeHidesProviderAccountErrors(t *testing.T) {
 		{"provider outage", providerError(500, "server_error", "", "The server had an error. Contact us through help.openai.com with request ID req_123."), 502, "provider_error"},
 		{"provider overloaded", providerError(529, "overloaded_error", "", "Overloaded"), 502, "provider_error"},
 		{"provider timeout", providerError(408, "", "", "upstream timed out after 60s at 10.0.0.7"), 502, "provider_error"},
+		// Anthropic reports an empty balance as a 400 (captured on staging 2026-11-30): the status
+		// alone says it is about the request, the engine's classifier says it is the account's
+		{"empty balance under a 400", providerError(400, "invalid_request_error", "", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."), 503, "provider_unavailable"},
+		{"the account's location under a 400", providerError(400, "FAILED_PRECONDITION", "", "User location is not supported for the API use."), 503, "provider_unavailable"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -168,7 +172,7 @@ func TestSanitizeHidesProviderAccountErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, leak := range []string{"openai.com", "sk-proj", "org-abc123", "req_123", "10.0.0.7", "credits remaining", "insufficient_quota", "credit_balance_exhausted", "raw_response", "key_statuses"} {
+			for _, leak := range []string{"openai.com", "sk-proj", "org-abc123", "req_123", "10.0.0.7", "credits remaining", "insufficient_quota", "credit_balance_exhausted", "raw_response", "key_statuses", "Plans & Billing", "location is not supported"} {
 				if strings.Contains(string(body), leak) {
 					t.Fatalf("the client's body carries %q: %s", leak, body)
 				}
