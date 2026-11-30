@@ -475,7 +475,7 @@ const CreateManagementKeyModal = ({
                     </SelectContent>
                   </Select>
                   <FieldDescription>
-                    {t("organization:keys.form.expiry.readOnly")}
+                    {t("organization:managementKeys.form.expiryFixed")}
                   </FieldDescription>
                 </Field>
               )}

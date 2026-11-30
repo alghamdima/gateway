@@ -279,7 +279,8 @@
         "read_write": "Lists, makes, changes and deletes API keys.",
         "read_only": "Only lists and reads API keys."
       },
-      "scope": "Scope"
+      "scope": "Scope",
+      "expiryFixed": "Expiration cannot be modified. Create a new management key for a new expiration time."
     },
     "access": {
       "read_write": "Read and write",
