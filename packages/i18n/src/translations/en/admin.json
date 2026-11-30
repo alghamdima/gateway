@@ -357,7 +357,7 @@
     },
     "accounts": {
       "title": "Providers and keys",
-      "description": "The providers the gateway can call and the keys it calls them with. A key's value is typed once and never shown again.",
+      "description": "The providers the gateway can call and the keys it calls them with. A secret is typed once and never shown again.",
       "empty": "No provider yet.",
       "noKeys": "No key yet: requests to this provider will fail until it has one.",
       "custom": "speaks {{base}}",
@@ -373,10 +373,6 @@
       "deleted": "Provider deleted.",
       "keySaved": "Key saved.",
       "keyDeleted": "Key deleted.",
-      "add": "Add a provider",
-      "name": "Name, for example openai",
-      "baseUrl": "Address, only for a provider of our own",
-      "addHint": "Leave the address empty for a provider the gateway knows by name. With an address, the name is ours to choose and the provider must speak the OpenAI protocol.",
       "addProvider": "Add provider",
       "keyName": "Key name",
       "keyValue": "Key value",
@@ -420,6 +416,41 @@
         "logoSize": "The logo is larger than 200 KB.",
         "logoType": "The logo must be a PNG, WebP or SVG image. An SVG may not contain scripts."
       }
+    },
+    "key": {
+      "addTitle": "Add a key to {{provider}}",
+      "editTitle": "Edit {{name}}",
+      "description": "The gateway tries the key as soon as it is saved and says how that went.",
+      "required": " (required)",
+      "keepSecret": "{{masked}}: leave empty to keep",
+      "valueOptional": "Leave empty when this provider's credentials are in the fields below.",
+      "listHint": "Separate with commas",
+      "unset": "Not set",
+      "undrawn": "Not editable here: {{fields}}.",
+      "models": "Models this key may serve",
+      "modelsHint": "* for every model, or names separated by commas.",
+      "weight": "Weight",
+      "save": "Save key",
+      "edit": "Edit",
+      "working": "Working",
+      "failed": "Check failed",
+      "notChecked": "Not checked",
+      "checkFailed": "Saved, but the provider did not accept the key."
+    },
+    "picker": {
+      "title": "Add a provider",
+      "description": "Every provider this gateway supports. Choose one, then add its key.",
+      "search": "Search providers",
+      "added": "Added",
+      "needsSettings": "Needs settings",
+      "none": "No provider matches.",
+      "own": "A provider of our own",
+      "ownTitle": "A provider of our own",
+      "ownDescription": "An address that speaks the OpenAI protocol, under a name we choose.",
+      "ownName": "Name",
+      "ownNameHint": "Lowercase letters, digits, - and _. Customers send it with every request, and it cannot be changed later.",
+      "ownUrl": "Address",
+      "back": "Back"
     }
   },
   "reconciliation": {

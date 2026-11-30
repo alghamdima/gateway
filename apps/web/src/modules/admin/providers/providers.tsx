@@ -25,7 +25,7 @@ import {
 
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
-import { ProviderAccounts } from "~/modules/admin/providers/accounts";
+import { ProviderAccounts } from "~/modules/admin/providers/accounts/accounts";
 import { TermsForm } from "~/modules/admin/providers/terms-form";
 
 import { ProviderProfiles } from "./profiles";

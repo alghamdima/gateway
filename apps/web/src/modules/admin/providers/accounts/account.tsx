@@ -1,0 +1,129 @@
+"use client";
+
+import { useMutation } from "@tanstack/react-query";
+
+import { useTranslation } from "@workspace/i18n";
+import { Badge } from "@workspace/ui-web/badge";
+import { Button } from "@workspace/ui-web/button";
+
+import { admin } from "~/modules/admin/lib/api";
+import { ProviderLogo } from "~/modules/common/provider-logo";
+
+import { KeyDialog } from "./key-dialog";
+import { KeyRow } from "./key-row";
+import { ConfirmButton, onError, useChanged } from "./shared";
+
+import type { ProviderAccount, ProviderKind } from "./types";
+
+/** One provider the gateway holds, with its keys. */
+export const Account = ({
+  account,
+  kind,
+  logoUrl,
+  canEdit,
+}: {
+  account: ProviderAccount;
+  kind: ProviderKind | undefined;
+  /** From the provider's catalog profile; without one its initial is shown. */
+  logoUrl: string | null;
+  canEdit: boolean;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const changed = useChanged();
+  const provider = account.name;
+
+  const refresh = useMutation({
+    ...admin.mutations.providers.refreshModels,
+    onSuccess: () => changed(t("admin:providers.accounts.refreshed")),
+    onError,
+  });
+  const remove = useMutation({
+    ...admin.mutations.providers.deleteAccount,
+    onSuccess: () => changed(t("admin:providers.accounts.deleted")),
+    onError,
+  });
+
+  return (
+    <section
+      className="flex flex-col gap-3 rounded-lg border p-4"
+      data-provider={provider}
+    >
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <ProviderLogo url={logoUrl} name={provider} size={32} />
+          <div className="flex min-w-0 flex-col">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-mono font-medium [overflow-wrap:anywhere]">
+                {provider}
+              </h3>
+              {account.baseProvider && (
+                <Badge variant="secondary">
+                  {t("admin:providers.accounts.custom", {
+                    base: account.baseProvider,
+                  })}
+                </Badge>
+              )}
+            </div>
+            {account.baseUrl && (
+              <span className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+                {account.baseUrl}
+              </span>
+            )}
+          </div>
+        </div>
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={refresh.isPending}
+              onClick={() => refresh.mutate({ provider })}
+            >
+              {t("admin:providers.accounts.refresh")}
+            </Button>
+            <ConfirmButton
+              label={t("admin:providers.accounts.delete")}
+              isPending={remove.isPending}
+              onConfirm={() => remove.mutate({ provider })}
+            />
+          </div>
+        )}
+      </header>
+
+      {account.keys.length === 0 && (
+        <p className="text-muted-foreground text-sm">
+          {t("admin:providers.accounts.noKeys")}
+        </p>
+      )}
+      <ul className="flex flex-col gap-2">
+        {account.keys.map((key) => (
+          <KeyRow
+            key={key.id}
+            provider={provider}
+            kind={kind}
+            value={key}
+            canEdit={canEdit}
+          />
+        ))}
+      </ul>
+
+      {canEdit && (
+        <KeyDialog
+          provider={provider}
+          kind={kind}
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              className="w-full sm:w-auto sm:self-start"
+            >
+              {t("admin:providers.accounts.addKey")}
+            </Button>
+          }
+        />
+      )}
+    </section>
+  );
+};

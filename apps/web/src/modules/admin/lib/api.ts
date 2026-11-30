@@ -307,6 +307,14 @@ const queries = {
         queryKey: [KEY, "providers", "accounts"],
         queryFn: () => handle(api.admin.providers.accounts.$get)(),
       }),
+    /** What each provider the gateway supports needs from a key (ADR 0021). */
+    getKinds: () =>
+      queryOptions({
+        queryKey: [KEY, "providers", "kinds"],
+        queryFn: () => handle(api.admin.providers.kinds.$get)(),
+        // it changes only when the gateway is deployed
+        staleTime: 5 * 60 * 1000,
+      }),
     getProfiles: () =>
       queryOptions({
         queryKey: [KEY, "providers", "profiles"],

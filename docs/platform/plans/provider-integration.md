@@ -24,7 +24,7 @@ Each step ends green (lint, types, the API suite with the binary, the Go baselin
 ### 2. Add any built-in provider, with the right key form
 
 - Client: `listProviderKinds`, key create and update carrying a kind's config, the key's status and message.
-- API: the kinds route for staff; key bodies validated against the kind (required fields) before the engine is called; audit redaction by the kind's secret fields, at any depth.
+- API: the kinds route for staff; a key's blocks checked against the kind by shape (names and types, never a reference to the gateway's own secrets) before the engine is called, the engine judging required fields and the rules between fields; the audit entry is the key before and after as the engine showed it, with the kind's secret fields blanked at any depth.
 - Web: a picker of providers (search, already-added marked); the key form drawn from the kind; the engine's verdict shown on save; rename, rotate, model list and weight on a key.
 - _Proven by_: API tests with the shared fake; with the binary, a key for a provider needing a config block (Ollama's `url`, no real account needed) is created and listed; on staging in a browser, on a phone and a desktop, the picker and one throwaway provider created and deleted.
 
