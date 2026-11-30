@@ -150,35 +150,39 @@ describe.skipIf(!adminUrl || !binary)("providers on the real gateway", () => {
   });
 
   it("takes a key whose provider needs a block, and says how its check went", async () => {
-    await accounts.createProviderAccount({ name: "ollama" });
+    await accounts.createProviderAccount({ name: "cloudflare" });
 
     // the gateway names the field it misses
     await expect(
-      accounts.createProviderKey("ollama", { name: "no-block" }),
+      accounts.createProviderKey("cloudflare", {
+        name: "no-block",
+        value: "cloudflare-token-without-an-account",
+      }),
     ).rejects.toMatchObject({
       status: 400,
-      message: "ollama_key_config.url is required for Ollama keys",
+      message:
+        "cloudflare_key_config.account_id is required for Cloudflare keys",
     });
 
-    const { key, audit } = await accounts.createProviderKey("ollama", {
+    const { key, audit } = await accounts.createProviderKey("cloudflare", {
       name: "main",
-      value: "ollama-secret-token-0123456789",
-      config: { ollama_key_config: { url: "https://example.com" } },
+      value: "cloudflare-secret-token-0123456789",
+      config: { cloudflare_key_config: { account_id: "account-one" } },
     });
 
     expect(key.config).toEqual({
-      ollama_key_config: { url: "https://example.com" },
+      cloudflare_key_config: { account_id: "account-one" },
     });
-    // example.com is no Ollama server: the gateway tried the key and says so
+    // no such Cloudflare account: the gateway tried the key and says so
     expect(key.status).toBe("list_models_failed");
     expect(key.statusMessage).not.toBe("");
     expect(JSON.stringify({ key, audit })).not.toContain(
-      "ollama-secret-token-0123456789",
+      "cloudflare-secret-token-0123456789",
     );
-    expect(gatewayHolds("ollama-secret-token-0123456789")).toBe(true);
+    expect(gatewayHolds("cloudflare-secret-token-0123456789")).toBe(true);
 
     const listed = (await accounts.listProviderAccounts()).find(
-      (provider) => provider.name === "ollama",
+      (provider) => provider.name === "cloudflare",
     );
     expect(listed?.keys).toMatchObject([
       { name: "main", config: key.config, status: "list_models_failed" },
@@ -186,42 +190,42 @@ describe.skipIf(!adminUrl || !binary)("providers on the real gateway", () => {
   });
 
   it("changes only what is named, and keeps a secret whose mask is sent back", async () => {
-    const ollama = (await accounts.listProviderAccounts()).find(
-      (provider) => provider.name === "ollama",
+    const cloudflare = (await accounts.listProviderAccounts()).find(
+      (provider) => provider.name === "cloudflare",
     );
-    const stored = ollama?.keys[0];
+    const stored = cloudflare?.keys[0];
     expect(stored).toBeDefined();
 
     const { key, audit } = await accounts.updateProviderKey(
-      "ollama",
+      "cloudflare",
       stored?.id ?? "",
       {
         name: "renamed",
         weight: 2,
         // what an edit form sends for a secret it did not touch
         value: stored?.maskedValue,
-        config: { ollama_key_config: { url: "https://example.org" } },
+        config: { cloudflare_key_config: { account_id: "account-two" } },
       },
     );
 
     expect(key).toMatchObject({
       name: "renamed",
       weight: 2,
-      config: { ollama_key_config: { url: "https://example.org" } },
+      config: { cloudflare_key_config: { account_id: "account-two" } },
     });
     expect(audit.before).toMatchObject({
       name: "main",
-      config: { ollama_key_config: { url: "https://example.com" } },
+      config: { cloudflare_key_config: { account_id: "account-one" } },
     });
     expect(audit.after).toMatchObject({ name: "renamed", weight: 2 });
-    expect(gatewayHolds("ollama-secret-token-0123456789")).toBe(true);
+    expect(gatewayHolds("cloudflare-secret-token-0123456789")).toBe(true);
 
     // a new value replaces the old one
-    await accounts.updateProviderKey("ollama", stored?.id ?? "", {
-      value: "ollama-rotated-token-9876543210",
+    await accounts.updateProviderKey("cloudflare", stored?.id ?? "", {
+      value: "cloudflare-rotated-token-9876543210",
     });
-    expect(gatewayHolds("ollama-rotated-token-9876543210")).toBe(true);
-    expect(gatewayHolds("ollama-secret-token-0123456789")).toBe(false);
+    expect(gatewayHolds("cloudflare-rotated-token-9876543210")).toBe(true);
+    expect(gatewayHolds("cloudflare-secret-token-0123456789")).toBe(false);
   });
 
   it("keeps a secret inside a block when the block comes back with its mask", async () => {
@@ -260,14 +264,16 @@ describe.skipIf(!adminUrl || !binary)("providers on the real gateway", () => {
 
   it("never passes a reference to the gateway's own secrets", async () => {
     await expect(
-      accounts.createProviderKey("ollama", {
+      accounts.createProviderKey("cloudflare", {
         name: "leak",
-        config: { ollama_key_config: { url: "env.GATEWAY_ADMIN_PASSWORD" } },
+        config: {
+          cloudflare_key_config: { account_id: "env.GATEWAY_ADMIN_PASSWORD" },
+        },
       }),
     ).rejects.toMatchObject({
       status: 400,
       message:
-        "ollama_key_config.url must be the value itself, not a reference",
+        "cloudflare_key_config.account_id must be the value itself, not a reference",
     });
   });
 });

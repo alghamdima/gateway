@@ -14,20 +14,20 @@ const gatewayAnswering = () => {
       return {
         providers: [
           {
-            name: "ollama",
+            name: "cloudflare",
             isCustomBase: false,
             isKeyValueOptional: true,
             secretFields: ["value"],
             keySchema: {
               type: "object",
               properties: {
-                ollama_key_config: {
+                cloudflare_key_config: {
                   type: "object",
                   properties: {
-                    url: {
+                    account_id: {
                       type: "string",
                       description:
-                        "Ollama server base URL (can use env. prefix)",
+                        "Cloudflare account ID (can use env. prefix)",
                     },
                   },
                 },
@@ -56,9 +56,9 @@ describe.skipIf(!adminUrl)("the provider kinds", () => {
     const { client } = gatewayAnswering();
     const kinds = await kindsModule.getProviderKinds(client);
     expect(
-      kinds.providers[0]?.keySchema.properties?.ollama_key_config?.properties
-        ?.url?.description,
-    ).toBe("Ollama server base URL");
+      kinds.providers[0]?.keySchema.properties?.cloudflare_key_config
+        ?.properties?.account_id?.description,
+    ).toBe("Cloudflare account ID");
   });
 
   it("asks the gateway once a minute, not on every read", async () => {

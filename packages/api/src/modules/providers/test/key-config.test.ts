@@ -189,7 +189,7 @@ describe("the blocks of a kind", () => {
 
 describe("a description shown to staff", () => {
   it.each([
-    ["Ollama server base URL (can use env. prefix)", "Ollama server base URL"],
+    ["Cloudflare account ID (can use env. prefix)", "Cloudflare account ID"],
     [
       "Token endpoint, absolute https URL (plain http is accepted for loopback hosts only; can use env. prefix)",
       "Token endpoint, absolute https URL (plain http is accepted for loopback hosts only)",
