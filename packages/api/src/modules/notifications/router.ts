@@ -8,9 +8,18 @@ import {
 } from "../../middleware";
 import {
   CARD_ALERTS,
+  createDestinationSchema,
+  updateDestinationSchema,
   updateAlertSchema,
   updateLowBalanceAlertSchema,
 } from "../../schema";
+import {
+  createDestination,
+  deleteDestination,
+  listDestinations,
+  testDestination,
+  updateDestination,
+} from "./destinations";
 import { lowBalanceStatus } from "./low-balance";
 import {
   getNotificationSettings,
@@ -64,6 +73,55 @@ export const notificationsRouter = new Hono<{ Variables: { user: User } }>()
         ),
       ),
   )
+  // Slack and webhook destinations (stage 4): the address and secret never come back
+  .get("/:organizationId/destinations", async (c) =>
+    c.json(
+      await listDestinations(c.req.param("organizationId"), c.var.user.id),
+    ),
+  )
+  .post(
+    "/:organizationId/destinations",
+    validate("json", createDestinationSchema),
+    async (c) =>
+      c.json(
+        await createDestination(
+          c.req.param("organizationId"),
+          c.var.user.id,
+          c.req.valid("json"),
+        ),
+        201,
+      ),
+  )
+  .patch(
+    "/:organizationId/destinations/:id",
+    validate("json", updateDestinationSchema),
+    async (c) =>
+      c.json(
+        await updateDestination(
+          c.req.param("organizationId"),
+          c.var.user.id,
+          c.req.param("id"),
+          c.req.valid("json"),
+        ),
+      ),
+  )
+  .post("/:organizationId/destinations/:id/test", async (c) =>
+    c.json(
+      await testDestination(
+        c.req.param("organizationId"),
+        c.var.user.id,
+        c.req.param("id"),
+      ),
+    ),
+  )
+  .delete("/:organizationId/destinations/:id", async (c) => {
+    await deleteDestination(
+      c.req.param("organizationId"),
+      c.var.user.id,
+      c.req.param("id"),
+    );
+    return c.json({ isDeleted: true });
+  })
   .get(
     "/:organizationId/low-balance/status",
     async (c, next) =>

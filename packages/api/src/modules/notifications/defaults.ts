@@ -22,6 +22,7 @@ const columns = {
     notificationDefaults.lowBalanceRearmMarginMicroSar,
   recentUseDays: notificationDefaults.recentUseDays,
   sharesPercent: notificationDefaults.sharesPercent,
+  destinationMaxFailures: notificationDefaults.destinationMaxFailures,
 };
 
 export type NotificationDefaults = UpdateNotificationDefaultsInput;

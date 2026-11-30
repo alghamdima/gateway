@@ -14,8 +14,10 @@ import { accessForOrganization } from "../data-policy/policy";
 import { listPublicModels } from "../v1/models";
 import { getNotificationDefaults } from "./defaults";
 import { claimDeliveries } from "./delivery";
+import { deliverToDestinations } from "./destinations";
 import { recipientsOf } from "./recipients";
 
+import type { Transport } from "./outbound";
 import type { EmailVariables } from "@workspace/email";
 import type { GatewayClient } from "@workspace/gateway-client/server";
 
@@ -97,9 +99,12 @@ const writtenDay = (day: string) =>
 export const alertModelDeprecations = async ({
   origin,
   now = new Date(),
+  transport,
 }: {
   origin: string;
   now?: Date;
+  /** How destinations are reached; replaced in tests. */
+  transport?: Transport;
 }) => {
   const { recentUseDays } = await getNotificationDefaults();
   const today = now.toISOString().slice(0, 10);
@@ -136,6 +141,29 @@ export const alertModelDeprecations = async ({
         alert: "model_deprecation",
         eventKey: `retire:${model.id}:${model.retiresOn}`,
         userIds: recipients.map((recipient) => recipient.userId),
+      });
+      await deliverToDestinations({
+        organizationId: account.organization_id,
+        alert: "model_deprecation",
+        eventKey: `retire:${model.id}:${model.retiresOn}`,
+        now,
+        transport,
+        message: {
+          type: "model_deprecation",
+          text: `${model.name} (${model.id}) is scheduled to be retired on ${writtenDay(model.retiresOn)}.${
+            model.replacementModelId
+              ? ` We suggest moving to ${model.replacementModelId}.`
+              : ""
+          } ${modelUrl(origin, model.id)}`,
+          organization: { id: account.organization_id, name: account.name },
+          data: {
+            model: model.id,
+            name: model.name,
+            retires_on: model.retiresOn,
+            replacement_model: model.replacementModelId,
+            url: modelUrl(origin, model.id),
+          },
+        },
       });
       for (const recipient of recipients) {
         if (!claimed.has(recipient.userId)) continue;
@@ -232,9 +260,12 @@ const PRICE_DROP_JOB = "price_drop";
 export const sendPriceDropDigests = async ({
   origin,
   now = new Date(),
+  transport,
 }: {
   origin: string;
   now?: Date;
+  /** How destinations are reached; replaced in tests. */
+  transport?: Transport;
 }) => {
   const { cursor } = await cursorOf(PRICE_DROP_JOB, now);
   const drops = await priceDropsBetween(cursor, now);
@@ -276,6 +307,28 @@ export const sendPriceDropDigests = async ({
         before !== null && after !== null && Number(after) < Number(before)
           ? { before: perMillion(before), after: perMillion(after) }
           : null;
+      // a destination always gets every item in full (OpenRouter)
+      const items = busiest.map(({ row, drop }) => ({
+        model: row.model_id,
+        provider: row.provider,
+        input: lower(drop.input_before, drop.input_after),
+        output: lower(drop.output_before, drop.output_after),
+      }));
+      await deliverToDestinations({
+        organizationId,
+        alert: "price_drop",
+        eventKey: `digest:${cursor.toISOString()}`,
+        now,
+        transport,
+        message: {
+          type: "price_drop",
+          text: `Price drops on models ${first.row.name} used recently: ${items
+            .map((item) => item.model)
+            .join(", ")}. ${new URL("/models", origin).toString()}`,
+          organization: { id: organizationId, name: first.row.name },
+          data: { drops: items, url: new URL("/models", origin).toString() },
+        },
+      });
       for (const recipient of recipients) {
         if (!claimed.has(recipient.userId)) continue;
         emailed += await send(recipient.email, EmailTemplate.PRICE_DROPS, {
@@ -309,10 +362,13 @@ export const alertNewModels = async ({
   origin,
   now = new Date(),
   gateway,
+  transport,
 }: {
   origin: string;
   now?: Date;
   gateway?: GatewayClient;
+  /** How destinations are reached; replaced in tests. */
+  transport?: Transport;
 }) => {
   const { cursor } = await cursorOf(NEW_MODEL_JOB, now);
   const published = await db
@@ -342,7 +398,6 @@ export const alertNewModels = async ({
       );
     for (const account of accounts) {
       const recipients = await recipientsOf(account.id, "new_model");
-      if (recipients.length === 0) continue;
       const access = await accessForOrganization(account.id, gateway);
       const offered = access.allowAll
         ? null
@@ -360,6 +415,27 @@ export const alertNewModels = async ({
         alert: "new_model",
         eventKey: `published:${cursor.toISOString()}`,
         userIds: recipients.map((recipient) => recipient.userId),
+      });
+      await deliverToDestinations({
+        organizationId: account.id,
+        alert: "new_model",
+        eventKey: `published:${cursor.toISOString()}`,
+        now,
+        transport,
+        message: {
+          type: "new_model",
+          text: `New models ${account.name} can use: ${models
+            .map((model) => model.id)
+            .join(", ")}. ${new URL("/models", origin).toString()}`,
+          organization: { id: account.id, name: account.name },
+          data: {
+            models: models.map((model) => ({
+              id: model.id,
+              name: model.name,
+              url: modelUrl(origin, model.id),
+            })),
+          },
+        },
       });
       for (const recipient of recipients) {
         if (!claimed.has(recipient.userId)) continue;

@@ -418,6 +418,50 @@
       "label": "Alert at (% of the limit)",
       "hint": "Up to five whole percents, separated by commas. Leave it empty to use the platform's default, {{shares}}.",
       "invalid": "Enter up to five whole percents from 1 to 100, separated by commas."
+    },
+    "destinations": {
+      "title": "Slack and webhooks",
+      "description": "Send the budget and model alerts to a Slack channel or to an https endpoint of your own, as well as by email. Low balance and key spending alerts are email only.",
+      "empty": "No destinations yet.",
+      "add": "Add a destination",
+      "enable": "Enable again",
+      "confirmDelete": "Delete the destination {{name}}?",
+      "switchedOff": "Switched off after repeated failures. {{reason}} Fix it on your side, then enable it again.",
+      "kind": {
+        "slack": "Slack",
+        "webhook": "Webhook"
+      },
+      "form": {
+        "kind": "Type",
+        "url": {
+          "slack": "Slack webhook URL",
+          "webhook": "Endpoint URL"
+        },
+        "urlHint": {
+          "slack": "The incoming webhook URL of the channel, from Slack. It is not shown again once saved.",
+          "webhook": "An https address on the public internet. Each alert is a signed JSON POST. It is not shown again once saved."
+        },
+        "alerts": "Alerts to send here",
+        "submit": "Add"
+      },
+      "secret": {
+        "title": "Your webhook's signing secret",
+        "description": "Copy it now: it is not shown again. Each request carries X-Lemru-Signature: t=<time>,v1=<HMAC-SHA256 of \"<time>.<body>\" with this secret>."
+      },
+      "test": {
+        "cta": "Send a test",
+        "sent": "Test alert sent.",
+        "failed": "The test alert did not land."
+      },
+      "error": {
+        "not_https": "The address must start with https://.",
+        "has_credentials": "The address must not carry a user name or password.",
+        "not_public": "The address must be on the public internet.",
+        "unresolvable": "This is not an address we can send to.",
+        "not_slack": "A Slack destination is a hooks.slack.com address.",
+        "too_many": "This account has the most destinations it may have. Delete one first.",
+        "not_found": "This destination no longer exists."
+      }
     }
   },
   "keys": {

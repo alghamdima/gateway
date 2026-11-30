@@ -239,6 +239,7 @@ describe.skipIf(!adminUrl)("the low-balance alert", () => {
       lowBalanceRearmMarginMicroSar: 5 * SAR,
       recentUseDays: 30,
       sharesPercent: [100, 80, 80],
+      destinationMaxFailures: 5,
       staffId: "staff_1",
     });
     expect(await defaults.getNotificationDefaults()).toMatchObject({
@@ -258,6 +259,7 @@ describe.skipIf(!adminUrl)("the low-balance alert", () => {
       lowBalanceRearmMarginMicroSar: 5 * SAR,
       recentUseDays: 30,
       sharesPercent: [80, 100],
+      destinationMaxFailures: 5,
       staffId: "staff_1",
     });
   });

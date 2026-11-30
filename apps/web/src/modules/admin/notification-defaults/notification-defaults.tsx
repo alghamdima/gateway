@@ -44,6 +44,7 @@ interface Defaults {
   lowBalanceRearmMarginMicroSar: number;
   recentUseDays: number;
   sharesPercent: number[];
+  destinationMaxFailures: number;
 }
 
 const FIELDS = [
@@ -51,6 +52,7 @@ const FIELDS = [
   "lowBalanceRearmMarginMicroSar",
   "recentUseDays",
   "sharesPercent",
+  "destinationMaxFailures",
 ] as const;
 
 /** Riyals with at most two decimals. */
@@ -136,6 +138,13 @@ const DefaultsForm = ({
   );
   const [days, setDays] = useState(String(defaults.recentUseDays));
   const [shares, setShares] = useState(defaults.sharesPercent.join(", "));
+  const [failures, setFailures] = useState(
+    String(defaults.destinationMaxFailures),
+  );
+  const isFailuresValid =
+    /^\d{1,3}$/.test(failures.trim()) &&
+    Number(failures) >= 1 &&
+    Number(failures) <= 100;
 
   const isThresholdValid = isRiyals(threshold, false);
   const isMarginValid = isRiyals(margin, true);
@@ -143,7 +152,11 @@ const DefaultsForm = ({
     /^\d{1,3}$/.test(days.trim()) && Number(days) >= 1 && Number(days) <= 365;
   const parsedShares = parseShares(shares);
   const isValid =
-    isThresholdValid && isMarginValid && isDaysValid && parsedShares !== null;
+    isThresholdValid &&
+    isMarginValid &&
+    isDaysValid &&
+    parsedShares !== null &&
+    isFailuresValid;
 
   const save = useMutation({
     ...admin.mutations.notificationDefaults.update,
@@ -171,6 +184,7 @@ const DefaultsForm = ({
           lowBalanceRearmMarginMicroSar: sarToMicroSar(Number(margin)),
           recentUseDays: Number(days),
           sharesPercent: parsedShares,
+          destinationMaxFailures: Number(failures),
         });
       }}
     >
@@ -253,6 +267,26 @@ const DefaultsForm = ({
           </FieldError>
         )}
       </Field>
+      <Field data-invalid={!isFailuresValid}>
+        <FieldLabel htmlFor="nd-failures">
+          {t("admin:notificationDefaults.form.failures.label")}
+        </FieldLabel>
+        <Input
+          id="nd-failures"
+          inputMode="numeric"
+          value={failures}
+          disabled={!canEdit}
+          onChange={(e) => setFailures(e.target.value)}
+        />
+        <FieldDescription>
+          {t("admin:notificationDefaults.form.failures.description")}
+        </FieldDescription>
+        {!isFailuresValid && (
+          <FieldError>
+            {t("admin:notificationDefaults.form.failures.invalid")}
+          </FieldError>
+        )}
+      </Field>
       {canEdit && (
         <div className="@lg:col-span-2">
           <Button type="submit" disabled={!isValid || save.isPending}>
@@ -281,6 +315,7 @@ const ChangesTable = ({
     if (Array.isArray(value))
       return value.map((item) => `${String(item)}%`).join(" / ");
     if (typeof value !== "number") return "—";
+    if (field === "destinationMaxFailures") return String(value);
     return field === "recentUseDays"
       ? t("admin:notificationDefaults.changes.days", { count: value })
       : formatMicroSar(value, i18n.language);

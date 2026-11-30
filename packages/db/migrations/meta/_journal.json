@@ -540,6 +540,13 @@
       "when": 1796066223212,
       "tag": "0076_model_retirement",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796070888151,
+      "tag": "0077_notification_destinations",
+      "breakpoints": true
     }
   ]
 }

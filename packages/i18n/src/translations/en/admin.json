@@ -1076,6 +1076,11 @@
         "label": "Budget and key alert shares (%)",
         "description": "The shares of a limit that budget and key alerts start from, separated by commas, such as 80, 100.",
         "invalid": "Enter up to five whole percents from 1 to 100, separated by commas."
+      },
+      "failures": {
+        "label": "Failed sends before a destination is switched off",
+        "description": "A Slack or webhook destination that fails this many times in a row is switched off and shown so to the customer.",
+        "invalid": "Enter a whole number from 1 to 100."
       }
     },
     "changes": {
@@ -1087,7 +1092,8 @@
         "lowBalanceThresholdMicroSar": "Low-balance amount",
         "lowBalanceRearmMarginMicroSar": "Re-alert margin",
         "recentUseDays": "Recent use",
-        "sharesPercent": "Shares"
+        "sharesPercent": "Shares",
+        "destinationMaxFailures": "Failed sends before switching off"
       }
     }
   },

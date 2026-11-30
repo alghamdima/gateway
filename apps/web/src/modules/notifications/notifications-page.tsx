@@ -40,6 +40,7 @@ import { Switch } from "@workspace/ui-web/switch";
 import { toast } from "@workspace/ui-web/toast";
 
 import { api } from "~/lib/api/client";
+import { Destinations } from "~/modules/notifications/destinations";
 import { LockedFeature } from "~/modules/plans/locked-feature";
 import { usePlan } from "~/modules/plans/use-plan";
 
@@ -125,6 +126,9 @@ export const NotificationsPage = ({
                 defaultShares={settings.data.defaultSharesPercent}
               />
             ))}
+          {plan?.features.advancedNotifications && (
+            <Destinations organizationId={organizationId} />
+          )}
           {/* what the plan does not have: said once, then each alert by name */}
           {plan && settings.data.alerts.some((alert) => !alert.isAllowed) && (
             <LockedFeature plan={plan} feature="advancedNotifications" />

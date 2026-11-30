@@ -1,6 +1,9 @@
 import * as z from "zod";
 
 import {
+  DESTINATION_ALERTS,
+  MAX_DESTINATION_FAILURES,
+  MAX_DESTINATION_NAME_LENGTH,
   MAX_LOW_BALANCE_THRESHOLD_MICRO_SAR,
   MAX_NAMED_RECIPIENTS,
   MAX_NOTIFICATION_SHARES,
@@ -33,6 +36,8 @@ export const updateNotificationDefaultsSchema = z.object({
   lowBalanceRearmMarginMicroSar: halalas(0),
   recentUseDays: z.number().int().min(1).max(MAX_RECENT_USE_DAYS),
   sharesPercent: sharesSchema,
+  /** How many sends in a row may fail before a Slack or webhook destination is switched off. */
+  destinationMaxFailures: z.number().int().min(1).max(MAX_DESTINATION_FAILURES),
 });
 
 /** An account's low-balance alert (BILL-09): on or off, its amount, the one member it goes to. */
@@ -75,6 +80,43 @@ export const updateAlertSchema = z.object({
     .max(MAX_NAMED_RECIPIENTS),
 });
 
+export {
+  DESTINATION_ALERTS,
+  NOTIFICATION_DESTINATION_KINDS,
+} from "@workspace/db/schema";
+export type {
+  DestinationAlert,
+  NotificationDestinationKind,
+} from "@workspace/db/schema";
+
+const destinationAlertsSchema = z
+  .array(z.enum(DESTINATION_ALERTS))
+  .max(DESTINATION_ALERTS.length);
+
+/** A new Slack channel or webhook: its address is checked, encrypted and never shown back. */
+export const createDestinationSchema = z.object({
+  kind: z.enum(["slack", "webhook"]),
+  name: z.string().trim().min(1).max(MAX_DESTINATION_NAME_LENGTH),
+  url: z.string().trim().min(1).max(2048),
+  alerts: destinationAlertsSchema,
+});
+
+/** Its name, the alerts it receives, and on or off. The address never changes: make a new one. */
+export const updateDestinationSchema = z
+  .object({
+    name: z.string().trim().min(1).max(MAX_DESTINATION_NAME_LENGTH).optional(),
+    alerts: destinationAlertsSchema.optional(),
+    isEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (input) => Object.values(input).some((value) => value !== undefined),
+    {
+      message: "Nothing to update",
+    },
+  );
+
+export type CreateDestinationInput = z.infer<typeof createDestinationSchema>;
+export type UpdateDestinationInput = z.infer<typeof updateDestinationSchema>;
 export type UpdateAlertInput = z.infer<typeof updateAlertSchema>;
 export type UpdateNotificationDefaultsInput = z.infer<
   typeof updateNotificationDefaultsSchema

@@ -7,7 +7,10 @@ import { formatMicroSar } from "@workspace/shared/utils";
 
 import { getNotificationDefaults } from "./defaults";
 import { claimDeliveries } from "./delivery";
+import { deliverToDestinations } from "./destinations";
 import { alertSettingOf, recipientsOf } from "./recipients";
+
+import type { Transport } from "./outbound";
 
 /**
  * The spend alerts (docs/platform/plans/notifications.md, stage 3; ORG-09):
@@ -109,6 +112,7 @@ const checkRows = async (
   rows: Iterable<LimitRow>,
   defaultShares: number[],
   origin: string,
+  transport: Transport | undefined,
 ) => {
   let emailed = 0;
   // one account's shares are read once, however many limits it has
@@ -132,6 +136,38 @@ const checkRows = async (
       alert,
       row.member_user_id ? [row.member_user_id] : [],
     );
+    const share = Math.max(...crossed);
+    const url = new URL(
+      PAGE[alert](row.slug, row.subject_id),
+      origin,
+    ).toString();
+    const window = WINDOWS.has(row.window)
+      ? (row.window as Window)
+      : "lifetime";
+    // Slack and webhooks take the budget alerts; a key's spend is email only (OpenRouter)
+    if (alert !== "key_spend") {
+      await deliverToDestinations({
+        organizationId: row.organization_id,
+        alert,
+        eventKey: `${row.subject_id}:${row.window}:${row.window_start}:${share}`,
+        transport,
+        message: {
+          type: alert,
+          text: `The ${KIND[alert]} ${row.subject} has reached ${share}% of its ${window} limit: ${sar(spent)} of ${sar(limit)}. ${url}`,
+          organization: { id: row.organization_id, name: row.organization },
+          data: {
+            kind: KIND[alert],
+            id: row.subject_id,
+            name: row.subject,
+            share_percent: share,
+            spent_micro_sar: spent,
+            limit_micro_sar: limit,
+            window,
+            url,
+          },
+        },
+      });
+    }
     if (recipients.length === 0) continue;
     // each share crossed is claimed, so none alerts later; one email says the highest
     const told = new Set<string>();
@@ -144,7 +180,6 @@ const checkRows = async (
       });
       for (const userId of claimed) told.add(userId);
     }
-    const share = Math.max(...crossed);
     for (const recipient of recipients) {
       if (!told.has(recipient.userId)) continue;
       try {
@@ -152,19 +187,14 @@ const checkRows = async (
           to: recipient.email,
           template: EmailTemplate.SPEND_LIMIT,
           variables: {
-            url: new URL(
-              PAGE[alert](row.slug, row.subject_id),
-              origin,
-            ).toString(),
+            url,
             organization: row.organization,
             kind: KIND[alert],
             subject: row.subject,
             share,
             spent: sar(spent),
             limit: sar(limit),
-            window: WINDOWS.has(row.window)
-              ? (row.window as Window)
-              : "lifetime",
+            window,
           },
         });
         emailed++;
@@ -177,7 +207,14 @@ const checkRows = async (
 };
 
 /** Run every few minutes through /api/internal/spend-alerts (deploy/systemd). */
-export const checkSpendAlerts = async ({ origin }: { origin: string }) => {
+export const checkSpendAlerts = async ({
+  origin,
+  transport,
+}: {
+  origin: string;
+  /** How destinations are reached; replaced in tests. */
+  transport?: Transport;
+}) => {
   const { sharesPercent } = await getNotificationDefaults();
   const [workspaces, members, keys] = await Promise.all([
     workspaceRows(),
@@ -190,8 +227,15 @@ export const checkSpendAlerts = async ({ origin }: { origin: string }) => {
       workspaces,
       sharesPercent,
       origin,
+      transport,
     ),
-    members: await checkRows("member_budget", members, sharesPercent, origin),
-    keys: await checkRows("key_spend", keys, sharesPercent, origin),
+    members: await checkRows(
+      "member_budget",
+      members,
+      sharesPercent,
+      origin,
+      transport,
+    ),
+    keys: await checkRows("key_spend", keys, sharesPercent, origin, transport),
   };
 };

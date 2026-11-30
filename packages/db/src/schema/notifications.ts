@@ -14,6 +14,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm/sql";
 
+import { generateId } from "@workspace/shared/utils";
+
 import { organization, user } from "./auth";
 
 /**
@@ -53,6 +55,28 @@ export const MAX_LOW_BALANCE_THRESHOLD_MICRO_SAR = 1_000_000 * 1_000_000;
 export const MAX_RECENT_USE_DAYS = 365;
 export const MAX_NOTIFICATION_SHARES = 5;
 export const MAX_NAMED_RECIPIENTS = 20;
+export const MAX_DESTINATION_FAILURES = 100;
+export const MAX_DESTINATIONS_PER_ACCOUNT = 10;
+export const MAX_DESTINATION_NAME_LENGTH = 100;
+
+/** Where an alert can go besides email (stage 4), on plans with advanced notifications. */
+export const NOTIFICATION_DESTINATION_KINDS = ["slack", "webhook"] as const;
+export type NotificationDestinationKind =
+  (typeof NOTIFICATION_DESTINATION_KINDS)[number];
+
+/**
+ * The alerts a destination may receive, as OpenRouter's: the workspace budget
+ * (and our member budget) and the model alerts. Low balance and a key's
+ * spend are email only.
+ */
+export const DESTINATION_ALERTS = [
+  "workspace_budget",
+  "member_budget",
+  "model_deprecation",
+  "price_drop",
+  "new_model",
+] as const satisfies readonly NotificationAlert[];
+export type DestinationAlert = (typeof DESTINATION_ALERTS)[number];
 
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((value) => `'${value}'`).join(", "));
@@ -76,11 +100,17 @@ export const notificationDefaults = pgTable(
       .array()
       .notNull()
       .default(sql`'{80,100}'::smallint[]`),
+    /** How many sends in a row may fail before a Slack or webhook destination is switched off. */
+    destinationMaxFailures: smallint().notNull().default(5),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
   (t) => [
     check("notification_defaults_single_row", sql`${t.id} = 1`),
+    check(
+      "notification_defaults_destination_failures",
+      sql`${t.destinationMaxFailures} between 1 and ${sql.raw(String(MAX_DESTINATION_FAILURES))}`,
+    ),
     check(
       "notification_defaults_low_balance",
       sql`${t.lowBalanceThresholdMicroSar} between 1 and ${sql.raw(String(MAX_LOW_BALANCE_THRESHOLD_MICRO_SAR))}
@@ -228,3 +258,57 @@ export const notificationJobCursor = pgTable("notification_job_cursor", {
   job: text().primaryKey(),
   cursor: at().notNull(),
 });
+
+/**
+ * A Slack channel or a webhook of the customer's that alerts also go to
+ * (stage 4, as OpenRouter's). The address and the signing secret are secrets:
+ * stored encrypted, never shown back or logged; `hint` is what may be shown.
+ * A destination that keeps failing is switched off and shown so, until the
+ * account enables it again.
+ */
+export const notificationDestination = pgTable(
+  "notification_destination",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    organizationId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    kind: text({ enum: NOTIFICATION_DESTINATION_KINDS }).notNull(),
+    name: text().notNull(),
+    /** AES-256-GCM, keyed from the app's secret (notifications/secrets.ts). */
+    urlEncrypted: text().notNull(),
+    /** The host, to tell destinations apart: never the path, which is the secret part. */
+    hint: text().notNull(),
+    /** Webhooks only: what the body is signed with, encrypted as the URL. */
+    secretEncrypted: text(),
+    /** The alerts it receives. */
+    alerts: text().array().$type<DestinationAlert[]>().notNull(),
+    disabledAt: at(),
+    /** Why it was switched off, as the customer reads it; null when they did it. */
+    disabledReason: text(),
+    consecutiveFailures: smallint().notNull().default(0),
+    lastSentAt: at(),
+    createdBy: text().notNull(),
+    createdAt: at().notNull().defaultNow(),
+  },
+  (t) => [
+    index("notification_destination_organization_idx").on(t.organizationId),
+    check(
+      "notification_destination_kind",
+      sql`${t.kind} in (${inList(NOTIFICATION_DESTINATION_KINDS)})`,
+    ),
+    check(
+      "notification_destination_name",
+      sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_DESTINATION_NAME_LENGTH))}`,
+    ),
+    check(
+      "notification_destination_alerts",
+      sql`${t.alerts} <@ array[${inList(DESTINATION_ALERTS)}]::text[]`,
+    ),
+    // a webhook is signed; a Slack channel is not
+    check(
+      "notification_destination_secret",
+      sql`(${t.kind} = 'webhook') = (${t.secretEncrypted} is not null)`,
+    ),
+  ],
+);
