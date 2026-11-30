@@ -178,10 +178,10 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       topupFeeBps: 800,
       topupFeeMinMicroSar: 3_000_000,
       maxWorkspaces: 1000,
-      // the starting rate limits (migrations 0069 and 0070)
+      // the starting rate limits (migrations 0069 to 0071): no token limit, as OpenRouter
       requestsPerSecond: 50,
       requestsPerMinute: 3000,
-      tokensPerMinute: 4_000_000,
+      tokensPerMinute: null,
     });
     expect(edited.after).toMatchObject({
       name: "Teams",
@@ -251,7 +251,7 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       maxWorkspaces: 1000,
       requestsPerSecond: 50,
       requestsPerMinute: 3000,
-      tokensPerMinute: 4_000_000,
+      tokensPerMinute: null,
       staffId: "staff_1",
     });
   });

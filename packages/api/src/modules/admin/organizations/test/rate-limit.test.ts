@@ -37,7 +37,7 @@ describe.skipIf(!adminUrl)("organization rate limits", () => {
     await database.drop();
   });
 
-  it("every plan starts with limits, so no account is unlimited by default", async () => {
+  it("every plan starts with request limits, so no account is unlimited by default", async () => {
     const plans = await sql<
       {
         id: string;
@@ -50,14 +50,21 @@ describe.skipIf(!adminUrl)("organization rate limits", () => {
     for (const plan of plans) {
       expect(plan.rps).toBeGreaterThan(0);
       expect(plan.rpm).toBeGreaterThan(0);
-      expect(Number(plan.tpm)).toBeGreaterThan(0);
+      // no token limit to start with, as OpenRouter (migration 0071)
+      expect(plan.tpm).toBeNull();
     }
   });
 
   it("a new organization follows its plan's limits", async () => {
     const org = await createOrganization();
     const [plan] = await sql<
-      { id: string; name: string; rps: number; rpm: number; tpm: string }[]
+      {
+        id: string;
+        name: string;
+        rps: number;
+        rpm: number;
+        tpm: string | null;
+      }[]
     >`select p.id, p.name, p.requests_per_second as rps, p.requests_per_minute as rpm, p.tokens_per_minute as tpm
         from account_plan a join plan p on p.id = a.plan_id where a.organization_id = ${org}`;
     expect(await rateLimit.getOrganizationRateLimit(org)).toEqual({
@@ -67,7 +74,7 @@ describe.skipIf(!adminUrl)("organization rate limits", () => {
         name: plan?.name,
         requestsPerSecond: plan?.rps,
         requestsPerMinute: plan?.rpm,
-        tokensPerMinute: Number(plan?.tpm),
+        tokensPerMinute: null,
       },
     });
   });
