@@ -18,6 +18,10 @@ import { alertSettingOf, recipientsOf } from "./recipients";
  * path is not touched. Each share alerts once per subject and window.
  */
 
+/** Two decimals, and as many more as a small amount needs to be read. */
+const sar = (microSar: number) =>
+  formatMicroSar(microSar, "en", { maximumFractionDigits: 6 });
+
 type SpendAlert = "workspace_budget" | "member_budget" | "key_spend";
 type Window = "daily" | "weekly" | "monthly" | "lifetime";
 
@@ -156,8 +160,8 @@ const checkRows = async (
             kind: KIND[alert],
             subject: row.subject,
             share,
-            spent: formatMicroSar(spent, "en"),
-            limit: formatMicroSar(limit, "en"),
+            spent: sar(spent),
+            limit: sar(limit),
             window: WINDOWS.has(row.window)
               ? (row.window as Window)
               : "lifetime",
