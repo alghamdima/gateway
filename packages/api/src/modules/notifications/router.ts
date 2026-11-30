@@ -7,7 +7,7 @@ import {
   validate,
 } from "../../middleware";
 import {
-  MODEL_ALERTS,
+  CARD_ALERTS,
   updateAlertSchema,
   updateLowBalanceAlertSchema,
 } from "../../schema";
@@ -51,7 +51,7 @@ export const notificationsRouter = new Hono<{ Variables: { user: User } }>()
     "/:organizationId/alerts/:alert",
     validate(
       "param",
-      z.object({ organizationId: z.string(), alert: z.enum(MODEL_ALERTS) }),
+      z.object({ organizationId: z.string(), alert: z.enum(CARD_ALERTS) }),
     ),
     validate("json", updateAlertSchema),
     async (c) =>

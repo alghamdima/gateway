@@ -14,6 +14,7 @@ import { ModelDeprecation } from "./model-deprecation";
 import { NewModels } from "./new-models";
 import { PriceDrops } from "./price-drops";
 import { ReconciliationAlert } from "./reconciliation-alert";
+import { SpendLimit } from "./spend-limit";
 
 import type { CommonEmailProps, EmailVariables } from "../types";
 
@@ -40,6 +41,7 @@ export const templates: {
   [EmailTemplate.MODEL_DEPRECATION]: ModelDeprecation,
   [EmailTemplate.PRICE_DROPS]: PriceDrops,
   [EmailTemplate.NEW_MODELS]: NewModels,
+  [EmailTemplate.SPEND_LIMIT]: SpendLimit,
 } as const;
 
 export const getTemplate = async <T extends EmailTemplate>({

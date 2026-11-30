@@ -10,14 +10,14 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { MODEL_ALERTS } from "../../schema";
+import { CARD_ALERTS, SPEND_ALERTS } from "../../schema";
 import { requireFeature } from "../plans/plans";
 import { viewerIn } from "../workspaces/workspaces";
 import { getNotificationDefaults } from "./defaults";
 import { alertSettingOf, isBasicAlert, planAllowsAlert } from "./recipients";
 
 import type {
-  ModelAlert,
+  CardAlert,
   UpdateAlertInput,
   UpdateLowBalanceAlertInput,
 } from "../../schema";
@@ -126,8 +126,10 @@ export const getNotificationSettings = async (
   const [lowBalance, alerts, members] = await Promise.all([
     lowBalanceAlertOf(organizationId),
     Promise.all(
-      MODEL_ALERTS.map(async (alert) => ({
+      CARD_ALERTS.map(async (alert) => ({
         alert,
+        /** A limit's shares apply (and may be set) only to the spend alerts. */
+        hasShares: (SPEND_ALERTS as readonly string[]).includes(alert),
         /** On every plan, or only with advanced notifications. */
         isBasic: isBasicAlert(alert),
         isAllowed: await planAllowsAlert(organizationId, alert),
@@ -141,7 +143,12 @@ export const getNotificationSettings = async (
       .where(eq(member.organizationId, organizationId))
       .orderBy(user.name),
   ]);
-  return { lowBalance, alerts, members };
+  return {
+    lowBalance,
+    alerts,
+    members,
+    defaultSharesPercent: (await getNotificationDefaults()).sharesPercent,
+  };
 };
 
 /**
@@ -152,7 +159,7 @@ export const getNotificationSettings = async (
 export const setAlert = async (
   organizationId: string,
   userId: string,
-  alert: ModelAlert,
+  alert: CardAlert,
   input: UpdateAlertInput,
 ) => {
   await requireManager(organizationId, userId);
@@ -160,6 +167,11 @@ export const setAlert = async (
     await requireFeature(organizationId, "advancedNotifications");
   }
   const named = [...new Set(input.recipientUserIds)];
+  // each share once, smallest first; only the spend alerts have shares
+  const shares =
+    input.sharesPercent && (SPEND_ALERTS as readonly string[]).includes(alert)
+      ? [...new Set(input.sharesPercent)].sort((a, b) => a - b)
+      : null;
   for (const id of named) {
     if (!(await memberContact(organizationId, id))) {
       throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
@@ -175,6 +187,7 @@ export const setAlert = async (
         alert,
         isEnabled: input.isEnabled,
         toAdmins: input.toAdmins,
+        sharesPercent: shares,
         updatedBy: userId,
       })
       .onConflictDoUpdate({
@@ -182,6 +195,7 @@ export const setAlert = async (
         set: {
           isEnabled: input.isEnabled,
           toAdmins: input.toAdmins,
+          sharesPercent: shares,
           updatedAt: new Date(),
           updatedBy: userId,
         },

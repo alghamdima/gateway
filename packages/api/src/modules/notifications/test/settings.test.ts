@@ -57,7 +57,7 @@ describe.skipIf(!adminUrl)("notification settings", () => {
   it("starts with the basic alerts on for the owner and admins and new models off, and shows what the plan allows", async () => {
     const org = await createOrganization("standard");
     const page = await settings.getNotificationSettings(org, `${org}_admin`);
-    expect(page.alerts).toMatchObject([
+    expect(page.alerts.slice(0, 3)).toMatchObject([
       {
         alert: "model_deprecation",
         isBasic: true,

@@ -43,6 +43,7 @@ export const EmailTemplate = {
   MODEL_DEPRECATION: "model-deprecation",
   PRICE_DROPS: "price-drops",
   NEW_MODELS: "new-models",
+  SPEND_LIMIT: "spend-limit",
 } as const;
 
 export type EmailTemplate = (typeof EmailTemplate)[keyof typeof EmailTemplate];
@@ -95,6 +96,20 @@ export type EmailVariables = AuthEmailVariables & {
     }[];
     /** The rest, by name on one line. */
     others: string[];
+  };
+  [EmailTemplate.SPEND_LIMIT]: {
+    url: string;
+    organization: string;
+    /** What has the limit: a workspace's budget, a member's budget, or a key's own limit. */
+    kind: "workspace" | "member" | "key";
+    /** The workspace's, member's or key's name. */
+    subject: string;
+    /** The share of the limit reached, in percent. */
+    share: number;
+    /** Formatted amounts. */
+    spent: string;
+    limit: string;
+    window: "daily" | "weekly" | "monthly" | "lifetime";
   };
   [EmailTemplate.NEW_MODELS]: {
     url: string;

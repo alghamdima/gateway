@@ -51,6 +51,25 @@ type Settings = InferResponseType<
   200
 >;
 
+/**
+ * "80, 100" to whole percents from 1 to 100: null when empty (the platform's
+ * default applies), undefined when a part is not one.
+ */
+const parseShares = (value: string) => {
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  if (parts.length === 0) return null;
+  const isValid =
+    parts.length <= 5 &&
+    parts.every(
+      (part) =>
+        /^\d{1,3}$/.test(part) && Number(part) >= 1 && Number(part) <= 100,
+    );
+  return isValid ? parts.map(Number) : undefined;
+};
+
 /** The owner, in the address select. */
 const OWNER = "owner";
 
@@ -102,6 +121,7 @@ export const NotificationsPage = ({
               organizationId={organizationId}
               alert={alert}
               members={settings.data.members}
+              defaultShares={settings.data.defaultSharesPercent}
               plan={plan}
             />
           ))}
@@ -276,11 +296,13 @@ const AlertCard = ({
   organizationId,
   alert,
   members,
+  defaultShares,
   plan,
 }: {
   readonly organizationId: string;
   readonly alert: Settings["alerts"][number];
   readonly members: Settings["members"];
+  readonly defaultShares: number[];
   readonly plan: AccountPlan | undefined;
 }) => {
   const { t } = useTranslation(["common", "organization"]);
@@ -288,6 +310,9 @@ const AlertCard = ({
   const [isEnabled, setIsEnabled] = useState(alert.isEnabled);
   const [toAdmins, setToAdmins] = useState(alert.toAdmins);
   const [named, setNamed] = useState<string[]>(alert.namedUserIds);
+  const [shares, setShares] = useState(alert.sharesPercent?.join(", ") ?? "");
+  const parsedShares = parseShares(shares);
+  const areSharesValid = !alert.hasShares || parsedShares !== undefined;
   const isLocked = !alert.isAllowed;
   const reachesNoOne = isEnabled && !toAdmins && named.length === 0;
 
@@ -295,7 +320,12 @@ const AlertCard = ({
     mutationFn: () =>
       handle(api.notifications[":organizationId"].alerts[":alert"].$put)({
         param: { organizationId, alert: alert.alert },
-        json: { isEnabled, toAdmins, recipientUserIds: named },
+        json: {
+          isEnabled,
+          toAdmins,
+          recipientUserIds: named,
+          ...(alert.hasShares ? { sharesPercent: parsedShares ?? null } : {}),
+        },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
@@ -340,6 +370,34 @@ const AlertCard = ({
           <LockedFeature plan={plan} feature="advancedNotifications" />
         ) : (
           <>
+            {alert.hasShares && (
+              <Field data-invalid={!areSharesValid}>
+                <FieldLabel htmlFor={`${alert.alert}-shares`}>
+                  {t("organization:notifications.shares.label")}
+                </FieldLabel>
+                <Input
+                  id={`${alert.alert}-shares`}
+                  className="max-w-xs"
+                  inputMode="numeric"
+                  value={shares}
+                  disabled={!isEnabled}
+                  placeholder={defaultShares.join(", ")}
+                  onChange={(event) => setShares(event.target.value)}
+                />
+                <FieldDescription>
+                  {t("organization:notifications.shares.hint", {
+                    shares: defaultShares
+                      .map((share) => `${share}%`)
+                      .join(", "),
+                  })}
+                </FieldDescription>
+                {!areSharesValid && (
+                  <FieldError>
+                    {t("organization:notifications.shares.invalid")}
+                  </FieldError>
+                )}
+              </Field>
+            )}
             <label
               htmlFor={`${alert.alert}-admins`}
               className="flex items-center gap-3 text-sm"
@@ -396,7 +454,7 @@ const AlertCard = ({
             )}
             <Button
               onClick={() => save.mutate()}
-              disabled={save.isPending || reachesNoOne}
+              disabled={save.isPending || reachesNoOne || !areSharesValid}
             >
               {save.isPending ? <Spinner /> : t("common:save")}
             </Button>

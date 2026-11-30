@@ -52,10 +52,24 @@ export const MODEL_ALERTS = [
 ] as const;
 export type ModelAlert = (typeof MODEL_ALERTS)[number];
 
+/** The alerts about a limit reaching a share of itself; each has shares the account may set. */
+export const SPEND_ALERTS = [
+  "workspace_budget",
+  "member_budget",
+  "key_spend",
+] as const;
+export type SpendAlert = (typeof SPEND_ALERTS)[number];
+
+/** Every alert set with a card on the Notifications page. */
+export const CARD_ALERTS = [...MODEL_ALERTS, ...SPEND_ALERTS] as const;
+export type CardAlert = (typeof CARD_ALERTS)[number];
+
 /** One alert's choice: on or off, whether the owner and admins receive it, and the members named on top. */
 export const updateAlertSchema = z.object({
   isEnabled: z.boolean(),
   toAdmins: z.boolean(),
+  /** Spend alerts only: the shares of the limit, in percent; null or left out: the staff's default. */
+  sharesPercent: sharesSchema.nullable().optional(),
   recipientUserIds: z
     .array(z.string().min(1).max(64))
     .max(MAX_NAMED_RECIPIENTS),

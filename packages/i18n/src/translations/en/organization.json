@@ -356,6 +356,30 @@
         "preview_other": "{{count}} new models you can use",
         "body": "{{organization}} can now use:",
         "cta": "See the models"
+      },
+      "spend": {
+        "subjectShort": "A spending limit is close or reached",
+        "preview": "{{what}} has reached {{share}}% of its limit",
+        "near": "{{what}} has reached {{share}}% of its limit",
+        "reached": "{{what}} has reached its limit",
+        "body": "In {{organization}}, {{what}} has spent {{spent}} of {{limit}} {{period}}, counting requests in flight.",
+        "refused": "Requests that would go over the limit are refused until it resets or is raised.",
+        "kind": {
+          "workspace": "the workspace {{subject}}",
+          "member": "the member {{subject}}",
+          "key": "the key {{subject}}"
+        },
+        "window": {
+          "daily": "today",
+          "weekly": "this week",
+          "monthly": "this month",
+          "lifetime": "in total"
+        },
+        "cta": {
+          "workspace": "Open the workspace",
+          "member": "Open the member",
+          "key": "Open the key"
+        }
       }
     },
     "alerts": {
@@ -370,6 +394,18 @@
       "new_model": {
         "title": "New models",
         "description": "When new models this account can use are added."
+      },
+      "workspace_budget": {
+        "title": "Workspace budgets",
+        "description": "When a workspace has spent a share of one of its budgets."
+      },
+      "member_budget": {
+        "title": "Member budgets",
+        "description": "When a member has spent a share of one of their budgets. The member receives it too."
+      },
+      "key_spend": {
+        "title": "Key spending limits",
+        "description": "When a key has spent a share of its own limit. The member the key belongs to receives it too."
       }
     },
     "recipients": {
@@ -377,7 +413,12 @@
       "named": "Also send to",
       "none": "No one receives this alert: turn on the owner and admins, or name a member."
     },
-    "advanced": "Advanced"
+    "advanced": "Advanced",
+    "shares": {
+      "label": "Alert at (% of the limit)",
+      "hint": "Up to five whole percents, separated by commas. Leave it empty to use the platform's default, {{shares}}.",
+      "invalid": "Enter up to five whole percents from 1 to 100, separated by commas."
+    }
   },
   "keys": {
     "title": "API keys",

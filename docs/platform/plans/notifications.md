@@ -45,7 +45,7 @@ From `docs/guides/features/notifications`, `workspaces/workspace-budgets` and th
 0. **The jobs' schedule into the repo.** Done 2026-11-30 (`remaining-impact.md`, E1b): every new job of this plan gets its timer in `deploy/systemd`.
 1. **Settings and low balance.** Done 2026-11-30. The `notification_setting` and recipient tables, the plan feature, the staff defaults (ADMIN-14: low-balance default and margin, recent-use days, default shares). A Notifications page with the six alerts, the advanced ones locked below Business. Low balance moves onto it, with its address, the margin and the banner; the card it leaves on the credits page goes by the removal checklist. ADMIN-14's other two values, the reconciliation alert's recipient and its tolerances, move from the environment and constants into the same staff page, each change audited.
 2. **Model alerts.** Done 2026-11-30. A retirement date and a replacement on `catalog_model` (staff, audited in `catalog_model_change`; shown on the model page and in `/api/v1/models` as OpenRouter's `expiration_date`), the deprecation email, the daily price-drop digest from `model_price` history, the new-model email on publish. Each sent once per account and event, recorded so a retried job never sends twice.
-3. **Budget and key alerts.** The shares of workspace budgets, member budgets and a key's own limit, checked by a job against what the credits plugin counts (no change to the hold path); a key's page has its own switch.
+3. **Budget and key alerts.** Done 2026-11-30. The shares of workspace budgets, member budgets and a key's own limit, checked by a job against what the credits plugin counts (no change to the hold path); a key's page has its own switch.
 4. **Slack and webhook.** Destinations per account, a signed JSON body for webhooks, switching off after repeated failures. The sender is a new outbound path from the API, so it gets its own checks: the address resolved and pinned to a public IP, no redirects, a timeout and a size cap. A Slack URL and a signing secret are secrets: never shown back or logged. Any new dependency is asked first.
 5. **Staff alerts.** From ADR 0022 and 0023's "not built": a provider limit near its end, refusals from a provider for our account, to the staff the admin names.
 
@@ -67,12 +67,14 @@ New cross tests: one per alert, that it fires once at its crossing and not again
 
 ## The plan page (owner, 2026-11-30)
 
-Whatever only Business and Enterprise get is named on the pricing page in the same change. The page has two rows: the basic alerts, ticked on every plan, and "Advanced notifications", ticked from the plan's `advancedNotifications`, whose label lists what is built so far (new model alerts now; the budget and key alerts join it in stage 3, Slack and webhooks in stage 4).
+Whatever only Business and Enterprise get is named on the pricing page in the same change. The page has two rows: the basic alerts, ticked on every plan, and "Advanced notifications", ticked from the plan's `advancedNotifications`, whose label lists what is built so far (workspace, member and key spending alerts and new model alerts; Slack and webhooks join it in stage 4).
 
 ## Notes from building
 
 - "Recent use" is read from charges, which name the provider and model: a request to a free model charges nothing and does not count.
 - Before the account chooses, low balance, retirement and price drops are on and new models is off (news, not something to act on). OpenRouter does not state its defaults.
+- The key alert is set once per account on the Notifications page, for every key with a limit. OpenRouter sets it on each key's own page; a per-key switch can be added if a customer asks.
+- When several shares are crossed between two runs, one email says the highest; the lower ones are marked told.
 - A job that never ran starts its watch at its first run, so history from before it is not announced.
 
 ## Not in this stage

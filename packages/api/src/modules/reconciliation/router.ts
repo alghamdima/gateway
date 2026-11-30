@@ -18,6 +18,7 @@ import {
   alertNewModels,
   sendPriceDropDigests,
 } from "../notifications/model-alerts";
+import { checkSpendAlerts } from "../notifications/spend-alerts";
 import { syncWorkspaceTeams } from "../workspaces/workspaces";
 import { runDailyReconciliation } from "./daily";
 import { env } from "./env";
@@ -65,6 +66,14 @@ const modelAlerts = async (c: Context) => {
     deprecations: await alertModelDeprecations({ origin }),
     newModels: await alertNewModels({ origin }),
   });
+};
+
+/** A budget or a key's limit reaching a share of itself, every few minutes. */
+const spendAlerts = async (c: Context) => {
+  if (!isAuthorized(c.req.header("authorization"))) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+  return c.json(await checkSpendAlerts({ origin: publicOrigin(c.req.url) }));
 };
 
 /** The daily digest of price drops on endpoints each account used recently. */
@@ -151,6 +160,8 @@ const endpointStats = async (c: Context) => {
  * - /low-balance: hourly (step 10.2)
  * - /model-alerts: hourly; a model in recent use scheduled to be retired, and
  *   new models, each told once (CAT-15, ORG-09)
+ * - /spend-alerts: every five minutes; a workspace budget, a member budget or
+ *   a key's limit reaching a share of itself (ORG-09)
  * - /price-drops: daily; the digest of price drops on endpoints in recent use
  * - /data-policy: every few minutes; pushes data policies whose keys do not
  *   carry them yet, after a gateway failure (step D2)
@@ -181,6 +192,8 @@ export const internalRouter = new Hono()
   .post("/model-alerts", modelAlerts)
   .get("/price-drops", priceDrops)
   .post("/price-drops", priceDrops)
+  .get("/spend-alerts", spendAlerts)
+  .post("/spend-alerts", spendAlerts)
   .get("/data-policy", dataPolicies)
   .post("/data-policy", dataPolicies)
   .get("/model-prices", modelPrices)
