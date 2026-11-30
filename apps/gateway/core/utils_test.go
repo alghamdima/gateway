@@ -82,7 +82,7 @@ func TestValidateExternalURL(t *testing.T) {
 			errMsg:  "URL must have a hostname",
 		},
 
-		// Localhost / loopback — allowed for local deployments (Ollama, vLLM, SGL)
+		// Localhost / loopback — allowed for a server on the same machine
 		{
 			name:    "localhost",
 			url:     "http://localhost",

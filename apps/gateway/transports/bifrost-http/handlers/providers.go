@@ -389,6 +389,13 @@ func (h *ProviderHandler) addProvider(ctx *fasthttp.RequestCtx) {
 		SendError(ctx, fasthttp.StatusBadRequest, "Missing provider")
 		return
 	}
+	// Lemru (ADR 0021): a name that is not a built-in provider is a custom provider and must say
+	// what it is built on. Without this an unknown name, a removed provider's among them, was
+	// saved as a provider that could never serve a request.
+	if payload.CustomProviderConfig == nil && !bifrost.IsStandardProvider(payload.Provider) {
+		SendError(ctx, fasthttp.StatusBadRequest, fmt.Sprintf("Unknown provider %q: a provider that is not built in needs custom_provider_config", payload.Provider))
+		return
+	}
 	if payload.CustomProviderConfig != nil {
 		// custom provider key should not be same as standard provider names
 		if bifrost.IsStandardProvider(payload.Provider) {
@@ -440,8 +447,7 @@ func (h *ProviderHandler) addProvider(ctx *fasthttp.RequestCtx) {
 		// The destination check below (ValidateExternalURL) only blocks private-network
 		// targets when allow_private_network is false; an unauthenticated caller under the
 		// fail-open bypass could otherwise set both fields together and self-authorize its
-		// own SSRF target. The flag alone also widens what ConfigureDialer lets key-level
-		// URLs (Ollama/SGL/VLLM) reach.
+		// own SSRF target.
 		if err := validateProviderBaseURLShape(payload.NetworkConfig.BaseURL); err != nil {
 			SendError(ctx, fasthttp.StatusBadRequest, err.Error())
 			return
@@ -1196,18 +1202,16 @@ func toPricingOverrideSummary(o modelcatalog.PricingOverride) ModelPricingOverri
 // offers a model the request would reject nor hides one it would serve. A
 // custom provider is gated by its allowed requests alone: every model when it
 // allows decisions on a base that serves them (Typesafe, serving Laya, Nimble,
-// or Clef, OpenAI, exposing /v1/decisions, or vLLM and SGLang, serving
-// /v1/systemone for every loaded model), since its server rejects a
+// or Clef, or OpenAI, exposing /v1/decisions), since its server rejects a
 // model it does not serve. A custom provider on the Gemini base lists only
 // Gemini Decision models, as its Decision gates them, since the same server
 // serves chat models too. Typesafe lists every model, and any other provider
 // a model the datasheet marks supports_decisions, or without a row the
 // provider's name-based fallback (the gpt-6-luna family on OpenAI, a TypeSafe
 // System One model on OpenRouter, a Clef model on Cloudflare, a decider model on
-// Perplexity, a System One model on Ollama, a decision-models/ slug on Baseten,
+// Perplexity, a decision-models/ slug on Baseten,
 // a Gemini Decision model on Gemini, a Microsoft decision model or the
-// gpt-6-luna family on Azure, which serves it on /openai/v1/decisions). vLLM
-// and SGLang serve decisions for every model they load, so every listed model qualifies.
+// gpt-6-luna family on Azure, which serves it on /openai/v1/decisions).
 // Any other provider hosting gpt-6-luna serves it as a chat model (OpenRouter
 // serves its decisions under its own id, openai/gpt-6-luna-decisions, marked by
 // its datasheet row). A key alias is checked as the model it points at, as the
@@ -1217,10 +1221,9 @@ func (h *ProviderHandler) supportsDecisions(provider schemas.ModelProvider, mode
 	if custom := h.customProviderConfig(provider); custom != nil {
 		return custom.IsOperationAllowed(schemas.DecisionRequest) &&
 			(custom.BaseProviderType == schemas.Typesafe || custom.BaseProviderType == schemas.OpenAI ||
-				custom.BaseProviderType == schemas.VLLM || custom.BaseProviderType == schemas.SGL ||
 				(custom.BaseProviderType == schemas.Gemini && schemas.IsGeminiDecisionModel(h.aliasTarget(provider, model))))
 	}
-	if provider == schemas.Typesafe || provider == schemas.VLLM || provider == schemas.SGL {
+	if provider == schemas.Typesafe {
 		return true
 	}
 	listed := model
@@ -1238,8 +1241,6 @@ func (h *ProviderHandler) supportsDecisions(provider schemas.ModelProvider, mode
 		fallback = schemas.IsClefModel(model)
 	case provider == schemas.Perplexity:
 		fallback = schemas.IsPerplexityDeciderModel(model)
-	case provider == schemas.Ollama:
-		fallback = schemas.IsOllamaDecisionModel(model)
 	case provider == schemas.Databricks:
 		fallback = schemas.IsDatabricksDecisionModel(model)
 	case provider == schemas.Baseten:
@@ -2115,8 +2116,7 @@ const providerDialTargetForbiddenMsg = "Setting a provider's base URL or allow_p
 
 // providerDialTargetChanged reports whether next widens where the provider can dial compared
 // to the stored config (nil on create): a new or different base URL, or allow_private_network
-// turned on. The flag counts even with no base URL, because ConfigureDialer applies it to
-// key-level URLs too (Ollama/SGL/VLLM), and it counts behind an unchanged base URL because
+// turned on. The flag counts behind an unchanged base URL because
 // the dialer enforces it at connect time, where DNS can move an allowed hostname to a private
 // IP. Clearing the base URL or turning the flag off only narrows the target and passes.
 func providerDialTargetChanged(old *schemas.NetworkConfig, next schemas.NetworkConfig) bool {

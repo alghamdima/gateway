@@ -298,7 +298,6 @@ On the first tree the whole suite was run twice. The two result sets differed in
 | `core/providers/minimax`                    | 1       |
 | `core/providers/mistral`                    | 4       |
 | `core/providers/nebius`                     | 1       |
-| `core/providers/ollama`                     | 1       |
 | `core/providers/openai`                     | 1       |
 | `core/providers/openrouter`                 | 1       |
 | `core/providers/parasail`                   | 1       |
@@ -308,11 +307,9 @@ On the first tree the whole suite was run twice. The two result sets differed in
 | `core/providers/runway`                     | 1       |
 | `core/providers/sagemaker`                  | 1       |
 | `core/providers/sarvam`                     | 1       |
-| `core/providers/sgl`                        | 1       |
 | `core/providers/soniox`                     | 2       |
 | `core/providers/typesafe`                   | 1       |
 | `core/providers/vertex`                     | 1       |
-| `core/providers/vllm`                       | 1       |
 | `core/providers/wafer`                      | 1       |
 | `core/providers/xai`                        | 1       |
 | `framework/configstore`                     | 34      |

@@ -242,7 +242,7 @@ core/providers/<name>/
 └── responses.go           # Responses API + streaming converters
 ```
 
-**Category 2: OpenAI-compatible** (Groq, Cerebras, Ollama, Perplexity, OpenRouter, Parasail, Nebius, xAI, SGL):
+**Category 2: OpenAI-compatible** (Groq, Cerebras, Perplexity, OpenRouter, Parasail, Nebius, xAI):
 ```
 core/providers/<name>/
 ├── <name>.go              # Minimal — constructor + delegates to openai.HandleOpenAI* functions
@@ -402,7 +402,7 @@ Adding a new operation type requires changes across the entire codebase:
 
 ### 6. OpenAI Provider Changes Cascade to 9+ Providers
 
-Groq, Cerebras, Ollama, Perplexity, OpenRouter, Parasail, Nebius, xAI, and SGL all delegate to `openai.HandleOpenAI*` functions. **Any change to OpenAI converter logic affects all of them.** Always test broadly: `bash scripts/test.sh core`, and hand the owner the live scenario command of each provider it reaches.
+Groq, Cerebras, Perplexity, OpenRouter, Parasail, Nebius and xAI all delegate to `openai.HandleOpenAI*` functions. **Any change to OpenAI converter logic affects all of them.** Always test broadly: `bash scripts/test.sh core`, and hand the owner the live scenario command of each provider it reaches.
 
 ### 7. Scanner Buffer Pool Has a Capacity Cap
 

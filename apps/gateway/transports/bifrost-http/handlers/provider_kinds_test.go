@@ -11,6 +11,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/framework/configstore"
 	transports "github.com/maximhq/bifrost/transports/v2"
+	"github.com/maximhq/bifrost/transports/v2/bifrost-http/lib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
@@ -189,12 +190,6 @@ func TestProviderKinds_SecretFieldsAreWhatTheGatewayMasks(t *testing.T) {
 			notSecret: []string{"databricks_key_config.workspace_url", "databricks_key_config.api_format"},
 		},
 		{
-			name:      "ollama",
-			provider:  schemas.Ollama,
-			secret:    []string{"value"},
-			notSecret: []string{"ollama_key_config.url"},
-		},
-		{
 			name:     "openai oauth",
 			provider: schemas.OpenAI,
 			secret:   []string{"oauth_key_config.client_secret", "oauth_key_config.private_key"},
@@ -227,10 +222,7 @@ var keyConfigStructs = map[string]reflect.Type{
 	"bedrock_key_config":        reflect.TypeFor[schemas.BedrockKeyConfig](),
 	"bedrock_mantle_key_config": reflect.TypeFor[schemas.BedrockMantleKeyConfig](),
 	"sagemaker_key_config":      reflect.TypeFor[schemas.SageMakerKeyConfig](),
-	"vllm_key_config":           reflect.TypeFor[schemas.VLLMKeyConfig](),
 	"replicate_key_config":      reflect.TypeFor[schemas.ReplicateKeyConfig](),
-	"ollama_key_config":         reflect.TypeFor[schemas.OllamaKeyConfig](),
-	"sgl_key_config":            reflect.TypeFor[schemas.SGLKeyConfig](),
 	"databricks_key_config":     reflect.TypeFor[schemas.DatabricksKeyConfig](),
 	"cloudflare_key_config":     reflect.TypeFor[schemas.CloudflareKeyConfig](),
 	"oauth_key_config":          reflect.TypeFor[schemas.OAuthKeyConfig](),
@@ -403,6 +395,31 @@ func TestProviderKinds_AMaskSentBackKeepsEveryStoredSecret(t *testing.T) {
 			lost := []string{}
 			collectMaskedFields(reflect.ValueOf(stored), reflect.ValueOf(merged), "", &lost)
 			assert.Empty(t, lost, "these fields did not keep their stored value when their mask was sent back")
+		})
+	}
+}
+
+// A name that is not a built-in provider must come with what it is built on:
+// the name of a provider this gateway no longer has is no exception.
+func TestAddProvider_RefusesAnUnknownNameWithoutCustomConfig(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"ollama", "vllm", "sgl", "no-such-provider"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := &ProviderHandler{
+				inMemoryStore: &lib.Config{Providers: map[schemas.ModelProvider]configstore.ProviderConfig{}},
+				modelsManager: &mockModelsManager{},
+			}
+			ctx := &fasthttp.RequestCtx{}
+			ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+			ctx.Request.SetBody([]byte(`{"provider":"` + name + `"}`))
+
+			h.addProvider(ctx)
+
+			assert.Equal(t, fasthttp.StatusBadRequest, ctx.Response.StatusCode())
+			assert.Contains(t, string(ctx.Response.Body()), "Unknown provider")
+			assert.Empty(t, h.inMemoryStore.Providers)
 		})
 	}
 }

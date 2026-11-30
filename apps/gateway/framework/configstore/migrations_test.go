@@ -546,14 +546,10 @@ func setupKeyDBWithLegacyDeploymentColumns(t *testing.T) *gorm.DB {
 			bedrock_deployments_json TEXT,
 			replicate_deployments_json TEXT,
 			replicate_use_deployments_endpoint BOOLEAN,
-			vllm_url TEXT,
-			vllm_model_name TEXT,
 			use_for_batch_api BOOLEAN DEFAULT false,
 			status VARCHAR(50) DEFAULT 'unknown',
 			description TEXT,
-			encryption_status VARCHAR(20) DEFAULT 'plain_text',
-			ollama_url TEXT,
-			sgl_url TEXT
+			encryption_status VARCHAR(20) DEFAULT 'plain_text'
 		)
 	`).Error
 	require.NoError(t, err)

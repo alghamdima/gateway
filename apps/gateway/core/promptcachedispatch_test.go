@@ -1239,7 +1239,6 @@ func TestPrepareResponsesBillingHeaderModelFamily(t *testing.T) {
 	}{
 		{name: "GPT", provider: schemas.OpenAI, model: "gpt-4o-mini"},
 		{name: "Gemini", provider: schemas.Gemini, model: "gemini-2.5-flash"},
-		{name: "self hosted opaque", provider: schemas.Ollama, model: "local-model"},
 		{name: "custom OpenAI", provider: customOpenAIProviderKey, base: schemas.OpenAI, model: "deployment"},
 		{name: "Anthropic opaque", provider: schemas.Anthropic, model: "deployment", keep: true},
 		{name: "custom Anthropic opaque", provider: customAnthropicProviderKey, base: schemas.Anthropic, model: "deployment", keep: true},

@@ -2013,7 +2013,6 @@ func TestToOpenAIChatRequest_LegacyMaxTokensProvidersUseMaxTokensOnWire(t *testi
 		name     string
 		provider schemas.ModelProvider
 	}{
-		{name: "Ollama", provider: schemas.Ollama},
 		{name: "DeepSeek", provider: schemas.DeepSeek},
 	}
 
@@ -2595,7 +2594,7 @@ func TestOpenAICompatFiltersReadDatasheet(t *testing.T) {
 // reasoning.type is an Anthropic thinking type; it must never reach the wire of
 // OpenAI or the OpenAI-compatible providers that share this converter.
 func TestToOpenAIChatRequest_DoesNotEmitReasoningType(t *testing.T) {
-	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure, schemas.Groq, schemas.OpenRouter, schemas.XAI, schemas.Cerebras, schemas.Ollama} {
+	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure, schemas.Groq, schemas.OpenRouter, schemas.XAI, schemas.Cerebras} {
 		req := &schemas.BifrostChatRequest{
 			Provider: provider,
 			Model:    "gpt-5",

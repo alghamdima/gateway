@@ -1855,7 +1855,7 @@ func TestToTypesafeDecisionRequestListOnlyDetails(t *testing.T) {
 // or a part of a type Bifrost does not model such as audio, is a 400 for the
 // Typesafe attempt rather than its encoding sent as state, so a fallback that
 // reads it can serve the request. Every Typesafe-based provider (Cloudflare,
-// Perplexity, OpenRouter, Databricks, Baseten, Ollama, vLLM, SGLang) sends a
+// Perplexity, OpenRouter, Databricks, Baseten) sends a
 // file through this converter. The audio part is synthetic.
 func TestToTypesafeDecisionRequestRejectsNonTextInput(t *testing.T) {
 	for partType, input := range map[string]string{

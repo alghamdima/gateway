@@ -1724,60 +1724,6 @@ func TestTableKey_BedrockUnresolvedSecretVar_RoundTrip(t *testing.T) {
 	assert.Equal(t, "us-west-2", found.BedrockKeyConfig.Region.GetValue())
 }
 
-// TestTableKey_OllamaUnresolvedSecretVar_RoundTrip and TestTableKey_SGLUnresolvedSecretVar_RoundTrip
-// verify the same property for the recently-added providers, which also use env-aware persistence.
-func TestTableKey_OllamaUnresolvedSecretVar_RoundTrip(t *testing.T) {
-	require.NoError(t, os.Unsetenv("FAKE_OLLAMA_URL_FOR_TEST"))
-
-	db := setupTestDB(t)
-
-	key := &TableKey{
-		Name:       "ollama-unresolved-env",
-		ProviderID: 1,
-		Provider:   "ollama",
-		KeyID:      "ollama-env-uuid-1",
-		Value:      *schemas.NewSecretVar(""),
-		OllamaKeyConfig: &schemas.OllamaKeyConfig{
-			URL: *schemas.NewSecretVar("env.FAKE_OLLAMA_URL_FOR_TEST"),
-		},
-	}
-
-	require.NoError(t, db.Create(key).Error)
-
-	var found TableKey
-	require.NoError(t, db.First(&found, key.ID).Error)
-
-	require.NotNil(t, found.OllamaKeyConfig, "OllamaKeyConfig was wiped on reload")
-	assert.Equal(t, "env.FAKE_OLLAMA_URL_FOR_TEST", found.OllamaKeyConfig.URL.GetRawRef())
-	assert.True(t, found.OllamaKeyConfig.URL.IsFromSecret())
-}
-
-func TestTableKey_SGLUnresolvedSecretVar_RoundTrip(t *testing.T) {
-	require.NoError(t, os.Unsetenv("FAKE_SGL_URL_FOR_TEST"))
-
-	db := setupTestDB(t)
-
-	key := &TableKey{
-		Name:       "sgl-unresolved-env",
-		ProviderID: 1,
-		Provider:   "sgl",
-		KeyID:      "sgl-env-uuid-1",
-		Value:      *schemas.NewSecretVar(""),
-		SGLKeyConfig: &schemas.SGLKeyConfig{
-			URL: *schemas.NewSecretVar("env.FAKE_SGL_URL_FOR_TEST"),
-		},
-	}
-
-	require.NoError(t, db.Create(key).Error)
-
-	var found TableKey
-	require.NoError(t, db.First(&found, key.ID).Error)
-
-	require.NotNil(t, found.SGLKeyConfig, "SGLKeyConfig was wiped on reload")
-	assert.Equal(t, "env.FAKE_SGL_URL_FOR_TEST", found.SGLKeyConfig.URL.GetRawRef())
-	assert.True(t, found.SGLKeyConfig.URL.IsFromSecret())
-}
-
 func TestTableKey_CloudflareUnresolvedSecretVar_RoundTrip(t *testing.T) {
 	require.NoError(t, os.Unsetenv("FAKE_CLOUDFLARE_ACCOUNT_ID_FOR_TEST"))
 

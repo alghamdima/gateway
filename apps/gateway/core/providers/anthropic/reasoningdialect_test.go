@@ -238,8 +238,8 @@ func TestAnthropicRoundTrip_BetweenToolsFallsBackToDisabled(t *testing.T) {
 	assert.Equal(t, "medium", *out.OutputConfig.Effort)
 }
 
-// Non-Claude models behind the Anthropic-shaped converter (DeepSeek, Fireworks,
-// vLLM, SGL) ignore reasoning.type: the caller's effort is honoured as usual.
+// Non-Claude models behind the Anthropic-shaped converter (DeepSeek, Fireworks)
+// ignore reasoning.type: the caller's effort is honoured as usual.
 func TestToAnthropicChatRequest_BetweenToolsIgnoredForNonClaudeModels(t *testing.T) {
 	bifrostReq := chatReq("deepseek-v4-pro", &schemas.ChatReasoning{Type: schemas.Ptr("between_tools"), Effort: schemas.Ptr("medium")}, schemas.Ptr(4096))
 	bifrostReq.Provider = schemas.DeepSeek

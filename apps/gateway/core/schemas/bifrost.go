@@ -52,9 +52,7 @@ const (
 	Cohere        ModelProvider = "cohere"
 	Vertex        ModelProvider = "vertex"
 	Mistral       ModelProvider = "mistral"
-	Ollama        ModelProvider = "ollama"
 	Groq          ModelProvider = "groq"
-	SGL           ModelProvider = "sgl"
 	Parasail      ModelProvider = "parasail"
 	Perplexity    ModelProvider = "perplexity"
 	Cerebras      ModelProvider = "cerebras"
@@ -66,7 +64,6 @@ const (
 	Nebius        ModelProvider = "nebius"
 	XAI           ModelProvider = "xai"
 	Replicate     ModelProvider = "replicate"
-	VLLM          ModelProvider = "vllm"
 	Runway        ModelProvider = "runway"
 	Runware       ModelProvider = "runware"
 	Fireworks     ModelProvider = "fireworks"
@@ -108,11 +105,9 @@ var StandardProviders = []ModelProvider{
 	Gemini,
 	Groq,
 	Mistral,
-	Ollama,
 	OpenAI,
 	Parasail,
 	Perplexity,
-	SGL,
 	Vertex,
 	OpenRouter,
 	Elevenlabs,
@@ -120,7 +115,6 @@ var StandardProviders = []ModelProvider{
 	Nebius,
 	XAI,
 	Replicate,
-	VLLM,
 	Runway,
 	Runware,
 	Fireworks,

@@ -220,19 +220,19 @@ func TestMergeUpdatedKey_Name(t *testing.T) {
 // its weight to 0, and the update still returned 200.
 func TestDecodeKeyUpdate_PartialBody(t *testing.T) {
 	h := &ProviderHandler{}
-	const rawValue = "sk-sglrealkey1234567890abcdefghij"
+	const rawValue = "sk-realkey1234567890abcdefghijklm"
 	stored := func() schemas.Key {
 		return schemas.Key{
-			ID:                "key-1",
-			Name:              "sgl-key",
-			Value:             *schemas.NewSecretVar(rawValue),
-			Models:            schemas.WhiteList{"old-model"},
-			BlacklistedModels: schemas.BlackList{"blocked-model"},
-			Weight:            1,
-			SGLKeyConfig:      &schemas.SGLKeyConfig{URL: *schemas.NewSecretVar("http://old:30000")},
-			Enabled:           schemas.Ptr(false),
-			UseForBatchAPI:    schemas.Ptr(true),
-			Description:       "primary",
+			ID:                  "key-1",
+			Name:                "stored-key",
+			Value:               *schemas.NewSecretVar(rawValue),
+			Models:              schemas.WhiteList{"old-model"},
+			BlacklistedModels:   schemas.BlackList{"blocked-model"},
+			Weight:              1,
+			CloudflareKeyConfig: &schemas.CloudflareKeyConfig{AccountID: *schemas.NewSecretVar("old-account")},
+			Enabled:             schemas.Ptr(false),
+			UseForBatchAPI:      schemas.Ptr(true),
+			Description:         "primary",
 		}
 	}
 	update := func(t *testing.T, body string) schemas.Key {
@@ -251,7 +251,7 @@ func TestDecodeKeyUpdate_PartialBody(t *testing.T) {
 	}
 
 	t.Run("omitted fields keep their stored values", func(t *testing.T) {
-		merged := update(t, `{"models":["m1","m2"],"sgl_key_config":{"url":"http://new:30000"}}`)
+		merged := update(t, `{"models":["m1","m2"],"cloudflare_key_config":{"account_id":"new-account"}}`)
 		if merged.Value.GetValue() != rawValue {
 			t.Fatalf("value: got %q, want the stored value", merged.Value.GetValue())
 		}
@@ -274,15 +274,15 @@ func TestDecodeKeyUpdate_PartialBody(t *testing.T) {
 		if len(merged.Models) != 2 || merged.Models[0] != "m1" {
 			t.Fatalf("models: got %v, want [m1 m2]", merged.Models)
 		}
-		if merged.SGLKeyConfig == nil || merged.SGLKeyConfig.URL.GetValue() != "http://new:30000" {
-			t.Fatalf("sgl_key_config.url: got %+v, want http://new:30000", merged.SGLKeyConfig)
+		if merged.CloudflareKeyConfig == nil || merged.CloudflareKeyConfig.AccountID.GetValue() != "new-account" {
+			t.Fatalf("cloudflare_key_config.account_id: got %+v, want new-account", merged.CloudflareKeyConfig)
 		}
 	})
 
 	t.Run("an omitted provider config is kept", func(t *testing.T) {
 		merged := update(t, `{"weight":2}`)
-		if merged.SGLKeyConfig == nil || merged.SGLKeyConfig.URL.GetValue() != "http://old:30000" {
-			t.Fatalf("sgl_key_config: got %+v, want the stored config", merged.SGLKeyConfig)
+		if merged.CloudflareKeyConfig == nil || merged.CloudflareKeyConfig.AccountID.GetValue() != "old-account" {
+			t.Fatalf("cloudflare_key_config: got %+v, want the stored config", merged.CloudflareKeyConfig)
 		}
 		if merged.Weight != 2 {
 			t.Fatalf("weight: got %v, want 2", merged.Weight)
@@ -290,7 +290,7 @@ func TestDecodeKeyUpdate_PartialBody(t *testing.T) {
 	})
 
 	t.Run("fields sent explicitly empty are cleared", func(t *testing.T) {
-		merged := update(t, `{"value":"","weight":0,"models":[],"description":"","sgl_key_config":null}`)
+		merged := update(t, `{"value":"","weight":0,"models":[],"description":"","cloudflare_key_config":null}`)
 		if merged.Value.GetValue() != "" {
 			t.Fatalf("value: got %q, want it cleared", merged.Value.GetValue())
 		}
@@ -303,8 +303,8 @@ func TestDecodeKeyUpdate_PartialBody(t *testing.T) {
 		if merged.Description != "" {
 			t.Fatalf("description: got %q, want it cleared", merged.Description)
 		}
-		if merged.SGLKeyConfig != nil {
-			t.Fatalf("sgl_key_config: got %+v, want nil", merged.SGLKeyConfig)
+		if merged.CloudflareKeyConfig != nil {
+			t.Fatalf("cloudflare_key_config: got %+v, want nil", merged.CloudflareKeyConfig)
 		}
 	})
 }
@@ -348,9 +348,6 @@ func TestMergeUpdatedKey_ProviderConfigMaskedPreviews(t *testing.T) {
 			SecretKey: secret("sagemaker-secret-key-current"),
 			RoleARN:   secretPtr("arn:aws:iam::123456789012:role/sagemaker-current"),
 		},
-		VLLMKeyConfig:       &schemas.VLLMKeyConfig{URL: secret("https://current.vllm.example.com")},
-		OllamaKeyConfig:     &schemas.OllamaKeyConfig{URL: secret("https://current.ollama.example.com")},
-		SGLKeyConfig:        &schemas.SGLKeyConfig{URL: secret("https://current.sgl.example.com")},
 		CloudflareKeyConfig: &schemas.CloudflareKeyConfig{AccountID: secret("0123456789abcdef0123456789abcdef")},
 	}
 	update := schemas.Key{
@@ -373,9 +370,6 @@ func TestMergeUpdatedKey_ProviderConfigMaskedPreviews(t *testing.T) {
 			SecretKey: staleMask("sags", "0011"),
 			RoleARN:   secretPtr(staleMaskValue("arn:", "rent")),
 		},
-		VLLMKeyConfig:       &schemas.VLLMKeyConfig{URL: staleMask("vllm", "0007")},
-		OllamaKeyConfig:     &schemas.OllamaKeyConfig{URL: staleMask("olla", "0008")},
-		SGLKeyConfig:        &schemas.SGLKeyConfig{URL: staleMask("sgla", "0009")},
 		CloudflareKeyConfig: &schemas.CloudflareKeyConfig{AccountID: staleMask("0123", "cdef")},
 	}
 
@@ -394,9 +388,6 @@ func TestMergeUpdatedKey_ProviderConfigMaskedPreviews(t *testing.T) {
 		{"sagemaker access key", merged.SageMakerKeyConfig.AccessKey.GetValue(), oldRaw.SageMakerKeyConfig.AccessKey.GetValue()},
 		{"sagemaker secret key", merged.SageMakerKeyConfig.SecretKey.GetValue(), oldRaw.SageMakerKeyConfig.SecretKey.GetValue()},
 		{"sagemaker role arn", merged.SageMakerKeyConfig.RoleARN.GetValue(), oldRaw.SageMakerKeyConfig.RoleARN.GetValue()},
-		{"vllm url", merged.VLLMKeyConfig.URL.GetValue(), oldRaw.VLLMKeyConfig.URL.GetValue()},
-		{"ollama url", merged.OllamaKeyConfig.URL.GetValue(), oldRaw.OllamaKeyConfig.URL.GetValue()},
-		{"sgl url", merged.SGLKeyConfig.URL.GetValue(), oldRaw.SGLKeyConfig.URL.GetValue()},
 		{"cloudflare account id", merged.CloudflareKeyConfig.AccountID.GetValue(), oldRaw.CloudflareKeyConfig.AccountID.GetValue()},
 	}
 	for _, check := range checks {
@@ -405,10 +396,10 @@ func TestMergeUpdatedKey_ProviderConfigMaskedPreviews(t *testing.T) {
 		}
 	}
 
-	update.VLLMKeyConfig.URL = secret("env.NEW_VLLM_URL")
+	update.AzureKeyConfig.Endpoint = secret("env.NEW_AZURE_ENDPOINT")
 	merged = merge(oldRaw, update)
-	if !merged.VLLMKeyConfig.URL.IsFromEnv() || merged.VLLMKeyConfig.URL.GetRawRef() != "env.NEW_VLLM_URL" {
-		t.Fatalf("expected nested env ref applied, got ref=%q", merged.VLLMKeyConfig.URL.GetRawRef())
+	if !merged.AzureKeyConfig.Endpoint.IsFromEnv() || merged.AzureKeyConfig.Endpoint.GetRawRef() != "env.NEW_AZURE_ENDPOINT" {
+		t.Fatalf("expected nested env ref applied, got ref=%q", merged.AzureKeyConfig.Endpoint.GetRawRef())
 	}
 }
 
@@ -425,8 +416,8 @@ func TestMergeUpdatedKey_RejectsMaskWithoutStoredCounterpart(t *testing.T) {
 		{
 			name:    "missing config section",
 			oldRaw:  schemas.Key{},
-			update:  schemas.Key{VLLMKeyConfig: &schemas.VLLMKeyConfig{URL: mask}},
-			wantErr: "vllm_key_config.url",
+			update:  schemas.Key{AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: mask}},
+			wantErr: "azure_key_config.endpoint",
 		},
 		{
 			name: "missing optional field",
@@ -440,11 +431,11 @@ func TestMergeUpdatedKey_RejectsMaskWithoutStoredCounterpart(t *testing.T) {
 		},
 		{
 			name: "empty stored value",
-			oldRaw: schemas.Key{VLLMKeyConfig: &schemas.VLLMKeyConfig{
-				URL: *schemas.NewSecretVar(""),
+			oldRaw: schemas.Key{AzureKeyConfig: &schemas.AzureKeyConfig{
+				Endpoint: *schemas.NewSecretVar(""),
 			}},
-			update:  schemas.Key{VLLMKeyConfig: &schemas.VLLMKeyConfig{URL: mask}},
-			wantErr: "vllm_key_config.url",
+			update:  schemas.Key{AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: mask}},
+			wantErr: "azure_key_config.endpoint",
 		},
 	}
 
@@ -482,9 +473,6 @@ func TestValidateProviderKeyRequiredNestedFields(t *testing.T) {
 		{"sagemaker missing region", schemas.SageMaker, schemas.Key{SageMakerKeyConfig: &schemas.SageMakerKeyConfig{}}, "sagemaker_key_config.region"},
 		{"sagemaker nil config", schemas.SageMaker, schemas.Key{}, "sagemaker_key_config.region"},
 		{"sagemaker ok", schemas.SageMaker, schemas.Key{SageMakerKeyConfig: &schemas.SageMakerKeyConfig{Region: region}}, ""},
-		{"vllm missing url", schemas.VLLM, schemas.Key{VLLMKeyConfig: &schemas.VLLMKeyConfig{ModelName: "m"}}, "vllm_key_config.url"},
-		{"vllm missing model_name", schemas.VLLM, schemas.Key{VLLMKeyConfig: &schemas.VLLMKeyConfig{URL: *schemas.NewSecretVar("http://vllm:8000")}}, "vllm_key_config.model_name"},
-		{"vllm ok", schemas.VLLM, schemas.Key{VLLMKeyConfig: &schemas.VLLMKeyConfig{URL: *schemas.NewSecretVar("http://vllm:8000"), ModelName: "m"}}, ""},
 		{"openai unaffected", schemas.OpenAI, schemas.Key{}, ""},
 	}
 	for _, tc := range cases {
@@ -721,13 +709,34 @@ func TestValidateProviderKeyOAuthKeyConfig(t *testing.T) {
 		{"jwt_bearer missing audience", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.Audience = "" })}, "audience is required"},
 		{"jwt_bearer literal key is not a PEM", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar("not a key") })}, "RSA or EC private key"},
 		{"jwt_bearer env-backed key is not shape checked", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar("env.IDP_KEY") })}, ""},
-		{"an EC key under the default RS256 is refused at save", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P256(), false)); c.SigningAlgorithm = "" })}, "signing_algorithm"},
-		{"an RSA key with ES256 is refused at save", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar(pkcs1TestPEM(t)); c.SigningAlgorithm = "ES256" })}, "signing_algorithm"},
-		{"a P-384 key with ES256 is refused at save", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P384(), false)); c.SigningAlgorithm = "ES256" })}, "signing_algorithm"},
-		{"a P-256 key with ES256 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P256(), false)); c.SigningAlgorithm = "ES256" })}, ""},
-		{"a P-384 PKCS#8 key with ES384 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P384(), true)); c.SigningAlgorithm = "ES384" })}, ""},
-		{"a P-521 key with ES512 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P521(), false)); c.SigningAlgorithm = "ES512" })}, ""},
-		{"an RSA key with PS256 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) { c.PrivateKey = schemas.NewSecretVar(pkcs8TestPEM(t)); c.SigningAlgorithm = "PS256" })}, ""},
+		{"an EC key under the default RS256 is refused at save", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) {
+			c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P256(), false))
+			c.SigningAlgorithm = ""
+		})}, "signing_algorithm"},
+		{"an RSA key with ES256 is refused at save", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) {
+			c.PrivateKey = schemas.NewSecretVar(pkcs1TestPEM(t))
+			c.SigningAlgorithm = "ES256"
+		})}, "signing_algorithm"},
+		{"a P-384 key with ES256 is refused at save", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) {
+			c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P384(), false))
+			c.SigningAlgorithm = "ES256"
+		})}, "signing_algorithm"},
+		{"a P-256 key with ES256 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) {
+			c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P256(), false))
+			c.SigningAlgorithm = "ES256"
+		})}, ""},
+		{"a P-384 PKCS#8 key with ES384 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) {
+			c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P384(), true))
+			c.SigningAlgorithm = "ES384"
+		})}, ""},
+		{"a P-521 key with ES512 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) {
+			c.PrivateKey = schemas.NewSecretVar(ecCurveTestPEM(t, elliptic.P521(), false))
+			c.SigningAlgorithm = "ES512"
+		})}, ""},
+		{"an RSA key with PS256 is accepted", schemas.OpenAI, schemas.Key{OAuthKeyConfig: jb(func(c *schemas.OAuthKeyConfig) {
+			c.PrivateKey = schemas.NewSecretVar(pkcs8TestPEM(t))
+			c.SigningAlgorithm = "PS256"
+		})}, ""},
 		{"a half block behind a value is still refused", schemas.OpenAI, schemas.Key{Value: *schemas.NewSecretVar("sk"), OAuthKeyConfig: cc(func(c *schemas.OAuthKeyConfig) { c.GrantType = "" })}, "grant_type is required"},
 		{"refused on a provider that does not resolve it", schemas.Anthropic, schemas.Key{Value: *schemas.NewSecretVar("sk"), OAuthKeyConfig: cc(nil)}, "only supported on openai"},
 	}
@@ -1268,12 +1277,12 @@ func TestCreateProviderKey_CustomBedrockRequiresRegion(t *testing.T) {
 // TestUpdateProviderKey_EndpointGuardWhenAuthBypassed pins that the fail-open bypass only
 // blocks a key update that moves the dial destination. Keeping the stored endpoint and
 // editing an unrelated field (weight) must still go through, or the auth-disabled UI
-// cannot edit any existing Ollama/SGL/VLLM/Azure key.
+// cannot edit any existing key that names its own endpoint.
 func TestUpdateProviderKey_EndpointGuardWhenAuthBypassed(t *testing.T) {
 	SetLogger(&mockLogger{})
 	lib.SetLogger(&mockLogger{})
 
-	const storedURL = "http://localhost:11434"
+	const storedURL = "https://stored.openai.azure.com"
 	cases := []struct {
 		name       string
 		body       string
@@ -1283,14 +1292,14 @@ func TestUpdateProviderKey_EndpointGuardWhenAuthBypassed(t *testing.T) {
 	}{
 		{
 			name:       "unchanged endpoint, weight edit",
-			body:       `{"weight":2,"ollama_key_config":{"url":"` + storedURL + `"}}`,
+			body:       `{"weight":2,"azure_key_config":{"endpoint":"` + storedURL + `"}}`,
 			wantStatus: fasthttp.StatusOK,
 			wantURL:    storedURL,
 			wantWeight: 2,
 		},
 		{
 			name:       "changed endpoint",
-			body:       `{"weight":1,"ollama_key_config":{"url":"http://169.254.169.254/"}}`,
+			body:       `{"weight":1,"azure_key_config":{"endpoint":"http://169.254.169.254/"}}`,
 			wantStatus: fasthttp.StatusForbidden,
 			wantURL:    storedURL,
 			wantWeight: 1,
@@ -1302,11 +1311,11 @@ func TestUpdateProviderKey_EndpointGuardWhenAuthBypassed(t *testing.T) {
 			h := &ProviderHandler{
 				inMemoryStore: &lib.Config{
 					Providers: map[schemas.ModelProvider]configstore.ProviderConfig{
-						schemas.Ollama: {Keys: []schemas.Key{{
-							ID:              "key-1",
-							Name:            "ollama-key",
-							Weight:          1,
-							OllamaKeyConfig: &schemas.OllamaKeyConfig{URL: *schemas.NewSecretVar(storedURL)},
+						schemas.Azure: {Keys: []schemas.Key{{
+							ID:             "key-1",
+							Name:           "azure-key",
+							Weight:         1,
+							AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: *schemas.NewSecretVar(storedURL)},
 						}}},
 					},
 				},
@@ -1315,7 +1324,7 @@ func TestUpdateProviderKey_EndpointGuardWhenAuthBypassed(t *testing.T) {
 			attachBifrostClient(t, h.inMemoryStore)
 
 			ctx := newTestRequestCtx(tc.body)
-			ctx.SetUserValue("provider", string(schemas.Ollama))
+			ctx.SetUserValue("provider", string(schemas.Azure))
 			ctx.SetUserValue("key_id", "key-1")
 			ctx.SetUserValue(schemas.BifrostContextKeyAuthBypassed, true)
 
@@ -1324,8 +1333,8 @@ func TestUpdateProviderKey_EndpointGuardWhenAuthBypassed(t *testing.T) {
 			if ctx.Response.StatusCode() != tc.wantStatus {
 				t.Fatalf("status got %d, want %d; body=%s", ctx.Response.StatusCode(), tc.wantStatus, ctx.Response.Body())
 			}
-			stored := h.inMemoryStore.Providers[schemas.Ollama].Keys[0]
-			if got := stored.OllamaKeyConfig.URL.GetValue(); got != tc.wantURL {
+			stored := h.inMemoryStore.Providers[schemas.Azure].Keys[0]
+			if got := stored.AzureKeyConfig.Endpoint.GetValue(); got != tc.wantURL {
 				t.Fatalf("stored url got %q, want %q", got, tc.wantURL)
 			}
 			if stored.Weight != tc.wantWeight {
@@ -1584,73 +1593,6 @@ func TestProviderKeyEndpointGuard_CoversEveryDialTarget(t *testing.T) {
 			default:
 				if ctx.Response.StatusCode() != fasthttp.StatusOK || len(keys) != 1 {
 					t.Fatalf("expected key persisted with 200, got status %d and %d keys; body=%s", ctx.Response.StatusCode(), len(keys), ctx.Response.Body())
-				}
-			}
-		})
-	}
-}
-
-// TestProviderKeyURL_RejectsLinkLocalDestination pins that a key-level server URL
-// (Ollama/SGL/VLLM) is held to the same destination rule as a provider base URL, even for a
-// genuinely authenticated admin: link-local and unspecified addresses are refused with 400,
-// while loopback and private hosts - the documented self-hosted setup - stay allowed.
-func TestProviderKeyURL_RejectsLinkLocalDestination(t *testing.T) {
-	SetLogger(&mockLogger{})
-	lib.SetLogger(&mockLogger{})
-
-	const storedURL = "http://localhost:11434"
-	cases := []struct {
-		name       string
-		stored     bool
-		body       string
-		wantStatus int
-	}{
-		{name: "create with link-local url", body: `{"name":"ollama-key","weight":1,"ollama_key_config":{"url":"http://169.254.169.254/"}}`, wantStatus: fasthttp.StatusBadRequest},
-		{name: "create with unspecified url", body: `{"name":"ollama-key","weight":1,"ollama_key_config":{"url":"http://0.0.0.0:11434"}}`, wantStatus: fasthttp.StatusBadRequest},
-		{name: "create with private url", body: `{"name":"ollama-key","weight":1,"ollama_key_config":{"url":"http://10.0.0.5:11434"}}`, wantStatus: fasthttp.StatusOK},
-		{name: "update to link-local url", stored: true, body: `{"weight":1,"ollama_key_config":{"url":"http://169.254.169.254/"}}`, wantStatus: fasthttp.StatusBadRequest},
-		{name: "update to loopback url", stored: true, body: `{"weight":1,"ollama_key_config":{"url":"http://127.0.0.1:11435"}}`, wantStatus: fasthttp.StatusOK},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			providerConfig := configstore.ProviderConfig{}
-			if tc.stored {
-				providerConfig.Keys = []schemas.Key{{
-					ID: "key-1", Name: "ollama-key", Weight: 1,
-					OllamaKeyConfig: &schemas.OllamaKeyConfig{URL: *schemas.NewSecretVar(storedURL)},
-				}}
-			}
-			h := &ProviderHandler{
-				inMemoryStore: &lib.Config{Providers: map[schemas.ModelProvider]configstore.ProviderConfig{schemas.Ollama: providerConfig}},
-				modelsManager: &mockModelsManager{},
-			}
-			attachBifrostClient(t, h.inMemoryStore)
-
-			ctx := newTestRequestCtx(tc.body)
-			ctx.SetUserValue("provider", string(schemas.Ollama))
-			if tc.stored {
-				ctx.SetUserValue("key_id", "key-1")
-				h.updateProviderKey(ctx)
-			} else {
-				h.createProviderKey(ctx)
-			}
-
-			if ctx.Response.StatusCode() != tc.wantStatus {
-				t.Fatalf("status got %d, want %d; body=%s", ctx.Response.StatusCode(), tc.wantStatus, ctx.Response.Body())
-			}
-			keys := h.inMemoryStore.Providers[schemas.Ollama].Keys
-			switch {
-			case tc.wantStatus != fasthttp.StatusOK && tc.stored:
-				if len(keys) != 1 || keys[0].OllamaKeyConfig.URL.GetValue() != storedURL {
-					t.Fatalf("expected stored url unchanged after 400, got %+v", keys)
-				}
-			case tc.wantStatus != fasthttp.StatusOK:
-				if len(keys) != 0 {
-					t.Fatalf("expected no key persisted after 400, got %d", len(keys))
-				}
-			default:
-				if len(keys) != 1 {
-					t.Fatalf("expected one key persisted, got %d", len(keys))
 				}
 			}
 		})

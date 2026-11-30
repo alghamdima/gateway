@@ -390,9 +390,6 @@
         "mistral": {
           "$ref": "#/$defs/provider"
         },
-        "ollama": {
-          "$ref": "#/$defs/provider_with_ollama_config"
-        },
         "groq": {
           "$ref": "#/$defs/provider"
         },
@@ -401,9 +398,6 @@
         },
         "openrouter": {
           "$ref": "#/$defs/provider"
-        },
-        "sgl": {
-          "$ref": "#/$defs/provider_with_sgl_config"
         },
         "parasail": {
           "$ref": "#/$defs/provider"
@@ -449,9 +443,6 @@
         },
         "soniox": {
           "$ref": "#/$defs/provider"
-        },
-        "vllm": {
-          "$ref": "#/$defs/provider_with_vllm_config"
         },
         "huggingface": {
           "$ref": "#/$defs/provider"
@@ -2632,16 +2623,13 @@
                         "cohere",
                         "mistral",
                         "groq",
-                        "ollama",
                         "openrouter",
                         "vertex",
                         "cerebras",
                         "deepseek",
-                        "vllm",
                         "parasail",
                         "perplexity",
                         "replicate",
-                        "sgl",
                         "huggingface",
                         "databricks",
                         "cloudflare",
@@ -4615,7 +4603,7 @@
         "base_url": {
           "type": "string",
           "format": "uri",
-          "description": "Base URL for the provider (optional, required for Ollama). For Bedrock, only the host is used: it replaces the bedrock-runtime host for all inference, a key's bedrock_key_config.endpoints.runtime still wins over it, and the other Bedrock services keep their per-key endpoints or public hosts. Management API updates accept an origin and optional path, without credentials, query parameters, or fragments."
+          "description": "Base URL for the provider (optional). For Bedrock, only the host is used: it replaces the bedrock-runtime host for all inference, a key's bedrock_key_config.endpoints.runtime still wins over it, and the other Bedrock services keep their per-key endpoints or public hosts. Management API updates accept an origin and optional path, without credentials, query parameters, or fragments."
         },
         "extra_headers": {
           "type": "object",
@@ -5519,46 +5507,6 @@
         }
       ]
     },
-    "vllm_key": {
-      "allOf": [
-        {
-          "$ref": "#/$defs/base_key"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "vllm_key_config": {
-              "type": "object",
-              "properties": {
-                "url": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "VLLM server base URL (can use env. prefix)"
-                },
-                "model_name": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Exact model name served on this VLLM instance"
-                }
-              },
-              "required": [
-                "url",
-                "model_name"
-              ],
-              "additionalProperties": false
-            },
-            "use_anthropic_endpoints": {
-              "type": "boolean",
-              "description": "Routes chat completions and responses requests through Anthropic-compatible endpoints.",
-              "default": false
-            }
-          },
-          "required": [
-            "vllm_key_config"
-          ]
-        }
-      ]
-    },
     "replicate_key": {
       "allOf": [
         {
@@ -5578,69 +5526,6 @@
               "additionalProperties": false
             }
           }
-        }
-      ]
-    },
-    "ollama_key": {
-      "allOf": [
-        {
-          "$ref": "#/$defs/base_key"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "ollama_key_config": {
-              "type": "object",
-              "properties": {
-                "url": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Ollama server base URL (can use env. prefix)"
-                }
-              },
-              "required": [
-                "url"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "ollama_key_config"
-          ]
-        }
-      ]
-    },
-    "sgl_key": {
-      "allOf": [
-        {
-          "$ref": "#/$defs/base_key"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "sgl_key_config": {
-              "type": "object",
-              "properties": {
-                "url": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "SGLang server base URL (can use env. prefix)"
-                }
-              },
-              "required": [
-                "url"
-              ],
-              "additionalProperties": false
-            },
-            "use_anthropic_endpoints": {
-              "type": "boolean",
-              "description": "Routes chat completions and responses requests through Anthropic-compatible endpoints.",
-              "default": false
-            }
-          },
-          "required": [
-            "sgl_key_config"
-          ]
         }
       ]
     },
@@ -6137,54 +6022,6 @@
       ],
       "additionalProperties": false
     },
-    "provider_with_vllm_config": {
-      "type": "object",
-      "properties": {
-        "keys": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/vllm_key"
-          },
-          "minItems": 1,
-          "description": "API keys for this provider"
-        },
-        "network_config": {
-          "$ref": "#/$defs/network_config_without_base_url"
-        },
-        "concurrency_and_buffer_size": {
-          "$ref": "#/$defs/concurrency_and_buffer_size"
-        },
-        "proxy_config": {
-          "$ref": "#/$defs/proxy_config"
-        },
-        "send_back_raw_request": {
-          "type": "boolean",
-          "description": "Include raw request in BifrostResponse (default: false)"
-        },
-        "send_back_raw_response": {
-          "type": "boolean",
-          "description": "Include raw response in BifrostResponse (default: false)"
-        },
-        "store_raw_request_response": {
-          "type": "boolean",
-          "description": "Capture raw request/response for internal logging only; strip from API responses returned to clients (default: false)"
-        },
-        "ignore_provider_cost": {
-          "type": "boolean",
-          "description": "Ignore the provider-reported usage.cost and calculate cost from Bifrost's model pricing and pricing overrides (default: false)"
-        },
-        "passthrough": {
-          "$ref": "#/$defs/passthrough_policy"
-        },
-        "custom_provider_config": {
-          "$ref": "#/$defs/custom_provider_config"
-        }
-      },
-      "required": [
-        "keys"
-      ],
-      "additionalProperties": false
-    },
     "provider_with_replicate_config": {
       "type": "object",
       "properties": {
@@ -6375,96 +6212,6 @@
       "required": [
         "keys"
       ],
-      "additionalProperties": false
-    },
-    "provider_with_ollama_config": {
-      "type": "object",
-      "properties": {
-        "keys": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ollama_key"
-          },
-          "minItems": 1,
-          "description": "API keys for this provider"
-        },
-        "network_config": {
-          "$ref": "#/$defs/network_config"
-        },
-        "concurrency_and_buffer_size": {
-          "$ref": "#/$defs/concurrency_and_buffer_size"
-        },
-        "proxy_config": {
-          "$ref": "#/$defs/proxy_config"
-        },
-        "send_back_raw_request": {
-          "type": "boolean",
-          "description": "Include raw request in BifrostResponse (default: false)"
-        },
-        "send_back_raw_response": {
-          "type": "boolean",
-          "description": "Include raw response in BifrostResponse (default: false)"
-        },
-        "store_raw_request_response": {
-          "type": "boolean",
-          "description": "Capture raw request/response for internal logging only; strip from API responses returned to clients (default: false)"
-        },
-        "ignore_provider_cost": {
-          "type": "boolean",
-          "description": "Ignore the provider-reported usage.cost and calculate cost from Bifrost's model pricing and pricing overrides (default: false)"
-        },
-        "passthrough": {
-          "$ref": "#/$defs/passthrough_policy"
-        },
-        "custom_provider_config": {
-          "$ref": "#/$defs/custom_provider_config"
-        }
-      },
-      "additionalProperties": false
-    },
-    "provider_with_sgl_config": {
-      "type": "object",
-      "properties": {
-        "keys": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/sgl_key"
-          },
-          "minItems": 1,
-          "description": "API keys for this provider"
-        },
-        "network_config": {
-          "$ref": "#/$defs/network_config"
-        },
-        "concurrency_and_buffer_size": {
-          "$ref": "#/$defs/concurrency_and_buffer_size"
-        },
-        "proxy_config": {
-          "$ref": "#/$defs/proxy_config"
-        },
-        "send_back_raw_request": {
-          "type": "boolean",
-          "description": "Include raw request in BifrostResponse (default: false)"
-        },
-        "send_back_raw_response": {
-          "type": "boolean",
-          "description": "Include raw response in BifrostResponse (default: false)"
-        },
-        "store_raw_request_response": {
-          "type": "boolean",
-          "description": "Capture raw request/response for internal logging only; strip from API responses returned to clients (default: false)"
-        },
-        "ignore_provider_cost": {
-          "type": "boolean",
-          "description": "Ignore the provider-reported usage.cost and calculate cost from Bifrost's model pricing and pricing overrides (default: false)"
-        },
-        "passthrough": {
-          "$ref": "#/$defs/passthrough_policy"
-        },
-        "custom_provider_config": {
-          "$ref": "#/$defs/custom_provider_config"
-        }
-      },
       "additionalProperties": false
     },
     "provider_with_cloudflare_config": {
@@ -7128,9 +6875,7 @@
             "cohere",
             "vertex",
             "mistral",
-            "ollama",
             "groq",
-            "sgl",
             "parasail",
             "perplexity",
             "cerebras",
@@ -7143,7 +6888,6 @@
             "nebius",
             "xai",
             "replicate",
-            "vllm",
             "runway",
             "runware",
             "fireworks",

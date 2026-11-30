@@ -1070,7 +1070,7 @@ func TestAnthropicCompatibleThirdPartyProvidersRejectServerTools(t *testing.T) {
 		schemas.ResponsesToolTypeMemory,
 	}
 
-	for _, provider := range []schemas.ModelProvider{schemas.Fireworks, schemas.VLLM, schemas.SGL} {
+	for _, provider := range []schemas.ModelProvider{schemas.Fireworks} {
 		t.Run(string(provider), func(t *testing.T) {
 			features, ok := anthropic.ProviderFeatures[provider]
 			require.True(t, ok, "%s must be in ProviderFeatures, or the validators fall back to keep-everything", provider)
@@ -1110,8 +1110,7 @@ func TestAnthropicCompatibleThirdPartyProvidersRejectServerTools(t *testing.T) {
 // "both Anthropic-native tool_search_tool_* tool names and clients that name
 // their discovery tool ToolSearch". The ToolSearch flag gates the tool type and
 // tool.defer_loading together, so turning it off would strip a pattern the
-// endpoint implements. vLLM and SGLang document nothing here and stay
-// fail-closed.
+// endpoint implements.
 //
 // Source: https://docs.fireworks.ai/tools-sdks/anthropic-compatibility
 func TestFireworksToolSearchCarveOut(t *testing.T) {
@@ -1127,15 +1126,6 @@ func TestFireworksToolSearchCarveOut(t *testing.T) {
 	// service_tier: "priority" is documented on the same page.
 	assert.True(t, anthropic.ProviderFeatures[schemas.Fireworks].ServiceTier,
 		"Fireworks documents service_tier: priority, so the field must not be stripped")
-
-	for _, provider := range []schemas.ModelProvider{schemas.VLLM, schemas.SGL} {
-		caps := schemas.ResolveModelCaps(provider, "meta-llama/Llama-3.2-1B-Instruct")
-		keep, dropped := anthropic.ValidateResponsesToolsForProvider(
-			[]schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeToolSearch}}, caps,
-		)
-		assert.Empty(t, keep, "%s documents no tool-search support, so it stays fail-closed", provider)
-		assert.Equal(t, []string{string(schemas.ResponsesToolTypeToolSearch)}, dropped)
-	}
 }
 
 // TestComputerUseVersionAndBetaHeaderEndToEnd verifies the full pipeline:

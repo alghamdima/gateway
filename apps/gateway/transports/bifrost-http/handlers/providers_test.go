@@ -480,7 +480,7 @@ func TestProviderWrites_StorePassthrough(t *testing.T) {
 }
 
 // TestAddProvider_RejectsBaseURLWhenAuthBypassed covers the second route to the same
-// outcome as the Ollama key case: a custom provider's network_config.base_url + explicit
+// outcome as a key's own dial target: a custom provider's network_config.base_url + explicit
 // allow_private_network:true, which an unauthenticated caller could set together to
 // self-authorize its own destination past ValidateExternalURL's private-IP check.
 func TestAddProvider_RejectsBaseURLWhenAuthBypassed(t *testing.T) {
@@ -525,7 +525,7 @@ func TestAddProvider_RejectsBaseURLWhenAuthBypassed(t *testing.T) {
 
 // TestAddProvider_RejectsAllowPrivateNetworkWhenAuthBypassed pins that opting a new provider
 // into private networks needs genuine auth even with no base URL: ConfigureDialer applies the
-// flag to key-level URLs (Ollama/SGL/VLLM), so it widens what those keys can reach.
+// flag at connect time, so it widens what the provider can reach.
 func TestAddProvider_RejectsAllowPrivateNetworkWhenAuthBypassed(t *testing.T) {
 	SetLogger(&mockLogger{})
 	lib.SetLogger(&mockLogger{})
@@ -536,7 +536,7 @@ func TestAddProvider_RejectsAllowPrivateNetworkWhenAuthBypassed(t *testing.T) {
 	}
 
 	body, err := sonic.Marshal(providerCreatePayload{
-		Provider:      schemas.Ollama,
+		Provider:      schemas.Mistral,
 		NetworkConfig: &schemas.NetworkConfig{AllowPrivateNetwork: true},
 	})
 	if err != nil {
@@ -554,7 +554,7 @@ func TestAddProvider_RejectsAllowPrivateNetworkWhenAuthBypassed(t *testing.T) {
 	if ctx.Response.StatusCode() != fasthttp.StatusForbidden {
 		t.Fatalf("status got %d, want 403; body=%s", ctx.Response.StatusCode(), ctx.Response.Body())
 	}
-	if _, exists := h.inMemoryStore.Providers[schemas.Ollama]; exists {
+	if _, exists := h.inMemoryStore.Providers[schemas.Mistral]; exists {
 		t.Fatalf("expected provider not to be persisted")
 	}
 }
@@ -770,7 +770,7 @@ func attachBifrostClient(t *testing.T, store *lib.Config) {
 // save, so an unchanged base URL with an unrelated edit (concurrency) must go through.
 // Turning allow_private_network on must not, with or without a base URL: ConfigureDialer
 // enforces that flag at connect time, both for the base URL (where DNS can move it to a
-// private IP) and for key-level URLs (Ollama/SGL/VLLM) when no base URL is set.
+// private IP).
 func TestUpdateProvider_BaseURLGuardComparesStoredConfigWhenAuthBypassed(t *testing.T) {
 	SetLogger(&mockLogger{})
 	lib.SetLogger(&mockLogger{})
@@ -1635,38 +1635,6 @@ func TestListModels_DecisionsPerplexityListsDeciders(t *testing.T) {
 	}
 }
 
-// TestListModels_DecisionsOllamaListsSystemOneModels pins that decisions=true
-// lists Ollama's System One models, tagged or not, and not its chat models.
-func TestListModels_DecisionsOllamaListsSystemOneModels(t *testing.T) {
-	SetLogger(&mockLogger{})
-	schemas.SetCapabilityResolver(func(schemas.ModelProvider, string) *schemas.ModelCapabilities { return nil })
-	t.Cleanup(func() { schemas.SetCapabilityResolver(nil) })
-
-	models := []string{"nimble", "tev1:0.8b", "clef-flash", "llama3.1:latest"}
-	h := providerHandlerForTest(schemas.Ollama, []schemas.Key{{ID: "key-a"}}, models, models)
-
-	ctx := &fasthttp.RequestCtx{}
-	ctx.Request.Header.SetMethod("GET")
-	ctx.Request.SetRequestURI("/api/models?provider=ollama&decisions=true&limit=10")
-	h.listModels(ctx)
-
-	if ctx.Response.StatusCode() != fasthttp.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", ctx.Response.StatusCode(), string(ctx.Response.Body()))
-	}
-	var resp ListModelsResponse
-	if err := json.Unmarshal(ctx.Response.Body(), &resp); err != nil {
-		t.Fatalf("failed to unmarshal response: %v", err)
-	}
-	names := make([]string, 0, len(resp.Models))
-	for _, model := range resp.Models {
-		names = append(names, model.Name)
-	}
-	slices.Sort(names)
-	if want := []string{"clef-flash", "nimble", "tev1:0.8b"}; !slices.Equal(names, want) {
-		t.Fatalf("expected %v, got %v", want, names)
-	}
-}
-
 // TestListModels_DecisionsBasetenListsDecisionModels pins that decisions=true lists
 // Baseten's decision-models/ slugs, which its Decision call serves on /v1/systemone,
 // and not its chat models.
@@ -1737,106 +1705,6 @@ func TestListModels_DecisionsGeminiListsDecisionModels(t *testing.T) {
 		if want := []string{"gemini-decision-1"}; !slices.Equal(names, want) {
 			t.Fatalf("%s: expected %v, got %v", provider, want, names)
 		}
-	}
-}
-
-// TestListModels_DecisionsVLLMListsEveryModel pins that decisions=true lists every
-// model a vLLM server serves: the engine answers /v1/systemone for whatever it loads.
-func TestListModels_DecisionsVLLMListsEveryModel(t *testing.T) {
-	SetLogger(&mockLogger{})
-	schemas.SetCapabilityResolver(func(schemas.ModelProvider, string) *schemas.ModelCapabilities { return nil })
-	t.Cleanup(func() { schemas.SetCapabilityResolver(nil) })
-
-	models := []string{"clef-flash", "Qwen/Qwen3-0.6B"}
-	h := providerHandlerForTest(schemas.VLLM, []schemas.Key{{ID: "key-a"}}, models, models)
-
-	ctx := &fasthttp.RequestCtx{}
-	ctx.Request.Header.SetMethod("GET")
-	ctx.Request.SetRequestURI("/api/models?provider=vllm&decisions=true&limit=10")
-	h.listModels(ctx)
-
-	if ctx.Response.StatusCode() != fasthttp.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", ctx.Response.StatusCode(), string(ctx.Response.Body()))
-	}
-	var resp ListModelsResponse
-	if err := json.Unmarshal(ctx.Response.Body(), &resp); err != nil {
-		t.Fatalf("failed to unmarshal response: %v", err)
-	}
-	names := make([]string, 0, len(resp.Models))
-	for _, model := range resp.Models {
-		names = append(names, model.Name)
-	}
-	slices.Sort(names)
-	if want := []string{"Qwen/Qwen3-0.6B", "clef-flash"}; !slices.Equal(names, want) {
-		t.Fatalf("expected %v, got %v", want, names)
-	}
-}
-
-// TestListModels_DecisionsVLLMIgnoresNegativeRows pins that a datasheet row marking a
-// model supports_decisions=false does not hide it on vLLM or SGLang: the engine answers
-// /v1/systemone for every model it loads, whatever the row says.
-func TestListModels_DecisionsVLLMIgnoresNegativeRows(t *testing.T) {
-	SetLogger(&mockLogger{})
-	schemas.SetCapabilityResolver(func(schemas.ModelProvider, string) *schemas.ModelCapabilities {
-		return &schemas.ModelCapabilities{SupportsDecisions: schemas.Ptr(false)}
-	})
-	t.Cleanup(func() { schemas.SetCapabilityResolver(nil) })
-
-	for _, provider := range []schemas.ModelProvider{schemas.VLLM, schemas.SGL} {
-		models := []string{"clef-flash", "Qwen/Qwen3-0.6B"}
-		h := providerHandlerForTest(provider, []schemas.Key{{ID: "key-a"}}, models, models)
-
-		ctx := &fasthttp.RequestCtx{}
-		ctx.Request.Header.SetMethod("GET")
-		ctx.Request.SetRequestURI("/api/models?provider=" + string(provider) + "&decisions=true&limit=10")
-		h.listModels(ctx)
-
-		if ctx.Response.StatusCode() != fasthttp.StatusOK {
-			t.Fatalf("%s: expected 200, got %d: %s", provider, ctx.Response.StatusCode(), string(ctx.Response.Body()))
-		}
-		var resp ListModelsResponse
-		if err := json.Unmarshal(ctx.Response.Body(), &resp); err != nil {
-			t.Fatalf("%s: failed to unmarshal response: %v", provider, err)
-		}
-		names := make([]string, 0, len(resp.Models))
-		for _, model := range resp.Models {
-			names = append(names, model.Name)
-		}
-		slices.Sort(names)
-		if want := []string{"Qwen/Qwen3-0.6B", "clef-flash"}; !slices.Equal(names, want) {
-			t.Fatalf("%s: expected %v, got %v", provider, want, names)
-		}
-	}
-}
-
-// TestListModels_DecisionsSGLListsEveryModel pins the same for an SGLang server.
-func TestListModels_DecisionsSGLListsEveryModel(t *testing.T) {
-	SetLogger(&mockLogger{})
-	schemas.SetCapabilityResolver(func(schemas.ModelProvider, string) *schemas.ModelCapabilities { return nil })
-	t.Cleanup(func() { schemas.SetCapabilityResolver(nil) })
-
-	models := []string{"clef-flash", "jaredpalmer/kev-4b"}
-	h := providerHandlerForTest(schemas.SGL, []schemas.Key{{ID: "key-a"}}, models, models)
-
-	ctx := &fasthttp.RequestCtx{}
-	ctx.Request.Header.SetMethod("GET")
-	ctx.Request.SetRequestURI("/api/models?provider=sgl&decisions=true&limit=10")
-	h.listModels(ctx)
-
-	if ctx.Response.StatusCode() != fasthttp.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", ctx.Response.StatusCode(), string(ctx.Response.Body()))
-	}
-	var resp ListModelsResponse
-	if err := json.Unmarshal(ctx.Response.Body(), &resp); err != nil {
-		t.Fatalf("failed to unmarshal response: %v", err)
-	}
-	names := make([]string, 0, len(resp.Models))
-	for _, model := range resp.Models {
-		names = append(names, model.Name)
-	}
-	slices.Sort(names)
-	if want := []string{"clef-flash", "jaredpalmer/kev-4b"}; !slices.Equal(names, want) {
-		t.Fatalf("expected %v, got %v", want, names)
 	}
 }
 
@@ -1977,39 +1845,6 @@ func TestListModels_DecisionsListsEveryModelOnCustomOpenAIBase(t *testing.T) {
 		}
 		if resp.Total != len(models) {
 			t.Fatalf("%s: expected every model listed, got %#v", name, resp.Models)
-		}
-	}
-}
-
-// TestListModels_DecisionsListsEveryModelOnCustomEngineBase pins that decisions=true
-// lists every model of a custom provider built on the vLLM or SGLang base once it
-// allows decisions: both engines serve /v1/systemone for whatever they load.
-func TestListModels_DecisionsListsEveryModelOnCustomEngineBase(t *testing.T) {
-	SetLogger(&mockLogger{})
-	schemas.SetCapabilityResolver(func(schemas.ModelProvider, string) *schemas.ModelCapabilities { return nil })
-	t.Cleanup(func() { schemas.SetCapabilityResolver(nil) })
-
-	for _, base := range []schemas.ModelProvider{schemas.VLLM, schemas.SGL} {
-		models := []string{"clef-flash", "Qwen/Qwen3-0.6B"}
-		h := providerHandlerForTest("my-engine", []schemas.Key{{ID: "key-a"}}, models, models)
-		config := h.inMemoryStore.Providers["my-engine"]
-		config.CustomProviderConfig = &schemas.CustomProviderConfig{BaseProviderType: base, IsKeyLess: true, AllowedRequests: &schemas.AllowedRequests{ListModels: true, Decision: true}}
-		h.inMemoryStore.Providers["my-engine"] = config
-
-		ctx := &fasthttp.RequestCtx{}
-		ctx.Request.Header.SetMethod("GET")
-		ctx.Request.SetRequestURI("/api/models?provider=my-engine&decisions=true&limit=10")
-		h.listModels(ctx)
-
-		if ctx.Response.StatusCode() != fasthttp.StatusOK {
-			t.Fatalf("%s: expected 200, got %d: %s", base, ctx.Response.StatusCode(), string(ctx.Response.Body()))
-		}
-		var resp ListModelsResponse
-		if err := json.Unmarshal(ctx.Response.Body(), &resp); err != nil {
-			t.Fatalf("failed to unmarshal response: %v", err)
-		}
-		if resp.Total != len(models) {
-			t.Fatalf("%s: expected every model listed, got %#v", base, resp.Models)
 		}
 	}
 }

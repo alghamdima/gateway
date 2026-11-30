@@ -95,7 +95,7 @@ func TestToAnthropicChatCompletionError(t *testing.T) {
 		},
 		{
 			name:         "unsupported operation is invalid_request_error",
-			input:        providerUtils.NewUnsupportedOperationError(schemas.CountTokensRequest, schemas.Ollama),
+			input:        providerUtils.NewUnsupportedOperationError(schemas.CountTokensRequest, schemas.Groq),
 			expectedType: "invalid_request_error",
 		},
 		{

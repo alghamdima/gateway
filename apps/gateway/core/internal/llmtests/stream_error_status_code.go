@@ -33,7 +33,6 @@ func RunStreamErrorStatusCodeTest(t *testing.T, client *bifrost.Bifrost, ctx con
 		schemas.Bedrock:     true,
 		schemas.Vertex:      true,
 		schemas.Replicate:   true,
-		schemas.VLLM:        true,
 		schemas.HuggingFace: true,
 		schemas.Fireworks:   true,
 	}

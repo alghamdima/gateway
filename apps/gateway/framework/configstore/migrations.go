@@ -333,7 +333,6 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"add_encryption_columns"}, run: migrationAddEncryptionColumns},
 	{IDs: []string{"add_output_cost_per_video_per_second_and_output_cost_per_second_columns"}, run: migrationAddOutputCostPerVideoPerSecond},
 	{IDs: []string{"drop_enable_governance_column"}, run: migrationDropEnableGovernanceColumn},
-	{IDs: []string{"add_vllm_key_config_columns"}, run: migrationAddVLLMKeyConfigColumns},
 	{IDs: []string{"widen_encrypted_varchar_columns"}, run: migrationWidenEncryptedVarcharColumns},
 	{IDs: []string{"add_bedrock_assume_role_columns"}, run: migrationAddBedrockAssumeRoleColumns},
 	{IDs: []string{"add_store_raw_request_response_column"}, run: migrationAddStoreRawRequestResponseColumn},
@@ -356,7 +355,6 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"add_budget_calendar_aligned_column"}, run: migrationAddBudgetCalendarAlignedColumn},
 	{IDs: []string{"add_routing_chain_max_depth_column"}, run: migrationAddRoutingChainMaxDepthColumn},
 	{IDs: []string{"add_model_capability_columns"}, run: migrationAddModelCapabilityColumns},
-	{IDs: []string{"add_ollama_sgl_config_columns"}, run: migrationAddOllamaSGLConfigColumns},
 	{IDs: []string{"add_multi_budget_tables"}, run: migrationAddMultiBudgetTables},
 	{IDs: []string{"add_whitelisted_routes_json_column"}, run: migrationAddWhitelistedRoutesJSONColumn},
 	{IDs: []string{"replace_enable_litellm_with_compat_columns"}, run: migrationReplaceEnableLiteLLMWithCompatColumns},
@@ -488,6 +486,7 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"drop_skills_repository"}, run: migrationDropSkillsRepository},
 	{IDs: []string{"drop_sessions_table"}, run: migrationDropSessionsTable},
 	{IDs: []string{"drop_business_unit_and_access_profile_columns"}, run: migrationDropBusinessUnitAndAccessProfileColumns},
+	{IDs: []string{"drop_self_hosted_providers"}, run: migrationDropSelfHostedProviders},
 }
 
 // migrationDropBusinessUnitAndAccessProfileColumns drops the columns of two owner kinds taken out of
@@ -519,6 +518,61 @@ func migrationDropBusinessUnitAndAccessProfileColumns(ctx context.Context, db *g
 				}
 				if err := mg.DropColumn(c.table, c.column); err != nil {
 					return fmt.Errorf("drop column %s.%s: %w", c.table, c.column, err)
+				}
+			}
+			return nil
+		},
+	})
+}
+
+// selfHostedProviderNames are the providers taken out of the product on 2026-11-30
+// (MODIFICATIONS.md, "Removed"): Ollama, vLLM and SGLang run a model on a server of one's own,
+// which a public gateway does not offer as a provider.
+var selfHostedProviderNames = []string{"ollama", "vllm", "sgl"}
+
+// migrationDropSelfHostedProviders removes what a database created before that still holds of
+// them: any provider row under those names with its keys and its virtual key settings, and the
+// key columns that carried their server address. Their own migrations are gone, so a new
+// database never has the columns. Nothing is restored on rollback: the code that read them is
+// gone.
+func migrationDropSelfHostedProviders(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
+	migrationName := "drop_self_hosted_providers"
+	logger.Info("[configstore] starting migration %s", migrationName)
+	defer logger.Info("[configstore] finished migration %s", migrationName)
+	columns := []string{"vllm_url", "vllm_model_name", "ollama_url", "sgl_url"}
+	return RunSingleMigration(ctx, nil, db, logger, &migrator.Migration{
+		ID: migrationName,
+		Migrate: func(tx *gorm.DB) error {
+			tx = tx.WithContext(ctx)
+			mg := tx.Migrator()
+			for _, name := range selfHostedProviderNames {
+				if mg.HasTable(&tables.TableVirtualKeyProviderConfig{}) {
+					if err := (&RDBConfigStore{}).cleanupVirtualKeyProviderConfigsForDeletedProvider(ctx, tx, name); err != nil {
+						return fmt.Errorf("remove virtual key settings of %s: %w", name, err)
+					}
+				}
+			}
+			// keys before providers: not every database enforces the cascade
+			if mg.HasTable(&tables.TableKey{}) {
+				if err := tx.Where("provider IN ?", selfHostedProviderNames).Delete(&tables.TableKey{}).Error; err != nil {
+					return fmt.Errorf("remove keys of the self-hosted providers: %w", err)
+				}
+				// In plain SQL, which Postgres and SQLite both take. The migrator's own
+				// DropColumn cannot be used: the columns are no longer fields of the model,
+				// and the SQLite driver needs the model to rebuild the table.
+				keyTable := tables.TableKey{}.TableName()
+				for _, column := range columns {
+					if !mg.HasColumn(keyTable, column) {
+						continue
+					}
+					if err := tx.Exec("ALTER TABLE " + keyTable + " DROP COLUMN " + column).Error; err != nil {
+						return fmt.Errorf("drop column %s.%s: %w", keyTable, column, err)
+					}
+				}
+			}
+			if mg.HasTable(&tables.TableProvider{}) {
+				if err := tx.Where("name IN ?", selfHostedProviderNames).Delete(&tables.TableProvider{}).Error; err != nil {
+					return fmt.Errorf("remove the self-hosted providers: %w", err)
 				}
 			}
 			return nil
@@ -4315,7 +4369,6 @@ func migrationDropDeploymentColumnsAndAddAliases(ctx context.Context, db *gorm.D
 					VertexKeyConfig:    key.VertexKeyConfig,
 					BedrockKeyConfig:   key.BedrockKeyConfig,
 					Aliases:            key.Aliases,
-					VLLMKeyConfig:      key.VLLMKeyConfig,
 					ReplicateKeyConfig: key.ReplicateKeyConfig,
 					Enabled:            key.Enabled,
 					UseForBatchAPI:     key.UseForBatchAPI,
@@ -4995,40 +5048,6 @@ func migrationDropEnableGovernanceColumn(ctx context.Context, db *gorm.DB, logge
 	return nil
 }
 
-// migrationAddVLLMKeyConfigColumns adds vllm_url and vllm_model_name columns to the key table
-func migrationAddVLLMKeyConfigColumns(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
-	migrationName := "add_vllm_key_config_columns"
-	logger.Info("[configstore] starting migration %s", migrationName)
-	defer logger.Info("[configstore] finished migration %s", migrationName)
-	m := migrator.New(db, migrator.DefaultOptions, []*migrator.Migration{{
-		ID: migrationName,
-		Migrate: func(tx *gorm.DB) error {
-			tx = tx.WithContext(ctx)
-			if err := addColumnIfNotExists(tx, logger, &tables.TableKey{}, "vllm_url"); err != nil {
-				return err
-			}
-			if err := addColumnIfNotExists(tx, logger, &tables.TableKey{}, "vllm_model_name"); err != nil {
-				return err
-			}
-			return nil
-		},
-		Rollback: func(tx *gorm.DB) error {
-			tx = tx.WithContext(ctx)
-			if err := dropColumnIfExists(tx, logger, &tables.TableKey{}, "vllm_url"); err != nil {
-				return err
-			}
-			if err := dropColumnIfExists(tx, logger, &tables.TableKey{}, "vllm_model_name"); err != nil {
-				return err
-			}
-			return nil
-		},
-	}})
-	if err := m.Migrate(); err != nil {
-		return fmt.Errorf("error while running vllm key config columns migration: %s", err.Error())
-	}
-	return nil
-}
-
 // migrationWidenEncryptedVarcharColumns widens varchar columns that store AES-256-GCM
 // encrypted values to TEXT. Encryption adds ~28 bytes of overhead plus base64 expansion (4/3x),
 // so a varchar(255) can only hold ~153-char plaintext. Using TEXT removes any size constraints.
@@ -5672,10 +5691,7 @@ func migrationBackfillAllowedModelsWildcard(ctx context.Context, db *gorm.DB, lo
 					VertexKeyConfig:     key.VertexKeyConfig,
 					BedrockKeyConfig:    key.BedrockKeyConfig,
 					Aliases:             key.Aliases,
-					VLLMKeyConfig:       key.VLLMKeyConfig,
 					ReplicateKeyConfig:  key.ReplicateKeyConfig,
-					OllamaKeyConfig:     key.OllamaKeyConfig,
-					SGLKeyConfig:        key.SGLKeyConfig,
 					DatabricksKeyConfig: key.DatabricksKeyConfig,
 					Enabled:             key.Enabled,
 					UseForBatchAPI:      key.UseForBatchAPI,
@@ -6004,7 +6020,6 @@ func migrationAddReplicateKeyConfigColumn(ctx context.Context, db *gorm.DB, logg
 						VertexKeyConfig:    key.VertexKeyConfig,
 						BedrockKeyConfig:   key.BedrockKeyConfig,
 						Aliases:            key.Aliases,
-						VLLMKeyConfig:      key.VLLMKeyConfig,
 						ReplicateKeyConfig: key.ReplicateKeyConfig,
 						Enabled:            key.Enabled,
 						UseForBatchAPI:     key.UseForBatchAPI,
@@ -6169,94 +6184,6 @@ func migrationAddModelCapabilityColumns(ctx context.Context, db *gorm.DB, logger
 	}})
 	if err := m.Migrate(); err != nil {
 		return fmt.Errorf("error running add_model_capability_columns migration: %s", err.Error())
-	}
-	return nil
-}
-
-// migrationAddOllamaSGLConfigColumns adds ollama_url and sgl_url columns to the key table
-func migrationAddOllamaSGLConfigColumns(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
-	migrationName := "add_ollama_sgl_config_columns"
-	logger.Info("[configstore] starting migration %s", migrationName)
-	defer logger.Info("[configstore] finished migration %s", migrationName)
-	m := migrator.New(db, migrator.DefaultOptions, []*migrator.Migration{{
-		ID: migrationName,
-		Migrate: func(tx *gorm.DB) error {
-			tx = tx.WithContext(ctx)
-			if err := addColumnIfNotExists(tx, logger, &tables.TableKey{}, "ollama_url"); err != nil {
-				return err
-			}
-			if err := addColumnIfNotExists(tx, logger, &tables.TableKey{}, "sgl_url"); err != nil {
-				return err
-			}
-
-			// Backfill: for each ollama/sgl provider with a base_url, create a key
-			// with that URL and clear base_url from network_config.
-			var providers []tables.TableProvider
-			if err := tx.Where("name IN ?", []string{"ollama", "sgl"}).Find(&providers).Error; err != nil {
-				return fmt.Errorf("failed to fetch ollama/sgl providers for URL backfill: %w", err)
-			}
-			logger.Info("[configstore] %s: processing %d providers", migrationName, len(providers))
-			for _, p := range providers {
-				if p.NetworkConfigJSON == "" {
-					continue
-				}
-				var nc schemas.NetworkConfig
-				if err := json.Unmarshal([]byte(p.NetworkConfigJSON), &nc); err != nil {
-					logger.Info("[Migration] Failed to parse network_config for provider %s (id=%d), skipping: %v", p.Name, p.ID, err)
-					continue
-				}
-				if nc.BaseURL == "" {
-					continue
-				}
-
-				// Create a new key with the provider's base_url
-				urlSecretVar := schemas.SecretVar{Val: nc.BaseURL}
-				enabled := true
-				weight := 1.0
-				newKey := tables.TableKey{
-					Provider:   p.Name,
-					ProviderID: p.ID,
-					KeyID:      uuid.NewString(),
-					Weight:     &weight,
-					Enabled:    &enabled,
-					Models:     schemas.WhiteList{"*"},
-				}
-				if strings.ToLower(p.Name) == "ollama" {
-					newKey.Name = "Default Ollama Key"
-					newKey.OllamaKeyConfig = &schemas.OllamaKeyConfig{URL: urlSecretVar}
-				}
-				if strings.ToLower(p.Name) == "sgl" {
-					newKey.Name = "Default SGL Key"
-					newKey.SGLKeyConfig = &schemas.SGLKeyConfig{URL: urlSecretVar}
-				}
-
-				schemaKey := schemaKeyFromTableKey(newKey)
-				hash, err := GenerateKeyHash(schemaKey)
-				if err != nil {
-					return fmt.Errorf("failed to generate hash for new key on provider %s: %w", p.Name, err)
-				}
-				newKey.ConfigHash = hash
-				if err := tx.Create(&newKey).Error; err != nil {
-					return fmt.Errorf("failed to create key for provider %s: %w", p.Name, err)
-				}
-				logger.Info("[Migration] Created key '%s' for provider '%s' from network_config.base_url", newKey.Name, p.Name)
-			}
-
-			return nil
-		},
-		Rollback: func(tx *gorm.DB) error {
-			tx = tx.WithContext(ctx)
-			if err := dropColumnIfExists(tx, logger, &tables.TableKey{}, "ollama_url"); err != nil {
-				return err
-			}
-			if err := dropColumnIfExists(tx, logger, &tables.TableKey{}, "sgl_url"); err != nil {
-				return err
-			}
-			return nil
-		},
-	}})
-	if err := m.Migrate(); err != nil {
-		return fmt.Errorf("error while running ollama sgl key config columns migration: %s", err.Error())
 	}
 	return nil
 }

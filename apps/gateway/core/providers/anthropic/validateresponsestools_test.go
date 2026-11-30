@@ -135,20 +135,6 @@ func TestValidateResponsesToolsForProvider(t *testing.T) {
 			},
 		},
 		{
-			name:        "vllm drops web_search",
-			provider:    schemas.VLLM,
-			input:       []schemas.ResponsesTool{serverTool(schemas.ResponsesToolTypeWebSearch)},
-			wantKeep:    0,
-			wantDropped: []string{string(schemas.ResponsesToolTypeWebSearch)},
-		},
-		{
-			name:        "sgl drops web_search",
-			provider:    schemas.SGL,
-			input:       []schemas.ResponsesTool{serverTool(schemas.ResponsesToolTypeWebSearch)},
-			wantKeep:    0,
-			wantDropped: []string{string(schemas.ResponsesToolTypeWebSearch)},
-		},
-		{
 			// DeepSeek's endpoint does serve web search, so its entry keeps the
 			// tool. Guards the three entries above against a copy-paste that
 			// would silently disable a working feature.

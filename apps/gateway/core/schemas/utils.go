@@ -2227,23 +2227,6 @@ func IsGeminiDecisionModel(model string) bool {
 	return strings.HasPrefix(strings.TrimPrefix(strings.ToLower(model), "models/"), "gemini-decision-")
 }
 
-// ollamaDecisionModelPrefixes are the System One model families in Ollama's
-// library, served on its /v1/systemone endpoint rather than chat.
-var ollamaDecisionModelPrefixes = []string{"nimble", "tev1", "clef", "laya"}
-
-// IsOllamaDecisionModel checks if the model is one of Ollama's System One
-// models ("nimble", "clef-flash", "tev1:0.8b"). Any name in a System One family
-// matches, so new variants work without a code change.
-func IsOllamaDecisionModel(model string) bool {
-	model = strings.ToLower(model)
-	for _, prefix := range ollamaDecisionModelPrefixes {
-		if strings.HasPrefix(model, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 // IsMicrosoftDecisionModel checks if the model is one of Microsoft's decision models
 // on Azure ("Microsoft-Decision-1"), served on the resource's systemone endpoint rather
 // than chat. The match is on the model name, so a deployment named otherwise is

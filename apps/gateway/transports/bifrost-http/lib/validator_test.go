@@ -2418,7 +2418,7 @@ func TestSchemaClientAllowedHeaders(t *testing.T) {
 func TestSchemaProviderRawRequest(t *testing.T) {
 	schema := loadSchema(t)
 
-	for _, def := range []string{"provider", "provider_with_bedrock_config", "provider_with_vllm_config", "provider_with_azure_config", "provider_with_vertex_config"} {
+	for _, def := range []string{"provider", "provider_with_bedrock_config", "provider_with_azure_config", "provider_with_vertex_config"} {
 		t.Run(def+" has send_back_raw_request", func(t *testing.T) {
 			_, found := navigateJSON(schema, "$defs", def, "properties", "send_back_raw_request")
 			if !found {
@@ -3322,12 +3322,9 @@ func TestValidateConfigSchema_Passthrough(t *testing.T) {
 	keyConfigs := map[string]string{
 		"azure":      `, "azure_key_config": {"endpoint": "https://example.openai.azure.com"}`,
 		"vertex":     `, "vertex_key_config": {"project_id": "p", "region": "us-central1"}`,
-		"ollama":     `, "ollama_key_config": {"url": "http://localhost:11434"}`,
-		"sgl":        `, "sgl_key_config": {"url": "http://localhost:30000"}`,
-		"vllm":       `, "vllm_key_config": {"url": "http://localhost:8000", "model_name": "m"}`,
 		"databricks": `, "databricks_key_config": {"workspace_url": "https://dbc-1234abcd-5678.cloud.databricks.com"}`,
 	}
-	for _, provider := range []string{"openai", "anthropic", "bedrock", "bedrock_mantle", "azure", "vertex", "ollama", "sgl", "vllm", "replicate", "databricks", "deepseek", "fireworks"} {
+	for _, provider := range []string{"openai", "anthropic", "bedrock", "bedrock_mantle", "azure", "vertex", "replicate", "databricks", "deepseek", "fireworks"} {
 		key := fmt.Sprintf(`{"name": "k", "value": "v", "weight": 1.0%s}`, keyConfigs[provider])
 		base := fmt.Sprintf(`{"providers": {%q: {"keys": [%s]}}}`, provider, key)
 		if err := ValidateConfigSchema([]byte(base), schema); err != nil {

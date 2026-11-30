@@ -3112,7 +3112,7 @@ func TestFlattenResponsesNamespaceTools_SanitizesAliasCharacters(t *testing.T) {
 // limits: OpenAI, Bedrock Converse and Fireworks 64 chars of [A-Za-z0-9_-]; Anthropic
 // 128 of the same charset; Gemini and Vertex 128 with "." and ":" also allowed.
 // Providers that document no limit (Mistral, Groq, xAI, Cohere, DeepSeek, Cerebras,
-// Ollama, custom) fall back to the OpenAI-compatible 64.
+// custom) fall back to the OpenAI-compatible 64.
 func TestToolNameLimitForProvider(t *testing.T) {
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	cases := []struct {

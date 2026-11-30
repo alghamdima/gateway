@@ -163,8 +163,8 @@ func (h *ProviderHandler) createProviderKey(ctx *fasthttp.RequestCtx) {
 		return
 	}
 
-	if err := validateProviderKeyServerURLs(key); err != nil {
-		SendError(ctx, fasthttp.StatusBadRequest, fmt.Sprintf("Invalid key URL: %v", err))
+	if err := validateProviderKeyRegions(key); err != nil {
+		SendError(ctx, fasthttp.StatusBadRequest, fmt.Sprintf("Invalid key region: %v", err))
 		return
 	}
 
@@ -330,8 +330,8 @@ func (h *ProviderHandler) updateProviderKey(ctx *fasthttp.RequestCtx) {
 		return
 	}
 
-	if err := validateProviderKeyServerURLs(mergedKey); err != nil {
-		SendError(ctx, fasthttp.StatusBadRequest, fmt.Sprintf("Invalid key URL: %v", err))
+	if err := validateProviderKeyRegions(mergedKey); err != nil {
+		SendError(ctx, fasthttp.StatusBadRequest, fmt.Sprintf("Invalid key region: %v", err))
 		return
 	}
 
@@ -529,10 +529,7 @@ func decodeKeyUpdate(body []byte, oldRawKey schemas.Key) (schemas.Key, error) {
 		"bedrock_key_config":        func() { updateKey.BedrockKeyConfig = oldRawKey.BedrockKeyConfig },
 		"bedrock_mantle_key_config": func() { updateKey.BedrockMantleKeyConfig = oldRawKey.BedrockMantleKeyConfig },
 		"sagemaker_key_config":      func() { updateKey.SageMakerKeyConfig = oldRawKey.SageMakerKeyConfig },
-		"vllm_key_config":           func() { updateKey.VLLMKeyConfig = oldRawKey.VLLMKeyConfig },
 		"replicate_key_config":      func() { updateKey.ReplicateKeyConfig = oldRawKey.ReplicateKeyConfig },
-		"ollama_key_config":         func() { updateKey.OllamaKeyConfig = oldRawKey.OllamaKeyConfig },
-		"sgl_key_config":            func() { updateKey.SGLKeyConfig = oldRawKey.SGLKeyConfig },
 		"databricks_key_config":     func() { updateKey.DatabricksKeyConfig = oldRawKey.DatabricksKeyConfig },
 		"cloudflare_key_config":     func() { updateKey.CloudflareKeyConfig = oldRawKey.CloudflareKeyConfig },
 		"anthropic_key_config":      func() { updateKey.AnthropicKeyConfig = oldRawKey.AnthropicKeyConfig },
@@ -722,39 +719,9 @@ func (h *ProviderHandler) mergeUpdatedKey(oldRawKey, updateKey schemas.Key) (sch
 		}
 	}
 
-	if mergedKey.VLLMKeyConfig != nil {
-		var stored *schemas.SecretVar
-		if oldRawKey.VLLMKeyConfig != nil {
-			stored = &oldRawKey.VLLMKeyConfig.URL
-		}
-		if err := preserve(&mergedKey.VLLMKeyConfig.URL, stored, "vllm_key_config.url"); err != nil {
-			return schemas.Key{}, err
-		}
-	}
-
 	// ReplicateKeyConfig has no sensitive fields — pass through as-is
 	if updateKey.ReplicateKeyConfig == nil && oldRawKey.ReplicateKeyConfig != nil {
 		mergedKey.ReplicateKeyConfig = oldRawKey.ReplicateKeyConfig
-	}
-
-	if mergedKey.OllamaKeyConfig != nil {
-		var stored *schemas.SecretVar
-		if oldRawKey.OllamaKeyConfig != nil {
-			stored = &oldRawKey.OllamaKeyConfig.URL
-		}
-		if err := preserve(&mergedKey.OllamaKeyConfig.URL, stored, "ollama_key_config.url"); err != nil {
-			return schemas.Key{}, err
-		}
-	}
-
-	if mergedKey.SGLKeyConfig != nil {
-		var stored *schemas.SecretVar
-		if oldRawKey.SGLKeyConfig != nil {
-			stored = &oldRawKey.SGLKeyConfig.URL
-		}
-		if err := preserve(&mergedKey.SGLKeyConfig.URL, stored, "sgl_key_config.url"); err != nil {
-			return schemas.Key{}, err
-		}
 	}
 
 	if mergedKey.CloudflareKeyConfig != nil {
@@ -910,38 +877,6 @@ func validateWeight(weight float64) error {
 	return nil
 }
 
-// validateProviderKeyServerURLs holds the key-level server URLs (Ollama/SGL/VLLM) to the
-// same destination rule as a provider base URL: link-local (cloud metadata) and unspecified
-// addresses are refused; private and loopback hosts stay allowed because a self-hosted
-// server on the local network is the documented setup. Unresolved references are skipped -
-// their presence is validateProviderKeyURL's job, and the dialer re-checks at connect time.
-func validateProviderKeyServerURLs(key schemas.Key) error {
-	type serverURL struct {
-		name string
-		v    *schemas.SecretVar
-	}
-	var urls []serverURL
-	if c := key.OllamaKeyConfig; c != nil {
-		urls = append(urls, serverURL{"ollama_key_config.url", &c.URL})
-	}
-	if c := key.SGLKeyConfig; c != nil {
-		urls = append(urls, serverURL{"sgl_key_config.url", &c.URL})
-	}
-	if c := key.VLLMKeyConfig; c != nil {
-		urls = append(urls, serverURL{"vllm_key_config.url", &c.URL})
-	}
-	for _, u := range urls {
-		raw := u.v.GetValue()
-		if !u.v.IsSet() || raw == "" {
-			continue
-		}
-		if err := bifrost.ValidateExternalURL(raw, true); err != nil {
-			return fmt.Errorf("%s: %w", u.name, err)
-		}
-	}
-	return validateProviderKeyRegions(key)
-}
-
 // providerRegionPattern is the shape of a vendor region identifier (us-east-1, europe-west4,
 // us-gov-west-1, global, us). Nothing that could change the host a region is interpolated
 // into is allowed.
@@ -994,14 +929,6 @@ func validateProviderKeyRegions(key schemas.Key) error {
 // would otherwise only surface later as a downstream 500).
 func validateProviderKeyURL(provider schemas.ModelProvider, key schemas.Key) error {
 	switch provider {
-	case schemas.Ollama:
-		if key.OllamaKeyConfig == nil || !key.OllamaKeyConfig.URL.IsSet() {
-			return fmt.Errorf("ollama_key_config.url is required for Ollama keys")
-		}
-	case schemas.SGL:
-		if key.SGLKeyConfig == nil || !key.SGLKeyConfig.URL.IsSet() {
-			return fmt.Errorf("sgl_key_config.url is required for SGL keys")
-		}
 	case schemas.Cloudflare:
 		if key.CloudflareKeyConfig == nil || !key.CloudflareKeyConfig.AccountID.IsSet() {
 			return fmt.Errorf("cloudflare_key_config.account_id is required for Cloudflare keys")
@@ -1021,13 +948,6 @@ func validateProviderKeyURL(provider schemas.ModelProvider, key schemas.Key) err
 	case schemas.SageMaker:
 		if key.SageMakerKeyConfig == nil || key.SageMakerKeyConfig.Region == nil || !key.SageMakerKeyConfig.Region.IsSet() {
 			return fmt.Errorf("sagemaker_key_config.region is required for SageMaker keys")
-		}
-	case schemas.VLLM:
-		if key.VLLMKeyConfig == nil || !key.VLLMKeyConfig.URL.IsSet() {
-			return fmt.Errorf("vllm_key_config.url is required for VLLM keys")
-		}
-		if key.VLLMKeyConfig.ModelName == "" {
-			return fmt.Errorf("vllm_key_config.model_name is required for VLLM keys")
 		}
 	case schemas.Databricks:
 		if key.DatabricksKeyConfig == nil || !key.DatabricksKeyConfig.WorkspaceURL.IsSet() {
@@ -1205,15 +1125,6 @@ func keyDialTargets(key schemas.Key) map[string]*schemas.SecretVar {
 		add(prefix+".agent_runtime", e.AgentRuntime)
 		add(prefix+".s3", e.S3)
 	}
-	if c := key.OllamaKeyConfig; c != nil {
-		add("ollama_key_config.url", &c.URL)
-	}
-	if c := key.SGLKeyConfig; c != nil {
-		add("sgl_key_config.url", &c.URL)
-	}
-	if c := key.VLLMKeyConfig; c != nil {
-		add("vllm_key_config.url", &c.URL)
-	}
 	if c := key.AzureKeyConfig; c != nil {
 		add("azure_key_config.endpoint", &c.Endpoint)
 	}
@@ -1277,8 +1188,7 @@ func changedDialTargets(old *schemas.Key, next schemas.Key) []string {
 // requireGenuineAuthForEndpointChange rejects a provider-key create/update that sets, moves
 // or removes a dial target (see keyDialTargets) when the caller was only let through by the
 // fail-open bypass (dashboard auth disabled/unconfigured), not by a real credential. The
-// destination itself isn't inherently unsafe - self-hosted Ollama/vLLM on a loopback or
-// private address is the normal, documented setup - the problem is that anyone
+// destination itself isn't inherently unsafe - the problem is that anyone
 // unauthenticated can choose where Bifrost sends the key's credentials. oldKey is the
 // persisted key on update and nil on create; an update that keeps every stored dial target
 // passes, so bypassed callers can still edit weight, models and other non-endpoint fields.

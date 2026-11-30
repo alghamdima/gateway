@@ -1620,79 +1620,6 @@ func TestSelectKeyFromProviderForModel_BlacklistedModels(t *testing.T) {
 	})
 }
 
-func TestSelectKeyFromProviderForModel_VLLMAliasResolution(t *testing.T) {
-	account := NewMockAccount()
-	bifrost := &Bifrost{account: account, logger: NewDefaultLogger(schemas.LogLevelError)}
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-
-	newVLLMKey := func(id, modelName string, models schemas.WhiteList, aliases schemas.KeyAliases) schemas.Key {
-		return schemas.Key{
-			ID:      id,
-			Name:    id,
-			Value:   *schemas.NewSecretVar("test-key"),
-			Models:  models,
-			Aliases: aliases,
-			Weight:  1,
-			VLLMKeyConfig: &schemas.VLLMKeyConfig{
-				URL:       *schemas.NewSecretVar("http://localhost:8000"),
-				ModelName: modelName,
-			},
-		}
-	}
-
-	t.Run("resolves alias independently for each key", func(t *testing.T) {
-		account.SetKeysForProvider(schemas.VLLM, []schemas.Key{
-			newVLLMKey("vllm-a", "served-model-a", schemas.WhiteList{"chat-model"}, schemas.KeyAliases{
-				"chat-model": {ModelID: "served-model-a"},
-			}),
-			newVLLMKey("vllm-b", "served-model-b", schemas.WhiteList{"chat-model"}, schemas.KeyAliases{
-				"chat-model": {ModelID: "served-model-b"},
-			}),
-		})
-
-		keys, canRotate, err := bifrost.selectKeyFromProviderForModelWithPool(ctx, schemas.ChatCompletionRequest, schemas.VLLM, "chat-model", schemas.VLLM)
-		if err != nil {
-			t.Fatalf("selectKeyFromProviderForModelWithPool: %v", err)
-		}
-		if !canRotate {
-			t.Fatal("canRotate = false, want true for two matching keys")
-		}
-		if len(keys) != 2 || keys[0].ID != "vllm-a" || keys[1].ID != "vllm-b" {
-			t.Fatalf("got keys %v, want [vllm-a vllm-b]", keys)
-		}
-	})
-
-	t.Run("keeps allowlist checks on requested alias", func(t *testing.T) {
-		account.SetKeysForProvider(schemas.VLLM, []schemas.Key{
-			newVLLMKey("vllm-a", "served-model-a", schemas.WhiteList{"chat-model"}, schemas.KeyAliases{
-				"chat-model": {ModelID: "served-model-a"},
-			}),
-		})
-
-		_, _, err := bifrost.selectKeyFromProviderForModelWithPool(ctx, schemas.ChatCompletionRequest, schemas.VLLM, "served-model-a", schemas.VLLM)
-		if err == nil {
-			t.Fatal("expected direct model request to be rejected when only the alias is allowlisted")
-		}
-	})
-
-	t.Run("still supports direct model names", func(t *testing.T) {
-		account.SetKeysForProvider(schemas.VLLM, []schemas.Key{
-			newVLLMKey("vllm-a", "served-model-a", schemas.WhiteList{"served-model-a"}, nil),
-		})
-
-		keys, canRotate, err := bifrost.selectKeyFromProviderForModelWithPool(ctx, schemas.ChatCompletionRequest, schemas.VLLM, "served-model-a", schemas.VLLM)
-		if err != nil {
-			t.Fatalf("selectKeyFromProviderForModelWithPool: %v", err)
-		}
-		if canRotate {
-			t.Fatal("canRotate = true, want false for one matching key")
-		}
-		if len(keys) != 1 || keys[0].ID != "vllm-a" {
-			t.Fatalf("got keys %v, want [vllm-a]", keys)
-		}
-	})
-}
-
 // affinityPrefers is a session policy that keeps a session on one key whenever that key is offered.
 type affinityPrefers struct{ id string }
 
@@ -2076,30 +2003,29 @@ func TestUpdateProvider(t *testing.T) {
 		}
 
 		// Verify provider doesn't exist initially
-		// Note: Use Ollama (not in dynamicallyConfigurableProviders) to test truly inactive provider
-		if bifrost.getProviderByKey(schemas.Ollama) != nil {
+		// Note: Use Fireworks (not in dynamicallyConfigurableProviders) to test truly inactive provider
+		if bifrost.getProviderByKey(schemas.Fireworks) != nil {
 			t.Fatal("Provider should not exist initially")
 		}
 
 		// Add provider to account after bifrost initialization
-		// Note: Ollama requires a BaseURL
-		account.AddProviderWithBaseURL(schemas.Ollama, 3, 500, "http://localhost:11434")
+		account.AddProviderWithBaseURL(schemas.Fireworks, 3, 500, "https://api.fireworks.ai/inference")
 
 		// Update should succeed and initialize the provider
-		err = bifrost.UpdateProvider(schemas.Ollama)
+		err = bifrost.UpdateProvider(schemas.Fireworks)
 		if err != nil {
 			t.Fatalf("UpdateProvider should succeed for inactive provider: %v", err)
 		}
 
 		// Verify provider now exists
-		provider := bifrost.getProviderByKey(schemas.Ollama)
+		provider := bifrost.getProviderByKey(schemas.Fireworks)
 		if provider == nil {
 			t.Fatal("Provider should exist after update")
 		}
 
-		if provider.GetProviderKey() != schemas.Ollama {
+		if provider.GetProviderKey() != schemas.Fireworks {
 			t.Errorf("Provider has wrong key: got %s, want %s",
-				provider.GetProviderKey(), schemas.Ollama)
+				provider.GetProviderKey(), schemas.Fireworks)
 		}
 	})
 

@@ -447,19 +447,6 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		ToolSearch:  true,
 		ServiceTier: true,
 	},
-	// Self-hosted vLLM and SGLang, reached through the same toggle.
-	//
-	// Neither project documents Anthropic server or client tools on its
-	// /v1/messages surface, so unlike Fireworks above these cells are
-	// fail-closed inference rather than citation. Supporting evidence:
-	// SGLang's own report that the endpoint rejects built-in web_search_*
-	// tools (sgl-project/sglang#22655), and vLLM's Anthropic layer being an
-	// adapter onto an OpenAI ChatCompletionRequest, a shape with no
-	// representation for Anthropic server tools. Revisit per project if either
-	// starts documenting support; a single deployment can already opt back in
-	// through the capability datasheet.
-	schemas.VLLM: {},
-	schemas.SGL:  {},
 }
 
 // ==================== REQUEST TYPES ====================

@@ -338,7 +338,7 @@ var (
 //   - Anthropic: 128, [A-Za-z0-9_-] (Messages API tools[].name)
 //   - Gemini and Vertex: 128, [A-Za-z0-9_.:-] (FunctionDeclaration.name)
 //   - everything else, including custom providers: the OpenAI-compatible 64. Mistral,
-//     Groq, xAI, Cohere, DeepSeek, Cerebras and Ollama document no limit of their own.
+//     Groq, xAI, Cohere, DeepSeek and Cerebras document no limit of their own.
 func DefaultToolNameLimit(baseProvider schemas.ModelProvider) ToolNameLimit {
 	switch baseProvider {
 	case schemas.Anthropic:

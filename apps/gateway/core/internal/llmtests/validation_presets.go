@@ -457,12 +457,6 @@ func ModifyExpectationsForProvider(expectations ResponseExpectations, provider s
 		expectations.ShouldHaveUsageStats = true
 		expectations.ShouldHaveLatency = true
 
-	case schemas.Ollama:
-		// Local models may not return usage or timestamps
-		expectations.ShouldHaveUsageStats = false
-		expectations.ShouldHaveTimestamps = false
-		expectations.ShouldHaveLatency = true
-
 	case schemas.Groq:
 		expectations.ShouldHaveUsageStats = true
 		expectations.ShouldHaveLatency = true
@@ -528,12 +522,6 @@ func ModifyExpectationsForProvider(expectations ResponseExpectations, provider s
 		expectations.ShouldHaveUsageStats = true
 		expectations.ShouldHaveLatency = true
 
-	case schemas.SGL:
-		// SGLang local inference — may not return all fields
-		expectations.ShouldHaveUsageStats = false
-		expectations.ShouldHaveTimestamps = false
-		expectations.ShouldHaveLatency = true
-
 	case schemas.Parasail:
 		expectations.ShouldHaveUsageStats = true
 		expectations.ShouldHaveTimestamps = false // Parasail does not return created timestamps
@@ -554,11 +542,6 @@ func ModifyExpectationsForProvider(expectations ResponseExpectations, provider s
 	case schemas.Replicate:
 		expectations.ShouldHaveUsageStats = false
 		expectations.ShouldHaveTimestamps = false
-		expectations.ShouldHaveLatency = true
-
-	case schemas.VLLM:
-		// vLLM local inference — OpenAI-compatible
-		expectations.ShouldHaveUsageStats = true
 		expectations.ShouldHaveLatency = true
 
 	case schemas.Runway:

@@ -259,8 +259,8 @@ func TestConfigForceReasoningOnlyModelsToResponsesDefaultsOn(t *testing.T) {
 // on (config or x-bf-compat override), the compat plugin marks a decision for
 // emulation unless the model catalog lists the model as a native decisions model:
 // a supports_decisions row decides in either direction, and without a row the
-// gpt-6-luna on OpenAI, Typesafe, Clef on Cloudflare, deciders on Perplexity, System One
-// models on Ollama and Microsoft's decision models and gpt-6-luna on Azure are native. Typesafe and other
+// gpt-6-luna on OpenAI, Typesafe, Clef on Cloudflare, deciders on Perplexity, and
+// Microsoft's decision models and gpt-6-luna on Azure are native. Typesafe and other
 // request types are never marked.
 func TestDecisionToResponsesEmulationOptIn(t *testing.T) {
 	rows := map[string]bool{"microsoft/decision-1": true, "typesafe/jev-router": false, "clef": false}
@@ -323,10 +323,6 @@ func TestDecisionToResponsesEmulationOptIn(t *testing.T) {
 		{name: "gemini decision model on vertex marked", enabled: true, req: decision(schemas.Vertex, "gemini-decision-1"), wantConverted: true},
 		{name: "chat model on perplexity marked", enabled: true, req: decision(schemas.Perplexity, "sonar-pro"), wantConverted: true},
 		{name: "decider on openai marked", enabled: true, req: decision(schemas.OpenAI, "pplx-decider-v1.1-27b"), wantConverted: true},
-		{name: "system one model on ollama is native", enabled: true, req: decision(schemas.Ollama, "nimble")},
-		{name: "tagged system one model on ollama is native", enabled: true, req: decision(schemas.Ollama, "tev1:0.8b")},
-		{name: "clef on ollama is native", enabled: true, req: decision(schemas.Ollama, "clef-flash")},
-		{name: "chat model on ollama marked", enabled: true, req: decision(schemas.Ollama, "llama3.1:latest"), wantConverted: true},
 		{name: "gpt-6-luna on azure is native", enabled: true, req: decision(schemas.Azure, "gpt-6-luna")},
 		{name: "dated gpt-6-luna on azure is native", enabled: true, req: decision(schemas.Azure, "gpt-6-luna-2026-09-22")},
 		{name: "gpt-6-luna on groq marked", enabled: true, req: decision(schemas.Groq, "gpt-6-luna"), wantConverted: true},
@@ -340,10 +336,6 @@ func TestDecisionToResponsesEmulationOptIn(t *testing.T) {
 		{name: "serving endpoint model on databricks marked", enabled: true, req: decision(schemas.Databricks, "databricks-claude-sonnet-4"), wantConverted: true},
 		{name: "ai_decide on openai marked", enabled: true, req: decision(schemas.OpenAI, "ai_decide"), wantConverted: true},
 		{name: "typesafe provider never marked", enabled: true, req: decision(schemas.Typesafe, "jev-latest")},
-		{name: "vllm provider never marked", enabled: true, req: decision(schemas.VLLM, "Qwen/Qwen3-0.6B")},
-		{name: "vllm provider never marked by header", override: true, req: decision(schemas.VLLM, "clef-flash")},
-		{name: "sgl provider never marked", enabled: true, req: decision(schemas.SGL, "clef-flash")},
-		{name: "sgl provider never marked by header", override: true, req: decision(schemas.SGL, "jaredpalmer/kev-4b")},
 		{name: "chat request untouched", enabled: true, req: chat},
 	}
 	for _, tt := range tests {

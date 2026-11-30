@@ -1108,15 +1108,13 @@ func validateResponsesStreamingResponse(t *testing.T, eventTypes map[schemas.Res
 	// Content quality checks (basic)
 	if len(finalContent) > 0 {
 		// Check for reasonable content for story prompt
-		if testConfig.Provider != schemas.SGL { // SGL might have different output patterns
-			lowerContent := strings.ToLower(finalContent)
-			hasStoryElements := strings.Contains(lowerContent, "robot") ||
-				strings.Contains(lowerContent, "paint") ||
-				strings.Contains(lowerContent, "story")
+		lowerContent := strings.ToLower(finalContent)
+		hasStoryElements := strings.Contains(lowerContent, "robot") ||
+			strings.Contains(lowerContent, "paint") ||
+			strings.Contains(lowerContent, "story")
 
-			if !hasStoryElements {
-				t.Logf("⚠️ Warning: Content doesn't seem to contain expected story elements")
-			}
+		if !hasStoryElements {
+			t.Logf("⚠️ Warning: Content doesn't seem to contain expected story elements")
 		}
 	}
 

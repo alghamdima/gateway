@@ -194,11 +194,6 @@ func TestNormalizeOpenAIReasoningEffort(t *testing.T) {
 		{"gpt-5.1 downgrades max to high", schemas.OpenAI, "gpt-5.1", "max", "high"},
 		{"gpt-5.1 downgrades xhigh to high", schemas.OpenAI, "gpt-5.1", "xhigh", "high"},
 		{"standard effort passes through", schemas.OpenAI, "gpt-5.1", "medium", "medium"},
-		{"vllm preserves xhigh for qwen", schemas.VLLM, "qwen/qwen3.8-27b", "xhigh", "xhigh"},
-		{"vllm maps max to xhigh for qwen", schemas.VLLM, "qwen/qwen3.8-27b", "max", "xhigh"},
-		{"vllm still maps minimal to low", schemas.VLLM, "qwen/qwen3.8-27b", "minimal", "low"},
-		{"ollama preserves xhigh", schemas.Ollama, "qwen3.8:27b", "xhigh", "xhigh"},
-		{"sgl preserves xhigh", schemas.SGL, "qwen/qwen3.8-27b", "xhigh", "xhigh"},
 		{"custom openai-compatible provider preserves xhigh", schemas.ModelProvider("gpustack-rtxpro-6000"), "qwen/qwen3.8-27b", "xhigh", "xhigh"},
 		{"openai still downgrades xhigh on qwen-named models", schemas.OpenAI, "qwen/qwen3.8-27b", "xhigh", "high"},
 	}
@@ -215,9 +210,6 @@ func TestNormalizeOpenAIReasoningEffort(t *testing.T) {
 
 func TestNormalizeReasoningEffortPreservesXHighForOpenAICompatibleProviders(t *testing.T) {
 	tests := []schemas.ModelProvider{
-		schemas.VLLM,
-		schemas.Ollama,
-		schemas.SGL,
 		schemas.ModelProvider("gpustack-rtxpro-6000"),
 	}
 
@@ -231,16 +223,17 @@ func TestNormalizeReasoningEffortPreservesXHighForOpenAICompatibleProviders(t *t
 	}
 }
 
-// A datasheet record is per provider, so a vLLM row that omits xhigh must
-// override the fallback ladder that otherwise keeps xhigh for vLLM.
+// A datasheet record is per provider, so a row that omits xhigh must override
+// the fallback ladder that otherwise keeps xhigh for an OpenAI-compatible provider.
 func TestNormalizeReasoningEffortHonorsProviderCapabilityRecord(t *testing.T) {
 	const model = "qwen/qwen3.8-27b"
 	installCapabilityRecord(t, model, &schemas.ModelCapabilities{
 		ReasoningEffortLevels: []string{schemas.ReasoningEffortLow, schemas.ReasoningEffortMedium, schemas.ReasoningEffortHigh},
 	})
-	caps := schemas.ResolveModelCaps(schemas.VLLM, model)
-	if got := normalizeReasoningEffort(schemas.VLLM, caps, schemas.ReasoningEffortXHigh); got != schemas.ReasoningEffortHigh {
-		t.Fatalf("normalizeReasoningEffort(vllm, xhigh) with record = %q, want high", got)
+	const provider = schemas.ModelProvider("gpustack-rtxpro-6000")
+	caps := schemas.ResolveModelCaps(provider, model)
+	if got := normalizeReasoningEffort(provider, caps, schemas.ReasoningEffortXHigh); got != schemas.ReasoningEffortHigh {
+		t.Fatalf("normalizeReasoningEffort(%q, xhigh) with record = %q, want high", provider, got)
 	}
 }
 

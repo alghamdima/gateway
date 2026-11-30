@@ -2600,7 +2600,7 @@ func TestToAnthropicChatRequest_ThinkingPassthroughUnchanged(t *testing.T) {
 }
 
 // TestToAnthropicChatRequest_MidConversationSystem_InlinesForNonAnthropicFamily removes the
-// Anthropic-family gate from the inline fallback. DeepSeek, Fireworks and SGL serve the Anthropic
+// Anthropic-family gate from the inline fallback. DeepSeek and Fireworks serve the Anthropic
 // wire shape too, and DeepSeek's context cache is automatic and prefix-based ("a subsequent
 // request must fully match a cached prefix unit", api-docs.deepseek.com/guides/kv_cache), so
 // hoisting a mid-conversation reminder into top-level `system` collapses their cache exactly as

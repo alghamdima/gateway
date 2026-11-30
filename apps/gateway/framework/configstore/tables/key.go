@@ -88,18 +88,8 @@ type TableKey struct {
 	SageMakerRoleSessionName *schemas.SecretVar `gorm:"type:text;column:sagemaker_role_session_name" json:"sagemaker_role_session_name,omitempty"`
 	SageMakerEndpointsJSON   *string            `gorm:"type:text;column:sagemaker_endpoints_json" json:"-"` // JSON serialized schemas.SageMakerEndpoints
 
-	// VLLM config fields (embedded)
-	VLLMUrl       *schemas.SecretVar `gorm:"type:text" json:"vllm_url,omitempty"`
-	VLLMModelName *string            `gorm:"type:varchar(255)" json:"vllm_model_name,omitempty"`
-
 	// Replicate config fields (embedded)
 	ReplicateUseDeploymentsEndpoint *bool `gorm:"column:replicate_use_deployments_endpoint" json:"replicate_use_deployments_endpoint,omitempty"`
-
-	// Ollama config fields (embedded)
-	OllamaUrl *schemas.SecretVar `gorm:"type:text" json:"ollama_url,omitempty"`
-
-	// SGL config fields (embedded)
-	SGLUrl *schemas.SecretVar `gorm:"type:text" json:"sgl_url,omitempty"`
 
 	// Cloudflare config fields (embedded)
 	CloudflareAccountID *schemas.SecretVar `gorm:"type:text" json:"cloudflare_account_id,omitempty"`
@@ -149,10 +139,7 @@ type TableKey struct {
 	BedrockKeyConfig       *schemas.BedrockKeyConfig       `gorm:"-" json:"bedrock_key_config,omitempty"`
 	BedrockMantleKeyConfig *schemas.BedrockMantleKeyConfig `gorm:"-" json:"bedrock_mantle_key_config,omitempty"`
 	SageMakerKeyConfig     *schemas.SageMakerKeyConfig     `gorm:"-" json:"sagemaker_key_config,omitempty"`
-	VLLMKeyConfig          *schemas.VLLMKeyConfig          `gorm:"-" json:"vllm_key_config,omitempty"`
 	ReplicateKeyConfig     *schemas.ReplicateKeyConfig     `gorm:"-" json:"replicate_key_config,omitempty"`
-	OllamaKeyConfig        *schemas.OllamaKeyConfig        `gorm:"-" json:"ollama_key_config,omitempty"`
-	SGLKeyConfig           *schemas.SGLKeyConfig           `gorm:"-" json:"sgl_key_config,omitempty"`
 	DatabricksKeyConfig    *schemas.DatabricksKeyConfig    `gorm:"-" json:"databricks_key_config,omitempty"`
 	CloudflareKeyConfig    *schemas.CloudflareKeyConfig    `gorm:"-" json:"cloudflare_key_config,omitempty"`
 	AnthropicKeyConfig     *schemas.AnthropicKeyConfig     `gorm:"-" json:"anthropic_key_config,omitempty"`
@@ -543,43 +530,11 @@ func (k *TableKey) BeforeSave(tx *gorm.DB) error {
 		k.AliasesJSON = nil
 	}
 
-	if k.VLLMKeyConfig != nil {
-		if k.VLLMKeyConfig.URL.IsSet() {
-			u := k.VLLMKeyConfig.URL // Value-copy to prevent shared pointer mutation
-			k.VLLMUrl = &u
-		} else {
-			k.VLLMUrl = nil
-		}
-		if k.VLLMKeyConfig.ModelName != "" {
-			mn := k.VLLMKeyConfig.ModelName
-			k.VLLMModelName = &mn
-		} else {
-			k.VLLMModelName = nil
-		}
-	} else {
-		k.VLLMUrl = nil
-		k.VLLMModelName = nil
-	}
-
 	if k.ReplicateKeyConfig != nil {
 		v := k.ReplicateKeyConfig.UseDeploymentsEndpoint
 		k.ReplicateUseDeploymentsEndpoint = &v
 	} else {
 		k.ReplicateUseDeploymentsEndpoint = nil
-	}
-
-	if k.OllamaKeyConfig != nil && k.OllamaKeyConfig.URL.IsSet() {
-		u := k.OllamaKeyConfig.URL
-		k.OllamaUrl = &u
-	} else {
-		k.OllamaUrl = nil
-	}
-
-	if k.SGLKeyConfig != nil && k.SGLKeyConfig.URL.IsSet() {
-		u := k.SGLKeyConfig.URL
-		k.SGLUrl = &u
-	} else {
-		k.SGLUrl = nil
 	}
 
 	if k.CloudflareKeyConfig != nil && k.CloudflareKeyConfig.AccountID.IsSet() {
@@ -816,18 +771,6 @@ func (k *TableKey) BeforeSave(tx *gorm.DB) error {
 		if err := encryptString(k.AliasesJSON); err != nil {
 			return fmt.Errorf("failed to encrypt aliases: %w", err)
 		}
-		// VLLM
-		if err := encryptSecretVarPtr(&k.VLLMUrl); err != nil {
-			return fmt.Errorf("failed to encrypt vllm url: %w", err)
-		}
-		// Ollama
-		if err := encryptSecretVarPtr(&k.OllamaUrl); err != nil {
-			return fmt.Errorf("failed to encrypt ollama url: %w", err)
-		}
-		// SGL
-		if err := encryptSecretVarPtr(&k.SGLUrl); err != nil {
-			return fmt.Errorf("failed to encrypt sgl url: %w", err)
-		}
 		// Cloudflare
 		if err := encryptSecretVarPtr(&k.CloudflareAccountID); err != nil {
 			return fmt.Errorf("failed to encrypt cloudflare account id: %w", err)
@@ -998,18 +941,6 @@ func (k *TableKey) AfterFind(tx *gorm.DB) error {
 		// Aliases
 		if err := decryptString(k.AliasesJSON); err != nil {
 			return fmt.Errorf("failed to decrypt aliases: %w", err)
-		}
-		// VLLM
-		if err := decryptSecretVarPtr(&k.VLLMUrl); err != nil {
-			return fmt.Errorf("failed to decrypt vllm url: %w", err)
-		}
-		// Ollama
-		if err := decryptSecretVarPtr(&k.OllamaUrl); err != nil {
-			return fmt.Errorf("failed to decrypt ollama url: %w", err)
-		}
-		// SGL
-		if err := decryptSecretVarPtr(&k.SGLUrl); err != nil {
-			return fmt.Errorf("failed to decrypt sgl url: %w", err)
 		}
 		// Cloudflare
 		if err := decryptSecretVarPtr(&k.CloudflareAccountID); err != nil {
@@ -1231,19 +1162,6 @@ func (k *TableKey) AfterFind(tx *gorm.DB) error {
 	} else {
 		k.Aliases = nil
 	}
-	// Reconstruct VLLM config if fields are present
-	if k.VLLMUrl != nil || (k.VLLMModelName != nil && *k.VLLMModelName != "") {
-		vllmConfig := &schemas.VLLMKeyConfig{}
-		if k.VLLMUrl != nil {
-			vllmConfig.URL = *k.VLLMUrl
-		}
-		if k.VLLMModelName != nil {
-			vllmConfig.ModelName = *k.VLLMModelName
-		}
-		k.VLLMKeyConfig = vllmConfig
-	} else {
-		k.VLLMKeyConfig = nil
-	}
 	// Reconstruct Replicate config if fields are present
 	if k.ReplicateUseDeploymentsEndpoint != nil {
 		k.ReplicateKeyConfig = &schemas.ReplicateKeyConfig{
@@ -1251,22 +1169,6 @@ func (k *TableKey) AfterFind(tx *gorm.DB) error {
 		}
 	} else {
 		k.ReplicateKeyConfig = nil
-	}
-	// Reconstruct Ollama config if fields are present
-	if k.OllamaUrl != nil {
-		k.OllamaKeyConfig = &schemas.OllamaKeyConfig{
-			URL: *k.OllamaUrl,
-		}
-	} else {
-		k.OllamaKeyConfig = nil
-	}
-	// Reconstruct SGL config if fields are present
-	if k.SGLUrl != nil {
-		k.SGLKeyConfig = &schemas.SGLKeyConfig{
-			URL: *k.SGLUrl,
-		}
-	} else {
-		k.SGLKeyConfig = nil
 	}
 	// Reconstruct Cloudflare config if fields are present
 	if k.CloudflareAccountID != nil {

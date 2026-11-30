@@ -149,10 +149,7 @@ type Key struct {
 	BedrockKeyConfig       *BedrockKeyConfig       `json:"bedrock_key_config,omitempty"`        // AWS Bedrock-specific key configuration
 	BedrockMantleKeyConfig *BedrockMantleKeyConfig `json:"bedrock_mantle_key_config,omitempty"` // Bedrock Mantle-specific key configuration
 	SageMakerKeyConfig     *SageMakerKeyConfig     `json:"sagemaker_key_config,omitempty"`      // AWS SageMaker-specific key configuration
-	VLLMKeyConfig          *VLLMKeyConfig          `json:"vllm_key_config,omitempty"`           // vLLM-specific key configuration
 	ReplicateKeyConfig     *ReplicateKeyConfig     `json:"replicate_key_config,omitempty"`      // Replicate-specific key configuration
-	OllamaKeyConfig        *OllamaKeyConfig        `json:"ollama_key_config,omitempty"`         // Ollama-specific key configuration
-	SGLKeyConfig           *SGLKeyConfig           `json:"sgl_key_config,omitempty"`            // SGLang-specific key configuration
 	DatabricksKeyConfig    *DatabricksKeyConfig    `json:"databricks_key_config,omitempty"`     // Databricks-specific key configuration
 	CloudflareKeyConfig    *CloudflareKeyConfig    `json:"cloudflare_key_config,omitempty"`     // Cloudflare Workers AI-specific key configuration
 	AnthropicKeyConfig     *AnthropicKeyConfig     `json:"anthropic_key_config,omitempty"`      // Anthropic-specific key configuration
@@ -1269,32 +1266,10 @@ func (e *SageMakerEndpoints) Redacted() *SageMakerEndpoints {
 	return &SageMakerEndpoints{Runtime: e.Runtime.RedactedIfSecret()}
 }
 
-// VLLMKeyConfig represents the vLLM-specific key configuration.
-// It allows each key to target a different vLLM server URL and model name,
-// enabling per-key routing and round-robin load balancing across multiple vLLM instances.
-type VLLMKeyConfig struct {
-	URL       SecretVar `json:"url"`        // VLLM server base URL (required, supports env. prefix)
-	ModelName string    `json:"model_name"` // Exact model name served on this VLLM instance (used for key selection)
-}
-
 // ReplicateKeyConfig represents the Replicate-specific key configuration.
 // It contains Replicate-specific settings required for authentication and service access.
 type ReplicateKeyConfig struct {
 	UseDeploymentsEndpoint bool `json:"use_deployments_endpoint"` // Whether to use the deployments endpoint instead of the models endpoint
-}
-
-// OllamaKeyConfig represents the Ollama-specific key configuration.
-// It allows each key to target a different Ollama server URL,
-// enabling per-key routing and round-robin load balancing across multiple Ollama instances.
-type OllamaKeyConfig struct {
-	URL SecretVar `json:"url"` // Ollama server base URL (required, supports env. prefix)
-}
-
-// SGLKeyConfig represents the SGLang-specific key configuration.
-// It allows each key to target a different SGLang server URL,
-// enabling per-key routing and round-robin load balancing across multiple SGLang instances.
-type SGLKeyConfig struct {
-	URL SecretVar `json:"url"` // SGLang server base URL (required, supports env. prefix)
 }
 
 // CloudflareKeyConfig represents the Cloudflare Workers AI-specific key configuration.

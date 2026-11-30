@@ -35,6 +35,10 @@ What the code does today (verified in the code and on staging, 2026-11-29):
 9. **A provider's name is permanent and public.** Customers send `name/model`, and the engine refuses a change of base type. The form says so before saving. Deleting a provider says what goes with it (its keys and their data terms, its model definitions), what loses it (its published models) and what stays (its prices, its profile, its past requests), and asks for the name to be typed. Its prices stay because a provider's own price cannot be ended (ADR 0018 ends only a key's price): a provider added again under the same name is served at them, and until then the price check lists them as not in the catalog.
 10. **One shared fake of the gateway client** for tests (`@workspace/gateway-client/testing`): every function refuses unless a test supplies it. A change to the client no longer touches ten files.
 
+## Amended 2026-11-30: no self-hosted runtimes among the providers
+
+The owner removed Ollama, vLLM and SGLang from the engine: they run a model on a server of one's own, and a public gateway does not list them as providers. The engine now has 35 built-in providers, and every number above that says 38 was true when it was written. A server of that kind is still reachable as a provider of our own on the `openai` base (decision 3). Their names, like those of the providers removed earlier, cannot be taken by a provider of our own: the synced datasheet still prices models under them. The engine also refuses a name that is not built in and says nothing of what it is built on; it used to save one. The record is in `apps/gateway/MODIFICATIONS.md`.
+
 ## Consequences
 
 - An engine change (ours, listed in `MODIFICATIONS.md`): the kinds route, the embedded schema, the name rule. New code goes in new files, so merges from upstream stay small.

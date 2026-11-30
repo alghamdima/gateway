@@ -667,34 +667,11 @@ func (p *ProviderConfig) Redacted() *ProviderConfig {
 			redactedConfig.Keys[i].SageMakerKeyConfig = smConfig
 		}
 
-		if key.VLLMKeyConfig != nil {
-			vllmConfig := &schemas.VLLMKeyConfig{
-				ModelName: key.VLLMKeyConfig.ModelName,
-			}
-			// The URL is a service address, not a credential — surface it in plaintext.
-			vllmConfig.URL = *key.VLLMKeyConfig.URL.RedactedIfSecret()
-			redactedConfig.Keys[i].VLLMKeyConfig = vllmConfig
-		}
-
 		if key.ReplicateKeyConfig != nil {
 			replicateConfig := &schemas.ReplicateKeyConfig{
 				UseDeploymentsEndpoint: key.ReplicateKeyConfig.UseDeploymentsEndpoint,
 			}
 			redactedConfig.Keys[i].ReplicateKeyConfig = replicateConfig
-		}
-
-		if key.OllamaKeyConfig != nil {
-			ollamaConfig := &schemas.OllamaKeyConfig{}
-			// The URL is a service address, not a credential — surface it in plaintext.
-			ollamaConfig.URL = *key.OllamaKeyConfig.URL.RedactedIfSecret()
-			redactedConfig.Keys[i].OllamaKeyConfig = ollamaConfig
-		}
-
-		if key.SGLKeyConfig != nil {
-			sglConfig := &schemas.SGLKeyConfig{}
-			// The URL is a service address, not a credential — surface it in plaintext.
-			sglConfig.URL = *key.SGLKeyConfig.URL.RedactedIfSecret()
-			redactedConfig.Keys[i].SGLKeyConfig = sglConfig
 		}
 
 		if key.CloudflareKeyConfig != nil {
@@ -1192,33 +1169,9 @@ func generateKeyHash(key schemas.Key, aliases []byte) (string, error) {
 	if aliases != nil {
 		hash.Write(aliases)
 	}
-	// Hash VLLMKeyConfig
-	if key.VLLMKeyConfig != nil {
-		data, err := sonic.Marshal(key.VLLMKeyConfig)
-		if err != nil {
-			return "", err
-		}
-		hash.Write(data)
-	}
 	// Hash ReplicateKeyConfig
 	if key.ReplicateKeyConfig != nil {
 		data, err := sonic.Marshal(key.ReplicateKeyConfig)
-		if err != nil {
-			return "", err
-		}
-		hash.Write(data)
-	}
-	// Hash OllamaKeyConfig
-	if key.OllamaKeyConfig != nil {
-		data, err := sonic.Marshal(key.OllamaKeyConfig)
-		if err != nil {
-			return "", err
-		}
-		hash.Write(data)
-	}
-	// Hash SGLKeyConfig
-	if key.SGLKeyConfig != nil {
-		data, err := sonic.Marshal(key.SGLKeyConfig)
 		if err != nil {
 			return "", err
 		}

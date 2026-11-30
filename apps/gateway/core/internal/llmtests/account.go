@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	bifrost "github.com/maximhq/bifrost/core"
@@ -186,10 +185,8 @@ func (account *ComprehensiveTestAccount) GetConfiguredProviders() ([]schemas.Mod
 		schemas.Cohere,
 		schemas.Azure,
 		schemas.Vertex,
-		schemas.Ollama,
 		schemas.Mistral,
 		schemas.Groq,
-		schemas.SGL,
 		schemas.Parasail,
 		schemas.Elevenlabs,
 		schemas.Perplexity,
@@ -201,7 +198,6 @@ func (account *ComprehensiveTestAccount) GetConfiguredProviders() ([]schemas.Mod
 		schemas.Nebius,
 		schemas.XAI,
 		schemas.Replicate,
-		schemas.VLLM,
 		schemas.Runway,
 		schemas.Runware,
 		schemas.Fireworks,
@@ -695,66 +691,6 @@ func (account *ComprehensiveTestAccount) GetKeysForProvider(ctx context.Context,
 				UseForBatchAPI: bifrost.Ptr(true),
 			},
 		}, nil
-	case schemas.Ollama:
-		return []schemas.Key{
-			{
-				Models:         []string{"*"},
-				Weight:         1.0,
-				UseForBatchAPI: bifrost.Ptr(true),
-				OllamaKeyConfig: &schemas.OllamaKeyConfig{
-					URL: *schemas.NewSecretVar("env.OLLAMA_BASE_URL"),
-				},
-			},
-		}, nil
-	case schemas.VLLM:
-		apiKeyValue := *schemas.NewSecretVar("env.VLLM_API_KEY") // empty when the vLLM instance has no auth (e.g. local/unprotected)
-		keys := []schemas.Key{
-			{
-				Value:          apiKeyValue,
-				Models:         []string{"*"},
-				Weight:         1.0,
-				UseForBatchAPI: bifrost.Ptr(true),
-				VLLMKeyConfig: &schemas.VLLMKeyConfig{
-					URL: *schemas.NewSecretVar("env.VLLM_BASE_URL"),
-				},
-			},
-		}
-
-		// A single vLLM server only ever serves one model, so a scenario that
-		// needs a differently-configured deployment (e.g. a reasoning-enabled
-		// instance vs. the default) needs its own pod/URL. Each optional
-		// secondary instance below gets its own key, and its model name is
-		// blacklisted on the default key so requests for it always route to
-		// the dedicated instance instead of round-robining between the two.
-		secondaryVLLMInstances := []struct {
-			urlEnv   string
-			modelEnv string
-		}{
-			{"VLLM_REASONING_BASE_URL", "VLLM_REASONING_MODEL"},
-			{"VLLM_EMBEDDING_BASE_URL", "VLLM_EMBEDDING_MODEL"},
-			{"VLLM_RERANK_BASE_URL", "VLLM_RERANK_MODEL"},
-			{"VLLM_TRANSCRIPTION_BASE_URL", "VLLM_TRANSCRIPTION_MODEL"},
-			{"VLLM_DECISION_BASE_URL", "VLLM_DECISION_MODEL"},
-		}
-		for _, instance := range secondaryVLLMInstances {
-			url := strings.TrimSpace(os.Getenv(instance.urlEnv))
-			model := strings.TrimSpace(os.Getenv(instance.modelEnv))
-			if url == "" || model == "" {
-				continue
-			}
-			keys[0].BlacklistedModels = append(keys[0].BlacklistedModels, model)
-			keys = append(keys, schemas.Key{
-				Value:          apiKeyValue,
-				Models:         []string{model},
-				Weight:         1.0,
-				UseForBatchAPI: bifrost.Ptr(true),
-				VLLMKeyConfig: &schemas.VLLMKeyConfig{
-					URL:       *schemas.NewSecretVar("env." + instance.urlEnv),
-					ModelName: model,
-				},
-			})
-		}
-		return keys, nil
 	default:
 		return nil, fmt.Errorf("unsupported provider: %s", providerKey)
 	}
@@ -881,20 +817,6 @@ func (account *ComprehensiveTestAccount) GetConfigForProvider(providerKey schema
 				BufferSize:  10,
 			},
 		}, nil
-	case schemas.Ollama:
-		return &schemas.ProviderConfig{
-			NetworkConfig: schemas.NetworkConfig{
-				DefaultRequestTimeoutInSeconds: 120,
-				MaxRetries:                     8, // Local service, fewer retries needed
-				RetryBackoffInitial:            250 * time.Millisecond,
-				RetryBackoffMax:                4 * time.Second,
-				BaseURL:                        os.Getenv("OLLAMA_BASE_URL"),
-			},
-			ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{
-				Concurrency: Concurrency,
-				BufferSize:  10,
-			},
-		}, nil
 	case schemas.Mistral:
 		return &schemas.ProviderConfig{
 			NetworkConfig: schemas.NetworkConfig{
@@ -913,20 +835,6 @@ func (account *ComprehensiveTestAccount) GetConfigForProvider(providerKey schema
 			NetworkConfig: schemas.NetworkConfig{
 				DefaultRequestTimeoutInSeconds: 120,
 				MaxRetries:                     10, // Groq can be flaky at times
-				RetryBackoffInitial:            1 * time.Second,
-				RetryBackoffMax:                15 * time.Second,
-			},
-			ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{
-				Concurrency: Concurrency,
-				BufferSize:  10,
-			},
-		}, nil
-	case schemas.SGL:
-		return &schemas.ProviderConfig{
-			NetworkConfig: schemas.NetworkConfig{
-				BaseURL:                        os.Getenv("SGL_BASE_URL"),
-				DefaultRequestTimeoutInSeconds: 120,
-				MaxRetries:                     10, // SGL (self-hosted) can be variable
 				RetryBackoffInitial:            1 * time.Second,
 				RetryBackoffMax:                15 * time.Second,
 			},
@@ -1083,20 +991,6 @@ func (account *ComprehensiveTestAccount) GetConfigForProvider(providerKey schema
 			NetworkConfig: schemas.NetworkConfig{
 				DefaultRequestTimeoutInSeconds: 120,
 				MaxRetries:                     10,
-				RetryBackoffInitial:            5 * time.Second,
-				RetryBackoffMax:                3 * time.Minute,
-			},
-			ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{
-				Concurrency: Concurrency,
-				BufferSize:  10,
-			},
-		}, nil
-	case schemas.VLLM:
-		return &schemas.ProviderConfig{
-			NetworkConfig: schemas.NetworkConfig{
-				BaseURL:                        os.Getenv("VLLM_BASE_URL"),
-				DefaultRequestTimeoutInSeconds: 120,
-				MaxRetries:                     10, // vllm is stable
 				RetryBackoffInitial:            5 * time.Second,
 				RetryBackoffMax:                3 * time.Minute,
 			},
@@ -1573,42 +1467,6 @@ var AllProviderConfigs = []ComprehensiveTestConfig{
 		},
 	},
 	{
-		Provider:  schemas.Ollama,
-		ChatModel: "llama3.2",
-		TextModel: "", // Ollama focuses on chat
-		Scenarios: TestScenarios{
-			TextCompletion:             false, // Not typical
-			SimpleChat:                 true,
-			CompletionStream:           true,
-			MultiTurnConversation:      true,
-			ToolCalls:                  true,
-			ToolCallsStreaming:         true,
-			MultipleToolCalls:          true,
-			MultipleToolCallsStreaming: true,
-			End2EndToolCalling:         true,
-			AutomaticFunctionCall:      true,
-			ImageURL:                   true,
-			ImageBase64:                true,
-			MultipleImages:             true,
-			CompleteEnd2End:            true,
-			SpeechSynthesis:            false, // Not supported
-			SpeechSynthesisStream:      false, // Not supported
-			Transcription:              false, // Not supported
-			TranscriptionStream:        false, // Not supported
-			Embedding:                  false,
-			ImageGeneration:            false,
-			ImageGenerationStream:      false,
-			ImageEdit:                  false, // Ollama does not support image editing
-			ImageEditStream:            false, // Ollama does not support streaming image editing
-			ImageVariation:             false, // Ollama does not support image variation
-			ImageVariationStream:       false, // Ollama does not support streaming image variation
-			ListModels:                 true,
-		},
-		Fallbacks: []schemas.Fallback{
-			{Provider: schemas.OpenAI, Model: "gpt-4o-mini"},
-		},
-	},
-	{
 		Provider:  schemas.Groq,
 		ChatModel: "qwen/qwen3.8-27b",
 		TextModel: "", // Groq doesn't support text completion
@@ -1901,40 +1759,6 @@ var AllProviderConfigs = []ComprehensiveTestConfig{
 			ListModels:                 true,
 			ImageGeneration:            true,
 			ImageGenerationStream:      false,
-		},
-	},
-	{
-		Provider:           schemas.VLLM,
-		ChatModel:          "Qwen/Qwen3-0.6B",
-		TextModel:          "Qwen/Qwen3-0.6B",
-		EmbeddingModel:     "Qwen/Qwen3-Embedding-0.6B",
-		TranscriptionModel: "openai/whisper-small",
-		Scenarios: TestScenarios{
-			SpeechSynthesis:            false, // Not supported
-			SpeechSynthesisStream:      false, // Not supported
-			Transcription:              true,  // VLLM supports transcription
-			TranscriptionStream:        true,  // VLLM supports transcription streaming
-			Embedding:                  true,  // VLLM supports embedding
-			ImageGeneration:            false,
-			ImageGenerationStream:      false,
-			ImageEdit:                  false, // VLLM does not support image editing
-			ImageEditStream:            false, // VLLM does not support streaming image editing
-			ImageVariation:             false, // VLLM does not support image variation
-			ImageVariationStream:       false, // VLLM does not support streaming image variation
-			ListModels:                 true,
-			TextCompletion:             true,
-			TextCompletionStream:       true,
-			SimpleChat:                 true,
-			CompletionStream:           true,
-			MultiTurnConversation:      true,
-			ToolCalls:                  true,
-			ToolCallsStreaming:         true,
-			MultipleToolCalls:          true,
-			MultipleToolCallsStreaming: true,
-			End2EndToolCalling:         true,
-		},
-		Fallbacks: []schemas.Fallback{
-			{Provider: schemas.OpenAI, Model: "gpt-4o-mini"},
 		},
 	},
 }

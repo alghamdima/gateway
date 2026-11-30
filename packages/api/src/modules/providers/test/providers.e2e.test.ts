@@ -136,6 +136,33 @@ describe.skipIf(!adminUrl || !binary)("providers on the real gateway", () => {
     expect(JSON.stringify(answer)).not.toContain("env. prefix");
   });
 
+  it("has no provider that is a server of one's own, and none can be added by name", async () => {
+    const names = (await kinds.getProviderKinds()).providers.map(
+      (kind) => kind.name,
+    );
+    for (const name of ["ollama", "vllm", "sgl"]) {
+      expect(names).not.toContain(name);
+      // neither as a provider the gateway has built in, which it no longer is
+      await expect(
+        accounts.createProviderAccount({ name }),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringContaining("Unknown provider"),
+      });
+      // nor as the name of a provider of our own: the datasheet still prices models under it
+      await expect(
+        accounts.createProviderAccount({
+          name,
+          baseProvider: "openai",
+          baseUrl: "https://example.com",
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringContaining("no longer has"),
+      });
+    }
+  });
+
   it("refuses a name for a provider of our own that the catalog would file under another", async () => {
     await expect(
       accounts.createProviderAccount({

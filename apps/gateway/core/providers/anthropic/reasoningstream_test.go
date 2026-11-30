@@ -439,7 +439,7 @@ func TestReasoningStream_ReasoningTextDeltaBecomesThinkingDelta(t *testing.T) {
 		Type:               &reasoningType,
 		ResponsesReasoning: &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{}},
 	}
-	extra := schemas.BifrostResponseExtraFields{Provider: schemas.VLLM}
+	extra := schemas.BifrostResponseExtraFields{Provider: schemas.Fireworks}
 	frames := []*schemas.BifrostResponsesStreamResponse{
 		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: schemas.Ptr(0), Item: item, ExtraFields: extra},
 		{Type: schemas.ResponsesStreamResponseTypeReasoningTextDelta, OutputIndex: schemas.Ptr(0), ContentIndex: schemas.Ptr(0), ItemID: &reasoningID, Delta: schemas.Ptr("391 = 17 * 23, "), ExtraFields: extra},

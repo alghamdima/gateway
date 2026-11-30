@@ -39,7 +39,6 @@ import (
 	"github.com/maximhq/bifrost/core/providers/minimax"
 	"github.com/maximhq/bifrost/core/providers/mistral"
 	"github.com/maximhq/bifrost/core/providers/nebius"
-	"github.com/maximhq/bifrost/core/providers/ollama"
 	"github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/providers/openrouter"
 	"github.com/maximhq/bifrost/core/providers/parasail"
@@ -49,12 +48,10 @@ import (
 	"github.com/maximhq/bifrost/core/providers/runway"
 	"github.com/maximhq/bifrost/core/providers/sagemaker"
 	"github.com/maximhq/bifrost/core/providers/sarvam"
-	"github.com/maximhq/bifrost/core/providers/sgl"
 	"github.com/maximhq/bifrost/core/providers/soniox"
 	"github.com/maximhq/bifrost/core/providers/typesafe"
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/providers/vertex"
-	"github.com/maximhq/bifrost/core/providers/vllm"
 	"github.com/maximhq/bifrost/core/providers/wafer"
 	"github.com/maximhq/bifrost/core/providers/xai"
 	schemas "github.com/maximhq/bifrost/core/schemas"
@@ -4208,12 +4205,8 @@ func (bifrost *Bifrost) createBaseProvider(providerKey schemas.ModelProvider, co
 		return vertex.NewVertexProvider(config, bifrost.logger)
 	case schemas.Mistral:
 		return mistral.NewMistralProvider(config, bifrost.logger), nil
-	case schemas.Ollama:
-		return ollama.NewOllamaProvider(config, bifrost.logger)
 	case schemas.Groq:
 		return groq.NewGroqProvider(config, bifrost.logger)
-	case schemas.SGL:
-		return sgl.NewSGLProvider(config, bifrost.logger)
 	case schemas.Parasail:
 		return parasail.NewParasailProvider(config, bifrost.logger)
 	case schemas.Perplexity:
@@ -4250,8 +4243,6 @@ func (bifrost *Bifrost) createBaseProvider(providerKey schemas.ModelProvider, co
 		return xai.NewXAIProvider(config, bifrost.logger)
 	case schemas.Replicate:
 		return replicate.NewReplicateProvider(config, bifrost.logger)
-	case schemas.VLLM:
-		return vllm.NewVLLMProvider(config, bifrost.logger)
 	case schemas.Runway:
 		return runway.NewRunwayProvider(config, bifrost.logger)
 	case schemas.MachGen:
@@ -4400,7 +4391,7 @@ func (bifrost *Bifrost) SelectKeyForProviderRequestType(ctx *schemas.BifrostCont
 // KeySupportsModel reports whether key may serve model under the same rules key selection applies.
 // Used to re-check a session's pinned key when the session switches models mid-flight.
 func (bifrost *Bifrost) KeySupportsModel(providerKey schemas.ModelProvider, key schemas.Key, model string) bool {
-	return keySupportsModel(bifrost.baseProviderType(providerKey), &key, model)
+	return keySupportsModel(&key, model)
 }
 
 // baseProviderType returns the provider type a custom provider is built on, or providerKey itself.
@@ -9794,8 +9785,7 @@ func (bifrost *Bifrost) selectKeyFromProviderForModelWithPool(ctx *schemas.Bifro
 			// NOTE: Model filtering uses the original requested model (which may be an alias).
 			// key.Models and key.BlacklistedModels must therefore be expressed in alias keys.
 			// The provider-specific identifier is resolved later in the handler closure via key.Aliases.Resolve(model).
-			// keySupportsModel also resolves a per-key copy for vLLM because ModelName contains the identifier served by that key.
-			if hasValue && keySupportsModel(baseProviderType, &key, model) {
+			if hasValue && keySupportsModel(&key, model) {
 				supportedKeys = append(supportedKeys, key)
 			}
 		}
@@ -9808,7 +9798,7 @@ func (bifrost *Bifrost) selectKeyFromProviderForModelWithPool(ctx *schemas.Bifro
 			continue
 		}
 		supportedKeys = slices.DeleteFunc(supportedKeys, func(key schemas.Key) bool {
-			return !keySupportsModel(baseProviderType, &key, additionalModel)
+			return !keySupportsModel(&key, additionalModel)
 		})
 		if len(supportedKeys) == 0 {
 			return nil, false, fmt.Errorf("no keys found for provider %s that support both model %s and model %s", providerKey, model, additionalModel)
@@ -9883,15 +9873,9 @@ func (bifrost *Bifrost) selectKeyFromProviderForModelWithPool(ctx *schemas.Bifro
 	return supportedKeys, true, nil
 }
 
-// keySupportsModel reports whether a key's allow list, deny list and vLLM served model admit model.
-func keySupportsModel(baseProviderType schemas.ModelProvider, key *schemas.Key, model string) bool {
-	if !key.Models.IsAllowed(model) || key.BlacklistedModels.IsBlocked(model) {
-		return false
-	}
-	if baseProviderType == schemas.VLLM && key.VLLMKeyConfig != nil && key.VLLMKeyConfig.ModelName != "" {
-		return key.VLLMKeyConfig.ModelName == key.Aliases.Resolve(model)
-	}
-	return true
+// keySupportsModel reports whether a key's allow list and deny list admit model.
+func keySupportsModel(key *schemas.Key, model string) bool {
+	return key.Models.IsAllowed(model) && !key.BlacklistedModels.IsBlocked(model)
 }
 
 // Shutdown gracefully stops all workers when triggered.

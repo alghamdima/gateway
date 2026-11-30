@@ -6051,7 +6051,7 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 	// rather than hoisting it into the top-level system block: hoisting preserves the
 	// breakpoint but invalidates the cached prefix behind it, costing roughly half the prompt on
 	// a warm conversation. Every family, not only Claude: these call sites also serve
-	// DeepSeek/Fireworks/SGL over the Anthropic wire shape, and DeepSeek's context cache is
+	// DeepSeek/Fireworks over the Anthropic wire shape, and DeepSeek's context cache is
 	// automatic and prefix-based (a request must fully match a cached prefix unit,
 	// api-docs.deepseek.com/guides/kv_cache), so hoisting collapses it the same way. The
 	// <system-reminder> envelope is plain text those models read fine.

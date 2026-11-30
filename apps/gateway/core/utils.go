@@ -23,7 +23,6 @@ const (
 )
 
 // dynamicallyConfigurableProviders is the list of providers that can be dynamically configured.
-// Excluding providers that require extra configuration (e.g. Ollama, SGL, vLLM).
 var dynamicallyConfigurableProviders = []schemas.ModelProvider{
 	schemas.Anthropic,
 	schemas.Azure,
@@ -76,9 +75,8 @@ func providerRequiresKey(customConfig *schemas.CustomProviderConfig) bool {
 
 // CanProviderKeyValueBeEmpty returns true if the given provider allows the API key to be empty.
 // Some providers like Vertex and Bedrock have their credentials in additional key configs.
-// Ollama and SGL are keyless (API Key is optional) but use per-key server URLs.
 func CanProviderKeyValueBeEmpty(providerKey schemas.ModelProvider) bool {
-	return providerKey == schemas.Vertex || providerKey == schemas.Bedrock || providerKey == schemas.BedrockMantle || providerKey == schemas.SageMaker || providerKey == schemas.VLLM || providerKey == schemas.Azure || providerKey == schemas.Ollama || providerKey == schemas.SGL || providerKey == schemas.Databricks
+	return providerKey == schemas.Vertex || providerKey == schemas.Bedrock || providerKey == schemas.BedrockMantle || providerKey == schemas.SageMaker || providerKey == schemas.Azure || providerKey == schemas.Databricks
 }
 
 // calculateBackoff implements exponential backoff with jitter for retry attempts.
@@ -151,27 +149,6 @@ func validateKey(providerKey schemas.ModelProvider, key *schemas.Key) error {
 	case schemas.Vertex:
 		if key.VertexKeyConfig == nil {
 			return fmt.Errorf("vertex_key_config is required")
-		}
-	case schemas.VLLM:
-		if key.VLLMKeyConfig == nil {
-			return fmt.Errorf("vllm_key_config is required")
-		}
-		if key.VLLMKeyConfig.URL.GetValue() == "" {
-			return fmt.Errorf("vllm_key_config.url is required")
-		}
-	case schemas.Ollama:
-		if key.OllamaKeyConfig == nil {
-			return fmt.Errorf("ollama_key_config is required")
-		}
-		if key.OllamaKeyConfig.URL.GetValue() == "" {
-			return fmt.Errorf("ollama_key_config.url is required")
-		}
-	case schemas.SGL:
-		if key.SGLKeyConfig == nil {
-			return fmt.Errorf("sgl_key_config is required")
-		}
-		if key.SGLKeyConfig.URL.GetValue() == "" {
-			return fmt.Errorf("sgl_key_config.url is required")
 		}
 	case schemas.Cloudflare:
 		if key.CloudflareKeyConfig == nil {

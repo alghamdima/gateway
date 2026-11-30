@@ -484,15 +484,6 @@ func TestProviderConfig_Redacted_SurfacesLiteralIdentifiers(t *testing.T) {
 			SageMakerKeyConfig: &schemas.SageMakerKeyConfig{
 				Region: schemas.NewSecretVar("us-west-2"),
 			},
-			VLLMKeyConfig: &schemas.VLLMKeyConfig{
-				URL: *schemas.NewSecretVar("http://vllm.internal.example.com:8000"),
-			},
-			OllamaKeyConfig: &schemas.OllamaKeyConfig{
-				URL: *schemas.NewSecretVar("http://ollama.internal.example.com:11434"),
-			},
-			SGLKeyConfig: &schemas.SGLKeyConfig{
-				URL: *schemas.NewSecretVar("http://sgl.internal.example.com:30000"),
-			},
 			CloudflareKeyConfig: &schemas.CloudflareKeyConfig{
 				AccountID: *schemas.NewSecretVar("0123456789abcdef0123456789abcdef"),
 			},
@@ -508,9 +499,6 @@ func TestProviderConfig_Redacted_SurfacesLiteralIdentifiers(t *testing.T) {
 	assert.Equal(t, "us-east-1", key.BedrockKeyConfig.Region.GetValue())
 	assert.Equal(t, "us-east-1", key.BedrockMantleKeyConfig.Region.GetValue())
 	assert.Equal(t, "us-west-2", key.SageMakerKeyConfig.Region.GetValue())
-	assert.Equal(t, "http://vllm.internal.example.com:8000", key.VLLMKeyConfig.URL.GetValue())
-	assert.Equal(t, "http://ollama.internal.example.com:11434", key.OllamaKeyConfig.URL.GetValue())
-	assert.Equal(t, "http://sgl.internal.example.com:30000", key.SGLKeyConfig.URL.GetValue())
 	assert.Equal(t, "0123456789abcdef0123456789abcdef", key.CloudflareKeyConfig.AccountID.GetValue())
 
 	// The redacted copy must not alias the live config: these are pointer
@@ -553,7 +541,7 @@ func TestProviderConfig_Redacted_SageMakerCredentials(t *testing.T) {
 // still gets the resolved value masked, with the reference intact for the UI.
 func TestProviderConfig_Redacted_MasksSecretBackedIdentifiers(t *testing.T) {
 	t.Setenv("LEAK_TEST_REGION", "ap-southeast-2")
-	t.Setenv("LEAK_TEST_VLLM_URL", "http://vllm-secret.internal.example.com:8000")
+	t.Setenv("LEAK_TEST_WORKSPACE_URL", "https://workspace-secret.internal.example.com")
 
 	config := ProviderConfig{
 		Keys: []schemas.Key{{
@@ -565,8 +553,8 @@ func TestProviderConfig_Redacted_MasksSecretBackedIdentifiers(t *testing.T) {
 				SecretKey: schemas.SecretVar{Val: ""},
 				Region:    schemas.NewSecretVar("env.LEAK_TEST_REGION"),
 			},
-			VLLMKeyConfig: &schemas.VLLMKeyConfig{
-				URL: *schemas.NewSecretVar("env.LEAK_TEST_VLLM_URL"),
+			DatabricksKeyConfig: &schemas.DatabricksKeyConfig{
+				WorkspaceURL: *schemas.NewSecretVar("env.LEAK_TEST_WORKSPACE_URL"),
 			},
 		}},
 	}
@@ -578,11 +566,11 @@ func TestProviderConfig_Redacted_MasksSecretBackedIdentifiers(t *testing.T) {
 	require.NoError(t, err)
 	jsonStr := string(data)
 
-	for _, secret := range []string{"ap-southeast-2", "vllm-secret.internal.example.com"} {
+	for _, secret := range []string{"ap-southeast-2", "workspace-secret.internal.example.com"} {
 		assert.NotContains(t, jsonStr, secret,
 			"resolved env value %q leaked into redacted JSON output", secret)
 	}
-	for _, ref := range []string{"env.LEAK_TEST_REGION", "env.LEAK_TEST_VLLM_URL"} {
+	for _, ref := range []string{"env.LEAK_TEST_REGION", "env.LEAK_TEST_WORKSPACE_URL"} {
 		assert.Contains(t, jsonStr, ref,
 			"env var reference %q missing from redacted JSON output", ref)
 	}
