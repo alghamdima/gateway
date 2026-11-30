@@ -39,7 +39,9 @@ export const LowBalanceBanner = ({
   return (
     <Alert className="border-amber-500/40 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
       <Icons.AlertTriangle className="size-4" />
-      <AlertTitle>{t("notifications.banner.title")}</AlertTitle>
+      <AlertTitle className="line-clamp-none">
+        {t("notifications.banner.title")}
+      </AlertTitle>
       <AlertDescription>
         {t("notifications.banner.description", {
           available: formatMicroSar(

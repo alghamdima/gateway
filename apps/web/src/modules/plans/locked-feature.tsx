@@ -33,7 +33,7 @@ export const LockedFeature = ({
   return (
     <Alert>
       <Icons.Lock className="size-4" />
-      <AlertTitle>
+      <AlertTitle className="line-clamp-none">
         {t("plans.locked.title", {
           feature: t(`plans.feature.${feature}`),
           plan: plan.name,

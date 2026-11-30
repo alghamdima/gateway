@@ -207,7 +207,7 @@ console.log(completion.choices[0].message.content);`,
         {model.expiration_date && (
           <Alert className="border-amber-500/40 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
             <Icons.AlertTriangle className="size-4" />
-            <AlertTitle>
+            <AlertTitle className="line-clamp-none">
               {t("models.page.retiring.title", {
                 date: new Intl.DateTimeFormat(locale, {
                   dateStyle: "long",
