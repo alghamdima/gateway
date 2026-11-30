@@ -4,14 +4,14 @@ The staging server (Ubuntu 26.04, 4 vCPU, 15 GiB RAM, 193 GB disk) runs the whol
 
 ## What runs where
 
-| Piece           | How                                                                                              | Listens on                         |
-| --------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| Postgres 18     | Docker Compose service `db` (project `lemru`), volume `lemru_postgres_data`                      | `127.0.0.1:5432`                   |
-| Mailpit         | Compose service `mailpit` (catches every email; open it through an SSH tunnel)                   | `127.0.0.1:1025`, `:8025` (UI)     |
-| Gateway         | Compose profile `gateway` (`transports/Dockerfile.local`, `apps/gateway/compose/config.json`)    | `127.0.0.1:8080`                   |
-| Caddy 2.6 (apt) | Reverse proxy with automatic Let's Encrypt certificates, `/etc/caddy/Caddyfile`, `caddy.service` | `*:80` (redirects to 443), `*:443` |
-| Web (Next.js)   | Production build, systemd unit `lemru-web.service` (`next start -H localhost -p 3000`)           | `localhost:3000`                   |
-| Internal jobs   | systemd timers `lemru-job-*.timer` → `lemru-job@<name>.service` → `/usr/local/bin/lemru-job`     | –                                  |
+| Piece           | How                                                                                                                                                                                              | Listens on                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| Postgres 18     | Docker Compose service `db` (project `lemru`), volume `lemru_postgres_data`                                                                                                                      | `127.0.0.1:5432`                   |
+| Mailpit         | Compose service `mailpit` (catches every email; open it through an SSH tunnel)                                                                                                                   | `127.0.0.1:1025`, `:8025` (UI)     |
+| Gateway         | Compose profile `gateway` (`transports/Dockerfile.local`, `apps/gateway/compose/config.json`)                                                                                                    | `127.0.0.1:8080`                   |
+| Caddy 2.6 (apt) | Reverse proxy with automatic Let's Encrypt certificates, `deploy/caddy/Caddyfile` in the checkout (since 2026-11-30), `caddy.service` with the drop-in `deploy/caddy/caddy.service.d-lemru.conf` | `*:80` (redirects to 443), `*:443` |
+| Web (Next.js)   | Production build, systemd unit `lemru-web.service` (`next start -H localhost -p 3000`)                                                                                                           | `localhost:3000`                   |
+| Internal jobs   | systemd timers `lemru-job-*.timer` → `lemru-job@<name>.service` → `/usr/local/bin/lemru-job`                                                                                                     | –                                  |
 
 Open to the internet: SSH (22, from anywhere, as the owner chose), HTTP (80) and HTTPS (443), all through `ufw` (active, everything else refused). Public are the web app and, since 2026-11-28 (owner's approval), the API's inference routes: Caddy sends `/api/v1/chat/completions`, `/api/v1/completions`, `/api/v1/responses` and `/api/v1/embeddings` to the gateway on `127.0.0.1:8080` (as `/v1/...`), after removing the client's `X-Request-Id` and `X-Bf-*` headers (SPEC API-09), and everything else to `localhost:3000`. The gateway's management API, Postgres and Mailpit stay private. A new request type switched on in the credits plugin needs its path added to the `@inference` matcher in `/etc/caddy/Caddyfile` (the previous file is beside it as `Caddyfile.bak-2026-11-28`). Docker publishes its ports past `ufw`, which is why every Compose port is bound to `127.0.0.1` (through `POSTGRES_PORT`, `MAILPIT_*_PORT` in `.env.local`). To read the emails Mailpit caught: `ssh -L 8025:localhost:8025 root@uat.lemru.tech`, then browse `http://localhost:8025`.
 
@@ -28,6 +28,12 @@ Toolchain on the host: Docker 29.10 with Compose v5.8, Node 24.22.3 (from nodejs
 - Stripe: no keys are set (live or test). Top-ups are **switched off** in `/admin/payments`, because the admin refuses test mode until `STRIPE_TEST_SECRET_KEY` and `STRIPE_TEST_WEBHOOK_SECRET` exist. Never set the live `STRIPE_*` keys on staging.
 - Staff account: `staff@lemru-staging.test`, role `admin`, two-factor (TOTP) on. Its password, TOTP secret and backup codes are in `/root/lemru-staging/staff.json` (mode 600, root only). It was made through the real sign-up and two-factor API; then `email_verified` and `role` were set in SQL, since nothing seeds staff. A test organization `staging-org` belongs to it.
 
+## The edge
+
+The edge is `deploy/caddy/Caddyfile`, the same file for staging and production. Only the inference routes reach the gateway from outside, and a caller's `X-Request-Id` and `X-Bf-*` headers are stripped; `packages/api/src/modules/v1/test/edge.test.ts` pins both. What differs between environments is the Caddy service's environment: `LEMRU_SITE_ADDRESS` (the host name; Caddy refuses to start without it), and optionally `LEMRU_GATEWAY_UPSTREAM` and `LEMRU_WEB_UPSTREAM`.
+
+To set up a server: install Caddy, copy `deploy/caddy/caddy.service.d-lemru.conf` to `/etc/systemd/system/caddy.service.d/lemru.conf` with that server's host name and checkout path, then `systemctl daemon-reload && systemctl restart caddy`. Check the file before a reload with `LEMRU_SITE_ADDRESS=<host> caddy validate --config deploy/caddy/Caddyfile --adapter caddyfile`. On staging the former `/etc/caddy/Caddyfile` is kept as `/etc/caddy/Caddyfile.bak-2026-11-30` and is no longer read.
+
 ## Restart everything
 
 ```sh
@@ -37,7 +43,7 @@ systemctl restart lemru-web
 curl -s localhost:8080/health                                 # {"status":"ok",...}
 curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/      # 200
 curl -s -o /dev/null -w '%{http_code}\n' https://uat.lemru.tech/  # 200
-systemctl reload caddy                                        # after editing the Caddyfile
+systemctl reload caddy                                        # after a change to deploy/caddy/Caddyfile
 systemctl list-timers 'lemru-*'
 ```
 

@@ -22,7 +22,7 @@ Most effects run through a few mechanisms that several features already rely on.
 
 ## Before the steps
 
-**E1. The edge configuration into the repo** (no open decision). The Caddy rules live only on the staging server; production starts from the repo (owner, 2026-11-30). Move them in with a check that the public paths are exactly the ones the product serves. Every new public route (C8) then changes this file in the same commit.
+**E1. The edge configuration into the repo** (no open decision). **Done 2026-11-30:** `deploy/caddy/Caddyfile`, the host from `LEMRU_SITE_ADDRESS`, read by the Caddy service from the checkout (`deploy/caddy/caddy.service.d-lemru.conf`); `v1/test/edge.test.ts` pins the public paths and the stripped headers. The Caddy rules live only on the staging server; production starts from the repo (owner, 2026-11-30). Move them in with a check that the public paths are exactly the ones the product serves. Every new public route (C8) then changes this file in the same commit.
 
 **E2. A provider that reports no usage is charged nothing** (_seen_ in `plugins/credits/plugin.go`: no usage gives a cost of 0). Custom providers (ADR 0021) and new request types (C8) make it likelier. Decide and build what the plugin does then (charge the hold, refuse the provider, or alert staff), with a test, before C8.
 
@@ -129,6 +129,6 @@ BYOK reverses several rules built for our own keys. Each reversal is a test.
 - The pricing page's ticks are checked against what is built, and the rows the step completes are changed in the same commit.
 - `STATE.md`, `SPEC.md` and `MODIFICATIONS.md` are brought up to date; new Go tests get their baseline rows.
 
-## Order: a recommendation, the order is the owner's
+## Order (owner, 2026-11-30)
 
-Request types (C8) and routing (C5) change the charging and the key selection that BYOK (C7) builds on. Doing C8, then C5 when the second provider account exists, then C7 would build BYOK once against every type and against real routing, instead of reworking it after each. If C7 stays before them, its tests are rerun at each of those steps (listed above).
+The owner took the recommendation: **C6, then C8, then C5, then C7, then C9 and C4.** Request types (C8) and routing (C5) change the charging and the key selection that BYOK (C7) builds on, so BYOK is built once against every type and against real routing. C5 waits on a second provider account: if it is not there when C8 ends, C9 goes before it, and C7 still waits for C5. E2 (a provider that reports no usage) is done before C8.

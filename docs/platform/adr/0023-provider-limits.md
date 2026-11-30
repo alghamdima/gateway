@@ -26,7 +26,7 @@ Facts only: no warning threshold is set, since where to warn is a business choic
 ## Consequences
 
 - Nothing is written to a database per request. With one gateway instance (ADR 0006) the view sees every request; after a restart it is empty until the next answers. With several instances each would show what it saw.
-- A provider that reports no limits shows as such, and its account is watched only through its refusals. Anthropic's header form is from its documentation and is not yet confirmed live (the staging account has no balance).
+- A provider that reports no limits shows as such, and its account is watched only through its refusals. Anthropic's header form, taken from its documentation, was confirmed live on staging on 2026-11-30 (requests, tokens, input and output tokens, each with its limit and what is left).
 - The spend cap is not shown as a figure. Staff see it reached as quota refusals; raising it, and buying credit early to climb the providers' tiers, are done at each provider.
 
 ## Not done

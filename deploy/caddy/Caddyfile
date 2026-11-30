@@ -1,0 +1,31 @@
+# The edge in front of Lemru (SPEC API-01, API-09; DEPLOY.md). Public: the web app, and only the inference
+# routes the product serves, which go to the gateway. The gateway's management API, Postgres and Mailpit stay
+# on the host. The same file serves staging and production; what differs between them is in the environment
+# of the Caddy service:
+#   LEMRU_SITE_ADDRESS     the public host name (required: Caddy refuses to start without a site address)
+#   LEMRU_GATEWAY_UPSTREAM where the gateway listens (default 127.0.0.1:8080)
+#   LEMRU_WEB_UPSTREAM     where the web app listens (default localhost:3000)
+# A request type opened to customers adds its path to @inference in the same change, and the provider-account
+# test is extended to its route (docs/platform/plans/remaining-impact.md, M4 and M9).
+{$LEMRU_SITE_ADDRESS} {
+	encode zstd gzip
+
+	# The request types the product serves go to the gateway, which knows them as /v1/...; every other
+	# /api/v1 path (models, key, credits, generation) is the web app's. Nothing else of the gateway is
+	# reachable from outside.
+	@inference path /api/v1/chat/completions /api/v1/completions /api/v1/responses /api/v1/embeddings
+	handle @inference {
+		uri strip_prefix /api
+		# the gateway's own wire headers are not for clients to set (SPEC API-09)
+		request_header -X-Request-Id
+		request_header -X-Bf-*
+		reverse_proxy {$LEMRU_GATEWAY_UPSTREAM:127.0.0.1:8080} {
+			# streamed answers reach the client as they are produced
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy {$LEMRU_WEB_UPSTREAM:localhost:3000}
+	}
+}
