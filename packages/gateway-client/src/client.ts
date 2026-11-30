@@ -85,6 +85,18 @@ export interface GatewayModel {
   };
 }
 
+/**
+ * Whether the gateway's model list shows anything its datasheet would have
+ * given this model. A model with none of it may have no datasheet row at all,
+ * and a model without a row is refused as unpriced (ADR 0021).
+ */
+export const hasDatasheetFacts = (model: GatewayModel) =>
+  model.context_length !== undefined ||
+  model.max_input_tokens !== undefined ||
+  model.max_output_tokens !== undefined ||
+  model.input_cost_per_token !== undefined ||
+  model.output_cost_per_token !== undefined;
+
 /** One request as the gateway logged it; content is never stored (ADR 0014). */
 export interface GatewayLog {
   id: string;

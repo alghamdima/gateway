@@ -41,6 +41,7 @@ import {
   saveProviderProfile,
   setProviderLogo,
 } from "./profile";
+import { listProviderReadiness } from "./readiness";
 import {
   getProviderCatalog,
   removeProviderTerms,
@@ -122,6 +123,8 @@ export const providersRouter = new Hono<{
     await syncProviderPrices();
     return c.json({ isSynced: true });
   })
+  // what each provider still needs before its models can be served (ADR 0021)
+  .get("/readiness", async (c) => c.json(await listProviderReadiness()))
   // what each provider the gateway supports needs from a key (ADR 0021)
   .get("/kinds", async (c) => c.json(await getProviderKinds()))
   // the providers themselves and their keys, which live in the gateway

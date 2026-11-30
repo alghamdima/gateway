@@ -42,6 +42,7 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
   let key = "";
   let accounts: typeof import("../accounts");
   let definitions: typeof import("../model-definitions");
+  let readiness: typeof import("../readiness");
   let prices: typeof import("../../model-prices/prices");
   let push: typeof import("../../model-prices/push");
   let ledger: typeof import("../../credits/ledger");
@@ -202,6 +203,7 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
     sql = (await import("postgres")).default(database.url, { max: 2 });
     accounts = await import("../accounts");
     definitions = await import("../model-definitions");
+    readiness = await import("../readiness");
     prices = await import("../../model-prices/prices");
     push = await import("../../model-prices/push");
     ledger = await import("../../credits/ledger");
@@ -230,6 +232,19 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
     await sql?.end();
     await database?.drop();
   });
+
+  /** Whether each readiness step of the provider is done, and which comes next. */
+  const stepsDone = async () => {
+    const provider = (await readiness.listProviderReadiness()).find(
+      (candidate) => candidate.provider === PROVIDER,
+    );
+    return {
+      next: provider?.next,
+      ...Object.fromEntries(
+        (provider?.steps ?? []).map((step) => [step.id, step.isDone]),
+      ),
+    };
+  };
 
   it("is refused as unpriced until its model is defined, whatever price it has", async () => {
     expect(await definitions.listProviderModels(PROVIDER)).toEqual([
@@ -273,6 +288,14 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
       status: 400,
       refusal: "credits_unpriced_model",
     });
+    // its readiness says the same: a working key, a price, a published model, and a model to define
+    expect(await stepsDone()).toMatchObject({
+      key: true,
+      terms: false,
+      models: false,
+      prices: true,
+      published: true,
+    });
   });
 
   it("is listed, held, charged and settled once its model is defined", async () => {
@@ -298,6 +321,14 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
         outputModalities: ["text"],
       }),
     ]);
+
+    // all that is left is the key's data terms, which no policy is asking for here
+    expect(await stepsDone()).toMatchObject({
+      models: true,
+      prices: true,
+      published: true,
+      next: "terms",
+    });
 
     const before = await settledBalance();
     expect(await chat()).toEqual({ status: 200, refusal: undefined });

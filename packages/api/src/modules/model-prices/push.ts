@@ -1,7 +1,10 @@
 import { and, eq, isNull, sql } from "@workspace/db";
 import { modelPricePush } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { GatewayError } from "@workspace/gateway-client/server";
+import {
+  GatewayError,
+  hasDatasheetFacts,
+} from "@workspace/gateway-client/server";
 import { logger } from "@workspace/shared/logger";
 
 import { getVersionsInForce, targetKey } from "./prices";
@@ -10,7 +13,6 @@ import { ratesByField, toPatch } from "./rates";
 import type { ModelPriceVersion, PriceTarget } from "./prices";
 import type {
   GatewayClient,
-  GatewayModel,
   GatewayPricingOverride,
   PricingOverrideInput,
 } from "@workspace/gateway-client/server";
@@ -339,17 +341,6 @@ const differingFields = (
   [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
     .filter((field) => expected[field] !== actual[field])
     .sort();
-
-/**
- * Whether the gateway's model list shows anything the datasheet would have
- * given this model. A model with none of it may have no datasheet row at all.
- */
-const hasDatasheetFacts = (model: GatewayModel) =>
-  model.context_length !== undefined ||
-  model.max_input_tokens !== undefined ||
-  model.max_output_tokens !== undefined ||
-  model.input_cost_per_token !== undefined ||
-  model.output_cost_per_token !== undefined;
 
 const DISPLAYED_FIELDS = [
   "input_cost_per_token",

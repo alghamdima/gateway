@@ -396,6 +396,11 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
     needs: { providers: ["read"] },
   },
   {
+    method: "GET",
+    path: /^\/providers\/readiness$/,
+    needs: { providers: ["read"] },
+  },
+  {
     method: "POST",
     path: /^\/providers\/price-sync$/,
     needs: { providers: ["update"] },
