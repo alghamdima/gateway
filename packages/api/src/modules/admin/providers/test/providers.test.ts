@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
 import type { TestDatabase } from "@workspace/db/testing";
-import type {
-  GatewayClient,
-  GatewayProviderKey,
-} from "@workspace/gateway-client/server";
+import type { GatewayProviderKey } from "@workspace/gateway-client/server";
 import type postgres from "postgres";
 
 // Needs real Postgres: the table and its checks. Skips without DATABASE_URL.
@@ -12,41 +11,7 @@ const adminUrl = process.env.DATABASE_URL;
 
 /** A gateway that holds the given provider keys. */
 const fakeGateway = (keys: GatewayProviderKey[], isDown = false) => {
-  const client: GatewayClient = {
-    createTeam: async () => ({ id: "team" }),
-    deleteTeam: async () => {},
-    moveVirtualKeyToTeam: async () => {},
-    createCustomer: async () => ({ id: "cust" }),
-    deleteCustomer: async () => {},
-    createVirtualKey: async () => ({ id: "vk", value: "v" }),
-    updateVirtualKey: async () => {},
-    deleteVirtualKey: async () => {},
-    listModels: async () => [],
-    getCustomerCosts: async () => [],
-    getEndpointStats: async () => {
-      throw new Error("not used");
-    },
-    getGenerationSummary: async () => {
-      throw new Error("not used");
-    },
-    getAttempts: async () => [],
-    getLog: async () => undefined,
-    setCustomerRateLimit: async () => {},
-    setVirtualKeyAccess: async () => {},
-    searchRequests: async () => ({ requests: [], total: 0 }),
-    syncPrices: async () => {},
-    listPricingOverrides: async () => [],
-    createPricingOverride: async () => {
-      throw new Error("not used");
-    },
-    updatePricingOverride: async () => {
-      throw new Error("not used");
-    },
-    deletePricingOverride: async () => {},
-    listDatasheetEntries: async () => [],
-    listProviders: async () => [],
-    createProvider: async () => {},
-    deleteProvider: async () => {},
+  const client = fakeGatewayClient({
     createProviderKey: async () => ({
       id: "pk",
       name: "",
@@ -63,8 +28,6 @@ const fakeGateway = (keys: GatewayProviderKey[], isDown = false) => {
       weight: 1,
       isEnabled: true,
     }),
-    deleteProviderKey: async () => {},
-    refreshProviderModels: async () => {},
     listProviderKeys: async () => {
       if (isDown) {
         // loaded here: a static import would open the database before the test points it at its own
@@ -74,7 +37,7 @@ const fakeGateway = (keys: GatewayProviderKey[], isDown = false) => {
       }
       return keys;
     },
-  };
+  });
   return client;
 };
 

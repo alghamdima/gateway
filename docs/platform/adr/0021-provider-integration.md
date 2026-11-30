@@ -1,6 +1,6 @@
 # ADR 0021: Provider integration: the engine says what a provider needs, one module owns what we say about it
 
-Status: **proposed** (2026-11-29), waiting for the owner's go-ahead. Plan: `plans/provider-integration.md`.
+Status: **accepted** (owner, 2026-11-29). Plan: `plans/provider-integration.md`.
 
 ## Context
 

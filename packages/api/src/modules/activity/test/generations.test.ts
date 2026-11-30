@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
 import type { TestDatabase } from "@workspace/db/testing";
 import type {
   GatewayAttempt,
@@ -15,71 +17,38 @@ const adminUrl = process.env.DATABASE_URL;
 const gatewayWithLogs = (
   logs: GatewayLog[],
   options: { isDown?: boolean; attempts?: GatewayAttempt[] } = {},
-): GatewayClient => ({
-  getEndpointStats: async () => {
-    throw new Error("not used");
-  },
-  getGenerationSummary: async () => {
-    throw new Error("not used");
-  },
-  getAttempts: async (id) =>
-    (options.attempts ?? []).filter(
-      (a) => a.id === id || a.parent_request_id === id,
-    ),
-  createTeam: async () => ({ id: "team" }),
-  deleteTeam: async () => {},
-  moveVirtualKeyToTeam: async () => {},
-  createCustomer: async () => ({ id: "c" }),
-  deleteCustomer: async () => {},
-  createVirtualKey: async () => ({ id: "vk", value: "v" }),
-  updateVirtualKey: async () => {},
-  deleteVirtualKey: async () => {},
-  listModels: async () => [],
-  searchRequests: async () => ({ requests: [], total: 0 }),
-  syncPrices: async () => {},
-  listPricingOverrides: async () => [],
-  createPricingOverride: async () => {
-    throw new Error("not used");
-  },
-  updatePricingOverride: async () => {
-    throw new Error("not used");
-  },
-  deletePricingOverride: async () => {},
-  listDatasheetEntries: async () => [],
-  listProviders: async () => [],
-  createProvider: async () => {},
-  deleteProvider: async () => {},
-  createProviderKey: async () => ({
-    id: "pk",
-    name: "",
-    maskedValue: "",
-    models: [],
-    weight: 1,
-    isEnabled: true,
-  }),
-  updateProviderKey: async () => ({
-    id: "pk",
-    name: "",
-    maskedValue: "",
-    models: [],
-    weight: 1,
-    isEnabled: true,
-  }),
-  deleteProviderKey: async () => {},
-  refreshProviderModels: async () => {},
-  listProviderKeys: async () => [],
-  setVirtualKeyAccess: async () => {},
-  getCustomerCosts: async () => [],
-  setCustomerRateLimit: async () => {},
-  getLog: async (id) => {
-    if (options.isDown) {
-      // loaded here: a static import would open the database before the test points it at its own
-      const { GatewayError } = await import("@workspace/gateway-client/server");
-      throw new GatewayError("gateway down");
-    }
-    return logs.find((log) => log.id === id);
-  },
-});
+): GatewayClient =>
+  fakeGatewayClient({
+    getAttempts: async (id) =>
+      (options.attempts ?? []).filter(
+        (a) => a.id === id || a.parent_request_id === id,
+      ),
+    createProviderKey: async () => ({
+      id: "pk",
+      name: "",
+      maskedValue: "",
+      models: [],
+      weight: 1,
+      isEnabled: true,
+    }),
+    updateProviderKey: async () => ({
+      id: "pk",
+      name: "",
+      maskedValue: "",
+      models: [],
+      weight: 1,
+      isEnabled: true,
+    }),
+    getLog: async (id) => {
+      if (options.isDown) {
+        // loaded here: a static import would open the database before the test points it at its own
+        const { GatewayError } =
+          await import("@workspace/gateway-client/server");
+        throw new GatewayError("gateway down");
+      }
+      return logs.find((log) => log.id === id);
+    },
+  });
 
 describe.skipIf(!adminUrl)("generation records", () => {
   let database: TestDatabase;

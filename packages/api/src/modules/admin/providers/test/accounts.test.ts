@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
 import type { TestDatabase } from "@workspace/db/testing";
-import type {
-  GatewayClient,
-  GatewayProvider,
-} from "@workspace/gateway-client/server";
+import type { GatewayProvider } from "@workspace/gateway-client/server";
 import type postgres from "postgres";
 
 // Needs real Postgres: deleting a key removes its terms. Skips without DATABASE_URL.
@@ -35,39 +34,8 @@ const fakeGateway = (
       );
     }
   };
-  const client: GatewayClient = {
-    createTeam: async () => ({ id: "team" }),
-    deleteTeam: async () => {},
-    moveVirtualKeyToTeam: async () => {},
-    createCustomer: async () => ({ id: "cust" }),
-    deleteCustomer: async () => {},
-    createVirtualKey: async () => ({ id: "vk", value: "v" }),
-    updateVirtualKey: async () => {},
-    deleteVirtualKey: async () => {},
-    listModels: async () => [],
-    getCustomerCosts: async () => [],
-    getEndpointStats: async () => {
-      throw new Error("not used");
-    },
-    getGenerationSummary: async () => {
-      throw new Error("not used");
-    },
-    getAttempts: async () => [],
-    getLog: async () => undefined,
-    setCustomerRateLimit: async () => {},
-    setVirtualKeyAccess: async () => {},
-    listProviderKeys: async () => [],
-    searchRequests: async () => ({ requests: [], total: 0 }),
+  const client = fakeGatewayClient({
     syncPrices: async () => act("syncPrices"),
-    listPricingOverrides: async () => [],
-    createPricingOverride: async () => {
-      throw new Error("not used");
-    },
-    updatePricingOverride: async () => {
-      throw new Error("not used");
-    },
-    deletePricingOverride: async () => {},
-    listDatasheetEntries: async () => [],
     listProviders: async () => {
       await act("listProviders");
       return providers;
@@ -86,7 +54,7 @@ const fakeGateway = (
       act("deleteProviderKey", provider, keyId),
     refreshProviderModels: async (provider) =>
       act("refreshProviderModels", provider),
-  };
+  });
   return { client, calls };
 };
 

@@ -1,7 +1,8 @@
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
 import type {
   CreateVirtualKeyInput,
   CustomerRateLimit,
-  GatewayClient,
   UpdateVirtualKeyInput,
 } from "@workspace/gateway-client/server";
 
@@ -33,7 +34,8 @@ export const fakeGateway = () => {
     customerBarrier: 0,
   };
   let waiting: (() => void)[] = [];
-  const client: GatewayClient = {
+  const client = fakeGatewayClient({
+    listProviderKeys: async () => [],
     createCustomer: async () => {
       if (state.customerBarrier > 0) {
         await new Promise<void>((resolve) => {
@@ -108,21 +110,6 @@ export const fakeGateway = () => {
         key.expiresAt = input.expiresAt;
       }
     },
-    listModels: async () => [],
-    searchRequests: async () => ({ requests: [], total: 0 }),
-    syncPrices: async () => {},
-    listPricingOverrides: async () => [],
-    createPricingOverride: async () => {
-      throw new Error("not used");
-    },
-    updatePricingOverride: async () => {
-      throw new Error("not used");
-    },
-    deletePricingOverride: async () => {},
-    listDatasheetEntries: async () => [],
-    listProviders: async () => [],
-    createProvider: async () => {},
-    deleteProvider: async () => {},
     createProviderKey: async () => ({
       id: "pk",
       name: "",
@@ -139,19 +126,6 @@ export const fakeGateway = () => {
       weight: 1,
       isEnabled: true,
     }),
-    deleteProviderKey: async () => {},
-    refreshProviderModels: async () => {},
-    listProviderKeys: async () => [],
-    setVirtualKeyAccess: async () => {},
-    getCustomerCosts: async () => [],
-    getEndpointStats: async () => {
-      throw new Error("not used");
-    },
-    getGenerationSummary: async () => {
-      throw new Error("not used");
-    },
-    getAttempts: async () => [],
-    getLog: async () => undefined,
     setCustomerRateLimit: async (id, limit) => {
       if (state.failRateLimit) {
         // loaded here: a static import would open the database before the test points it at its own
@@ -165,6 +139,6 @@ export const fakeGateway = () => {
       state.keys.delete(id);
       state.deletedKeys.push(id);
     },
-  };
+  });
   return { state, client };
 };

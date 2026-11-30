@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
 import type { TestDatabase } from "@workspace/db/testing";
 import type {
   GatewayClient,
@@ -30,61 +32,27 @@ vi.mock("@workspace/gateway-client/server", async (importOriginal) => {
 });
 
 /** A gateway that only knows its model catalog. */
-const gatewayWith = (models: GatewayModel[]): GatewayClient => ({
-  createTeam: async () => ({ id: "team" }),
-  deleteTeam: async () => {},
-  moveVirtualKeyToTeam: async () => {},
-  createCustomer: async () => ({ id: "c" }),
-  deleteCustomer: async () => {},
-  createVirtualKey: async () => ({ id: "vk", value: "v" }),
-  updateVirtualKey: async () => {},
-  deleteVirtualKey: async () => {},
-  listModels: async () => models,
-  searchRequests: async () => ({ requests: [], total: 0 }),
-  syncPrices: async () => {},
-  listPricingOverrides: async () => [],
-  createPricingOverride: async () => {
-    throw new Error("not used");
-  },
-  updatePricingOverride: async () => {
-    throw new Error("not used");
-  },
-  deletePricingOverride: async () => {},
-  listDatasheetEntries: async () => [],
-  listProviders: async () => [],
-  createProvider: async () => {},
-  deleteProvider: async () => {},
-  createProviderKey: async () => ({
-    id: "pk",
-    name: "",
-    maskedValue: "",
-    models: [],
-    weight: 1,
-    isEnabled: true,
-  }),
-  updateProviderKey: async () => ({
-    id: "pk",
-    name: "",
-    maskedValue: "",
-    models: [],
-    weight: 1,
-    isEnabled: true,
-  }),
-  deleteProviderKey: async () => {},
-  refreshProviderModels: async () => {},
-  listProviderKeys: async () => [],
-  setVirtualKeyAccess: async () => {},
-  getCustomerCosts: async () => [],
-  getEndpointStats: async () => {
-    throw new Error("not used");
-  },
-  getGenerationSummary: async () => {
-    throw new Error("not used");
-  },
-  getAttempts: async () => [],
-  getLog: async () => undefined,
-  setCustomerRateLimit: async () => {},
-});
+const gatewayWith = (models: GatewayModel[]): GatewayClient =>
+  fakeGatewayClient({
+    listProviderKeys: async () => [],
+    listModels: async () => models,
+    createProviderKey: async () => ({
+      id: "pk",
+      name: "",
+      maskedValue: "",
+      models: [],
+      weight: 1,
+      isEnabled: true,
+    }),
+    updateProviderKey: async () => ({
+      id: "pk",
+      name: "",
+      maskedValue: "",
+      models: [],
+      weight: 1,
+      isEnabled: true,
+    }),
+  });
 
 describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
   let database: TestDatabase;

@@ -45,11 +45,11 @@ Each step ends green (lint, types, the API suite with the binary, the Go baselin
 
 ## Progress
 
-| Step | Status      |
-| ---- | ----------- |
-| 0a   | not started |
-| 0b   | not started |
-| 1    | not started |
-| 2    | not started |
-| 3    | not started |
-| 4    | not started |
+| Step | Status                                                                                                                         |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 0a   | done 2026-11-29: `@workspace/gateway-client/testing`; eight inline fakes slimmed (359 lines out, 111 in); 1105 tests as before |
+| 0b   | not started                                                                                                                    |
+| 1    | not started                                                                                                                    |
+| 2    | not started                                                                                                                    |
+| 3    | not started                                                                                                                    |
+| 4    | not started                                                                                                                    |

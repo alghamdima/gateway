@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
 import type { TestDatabase } from "@workspace/db/testing";
 import type {
-  GatewayClient,
   GatewayProviderKey,
   VirtualKeyAccess,
 } from "@workspace/gateway-client/server";
@@ -31,40 +32,7 @@ const fakeGateway = () => {
     isDown: false,
     failingKeys: new Set<string>(),
   };
-  const client: GatewayClient = {
-    createTeam: async () => ({ id: "team" }),
-    deleteTeam: async () => {},
-    moveVirtualKeyToTeam: async () => {},
-    createCustomer: async () => ({ id: "cust" }),
-    deleteCustomer: async () => {},
-    createVirtualKey: async () => ({ id: "vk", value: "v" }),
-    updateVirtualKey: async () => {},
-    deleteVirtualKey: async () => {},
-    listModels: async () => [],
-    getCustomerCosts: async () => [],
-    getEndpointStats: async () => {
-      throw new Error("not used");
-    },
-    getGenerationSummary: async () => {
-      throw new Error("not used");
-    },
-    getAttempts: async () => [],
-    getLog: async () => undefined,
-    setCustomerRateLimit: async () => {},
-    searchRequests: async () => ({ requests: [], total: 0 }),
-    syncPrices: async () => {},
-    listPricingOverrides: async () => [],
-    createPricingOverride: async () => {
-      throw new Error("not used");
-    },
-    updatePricingOverride: async () => {
-      throw new Error("not used");
-    },
-    deletePricingOverride: async () => {},
-    listDatasheetEntries: async () => [],
-    listProviders: async () => [],
-    createProvider: async () => {},
-    deleteProvider: async () => {},
+  const client = fakeGatewayClient({
     createProviderKey: async () => ({
       id: "pk",
       name: "",
@@ -81,8 +49,6 @@ const fakeGateway = () => {
       weight: 1,
       isEnabled: true,
     }),
-    deleteProviderKey: async () => {},
-    refreshProviderModels: async () => {},
     listProviderKeys: async () => {
       state.catalogReads++;
       if (state.isDown) {
@@ -96,7 +62,7 @@ const fakeGateway = () => {
       }
       state.pushes.push([id, access]);
     },
-  };
+  });
   return { state, client };
 };
 

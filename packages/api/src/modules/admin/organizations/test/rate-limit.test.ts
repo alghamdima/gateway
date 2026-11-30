@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { fakeGatewayClient } from "@workspace/gateway-client/testing";
+
 import { canAccessAdminRoute, findAccessRule } from "../../access";
 
 import type { TestDatabase } from "@workspace/db/testing";
-import type {
-  CustomerRateLimit,
-  GatewayClient,
-} from "@workspace/gateway-client/server";
+import type { CustomerRateLimit } from "@workspace/gateway-client/server";
 import type postgres from "postgres";
 
 // Needs real Postgres: the record, its checks and the gateway customer mapping.
@@ -26,35 +25,13 @@ const fakeGateway = () => {
     rateLimits: [] as [string, CustomerRateLimit | null][],
     isDown: false,
   };
-  const client: GatewayClient = {
-    createTeam: async () => ({ id: "team" }),
-    deleteTeam: async () => {},
-    moveVirtualKeyToTeam: async () => {},
+  const client = fakeGatewayClient({
     createCustomer: async () => {
       if (state.isDown) {
         throw await down();
       }
       return { id: `cust_${++state.customers}` };
     },
-    deleteCustomer: async () => {},
-    createVirtualKey: async () => ({ id: "vk", value: "v" }),
-    updateVirtualKey: async () => {},
-    deleteVirtualKey: async () => {},
-    listModels: async () => [],
-    searchRequests: async () => ({ requests: [], total: 0 }),
-    syncPrices: async () => {},
-    listPricingOverrides: async () => [],
-    createPricingOverride: async () => {
-      throw new Error("not used");
-    },
-    updatePricingOverride: async () => {
-      throw new Error("not used");
-    },
-    deletePricingOverride: async () => {},
-    listDatasheetEntries: async () => [],
-    listProviders: async () => [],
-    createProvider: async () => {},
-    deleteProvider: async () => {},
     createProviderKey: async () => ({
       id: "pk",
       name: "",
@@ -71,26 +48,13 @@ const fakeGateway = () => {
       weight: 1,
       isEnabled: true,
     }),
-    deleteProviderKey: async () => {},
-    refreshProviderModels: async () => {},
-    listProviderKeys: async () => [],
-    setVirtualKeyAccess: async () => {},
-    getCustomerCosts: async () => [],
-    getEndpointStats: async () => {
-      throw new Error("not used");
-    },
-    getGenerationSummary: async () => {
-      throw new Error("not used");
-    },
-    getAttempts: async () => [],
-    getLog: async () => undefined,
     setCustomerRateLimit: async (id, limit) => {
       if (state.isDown) {
         throw await down();
       }
       state.rateLimits.push([id, limit]);
     },
-  };
+  });
   return { state, client };
 };
 
