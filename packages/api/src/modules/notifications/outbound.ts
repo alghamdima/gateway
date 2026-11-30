@@ -12,6 +12,7 @@ import { BlockList, isIP } from "node:net";
  * small cap. Nothing of the URL is logged: its path is a secret.
  */
 
+/** The most one send may take, from connecting to the last byte of the answer. */
 const TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 16 * 1024;
 
@@ -128,9 +129,16 @@ const post: Transport["post"] = ({ url, address, family, body, headers }) =>
           if (received > MAX_RESPONSE_BYTES) res.destroy();
         });
         res.on("close", () => resolve(res.statusCode ?? 0));
-        res.on("error", () => resolve(res.statusCode ?? 0));
+        // a reply cut short by the deadline is a timeout, not the status it began with
+        res.on("error", (cause) => reject(cause));
       },
     );
+    // the whole request, connection to last byte: a server that answers a byte at a time is cut too
+    const deadline = setTimeout(
+      () => req.destroy(new Error("timeout")),
+      TIMEOUT_MS,
+    );
+    req.on("close", () => clearTimeout(deadline));
     req.on("timeout", () => req.destroy(new Error("timeout")));
     req.on("error", reject);
     req.end(body);

@@ -238,4 +238,18 @@ describe.skipIf(!adminUrl)("the spend alerts", () => {
     });
     expect(page.defaultSharesPercent).toEqual([80, 100]);
   });
+
+  it("alerts again at the new shares when a limit is raised in the same window", async () => {
+    const org = await createOrganization();
+    const k = await key(org, null);
+    await sql`insert into workspace_budget (workspace_id, "window", limit_micro_sar) values (${org.workspaceId}, 'monthly', ${100 * SAR})`;
+    await charge(org, k, 85 * SAR);
+    await run();
+    expect(mail(org.id)).toEqual(["admin:workspace:80", "owner:workspace:80"]);
+    sent.length = 0;
+    await sql`update workspace_budget set limit_micro_sar = ${1000 * SAR} where workspace_id = ${org.workspaceId}`;
+    await charge(org, k, 720 * SAR); // 805 of 1,000
+    await run();
+    expect(mail(org.id)).toEqual(["admin:workspace:80", "owner:workspace:80"]);
+  });
 });

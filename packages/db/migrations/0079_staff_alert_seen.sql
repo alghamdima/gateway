@@ -1,0 +1,2 @@
+-- A staff alert is forgotten only after its condition stayed away for the gateway's window (code review, 2026-11-30).
+ALTER TABLE "staff_alert_state" ADD COLUMN "last_seen_at" timestamp with time zone DEFAULT now() NOT NULL;

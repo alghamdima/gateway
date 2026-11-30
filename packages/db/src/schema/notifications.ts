@@ -339,11 +339,17 @@ export const notificationDestination = pgTable(
 /**
  * The conditions staff were already told about (stage 5): a provider limit
  * nearly used up, a provider refusing our account. A row is written when the
- * alert goes out and removed once the condition is over, so each is told once
- * until it comes back.
+ * alert goes out and removed once the condition has stayed away, so each is
+ * told once until it comes back.
  */
 export const staffAlertState = pgTable("staff_alert_state", {
   /** What it is about, e.g. "limit:openai:key_1:gpt-x:requests". */
   key: text().primaryKey(),
   notifiedAt: at().notNull().defaultNow(),
+  /**
+   * The last run that still saw it. It is forgotten only once unseen for the
+   * gateway's whole window (an hour), so a limit that dips and recovers each
+   * minute, or readings lost to a gateway restart, do not tell it again.
+   */
+  lastSeenAt: at().notNull().defaultNow(),
 });

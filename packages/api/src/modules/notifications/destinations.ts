@@ -1,8 +1,9 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { and, asc, count, eq, isNull, sql } from "@workspace/db";
+import { and, asc, count, eq, inArray, isNull, sql } from "@workspace/db";
 import {
   MAX_DESTINATIONS_PER_ACCOUNT,
+  notificationDelivery,
   notificationDestination,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -42,6 +43,9 @@ import type { SendResult, Transport } from "./outbound";
 const SLACK_HOST = "hooks.slack.com";
 
 const SIGNING_SECRET_PREFIX = "whsec_";
+
+/** A destination's place in notification_delivery, beside the members' user ids. */
+const userIdOf = (id: string) => `destination:${id}`;
 
 const error = (status: HttpStatusCode, reason: string) =>
   new HttpException(status, {
@@ -287,21 +291,27 @@ export const testDestination = async (
 
 /**
  * Sends an alert to the account's destinations that take it, once per event:
- * each is claimed first, as an email is. A failure is counted; after the
- * staff's number of failures in a row the destination is switched off with
- * the reason, for the account to fix and enable again.
+ * each is claimed first, as an email is. An alert made of several events (a
+ * digest of price drops, new models, every share a limit crossed) passes all
+ * their keys, and a destination is sent to when at least one is new to it.
+ * Destinations are sent to at once, each fenced by its own deadline, so a
+ * slow one holds up no other. A failed send is counted; after the staff's
+ * number of failures in a row the destination is switched off with the
+ * reason, for the account to fix and enable again. A fault on our side (a
+ * secret we cannot read) is never put on the customer's destination: its
+ * claim is released, to be sent once we have fixed it.
  */
 export const deliverToDestinations = async ({
   organizationId,
   alert,
-  eventKey,
+  eventKeys,
   message,
   now = new Date(),
   transport = defaultTransport,
 }: {
   organizationId: string;
   alert: DestinationAlert;
-  eventKey: string;
+  eventKeys: readonly string[];
   message: DestinationMessage;
   now?: Date;
   transport?: Transport;
@@ -312,7 +322,6 @@ export const deliverToDestinations = async ({
       kind: notificationDestination.kind,
       urlEncrypted: notificationDestination.urlEncrypted,
       secretEncrypted: notificationDestination.secretEncrypted,
-      consecutiveFailures: notificationDestination.consecutiveFailures,
     })
     .from(notificationDestination)
     .where(
@@ -324,47 +333,79 @@ export const deliverToDestinations = async ({
     );
   if (
     destinations.length === 0 ||
+    eventKeys.length === 0 ||
     !(await planAllows(organizationId, "advancedNotifications")) ||
     !(await alertSettingOf(organizationId, alert)).isEnabled
   ) {
     return 0;
   }
-  const claimed = await claimDeliveries({
-    organizationId,
-    alert,
-    eventKey,
-    userIds: destinations.map((destination) => `destination:${destination.id}`),
-  });
-  const { destinationMaxFailures } = await getNotificationDefaults();
-  let delivered = 0;
-  for (const destination of destinations) {
-    if (!claimed.has(`destination:${destination.id}`)) continue;
-    let result: SendResult;
-    try {
-      result = await sendTo(destination, message, now, transport);
-    } catch (cause) {
-      // an unreadable stored secret: ours to fix, and the destination's id is all that is logged
-      logger.error(cause, `destination ${destination.id} could not be sent to`);
-      result = { isDelivered: false, reason: "refused" };
+  // which event keys each destination newly claimed
+  const newKeys = new Map<string, string[]>();
+  for (const eventKey of eventKeys) {
+    const claimed = await claimDeliveries({
+      organizationId,
+      alert,
+      eventKey,
+      userIds: destinations.map((destination) => userIdOf(destination.id)),
+    });
+    for (const destination of destinations) {
+      if (claimed.has(userIdOf(destination.id))) {
+        newKeys.set(destination.id, [
+          ...(newKeys.get(destination.id) ?? []),
+          eventKey,
+        ]);
+      }
     }
-    if (result.isDelivered) {
-      delivered++;
-      await db
-        .update(notificationDestination)
-        .set({ consecutiveFailures: 0, lastSentAt: now })
-        .where(eq(notificationDestination.id, destination.id));
-      continue;
-    }
-    const failures = destination.consecutiveFailures + 1;
-    await db
-      .update(notificationDestination)
-      .set({
-        consecutiveFailures: failures,
-        ...(failures >= destinationMaxFailures
-          ? { disabledAt: now, disabledReason: reasonText(result) }
-          : {}),
-      })
-      .where(eq(notificationDestination.id, destination.id));
   }
-  return delivered;
+  const { destinationMaxFailures } = await getNotificationDefaults();
+  const results = await Promise.all(
+    destinations
+      .filter((destination) => newKeys.has(destination.id))
+      .map(async (destination) => {
+        let result: SendResult;
+        try {
+          result = await sendTo(destination, message, now, transport);
+        } catch (cause) {
+          // ours to fix: only the destination's id is logged, and the claim is let go
+          logger.error(
+            cause,
+            `destination ${destination.id} could not be sent to`,
+          );
+          await db
+            .delete(notificationDelivery)
+            .where(
+              and(
+                eq(notificationDelivery.organizationId, organizationId),
+                eq(notificationDelivery.alert, alert),
+                eq(notificationDelivery.userId, userIdOf(destination.id)),
+                inArray(
+                  notificationDelivery.eventKey,
+                  newKeys.get(destination.id) ?? [],
+                ),
+              ),
+            );
+          return false;
+        }
+        if (result.isDelivered) {
+          await db
+            .update(notificationDestination)
+            .set({ consecutiveFailures: 0, lastSentAt: now })
+            .where(eq(notificationDestination.id, destination.id));
+          return true;
+        }
+        // counted in the database, so two runs at once lose no failure
+        await db
+          .update(notificationDestination)
+          .set({
+            consecutiveFailures: sql`${notificationDestination.consecutiveFailures} + 1`,
+            disabledAt: sql`case when ${notificationDestination.consecutiveFailures} + 1 >= ${destinationMaxFailures}
+              then ${now.toISOString()}::timestamptz else ${notificationDestination.disabledAt} end`,
+            disabledReason: sql`case when ${notificationDestination.consecutiveFailures} + 1 >= ${destinationMaxFailures}
+              then ${reasonText(result)} else ${notificationDestination.disabledReason} end`,
+          })
+          .where(eq(notificationDestination.id, destination.id));
+        return false;
+      }),
+  );
+  return results.filter(Boolean).length;
 };

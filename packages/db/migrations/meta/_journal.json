@@ -554,6 +554,13 @@
       "when": 1796071746638,
       "tag": "0078_staff_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796073092025,
+      "tag": "0079_staff_alert_seen",
+      "breakpoints": true
     }
   ]
 }

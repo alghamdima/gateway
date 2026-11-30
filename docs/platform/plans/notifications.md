@@ -77,6 +77,21 @@ Whatever only Business and Enterprise get is named on the pricing page in the sa
 - When several shares are crossed between two runs, one email says the highest; the lower ones are marked told.
 - A job that never ran starts its watch at its first run, so history from before it is not announced.
 
+## Code review (2026-11-30)
+
+A review of the whole module found ten faults; all are fixed, each with a test:
+
+- a named member who left blocked saving the card (only current members are read now);
+- a provider problem could go untold when no staff were named or every email failed (nothing is remembered then);
+- one slow destination could hold up the job (a deadline on the whole request; destinations are sent to at once);
+- a limit raised after an alert did not alert again at its new shares (the limit is part of the event);
+- a destination could get "80%" after "100%" when holds settled for less (every crossed share is claimed);
+- a provider limit that dipped and recovered each minute re-alerted staff every few runs (a condition is forgotten only after the gateway's whole window);
+- a fault of ours (an unreadable secret) switched customers' destinations off (it is not counted, and its claim is released); failures are counted in the database;
+- a run that failed midway could leave accounts never told of a new model or a price drop (each item is claimed on its own, and one account's failure stops no other);
+- a price approved to take effect just before a run, or a model published in a transaction that committed late, could be missed (each job looks back ten minutes; per-item claims keep that from telling twice);
+- saving the low-balance setting unchanged re-sent the low-balance email (only a new amount or address starts a new watch).
+
 ## Not in this stage
 
 Customer alerts for guardrails or security events, an in-app notification centre.

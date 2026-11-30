@@ -137,6 +137,11 @@ const checkRows = async (
       row.member_user_id ? [row.member_user_id] : [],
     );
     const share = Math.max(...crossed);
+    // the limit is part of the event: a limit raised after an alert alerts again at its new shares
+    const eventKeys = crossed.map(
+      (crossedShare) =>
+        `${row.subject_id}:${row.window}:${row.window_start}:${limit}:${crossedShare}`,
+    );
     const url = new URL(
       PAGE[alert](row.slug, row.subject_id),
       origin,
@@ -149,7 +154,8 @@ const checkRows = async (
       await deliverToDestinations({
         organizationId: row.organization_id,
         alert,
-        eventKey: `${row.subject_id}:${row.window}:${row.window_start}:${share}`,
+        // every share crossed, as the emails do: a later run never says a lower one
+        eventKeys,
         transport,
         message: {
           type: alert,
@@ -171,11 +177,11 @@ const checkRows = async (
     if (recipients.length === 0) continue;
     // each share crossed is claimed, so none alerts later; one email says the highest
     const told = new Set<string>();
-    for (const share of crossed) {
+    for (const eventKey of eventKeys) {
       const claimed = await claimDeliveries({
         organizationId: row.organization_id,
         alert,
-        eventKey: `${row.subject_id}:${row.window}:${row.window_start}:${share}`,
+        eventKey,
         userIds: recipients.map((recipient) => recipient.userId),
       });
       for (const userId of claimed) told.add(userId);

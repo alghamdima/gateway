@@ -81,9 +81,10 @@ describe.skipIf(!adminUrl)("alerts for staff", () => {
   let sql: postgres.Sql;
   let alerts: typeof import("../staff-alerts");
 
-  const run = (keys: GatewayProviderKeyLimits[]) =>
+  const run = (keys: GatewayProviderKeyLimits[], now = new Date()) =>
     alerts.checkProviderAlerts({
       origin: ORIGIN,
+      now,
       gateway: fakeGatewayClient({
         listProviderLimits: async () => ({ windowMinutes: 60, keys }),
       }),
@@ -144,12 +145,20 @@ describe.skipIf(!adminUrl)("alerts for staff", () => {
       fresh: 0,
       emailed: 0,
     }); // still low: not again
-    expect(await run([key(4500)])).toMatchObject({
+    // recovered for a moment: not forgotten, so a dip a minute later tells no one
+    expect(await run([key(4500)])).toMatchObject({ active: 0, over: 0 });
+    expect(await run([key(300)])).toMatchObject({ fresh: 0, emailed: 0 });
+    // gone for the gateway's whole window (an hour): forgotten, and told again when it comes back
+    const later = new Date(Date.now() + 61 * 60_000);
+    expect(await run([key(4500)], later)).toMatchObject({
       active: 0,
       over: 1,
       emailed: 0,
-    }); // recovered
-    expect(await run([key(200)])).toMatchObject({ fresh: 1, emailed: 2 }); // low again: told again
+    });
+    expect(await run([key(200)], later)).toMatchObject({
+      fresh: 1,
+      emailed: 2,
+    });
   });
 
   it("tells about a provider refusing our account, but not about its everyday rate limit", async () => {
@@ -168,16 +177,23 @@ describe.skipIf(!adminUrl)("alerts for staff", () => {
     ]);
   });
 
-  it("uses the staff's own share, and emails no one when no one is named while still remembering", async () => {
+  it("uses the staff's own share, and with no one named remembers nothing, so it is told once someone is", async () => {
     await sql`delete from staff_alert_state`;
     await sql`update notification_defaults set staff_alert_emails = '{}', provider_limit_alert_percent = 50`;
     expect(await run([key(2400)])).toEqual({
       active: 1,
-      fresh: 1,
+      fresh: 0,
       over: 0,
       emailed: 0,
     });
     expect(sent).toEqual([]);
+    await sql`update notification_defaults set staff_alert_emails = array['ops@example.com']`;
+    expect(await run([key(2400)])).toEqual({
+      active: 1,
+      fresh: 1,
+      over: 0,
+      emailed: 1,
+    });
     await sql`update notification_defaults set provider_limit_alert_percent = 10`;
   });
 

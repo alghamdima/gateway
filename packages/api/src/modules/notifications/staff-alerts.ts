@@ -1,4 +1,4 @@
-import { inArray } from "@workspace/db";
+import { inArray, lt } from "@workspace/db";
 import { staffAlertState } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { EmailTemplate } from "@workspace/email";
@@ -37,7 +37,7 @@ interface Condition {
 
 /** What needs staff now, from the gateway's latest readings. */
 const conditionsNow = async (percent: number, gateway?: GatewayClient) => {
-  const { keys } = await listProviderLimits(gateway);
+  const { keys, windowMinutes } = await listProviderLimits(gateway);
   const conditions: Condition[] = [];
   for (const key of keys) {
     const name = key.keyName || key.keyId;
@@ -70,55 +70,83 @@ const conditionsNow = async (percent: number, gateway?: GatewayClient) => {
       }
     }
   }
-  return conditions;
+  return { conditions, windowMinutes };
 };
 
 /** Run every five minutes through /api/internal/provider-alerts (deploy/systemd). */
 export const checkProviderAlerts = async ({
   origin,
   gateway,
+  now = new Date(),
 }: {
   origin: string;
   gateway?: GatewayClient;
+  now?: Date;
 }) => {
   const { staffAlertEmails, providerLimitAlertPercent } =
     await getNotificationDefaults();
-  const now = await conditionsNow(providerLimitAlertPercent, gateway);
-  const told = new Set(
-    (await db.select({ key: staffAlertState.key }).from(staffAlertState)).map(
-      (row) => row.key,
-    ),
+  const { conditions, windowMinutes } = await conditionsNow(
+    providerLimitAlertPercent,
+    gateway,
   );
-  const active = new Set(now.map((condition) => condition.key));
+  const active = new Set(conditions.map((condition) => condition.key));
 
-  // over: forgotten, so it is told again if it comes back
-  const over = [...told].filter((key) => !active.has(key));
-  if (over.length > 0) {
-    await db.delete(staffAlertState).where(inArray(staffAlertState.key, over));
+  // still there: seen now, so it is not forgotten
+  if (active.size > 0) {
+    await db
+      .update(staffAlertState)
+      .set({ lastSeenAt: now })
+      .where(inArray(staffAlertState.key, [...active]));
+  }
+  // forgotten only once unseen for the gateway's whole window: a limit that dips and
+  // recovers each minute, or readings lost to a gateway restart, do not tell it again
+  const over = await db
+    .delete(staffAlertState)
+    .where(
+      lt(
+        staffAlertState.lastSeenAt,
+        new Date(now.getTime() - windowMinutes * 60_000),
+      ),
+    )
+    .returning({ key: staffAlertState.key });
+
+  // with no one to tell, nothing is remembered: it is told once someone is named
+  if (staffAlertEmails.length === 0) {
+    if (conditions.length > 0) {
+      logger.warn(
+        "No staff are named for alerts (/admin/notification-defaults): no one was emailed",
+      );
+    }
+    return {
+      active: conditions.length,
+      fresh: 0,
+      over: over.length,
+      emailed: 0,
+    };
   }
 
   // new: remembered before the email leaves, so two runs at once tell once
-  const fresh = now.filter((condition) => !told.has(condition.key));
   const claimed =
-    fresh.length === 0
+    conditions.length === 0
       ? []
       : await db
           .insert(staffAlertState)
-          .values(fresh.map((condition) => ({ key: condition.key })))
+          .values(
+            conditions.map((condition) => ({
+              key: condition.key,
+              notifiedAt: now,
+              lastSeenAt: now,
+            })),
+          )
           .onConflictDoNothing()
           .returning({ key: staffAlertState.key });
   const claimedKeys = new Set(claimed.map((row) => row.key));
-  const lines = fresh
+  const lines = conditions
     .filter((condition) => claimedKeys.has(condition.key))
     .map((condition) => condition.line);
 
   let emailed = 0;
   if (lines.length > 0) {
-    if (staffAlertEmails.length === 0) {
-      logger.warn(
-        "No staff are named for alerts (/admin/notification-defaults): no one was emailed",
-      );
-    }
     for (const to of staffAlertEmails) {
       try {
         await sendEmail({
@@ -134,10 +162,16 @@ export const checkProviderAlerts = async ({
         logger.error(error, "provider alert email failed");
       }
     }
+    // no address took it: let it go, so the next run tries again
+    if (emailed === 0) {
+      await db
+        .delete(staffAlertState)
+        .where(inArray(staffAlertState.key, [...claimedKeys]));
+    }
   }
   return {
-    active: now.length,
-    fresh: lines.length,
+    active: conditions.length,
+    fresh: emailed > 0 ? lines.length : 0,
     over: over.length,
     emailed,
   };

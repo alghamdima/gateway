@@ -70,9 +70,17 @@ export const alertSettingOf = async (
           eq(notificationSetting.alert, alert),
         ),
       ),
+    // only current members: one who left is no longer named, so the page never sends them back
     db
       .select({ userId: notificationRecipient.userId })
       .from(notificationRecipient)
+      .innerJoin(
+        member,
+        and(
+          eq(member.organizationId, notificationRecipient.organizationId),
+          eq(member.userId, notificationRecipient.userId),
+        ),
+      )
       .where(
         and(
           eq(notificationRecipient.organizationId, organizationId),

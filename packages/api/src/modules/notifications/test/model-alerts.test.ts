@@ -311,10 +311,39 @@ describe.skipIf(!adminUrl)("the model alerts", () => {
     );
     expect(idsFor(policy)).toEqual(new Set(["openai/fresh-a"]));
 
+    // the next run looks back over the same models and tells no one again
     sent.length = 0;
     expect(await alerts.alertNewModels({ origin: ORIGIN })).toEqual({
-      published: 0,
+      published: 2,
       emailed: 0,
     });
+
+    // a publication whose time is before the last run (a transaction that committed late) is still told
+    await sql`insert into catalog_model (id, name, status) values ('openai/late', 'late', 'published')`;
+    await sql`insert into catalog_model_change (model_id, before, after, changed_by, changed_at)
+      values ('openai/late', ${sql.json({ status: "draft" })}, ${sql.json({ status: "published" })}, 'staff_1',
+              now() - interval '2 minutes')`;
+    restricted.organizationId = "";
+    await alerts.alertNewModels({ origin: ORIGIN });
+    expect(idsFor(asked)).toEqual(new Set(["openai/late"]));
+  });
+
+  it("puts in the digest a price approved to take effect just before the last run", async () => {
+    await model("late-price");
+    const org = await createOrganization();
+    await use(org, "late-price", 2);
+    await price("late-price", "0.000004", "0.000004", 600);
+    await alerts.sendPriceDropDigests({ origin: ORIGIN });
+    sent.length = 0;
+    // effective a minute ago, written now: before the cursor the last run left
+    await price("late-price", "0.000002", "0.000004", 1);
+    await alerts.sendPriceDropDigests({ origin: ORIGIN });
+    expect(sentTo(org, "price-drops")).toEqual([
+      `admin@${org}.example`,
+      `owner@${org}.example`,
+    ]);
+    sent.length = 0;
+    await alerts.sendPriceDropDigests({ origin: ORIGIN });
+    expect(sent).toEqual([]);
   });
 });

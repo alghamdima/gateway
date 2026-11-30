@@ -232,6 +232,10 @@ export const setLowBalanceAlert = async (
       code: "organization:notifications.error.notAMember",
     });
   }
+  const before = await lowBalanceAlertOf(organizationId);
+  const isNewWatch =
+    before.thresholdMicroSar !== input.thresholdMicroSar ||
+    before.recipientUserId !== input.recipientUserId;
   await db.transaction(async (tx) => {
     await tx
       .insert(notificationSetting)
@@ -266,9 +270,12 @@ export const setLowBalanceAlert = async (
         userId: input.recipientUserId,
       });
     }
-    await tx
-      .delete(lowBalanceWatch)
-      .where(eq(lowBalanceWatch.organizationId, organizationId));
+    // saving the same, or switching off and on, does not tell the same dip again
+    if (isNewWatch) {
+      await tx
+        .delete(lowBalanceWatch)
+        .where(eq(lowBalanceWatch.organizationId, organizationId));
+    }
   });
   return lowBalanceAlertOf(organizationId);
 };

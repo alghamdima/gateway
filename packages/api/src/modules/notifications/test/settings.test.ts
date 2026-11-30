@@ -150,4 +150,23 @@ describe.skipIf(!adminUrl)("notification settings", () => {
     await sql`update account_plan set plan_id = 'standard' where organization_id = ${other}`;
     expect(await emails(other, "new_model")).toEqual(new Set());
   });
+
+  it("drops a named member who left, so the card still saves", async () => {
+    const org = await createOrganization("standard");
+    await settings.setAlert(org, `${org}_owner`, "price_drop", {
+      isEnabled: true,
+      toAdmins: true,
+      recipientUserIds: [`${org}_member`],
+    });
+    await sql`delete from member where user_id = ${`${org}_member`}`;
+    const page = await settings.getNotificationSettings(org, `${org}_owner`);
+    const card = page.alerts.find((item) => item.alert === "price_drop");
+    expect(card?.namedUserIds).toEqual([]);
+    // what the page sends back saves
+    await settings.setAlert(org, `${org}_owner`, "price_drop", {
+      isEnabled: false,
+      toAdmins: true,
+      recipientUserIds: card?.namedUserIds ?? [],
+    });
+  });
 });

@@ -281,4 +281,18 @@ describe.skipIf(!adminUrl)("the low-balance alert", () => {
     await Promise.all([check(), check(), check()]);
     expect(sentTo(org)).toHaveLength(1);
   });
+
+  it("does not tell the same dip again when the setting is saved unchanged or switched off and on", async () => {
+    const org = await createOrganization();
+    await entry(org, 40 * SAR);
+    await entry(org, -30 * SAR);
+    await check();
+    expect(sentTo(org)).toHaveLength(1);
+    sent.length = 0;
+    await setAlert(org, {});
+    await setAlert(org, { isEnabled: false });
+    await setAlert(org, { isEnabled: true });
+    await check();
+    expect(sentTo(org)).toEqual([]);
+  });
 });

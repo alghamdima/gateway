@@ -145,7 +145,7 @@ export const alertModelDeprecations = async ({
       await deliverToDestinations({
         organizationId: account.organization_id,
         alert: "model_deprecation",
-        eventKey: `retire:${model.id}:${model.retiresOn}`,
+        eventKeys: [`retire:${model.id}:${model.retiresOn}`],
         now,
         transport,
         message: {
@@ -212,6 +212,7 @@ const moveCursor = (job: string, to: Date) =>
     .where(eq(notificationJobCursor.job, job));
 
 type DropRow = {
+  price_id: string;
   provider: string;
   model: string;
   input_before: string | null;
@@ -227,6 +228,24 @@ const perMillion = (usdPerToken: string) => {
 };
 
 /**
+ * How far before its cursor a job looks again. A price may be approved to
+ * take effect up to a minute in the past, and a model is published in a
+ * transaction that may commit after a run read past its start: a row written
+ * that late is still found. Each item is claimed on its own, so looking again
+ * tells no one twice.
+ */
+const LOOK_BACK_MS = 10 * 60_000;
+
+/** Where a run reads from: its cursor less the look-back, except a first run, which starts the watch. */
+const readFrom = ({
+  cursor,
+  isFirstRun,
+}: {
+  cursor: Date;
+  isFirstRun: boolean;
+}) => (isFirstRun ? cursor : new Date(cursor.getTime() - LOOK_BACK_MS));
+
+/**
  * The provider-wide prices that came into force since the last run and are
  * lower, for input or output, than the version before them. In the
  * provider's USD, as the model page shows them: a change of the exchange
@@ -235,7 +254,7 @@ const perMillion = (usdPerToken: string) => {
  */
 const priceDropsBetween = async (from: Date, to: Date) => [
   ...(await db.execute<DropRow>(sql`
-    SELECT p.provider, p.model,
+    SELECT p.id::text AS price_id, p.provider, p.model,
            prev.input_usd AS input_before, p.input_usd AS input_after,
            prev.output_usd AS output_before, p.output_usd AS output_after
       FROM model_price p
@@ -249,6 +268,49 @@ const priceDropsBetween = async (from: Date, to: Date) => [
        AND p.effective_from <= ${to.toISOString()}::timestamptz
        AND (p.input_usd < prev.input_usd OR p.output_usd < prev.output_usd)`)),
 ];
+
+/**
+ * Claims each item for each recipient, and says which items are new to whom:
+ * an alert made of several items tells each person only what they have not
+ * been told, whatever run told them the rest.
+ */
+const claimItems = async (
+  organizationId: string,
+  alert: "price_drop" | "new_model",
+  itemKeys: readonly string[],
+  userIds: readonly string[],
+) => {
+  const newTo = new Map<string, Set<string>>();
+  for (const itemKey of itemKeys) {
+    const claimed = await claimDeliveries({
+      organizationId,
+      alert,
+      eventKey: itemKey,
+      userIds,
+    });
+    for (const userId of claimed) {
+      newTo.set(userId, (newTo.get(userId) ?? new Set()).add(itemKey));
+    }
+  }
+  return newTo;
+};
+
+/** One account's failure (the gateway down for its data policy, say) is logged and stops no other. */
+const forEachAccount = async <T>(
+  job: string,
+  accounts: Iterable<[string, T]>,
+  run: (organizationId: string, account: T) => Promise<number>,
+) => {
+  let emailed = 0;
+  for (const [organizationId, account] of accounts) {
+    try {
+      emailed += await run(organizationId, account);
+    } catch (error) {
+      logger.error(error, `${job} for ${organizationId} failed`);
+    }
+  }
+  return emailed;
+};
 
 const PRICE_DROP_JOB = "price_drop";
 
@@ -267,8 +329,10 @@ export const sendPriceDropDigests = async ({
   /** How destinations are reached; replaced in tests. */
   transport?: Transport;
 }) => {
-  const { cursor } = await cursorOf(PRICE_DROP_JOB, now);
-  const drops = await priceDropsBetween(cursor, now);
+  const drops = await priceDropsBetween(
+    readFrom(await cursorOf(PRICE_DROP_JOB, now)),
+    now,
+  );
   let emailed = 0;
   if (drops.length > 0) {
     const { recentUseDays } = await getNotificationDefaults();
@@ -289,63 +353,72 @@ export const sendPriceDropDigests = async ({
         { row, drop },
       ]);
     }
-    for (const [organizationId, used] of byAccount) {
-      const first = used[0];
-      if (!first) continue;
-      const busiest = [...used].sort(
-        (a, b) => Number(b.row.requests) - Number(a.row.requests),
-      );
-      const recipients = await recipientsOf(organizationId, "price_drop");
-      const claimed = await claimDeliveries({
-        organizationId,
-        alert: "price_drop",
-        // the window this digest covers: a retry of the same window sends nothing
-        eventKey: `digest:${cursor.toISOString()}`,
-        userIds: recipients.map((recipient) => recipient.userId),
-      });
-      const lower = (before: string | null, after: string | null) =>
-        before !== null && after !== null && Number(after) < Number(before)
-          ? { before: perMillion(before), after: perMillion(after) }
-          : null;
-      // a destination always gets every item in full (OpenRouter)
-      const items = busiest.map(({ row, drop }) => ({
-        model: row.model_id,
-        provider: row.provider,
-        input: lower(drop.input_before, drop.input_after),
-        output: lower(drop.output_before, drop.output_after),
-      }));
-      await deliverToDestinations({
-        organizationId,
-        alert: "price_drop",
-        eventKey: `digest:${cursor.toISOString()}`,
-        now,
-        transport,
-        message: {
-          type: "price_drop",
-          text: `Price drops on models ${first.row.name} used recently: ${items
-            .map((item) => item.model)
-            .join(", ")}. ${new URL("/models", origin).toString()}`,
-          organization: { id: organizationId, name: first.row.name },
-          data: { drops: items, url: new URL("/models", origin).toString() },
-        },
-      });
-      for (const recipient of recipients) {
-        if (!claimed.has(recipient.userId)) continue;
-        emailed += await send(recipient.email, EmailTemplate.PRICE_DROPS, {
-          url: new URL("/models", origin).toString(),
-          organization: first.row.name,
-          drops: busiest.slice(0, DIGEST_FULL_ITEMS).map(({ row, drop }) => ({
-            model: row.model_id,
-            provider: row.provider,
-            input: lower(drop.input_before, drop.input_after),
-            output: lower(drop.output_before, drop.output_after),
-          })),
-          others: busiest
-            .slice(DIGEST_FULL_ITEMS)
-            .map(({ row }) => row.model_id),
+    const lower = (before: string | null, after: string | null) =>
+      before !== null && after !== null && Number(after) < Number(before)
+        ? { before: perMillion(before), after: perMillion(after) }
+        : null;
+    emailed = await forEachAccount(
+      PRICE_DROP_JOB,
+      byAccount,
+      async (organizationId, used) => {
+        const first = used[0];
+        if (!first) return 0;
+        const busiest = [...used].sort(
+          (a, b) => Number(b.row.requests) - Number(a.row.requests),
+        );
+        const itemOf = ({ row, drop }: { row: UseRow; drop: DropRow }) => ({
+          key: `drop:${drop.price_id}`,
+          model: row.model_id,
+          provider: row.provider,
+          input: lower(drop.input_before, drop.input_after),
+          output: lower(drop.output_before, drop.output_after),
         });
-      }
-    }
+        const items = busiest.map(itemOf);
+        const itemKeys = items.map((item) => item.key);
+        // a destination always gets every item in full (OpenRouter)
+        await deliverToDestinations({
+          organizationId,
+          alert: "price_drop",
+          eventKeys: itemKeys,
+          now,
+          transport,
+          message: {
+            type: "price_drop",
+            text: `Price drops on models ${first.row.name} used recently: ${items
+              .map((item) => item.model)
+              .join(", ")}. ${new URL("/models", origin).toString()}`,
+            organization: { id: organizationId, name: first.row.name },
+            data: {
+              drops: items.map(({ key: _key, ...item }) => item),
+              url: new URL("/models", origin).toString(),
+            },
+          },
+        });
+        const recipients = await recipientsOf(organizationId, "price_drop");
+        const newTo = await claimItems(
+          organizationId,
+          "price_drop",
+          itemKeys,
+          recipients.map((recipient) => recipient.userId),
+        );
+        let sent = 0;
+        for (const recipient of recipients) {
+          const fresh = items.filter((item) =>
+            newTo.get(recipient.userId)?.has(item.key),
+          );
+          if (fresh.length === 0) continue;
+          sent += await send(recipient.email, EmailTemplate.PRICE_DROPS, {
+            url: new URL("/models", origin).toString(),
+            organization: first.row.name,
+            drops: fresh
+              .slice(0, DIGEST_FULL_ITEMS)
+              .map(({ key: _key, ...item }) => item),
+            others: fresh.slice(DIGEST_FULL_ITEMS).map((item) => item.model),
+          });
+        }
+        return sent;
+      },
+    );
   }
   await moveCursor(PRICE_DROP_JOB, now);
   return { drops: drops.length, emailed };
@@ -370,14 +443,19 @@ export const alertNewModels = async ({
   /** How destinations are reached; replaced in tests. */
   transport?: Transport;
 }) => {
-  const { cursor } = await cursorOf(NEW_MODEL_JOB, now);
-  const published = await db
-    .selectDistinct({ id: catalogModel.id, name: catalogModel.name })
+  const from = readFrom(await cursorOf(NEW_MODEL_JOB, now));
+  // each publication is its own event: a model hidden and published again is news again
+  const publications = await db
+    .select({
+      changeId: catalogModelChange.id,
+      id: catalogModel.id,
+      name: catalogModel.name,
+    })
     .from(catalogModelChange)
     .innerJoin(catalogModel, eq(catalogModel.id, catalogModelChange.modelId))
     .where(
       and(
-        gt(catalogModelChange.changedAt, cursor),
+        gt(catalogModelChange.changedAt, from),
         lte(catalogModelChange.changedAt, now),
         sql`${catalogModelChange.after}->>'status' = 'published'`,
         sql`${catalogModelChange.before}->>'status' is distinct from 'published'`,
@@ -385,6 +463,13 @@ export const alertNewModels = async ({
         eq(catalogModel.status, "published"),
       ),
     );
+  // one entry per model, under its latest publication
+  const latest = new Map<string, (typeof publications)[number]>();
+  for (const item of publications) {
+    const known = latest.get(item.id);
+    if (!known || item.changeId > known.changeId) latest.set(item.id, item);
+  }
+  const published = [...latest.values()];
   let emailed = 0;
   if (published.length > 0) {
     // only accounts that chose this alert: it starts off
@@ -396,60 +481,68 @@ export const alertNewModels = async ({
                      where s.organization_id = ${organization.id}
                        and s.alert = 'new_model' and s.is_enabled)`,
       );
-    for (const account of accounts) {
-      const recipients = await recipientsOf(account.id, "new_model");
-      const access = await accessForOrganization(account.id, gateway);
-      const offered = access.allowAll
-        ? null
-        : new Set(
-            (await listPublicModels(gateway, now.getTime(), access)).data.map(
-              (model) => model.id,
-            ),
-          );
-      const models = published.filter(
-        (model) => offered?.has(model.id) ?? true,
-      );
-      if (models.length === 0) continue;
-      const claimed = await claimDeliveries({
-        organizationId: account.id,
-        alert: "new_model",
-        eventKey: `published:${cursor.toISOString()}`,
-        userIds: recipients.map((recipient) => recipient.userId),
-      });
-      await deliverToDestinations({
-        organizationId: account.id,
-        alert: "new_model",
-        eventKey: `published:${cursor.toISOString()}`,
-        now,
-        transport,
-        message: {
-          type: "new_model",
-          text: `New models ${account.name} can use: ${models
-            .map((model) => model.id)
-            .join(", ")}. ${new URL("/models", origin).toString()}`,
-          organization: { id: account.id, name: account.name },
-          data: {
-            models: models.map((model) => ({
-              id: model.id,
-              name: model.name,
-              url: modelUrl(origin, model.id),
-            })),
-          },
-        },
-      });
-      for (const recipient of recipients) {
-        if (!claimed.has(recipient.userId)) continue;
-        emailed += await send(recipient.email, EmailTemplate.NEW_MODELS, {
-          url: new URL("/models", origin).toString(),
-          organization: account.name,
-          models: models.map((model) => ({
+    emailed = await forEachAccount(
+      NEW_MODEL_JOB,
+      accounts.map((account) => [account.id, account] as const),
+      async (organizationId, account) => {
+        const access = await accessForOrganization(organizationId, gateway);
+        const offered = access.allowAll
+          ? null
+          : new Set(
+              (await listPublicModels(gateway, now.getTime(), access)).data.map(
+                (model) => model.id,
+              ),
+            );
+        const models = published
+          .filter((model) => offered?.has(model.id) ?? true)
+          .map((model) => ({
+            ...model,
+            key: `published:${model.id}:${model.changeId}`,
+          }));
+        if (models.length === 0) return 0;
+        const describe = (list: typeof models) =>
+          list.map((model) => ({
             id: model.id,
             name: model.name,
             url: modelUrl(origin, model.id),
-          })),
+          }));
+        await deliverToDestinations({
+          organizationId,
+          alert: "new_model",
+          eventKeys: models.map((model) => model.key),
+          now,
+          transport,
+          message: {
+            type: "new_model",
+            text: `New models ${account.name} can use: ${models
+              .map((model) => model.id)
+              .join(", ")}. ${new URL("/models", origin).toString()}`,
+            organization: { id: organizationId, name: account.name },
+            data: { models: describe(models) },
+          },
         });
-      }
-    }
+        const recipients = await recipientsOf(organizationId, "new_model");
+        const newTo = await claimItems(
+          organizationId,
+          "new_model",
+          models.map((model) => model.key),
+          recipients.map((recipient) => recipient.userId),
+        );
+        let sent = 0;
+        for (const recipient of recipients) {
+          const fresh = models.filter((model) =>
+            newTo.get(recipient.userId)?.has(model.key),
+          );
+          if (fresh.length === 0) continue;
+          sent += await send(recipient.email, EmailTemplate.NEW_MODELS, {
+            url: new URL("/models", origin).toString(),
+            organization: account.name,
+            models: describe(fresh),
+          });
+        }
+        return sent;
+      },
+    );
   }
   await moveCursor(NEW_MODEL_JOB, now);
   return { published: published.length, emailed };

@@ -299,7 +299,7 @@ describe.skipIf(!adminUrl)("notification destinations", () => {
       destinations.deliverToDestinations({
         organizationId: org.id,
         alert: "workspace_budget",
-        eventKey,
+        eventKeys: [eventKey],
         message,
         transport,
       });
@@ -391,5 +391,66 @@ describe.skipIf(!adminUrl)("notification destinations", () => {
     await sql`update account_plan set plan_id = 'standard' where organization_id = ${org.id}`;
     await spend.checkSpendAlerts({ origin: ORIGIN, transport });
     expect(posts).toEqual([]);
+  });
+
+  it("never says a lower share after a higher one, even when spend falls back as holds settle", async () => {
+    const org = await createOrganization();
+    await destinations.createDestination(org.id, org.owner, {
+      kind: "webhook",
+      name: "ops",
+      url: HOOK,
+      alerts: ["workspace_budget"],
+    });
+    // 95 charged and 6 in flight: 101%
+    await budgetSpent(org, 95);
+    await sql`insert into credit_reservation (id, organization_id, amount, expires_at, workspace_id,
+                                               usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+      values (${`hold_${org.id}`}, ${org.id}, ${6 * SAR}, now() + interval '5 minutes', ${org.workspaceId}, 3750000, 0, 3750000)`;
+    await spend.checkSpendAlerts({ origin: ORIGIN, transport });
+    expect(
+      posts.map(
+        (post) =>
+          (JSON.parse(post.body) as { data: { share_percent: number } }).data
+            .share_percent,
+      ),
+    ).toEqual([100]);
+    posts.length = 0;
+    // the request settles for nothing: back to 95%
+    await sql`update credit_reservation set settled_at = now() where id = ${`hold_${org.id}`}`;
+    await spend.checkSpendAlerts({ origin: ORIGIN, transport });
+    expect(posts).toEqual([]);
+  });
+
+  it("does not put a fault of ours on the customer's destination, and sends once it is fixed", async () => {
+    const org = await createOrganization();
+    const { destination } = await destinations.createDestination(
+      org.id,
+      org.owner,
+      { kind: "webhook", name: "ops", url: HOOK, alerts: ["workspace_budget"] },
+    );
+    const [row] = await sql<
+      { url_encrypted: string }[]
+    >`select url_encrypted from notification_destination where id = ${destination.id}`;
+    await sql`update notification_destination set url_encrypted = 'v1.broken.broken.broken' where id = ${destination.id}`;
+    const message = {
+      type: "workspace_budget" as const,
+      text: "t",
+      organization: { id: org.id, name: "Org" },
+      data: {},
+    };
+    const deliver = () =>
+      destinations.deliverToDestinations({
+        organizationId: org.id,
+        alert: "workspace_budget",
+        eventKeys: ["e-ours"],
+        message,
+        transport,
+      });
+    for (let i = 0; i < 6; i++) expect(await deliver()).toBe(0);
+    expect(
+      (await destinations.listDestinations(org.id, org.owner))[0],
+    ).toMatchObject({ consecutiveFailures: 0, disabledAt: null });
+    await sql`update notification_destination set url_encrypted = ${row?.url_encrypted ?? ""} where id = ${destination.id}`;
+    expect(await deliver()).toBe(1);
   });
 });
