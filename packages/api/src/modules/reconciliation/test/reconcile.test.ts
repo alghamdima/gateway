@@ -293,13 +293,21 @@ describe.skipIf(!adminUrl)("daily reconciliation", () => {
     expect(result.status).toBe("mismatch");
   });
 
-  it("records an error, and alerts, when the gateway cannot be read", async () => {
+  it("records an error, and alerts the staff named for alerts, when the gateway cannot be read", async () => {
     sent.length = 0;
+    // with no one named, no one is emailed, and the run says so
+    const unheard = await daily.runDailyReconciliation({
+      now: new Date("2026-11-24T00:30:00Z"),
+      origin: "https://app.example.com",
+      gateway: gatewayReporting([], { isDown: true }),
+    });
+    expect(unheard).toMatchObject({ status: "error", alerted: false });
+    expect(sent).toEqual([]);
+    await sql`update notification_defaults set staff_alert_emails = array['ops@example.com']`;
     const result = await daily.runDailyReconciliation({
       now: new Date("2026-11-24T00:30:00Z"),
       origin: "https://app.example.com",
       gateway: gatewayReporting([], { isDown: true }),
-      alertTo: "ops@example.com",
     });
     expect(result.status).toBe("error");
     expect(result.findings.error).toContain("gateway down");
@@ -326,7 +334,6 @@ describe.skipIf(!adminUrl)("daily reconciliation", () => {
       now: new Date("2026-12-01T00:30:00Z"),
       origin: "https://app.example.com",
       gateway: gatewayReporting([]),
-      alertTo: "ops@example.com",
     });
     expect(result).toMatchObject({ status: "ok", alerted: false });
     expect(sent).toEqual([]);

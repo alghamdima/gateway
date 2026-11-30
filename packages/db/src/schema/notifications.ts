@@ -56,6 +56,7 @@ export const MAX_RECENT_USE_DAYS = 365;
 export const MAX_NOTIFICATION_SHARES = 5;
 export const MAX_NAMED_RECIPIENTS = 20;
 export const MAX_DESTINATION_FAILURES = 100;
+export const MAX_STAFF_ALERT_EMAILS = 10;
 export const MAX_DESTINATIONS_PER_ACCOUNT = 10;
 export const MAX_DESTINATION_NAME_LENGTH = 100;
 
@@ -102,11 +103,33 @@ export const notificationDefaults = pgTable(
       .default(sql`'{80,100}'::smallint[]`),
     /** How many sends in a row may fail before a Slack or webhook destination is switched off. */
     destinationMaxFailures: smallint().notNull().default(5),
+    /**
+     * Who the alerts for staff go to (stage 5): the daily reconciliation's
+     * findings, a provider limit of ours nearly used up, a provider refusing
+     * our account. Empty: no one is emailed, and the job says so in its answer.
+     */
+    staffAlertEmails: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** A difference between gateway and ledger under this many micro-USD is rounding. */
+    reconciliationToleranceMicroUsd: integer().notNull().default(1),
+    /** And under this share of the larger side, in parts per million (100 is 0.01%). */
+    reconciliationToleranceRatioPpm: integer().notNull().default(100),
+    /** Staff are told when what is left of a provider limit of ours is at or under this share of it, in percent. */
+    providerLimitAlertPercent: smallint().notNull().default(10),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
   (t) => [
     check("notification_defaults_single_row", sql`${t.id} = 1`),
+    check(
+      "notification_defaults_staff_alerts",
+      sql`cardinality(${t.staffAlertEmails}) <= ${sql.raw(String(MAX_STAFF_ALERT_EMAILS))}
+        and ${t.reconciliationToleranceMicroUsd} between 0 and 1000000
+        and ${t.reconciliationToleranceRatioPpm} between 0 and 1000000
+        and ${t.providerLimitAlertPercent} between 1 and 100`,
+    ),
     check(
       "notification_defaults_destination_failures",
       sql`${t.destinationMaxFailures} between 1 and ${sql.raw(String(MAX_DESTINATION_FAILURES))}`,
@@ -312,3 +335,15 @@ export const notificationDestination = pgTable(
     ),
   ],
 );
+
+/**
+ * The conditions staff were already told about (stage 5): a provider limit
+ * nearly used up, a provider refusing our account. A row is written when the
+ * alert goes out and removed once the condition is over, so each is told once
+ * until it comes back.
+ */
+export const staffAlertState = pgTable("staff_alert_state", {
+  /** What it is about, e.g. "limit:openai:key_1:gpt-x:requests". */
+  key: text().primaryKey(),
+  notifiedAt: at().notNull().defaultNow(),
+});

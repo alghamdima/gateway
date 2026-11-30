@@ -35,8 +35,7 @@
         "GATEWAY_URL",
         "GATEWAY_ADMIN_USERNAME",
         "GATEWAY_ADMIN_PASSWORD",
-        "CRON_SECRET",
-        "RECONCILIATION_ALERT_EMAIL"
+        "CRON_SECRET"
       ]
     },
     "dev": {

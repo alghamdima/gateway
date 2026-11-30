@@ -44,6 +44,7 @@ export const EmailTemplate = {
   PRICE_DROPS: "price-drops",
   NEW_MODELS: "new-models",
   SPEND_LIMIT: "spend-limit",
+  PROVIDER_ALERT: "provider-alert",
 } as const;
 
 export type EmailTemplate = (typeof EmailTemplate)[keyof typeof EmailTemplate];
@@ -110,6 +111,11 @@ export type EmailVariables = AuthEmailVariables & {
     spent: string;
     limit: string;
     window: "daily" | "weekly" | "monthly" | "lifetime";
+  };
+  [EmailTemplate.PROVIDER_ALERT]: {
+    url: string;
+    /** One line per thing that needs staff: a limit nearly used up, a refusal of our account. */
+    lines: string[];
   };
   [EmailTemplate.NEW_MODELS]: {
     url: string;

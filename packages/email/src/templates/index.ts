@@ -13,6 +13,7 @@ import { LowBalance } from "./low-balance";
 import { ModelDeprecation } from "./model-deprecation";
 import { NewModels } from "./new-models";
 import { PriceDrops } from "./price-drops";
+import { ProviderAlert } from "./provider-alert";
 import { ReconciliationAlert } from "./reconciliation-alert";
 import { SpendLimit } from "./spend-limit";
 
@@ -42,6 +43,7 @@ export const templates: {
   [EmailTemplate.PRICE_DROPS]: PriceDrops,
   [EmailTemplate.NEW_MODELS]: NewModels,
   [EmailTemplate.SPEND_LIMIT]: SpendLimit,
+  [EmailTemplate.PROVIDER_ALERT]: ProviderAlert,
 } as const;
 
 export const getTemplate = async <T extends EmailTemplate>({

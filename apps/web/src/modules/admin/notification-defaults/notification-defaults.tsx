@@ -45,6 +45,10 @@ interface Defaults {
   recentUseDays: number;
   sharesPercent: number[];
   destinationMaxFailures: number;
+  staffAlertEmails: string[];
+  reconciliationToleranceMicroUsd: number;
+  reconciliationToleranceRatioPpm: number;
+  providerLimitAlertPercent: number;
 }
 
 const FIELDS = [
@@ -53,7 +57,29 @@ const FIELDS = [
   "recentUseDays",
   "sharesPercent",
   "destinationMaxFailures",
+  "staffAlertEmails",
+  "reconciliationToleranceMicroUsd",
+  "reconciliationToleranceRatioPpm",
+  "providerLimitAlertPercent",
 ] as const;
+
+/** "a@x.com, b@y.com" to addresses; null when a part is not one, or there are more than ten. */
+const parseEmails = (value: string) => {
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  return parts.length <= 10 &&
+    parts.every((part) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part))
+    ? parts
+    : null;
+};
+
+/** A whole number from `min` to `max`. */
+const isWhole = (value: string, min: number, max: number) =>
+  /^\d{1,7}$/.test(value.trim()) &&
+  Number(value) >= min &&
+  Number(value) <= max;
 
 /** Riyals with at most two decimals. */
 const isRiyals = (value: string, allowZero: boolean) =>
@@ -141,6 +167,20 @@ const DefaultsForm = ({
   const [failures, setFailures] = useState(
     String(defaults.destinationMaxFailures),
   );
+  const [emails, setEmails] = useState(defaults.staffAlertEmails.join(", "));
+  const [toleranceUsd, setToleranceUsd] = useState(
+    String(defaults.reconciliationToleranceMicroUsd),
+  );
+  const [tolerancePpm, setTolerancePpm] = useState(
+    String(defaults.reconciliationToleranceRatioPpm),
+  );
+  const [limitPercent, setLimitPercent] = useState(
+    String(defaults.providerLimitAlertPercent),
+  );
+  const parsedEmails = parseEmails(emails);
+  const isToleranceUsdValid = isWhole(toleranceUsd, 0, 1_000_000);
+  const isTolerancePpmValid = isWhole(tolerancePpm, 0, 1_000_000);
+  const isLimitPercentValid = isWhole(limitPercent, 1, 100);
   const isFailuresValid =
     /^\d{1,3}$/.test(failures.trim()) &&
     Number(failures) >= 1 &&
@@ -156,7 +196,11 @@ const DefaultsForm = ({
     isMarginValid &&
     isDaysValid &&
     parsedShares !== null &&
-    isFailuresValid;
+    isFailuresValid &&
+    parsedEmails !== null &&
+    isToleranceUsdValid &&
+    isTolerancePpmValid &&
+    isLimitPercentValid;
 
   const save = useMutation({
     ...admin.mutations.notificationDefaults.update,
@@ -178,13 +222,17 @@ const DefaultsForm = ({
       className="grid gap-4 @lg:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isValid || parsedShares === null) return;
+        if (!isValid || parsedShares === null || parsedEmails === null) return;
         save.mutate({
           lowBalanceThresholdMicroSar: sarToMicroSar(Number(threshold)),
           lowBalanceRearmMarginMicroSar: sarToMicroSar(Number(margin)),
           recentUseDays: Number(days),
           sharesPercent: parsedShares,
           destinationMaxFailures: Number(failures),
+          staffAlertEmails: parsedEmails,
+          reconciliationToleranceMicroUsd: Number(toleranceUsd),
+          reconciliationToleranceRatioPpm: Number(tolerancePpm),
+          providerLimitAlertPercent: Number(limitPercent),
         });
       }}
     >
@@ -287,6 +335,59 @@ const DefaultsForm = ({
           </FieldError>
         )}
       </Field>
+      <h3 className="pt-2 text-sm font-semibold @lg:col-span-2">
+        {t("admin:notificationDefaults.form.staff.title")}
+      </h3>
+      <Field data-invalid={parsedEmails === null} className="@lg:col-span-2">
+        <FieldLabel htmlFor="nd-emails">
+          {t("admin:notificationDefaults.form.staff.emails.label")}
+        </FieldLabel>
+        <Input
+          id="nd-emails"
+          dir="ltr"
+          autoComplete="off"
+          spellCheck={false}
+          value={emails}
+          disabled={!canEdit}
+          onChange={(e) => setEmails(e.target.value)}
+        />
+        <FieldDescription>
+          {t("admin:notificationDefaults.form.staff.emails.description")}
+        </FieldDescription>
+        {parsedEmails === null && (
+          <FieldError>
+            {t("admin:notificationDefaults.form.staff.emails.invalid")}
+          </FieldError>
+        )}
+      </Field>
+      {(
+        [
+          ["toleranceUsd", toleranceUsd, setToleranceUsd, isToleranceUsdValid],
+          ["tolerancePpm", tolerancePpm, setTolerancePpm, isTolerancePpmValid],
+          ["limitPercent", limitPercent, setLimitPercent, isLimitPercentValid],
+        ] as const
+      ).map(([name, value, set, isFieldValid]) => (
+        <Field key={name} data-invalid={!isFieldValid}>
+          <FieldLabel htmlFor={`nd-${name}`}>
+            {t(`admin:notificationDefaults.form.staff.${name}.label`)}
+          </FieldLabel>
+          <Input
+            id={`nd-${name}`}
+            inputMode="numeric"
+            value={value}
+            disabled={!canEdit}
+            onChange={(e) => set(e.target.value)}
+          />
+          <FieldDescription>
+            {t(`admin:notificationDefaults.form.staff.${name}.description`)}
+          </FieldDescription>
+          {!isFieldValid && (
+            <FieldError>
+              {t("admin:notificationDefaults.form.staff.invalidNumber")}
+            </FieldError>
+          )}
+        </Field>
+      ))}
       {canEdit && (
         <div className="@lg:col-span-2">
           <Button type="submit" disabled={!isValid || save.isPending}>
@@ -312,10 +413,20 @@ const ChangesTable = ({
 }) => {
   const { t, i18n } = useTranslation(["common", "admin"]);
   const show = (field: (typeof FIELDS)[number], value: unknown) => {
-    if (Array.isArray(value))
-      return value.map((item) => `${String(item)}%`).join(" / ");
+    if (Array.isArray(value)) {
+      return field === "staffAlertEmails"
+        ? value.map(String).join(", ") || "—"
+        : value.map((item) => `${String(item)}%`).join(" / ");
+    }
     if (typeof value !== "number") return "—";
-    if (field === "destinationMaxFailures") return String(value);
+    if (
+      field === "destinationMaxFailures" ||
+      field === "reconciliationToleranceMicroUsd" ||
+      field === "reconciliationToleranceRatioPpm"
+    ) {
+      return String(value);
+    }
+    if (field === "providerLimitAlertPercent") return `${value}%`;
     return field === "recentUseDays"
       ? t("admin:notificationDefaults.changes.days", { count: value })
       : formatMicroSar(value, i18n.language);

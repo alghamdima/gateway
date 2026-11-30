@@ -47,7 +47,7 @@ From `docs/guides/features/notifications`, `workspaces/workspace-budgets` and th
 2. **Model alerts.** Done 2026-11-30. A retirement date and a replacement on `catalog_model` (staff, audited in `catalog_model_change`; shown on the model page and in `/api/v1/models` as OpenRouter's `expiration_date`), the deprecation email, the daily price-drop digest from `model_price` history, the new-model email on publish. Each sent once per account and event, recorded so a retried job never sends twice.
 3. **Budget and key alerts.** Done 2026-11-30. The shares of workspace budgets, member budgets and a key's own limit, checked by a job against what the credits plugin counts (no change to the hold path); a key's page has its own switch.
 4. **Slack and webhook.** Done 2026-11-30. Destinations per account, a signed JSON body for webhooks, switching off after repeated failures. The sender is a new outbound path from the API, so it gets its own checks: the address resolved and pinned to a public IP, no redirects, a timeout and a size cap. A Slack URL and a signing secret are secrets: never shown back or logged. Any new dependency is asked first.
-5. **Staff alerts.** From ADR 0022 and 0023's "not built": a provider limit near its end, refusals from a provider for our account, to the staff the admin names.
+5. **Staff alerts.** Done 2026-11-30, with ADMIN-14's reconciliation recipient and tolerances. From ADR 0022 and 0023's "not built": a provider limit near its end, refusals from a provider for our account, to the staff the admin names.
 
 Every send goes through one delivery table with a unique key per alert, recipient and event, written before the email leaves, so a retried job never sends twice.
 

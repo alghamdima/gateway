@@ -14,8 +14,6 @@ export const preset = {
   server: {
     /** Bearer secret for /api/internal jobs. Unset refuses them all. */
     CRON_SECRET: z.string().min(32).optional(),
-    /** Who is emailed when the daily reconciliation finds a difference. */
-    RECONCILIATION_ALERT_EMAIL: z.email().optional(),
   },
 } as const satisfies Preset;
 

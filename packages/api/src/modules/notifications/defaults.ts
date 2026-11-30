@@ -23,6 +23,12 @@ const columns = {
   recentUseDays: notificationDefaults.recentUseDays,
   sharesPercent: notificationDefaults.sharesPercent,
   destinationMaxFailures: notificationDefaults.destinationMaxFailures,
+  staffAlertEmails: notificationDefaults.staffAlertEmails,
+  reconciliationToleranceMicroUsd:
+    notificationDefaults.reconciliationToleranceMicroUsd,
+  reconciliationToleranceRatioPpm:
+    notificationDefaults.reconciliationToleranceRatioPpm,
+  providerLimitAlertPercent: notificationDefaults.providerLimitAlertPercent,
 };
 
 export type NotificationDefaults = UpdateNotificationDefaultsInput;
@@ -61,6 +67,10 @@ export const updateNotificationDefaults = async ({
       ...input,
       // each share once, smallest first, whatever staff typed
       sharesPercent: [...new Set(input.sharesPercent)].sort((a, b) => a - b),
+      // each address once, as typed apart from its case
+      staffAlertEmails: [
+        ...new Set(input.staffAlertEmails.map((email) => email.toLowerCase())),
+      ],
     };
     await tx
       .update(notificationDefaults)

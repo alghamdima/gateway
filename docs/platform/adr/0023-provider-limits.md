@@ -31,5 +31,5 @@ Facts only: no warning threshold is set, since where to warn is a business choic
 
 ## Not done
 
-- An alert (email or otherwise) when a limit is near or a refusal appears.
+- ~~An alert when a limit is near or a refusal appears.~~ Built 2026-11-30: `/api/internal/provider-alerts` emails the staff named at `/admin/notification-defaults` (`plans/notifications.md`, stage 5).
 - History beyond an hour, and the view across several gateway instances.

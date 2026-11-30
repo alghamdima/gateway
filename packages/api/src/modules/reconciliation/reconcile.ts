@@ -8,6 +8,7 @@ import { db } from "@workspace/db/server";
 import { getGateway } from "@workspace/gateway-client/server";
 import { logger } from "@workspace/shared/logger";
 
+import { getNotificationDefaults } from "../notifications/defaults";
 import { checkLedgerInvariants, hasLedgerFindings } from "./invariants";
 
 import type { LedgerInvariantFindings } from "./invariants";
@@ -26,9 +27,18 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
  */
 
 const DAY_MS = 86_400_000;
-/** Differences under this are rounding: USD absolute, and relative to the larger side. */
-const TOLERANCE_USD = 0.000001;
-const TOLERANCE_RATIO = 0.0001;
+/**
+ * Differences under the staff's tolerances are rounding: an absolute one in
+ * micro-USD and one relative to the larger side, in parts per million
+ * (ADMIN-14; /admin/notification-defaults).
+ */
+const tolerances = async () => {
+  const defaults = await getNotificationDefaults();
+  return {
+    usd: defaults.reconciliationToleranceMicroUsd / 1_000_000,
+    ratio: defaults.reconciliationToleranceRatioPpm / 1_000_000,
+  };
+};
 /**
  * Each entry's cost_micro_usd is rounded half up to the micro-USD, so the
  * ledger's sum may be off the gateway's by up to half a micro-USD per entry.
@@ -187,6 +197,7 @@ const compare = async (
       checkLedgerInvariants(),
     ]);
 
+  const tolerance = await tolerances();
   const organizationOf = new Map(
     customers.map((c) => [c.customerId, c.organizationId]),
   );
@@ -196,7 +207,7 @@ const compare = async (
     const organizationId = organizationOf.get(row.customerId);
     if (organizationId) {
       gatewayByOrganization.set(organizationId, row.costUsd);
-    } else if (row.costUsd > TOLERANCE_USD) {
+    } else if (row.costUsd > tolerance.usd) {
       unattributed.push({ customerId: row.customerId, costUsd: row.costUsd });
     }
   }
@@ -237,9 +248,9 @@ const compare = async (
     const ledgerCostUsd = ledger?.costUsd ?? 0;
     const differenceUsd = gatewayCostUsd - ledgerCostUsd;
     const allowed = Math.max(
-      TOLERANCE_USD,
+      tolerance.usd,
       ROUNDING_PER_ENTRY_USD * (ledger?.entries ?? 0),
-      TOLERANCE_RATIO * Math.max(gatewayCostUsd, ledgerCostUsd),
+      tolerance.ratio * Math.max(gatewayCostUsd, ledgerCostUsd),
     );
     if (Math.abs(differenceUsd) > allowed) {
       organizations.push({

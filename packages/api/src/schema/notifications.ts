@@ -7,6 +7,7 @@ import {
   MAX_LOW_BALANCE_THRESHOLD_MICRO_SAR,
   MAX_NAMED_RECIPIENTS,
   MAX_NOTIFICATION_SHARES,
+  MAX_STAFF_ALERT_EMAILS,
   MAX_RECENT_USE_DAYS,
 } from "@workspace/db/schema";
 
@@ -38,6 +39,14 @@ export const updateNotificationDefaultsSchema = z.object({
   sharesPercent: sharesSchema,
   /** How many sends in a row may fail before a Slack or webhook destination is switched off. */
   destinationMaxFailures: z.number().int().min(1).max(MAX_DESTINATION_FAILURES),
+  /** Who the alerts for staff go to; none: no one is emailed. */
+  staffAlertEmails: z.array(z.email().max(254)).max(MAX_STAFF_ALERT_EMAILS),
+  /** A reconciliation difference under this many micro-USD is rounding. */
+  reconciliationToleranceMicroUsd: z.number().int().min(0).max(1_000_000),
+  /** And under this share of the larger side, in parts per million. */
+  reconciliationToleranceRatioPpm: z.number().int().min(0).max(1_000_000),
+  /** Staff are told when what is left of a provider limit is at or under this percent of it. */
+  providerLimitAlertPercent: z.number().int().min(1).max(100),
 });
 
 /** An account's low-balance alert (BILL-09): on or off, its amount, the one member it goes to. */

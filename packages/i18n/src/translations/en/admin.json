@@ -629,6 +629,13 @@
     "terms": {
       "title": "Data terms of provider keys",
       "description": "Every provider key in the gateway, with what we know about where it processes data, how long it keeps it and whether it trains on it. A data policy relies only on what is recorded here: anything unknown counts as kept and trained on."
+    },
+    "alert": {
+      "subject": "A provider needs attention",
+      "preview_one": "{{count}} thing with a provider needs attention",
+      "preview_other": "{{count}} things with providers need attention",
+      "body": "These are new since the last check. Each is told once until it is over.",
+      "cta": "Open providers"
     }
   },
   "reconciliation": {
@@ -1081,6 +1088,27 @@
         "label": "Failed sends before a destination is switched off",
         "description": "A Slack or webhook destination that fails this many times in a row is switched off and shown so to the customer.",
         "invalid": "Enter a whole number from 1 to 100."
+      },
+      "staff": {
+        "title": "Alerts for staff",
+        "emails": {
+          "label": "Send staff alerts to",
+          "description": "Email addresses, separated by commas: the daily reconciliation's findings, a provider limit of ours nearly used up, a provider refusing our account. Empty: no one is emailed.",
+          "invalid": "Enter up to ten email addresses, separated by commas."
+        },
+        "toleranceUsd": {
+          "label": "Reconciliation tolerance (micro-USD)",
+          "description": "A difference between gateway and ledger under this is rounding."
+        },
+        "tolerancePpm": {
+          "label": "Reconciliation tolerance (parts per million)",
+          "description": "And under this share of the larger side: 100 is 0.01%."
+        },
+        "limitPercent": {
+          "label": "Provider limit alert (% left)",
+          "description": "Staff are told when what is left of a limit of ours with a provider is at or under this share of it."
+        },
+        "invalidNumber": "Enter a whole number in range."
       }
     },
     "changes": {
@@ -1093,7 +1121,11 @@
         "lowBalanceRearmMarginMicroSar": "Re-alert margin",
         "recentUseDays": "Recent use",
         "sharesPercent": "Shares",
-        "destinationMaxFailures": "Failed sends before switching off"
+        "destinationMaxFailures": "Failed sends before switching off",
+        "staffAlertEmails": "Staff alert addresses",
+        "reconciliationToleranceMicroUsd": "Reconciliation tolerance (micro-USD)",
+        "reconciliationToleranceRatioPpm": "Reconciliation tolerance (ppm)",
+        "providerLimitAlertPercent": "Provider limit alert"
       }
     }
   },
