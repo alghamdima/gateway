@@ -67,7 +67,7 @@ func burst(t *testing.T, store *Store, organizationID string, n int) (int64, *Ra
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			count, err := store.CountRequest(context.Background(), organizationID)
+			count, err := store.CountRequest(context.Background(), organizationID, 0)
 			if err != nil {
 				t.Error(err)
 				return
@@ -107,7 +107,7 @@ func TestCountRequest_ANewAccountIsLimitedByItsPlanEvenAtOnce(t *testing.T) {
 			t.Fatalf("resets in %s, want within the minute", wait)
 		}
 		// another account has its own count
-		if count, _ := store.CountRequest(context.Background(), db.organization(t, 0)); count.Breach != nil {
+		if count, _ := store.CountRequest(context.Background(), db.organization(t, 0), 0); count.Breach != nil {
 			t.Fatalf("another account: %+v", count.Breach)
 		}
 	})
@@ -129,7 +129,7 @@ func TestCountRequest_AChangeToThePlanAppliesToTheNextRequest(t *testing.T) {
 		}
 		// no limit at all on the plan
 		db.planLimits(t, 0, 0, 0)
-		if count, _ := store.CountRequest(ctx, org); count.Breach != nil {
+		if count, _ := store.CountRequest(ctx, org, 0); count.Breach != nil {
 			t.Fatalf("a plan with no limit refused: %+v", count.Breach)
 		}
 	})
@@ -170,7 +170,7 @@ func TestCountRequest_TheSecondIsItsOwnWindow(t *testing.T) {
 		t.Fatalf("breach: %+v", breach)
 	}
 	time.Sleep(time.Until(breach.ResetsAt) + 20*time.Millisecond)
-	if count, err := store.CountRequest(ctx, org); err != nil || count.Breach != nil {
+	if count, err := store.CountRequest(ctx, org, 0); err != nil || count.Breach != nil {
 		t.Fatalf("the next second: %+v, %v", count.Breach, err)
 	}
 }
@@ -186,19 +186,19 @@ func TestAddRateTokens_TokensUsedRefuseTheNextRequestOfTheMinute(t *testing.T) {
 		if err := store.AddRateTokens(ctx, org, 5000); err != nil {
 			t.Fatal(err)
 		}
-		if count, _ := store.CountRequest(ctx, org); count.Breach != nil {
+		if count, _ := store.CountRequest(ctx, org, 0); count.Breach != nil {
 			t.Fatalf("first request: %+v", count.Breach)
 		}
 		if err := store.AddRateTokens(ctx, org, 600); err != nil {
 			t.Fatal(err)
 		}
-		if count, _ := store.CountRequest(ctx, org); count.Breach != nil {
+		if count, _ := store.CountRequest(ctx, org, 0); count.Breach != nil {
 			t.Fatalf("under the token limit: %+v", count.Breach)
 		}
 		if err := store.AddRateTokens(ctx, org, 600); err != nil {
 			t.Fatal(err)
 		}
-		count, err := store.CountRequest(ctx, org)
+		count, err := store.CountRequest(ctx, org, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,6 +213,81 @@ func TestAddRateTokens_TokensUsedRefuseTheNextRequestOfTheMinute(t *testing.T) {
 	})
 }
 
+// Requests arriving at once reserve the most tokens each can use, so the token limit holds them
+// before any is answered; an answer puts its reservation right, and the next request then fits.
+func TestCountRequest_RequestsAtOnceAreHeldByTheTokensTheyReserve(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	db.planLimits(t, 0, 0, 10000)
+	inOneMinute(t, func() {
+		org := db.organization(t, 0)
+		var allowed atomic.Int64
+		var minute time.Time
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for range 40 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				count, err := store.CountRequest(ctx, org, 8000)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if count.Breach == nil {
+					allowed.Add(1)
+					mu.Lock()
+					minute = count.MinuteStart
+					mu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+		// the first is admitted at 0 of 10,000; it reserves 8,000, and 8,000 is still under the
+		// limit, so a second is admitted; then 16,000 refuses the rest
+		if got := allowed.Load(); got != 2 {
+			t.Fatalf("admitted %d of 40 requests of 8,000 tokens under 10,000 a minute, want 2", got)
+		}
+		// both answered with 500 tokens each: 1,000 used, room again
+		for range 2 {
+			if err := store.SettleRateTokens(ctx, org, 500, 8000, minute); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var tokens int64
+		if err := db.admin.QueryRow(ctx, `SELECT minute_tokens FROM rate_limit_usage WHERE organization_id = $1`, org).Scan(&tokens); err != nil || tokens != 1000 {
+			t.Fatalf("tokens after the answers: %d, %v; want 1000", tokens, err)
+		}
+		if count, _ := store.CountRequest(ctx, org, 8000); count.Breach != nil {
+			t.Fatalf("after the answers: %+v", count.Breach)
+		}
+		// settling into a minute that has ended changes nothing
+		if err := store.SettleRateTokens(ctx, org, 0, 8000, minute.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.admin.QueryRow(ctx, `SELECT minute_tokens FROM rate_limit_usage WHERE organization_id = $1`, org).Scan(&tokens); err != nil || tokens != 9000 {
+			t.Fatalf("tokens: %d, %v; want 9000", tokens, err)
+		}
+	})
+}
+
+// The refusal for a limit that could not be read as reached names a limit that is set: an
+// organization with only a token limit is never told it may use 0 requests.
+func TestRateBreach_TheFallbackNamesALimitThatIsSet(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	db.planLimits(t, 0, 0, 5000)
+	org := db.organization(t, 0)
+	_, soonest, err := store.rateBreach(context.Background(), org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if soonest.Kind != "tokens" || soonest.Window != "1m" || soonest.Limit != 5000 {
+		t.Fatalf("fallback: %+v", soonest)
+	}
+}
+
 func TestCountRequest_AnOlderWindowCountsAsEmpty(t *testing.T) {
 	db := newTestDB(t)
 	store := NewStore(db.ledger)
@@ -225,7 +300,7 @@ INSERT INTO rate_limit_usage (organization_id, second_start, second_requests, mi
 VALUES ($1, now() - interval '5 minutes', 9, date_trunc('minute', now() - interval '5 minutes'), 9, 900)`, org); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := store.CountRequest(ctx, org); err != nil || count.Breach != nil {
+	if count, err := store.CountRequest(ctx, org, 0); err != nil || count.Breach != nil {
 		t.Fatalf("after the old window: %+v, %v", count.Breach, err)
 	}
 	var second, minute int
@@ -314,7 +389,9 @@ func TestRateLimitRefusal_WaitsAtLeastASecond(t *testing.T) {
 	}
 }
 
-func TestPostLLMHook_TheTokensOfAPaidAndOfAFreeAnswerCountInTheRateLimit(t *testing.T) {
+// A request reserves the most tokens it can use when it is counted, and its answer puts that right:
+// the minute then holds what it used, paid or free.
+func TestPostLLMHook_AnAnswerReplacesItsReservedTokensWithWhatItUsed(t *testing.T) {
 	t.Run("paid", func(t *testing.T) {
 		ledger := &fakeLedger{balance: 10 * usd}
 		plugin := testPlugin(ledger, testPricer())
@@ -322,12 +399,16 @@ func TestPostLLMHook_TheTokensOfAPaidAndOfAFreeAnswerCountInTheRateLimit(t *test
 		if _, sc, _ := plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionRequest, nil)); sc != nil {
 			t.Fatalf("refused: %+v", sc.Error)
 		}
+		reserved := ledger.rateReserved.Load()
+		if reserved <= 1000 {
+			t.Fatalf("reserved %d tokens: the input and the most output (1,000) together", reserved)
+		}
 		if _, _, err := plugin.PostLLMHook(ctx, chatResponse(schemas.ChatCompletionRequest, 100, 50), nil); err != nil {
 			t.Fatal(err)
 		}
-		plugin.rateTokens.Wait()
-		if got := ledger.rateTokens.Load(); got != 150 {
-			t.Fatalf("tokens counted: %d, want 150", got)
+		plugin.rateTokens.closeAndWait()
+		if ledger.rateSettles.Load() != 1 || ledger.rateSettled.Load() != 150-reserved {
+			t.Fatalf("settled %d times by %d, want once by %d", ledger.rateSettles.Load(), ledger.rateSettled.Load(), 150-reserved)
 		}
 	})
 	t.Run("free", func(t *testing.T) {
@@ -343,9 +424,67 @@ func TestPostLLMHook_TheTokensOfAPaidAndOfAFreeAnswerCountInTheRateLimit(t *test
 		if _, _, err := plugin.PostLLMHook(ctx, chatResponse(schemas.ChatCompletionRequest, 100, 50), nil); err != nil {
 			t.Fatal(err)
 		}
-		plugin.rateTokens.Wait()
-		if got := ledger.rateTokens.Load(); got != 150 {
-			t.Fatalf("tokens counted: %d, want 150", got)
+		plugin.rateTokens.closeAndWait()
+		if ledger.rateSettles.Load() != 1 || ledger.rateSettled.Load() != 150-ledger.rateReserved.Load() {
+			t.Fatalf("settled %d times by %d", ledger.rateSettles.Load(), ledger.rateSettled.Load())
 		}
 	})
+	t.Run("an error before any token gives the whole reservation back", func(t *testing.T) {
+		ledger := &fakeLedger{balance: 10 * usd}
+		plugin := testPlugin(ledger, testPricer())
+		ctx := testContext(testOrg)
+		if _, sc, _ := plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionRequest, nil)); sc != nil {
+			t.Fatalf("refused: %+v", sc.Error)
+		}
+		status := 502
+		if _, _, err := plugin.PostLLMHook(ctx, nil, &schemas.BifrostError{StatusCode: &status, Error: &schemas.ErrorField{Message: "bad gateway"}}); err != nil {
+			t.Fatal(err)
+		}
+		plugin.rateTokens.closeAndWait()
+		if ledger.rateSettled.Load() != -ledger.rateReserved.Load() {
+			t.Fatalf("settled by %d, want -%d", ledger.rateSettled.Load(), ledger.rateReserved.Load())
+		}
+	})
+}
+
+// A free fallback after a paid attempt shares the request's context: it is still seen as free,
+// and its tokens are added, not dropped for the paid attempt's settled hold.
+func TestPostLLMHook_AFreeFallbackAfterAPaidAttemptCountsItsTokens(t *testing.T) {
+	ledger := &fakeLedger{balance: 10 * usd, free: FreeCount{Outcome: FreeAllowed, Limit: 50, MaxOutputTokens: 512}}
+	prices := testPricer()
+	plugin := testPlugin(ledger, prices)
+	ctx := testContext(testOrg)
+	if _, sc, _ := plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionRequest, nil)); sc != nil {
+		t.Fatalf("refused: %+v", sc.Error)
+	}
+	status := 500
+	if _, _, err := plugin.PostLLMHook(ctx, nil, &schemas.BifrostError{StatusCode: &status, Error: &schemas.ErrorField{Message: "down"}}); err != nil {
+		t.Fatal(err)
+	}
+	// the fallback is a free model: offered free, at a price of nothing
+	markFree(plugin)
+	prices.inputRate, prices.outputRate = 0, 0
+	if _, sc, _ := plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionRequest, nil)); sc != nil {
+		t.Fatalf("fallback refused: %+v", sc.Error)
+	}
+	if _, _, err := plugin.PostLLMHook(ctx, chatResponse(schemas.ChatCompletionRequest, 100, 50), nil); err != nil {
+		t.Fatal(err)
+	}
+	plugin.rateTokens.closeAndWait()
+	if got := ledger.rateTokens.Load(); got != 150 {
+		t.Fatalf("the free fallback's tokens added: %d, want 150", got)
+	}
+}
+
+// After closing, a token write is refused rather than racing the wait or meeting a closed pool.
+func TestPendingWrites_RefusesNewWritesOnceClosed(t *testing.T) {
+	var writes pendingWrites
+	if !writes.start() {
+		t.Fatal("refused before closing")
+	}
+	writes.done()
+	writes.closeAndWait()
+	if writes.start() {
+		t.Fatal("a write started after closing")
+	}
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	bifrost "github.com/maximhq/bifrost/core"
@@ -28,10 +30,15 @@ const (
 // rateContextKey marks a request as counted, so its fallbacks are not counted again.
 const rateContextKey schemas.BifrostContextKey = "credits-rate"
 
-// rated is what the plugin remembers of a counted request, to add its tokens once it is answered.
+// rated is what the plugin remembers of a counted request, to put its tokens right once it is
+// answered: the tokens it reserved when it was counted, in which minute, and whether that
+// reservation was already settled (its first attempt to end settles it; a later fallback adds).
 type rated struct {
 	organizationID string
 	requestType    schemas.RequestType
+	reservedTokens int64
+	reservedMinute time.Time
+	settled        atomic.Bool
 }
 
 // RateBreach is the limit a request ran into.
@@ -46,9 +53,11 @@ type RateBreach struct {
 	ResetsAt time.Time
 }
 
-// RateCount is the outcome of counting a request: nil Breach means it was counted and may go on.
+// RateCount is the outcome of counting a request: nil Breach means it was counted and may go on,
+// its reserved tokens put in the minute MinuteStart.
 type RateCount struct {
-	Breach *RateBreach
+	Breach      *RateBreach
+	MinuteStart time.Time
 }
 
 // rateLimitsCTE is the organization's limits and the clock's second and minute. The limits are the
@@ -68,26 +77,28 @@ WITH lim AS (
 )`
 
 // countRequestSQL counts a request in the organization's second and minute, unless a limit is
-// already reached. The conditional upsert locks the organization's row, so requests at once never
-// pass a limit.
+// already reached, and reserves in its minute the most tokens it can use ($2): requests arriving
+// at once are each held to the tokens the ones before them may still use, not only to what was
+// answered. The answer puts the reservation right (adjustRateTokensSQL). The conditional upsert
+// locks the organization's row, so requests at once never pass a limit.
 //
 // A window is the clock's own second or minute. A statement that waited for the row may carry an
 // older clock than the row already holds; it is counted in the row's window, never moving it back.
 const countRequestSQL = rateLimitsCTE + `, counted AS (
   INSERT INTO rate_limit_usage AS u (organization_id, second_start, second_requests, minute_start, minute_requests, minute_tokens)
-  SELECT $1, t.sec, 1, t.min, 1, 0 FROM t
+  SELECT $1, t.sec, 1, t.min, 1, $2 FROM t
   ON CONFLICT (organization_id) DO UPDATE SET
     second_start = greatest(u.second_start, excluded.second_start),
     second_requests = CASE WHEN u.second_start >= excluded.second_start THEN u.second_requests + 1 ELSE 1 END,
     minute_start = greatest(u.minute_start, excluded.minute_start),
     minute_requests = CASE WHEN u.minute_start >= excluded.minute_start THEN u.minute_requests + 1 ELSE 1 END,
-    minute_tokens = CASE WHEN u.minute_start >= excluded.minute_start THEN u.minute_tokens ELSE 0 END
+    minute_tokens = CASE WHEN u.minute_start >= excluded.minute_start THEN u.minute_tokens + $2 ELSE $2 END
   WHERE ((SELECT rps FROM lim) IS NULL OR u.second_start < excluded.second_start OR u.second_requests < (SELECT rps FROM lim))
     AND ((SELECT rpm FROM lim) IS NULL OR u.minute_start < excluded.minute_start OR u.minute_requests < (SELECT rpm FROM lim))
     AND ((SELECT tpm FROM lim) IS NULL OR u.minute_start < excluded.minute_start OR u.minute_tokens < (SELECT tpm FROM lim))
-  RETURNING 1
+  RETURNING minute_start
 )
-SELECT EXISTS (SELECT 1 FROM counted)`
+SELECT (SELECT minute_start FROM counted)`
 
 // rateBreachSQL reads the limits and the organization's counts, for a refusal to say which limit
 // was reached. It is its own statement: the counting statement sees the row as it was before it
@@ -102,15 +113,15 @@ SELECT lim.rps, lim.rpm, lim.tpm, t.sec, t.min,
 const countAttempts = 3
 
 // CountRequest counts one request of the organization, or says which limit it ran into.
-func (s *Store) CountRequest(ctx context.Context, organizationID string) (RateCount, error) {
+func (s *Store) CountRequest(ctx context.Context, organizationID string, reserveTokens int64) (RateCount, error) {
 	var fallback RateBreach
 	for range countAttempts {
-		var counted bool
-		if err := s.pool.QueryRow(ctx, countRequestSQL, organizationID).Scan(&counted); err != nil {
+		var minuteStart sql.NullTime
+		if err := s.pool.QueryRow(ctx, countRequestSQL, organizationID, reserveTokens).Scan(&minuteStart); err != nil {
 			return RateCount{}, fmt.Errorf("credits: count request: %w", err)
 		}
-		if counted {
-			return RateCount{}, nil
+		if minuteStart.Valid {
+			return RateCount{MinuteStart: minuteStart.Time}, nil
 		}
 		breach, soonest, err := s.rateBreach(ctx, organizationID)
 		if err != nil {
@@ -154,9 +165,16 @@ func (s *Store) rateBreach(ctx context.Context, organizationID string) (*RateBre
 	if tpm.Valid && minuteStart.Valid && !minuteStart.Time.Before(min) && minuteTokens.Int64 >= tpm.Int64 {
 		later(RateBreach{Kind: "tokens", Window: "1m", Limit: tpm.Int64, Used: minuteTokens.Int64, ResetsAt: minuteStart.Time.Add(time.Minute)})
 	}
-	soonest := RateBreach{Kind: "requests", Window: "1s", Limit: rps.Int64, Used: rps.Int64, ResetsAt: sec.Add(time.Second)}
-	if !rps.Valid {
-		soonest.Window, soonest.Limit, soonest.Used = "1m", rpm.Int64, rpm.Int64
+	// the breach to answer with if no limit reads as reached: the shortest one that is set, never a
+	// limit of 0 that does not exist
+	var soonest RateBreach
+	switch {
+	case rps.Valid:
+		soonest = RateBreach{Kind: "requests", Window: "1s", Limit: rps.Int64, Used: rps.Int64, ResetsAt: sec.Add(time.Second)}
+	case rpm.Valid:
+		soonest = RateBreach{Kind: "requests", Window: "1m", Limit: rpm.Int64, Used: rpm.Int64, ResetsAt: min.Add(time.Minute)}
+	default:
+		soonest = RateBreach{Kind: "tokens", Window: "1m", Limit: tpm.Int64, Used: tpm.Int64, ResetsAt: min.Add(time.Minute)}
 	}
 	return breach, soonest, nil
 }
@@ -179,15 +197,32 @@ func (s *Store) AddRateTokens(ctx context.Context, organizationID string, tokens
 	return nil
 }
 
+// adjustRateTokensSQL puts a reservation right: the minute it was made in counts the tokens used
+// instead of the tokens reserved. A minute that has ended is left alone: its count no longer
+// limits anyone.
+const adjustRateTokensSQL = `
+UPDATE rate_limit_usage
+   SET minute_tokens = greatest(0, minute_tokens + $2 - $3)
+ WHERE organization_id = $1 AND minute_start = $4`
+
+// SettleRateTokens replaces a request's reserved tokens with the tokens it used, in the minute it
+// was counted in.
+func (s *Store) SettleRateTokens(ctx context.Context, organizationID string, used, reserved int64, minute time.Time) error {
+	if _, err := s.pool.Exec(ctx, adjustRateTokensSQL, organizationID, used, reserved, minute); err != nil {
+		return fmt.Errorf("credits: settle rate tokens: %w", err)
+	}
+	return nil
+}
+
 // countRequest counts the request against its organization's rate limits once, however many
 // providers it is tried on, and refuses it when a limit is reached.
-func (p *Plugin) countRequest(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, organizationID string) *schemas.LLMPluginShortCircuit {
+func (p *Plugin) countRequest(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, organizationID string, reserveTokens int64) *schemas.LLMPluginShortCircuit {
 	if _, counted := ctx.Value(rateContextKey).(*rated); counted {
 		return nil
 	}
 	ledgerCtx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
 	defer cancel()
-	count, err := p.ledger.CountRequest(ledgerCtx, organizationID)
+	count, err := p.ledger.CountRequest(ledgerCtx, organizationID, reserveTokens)
 	if err != nil {
 		p.logger.Error("credits: cannot count a request for organization %s: %v", organizationID, err)
 		return refuseLedgerUnavailable("The rate limit could not be checked. Try again shortly.")
@@ -195,7 +230,12 @@ func (p *Plugin) countRequest(ctx *schemas.BifrostContext, req *schemas.BifrostR
 	if count.Breach != nil {
 		return rateLimitRefusal(*count.Breach, time.Now())
 	}
-	ctx.SetValue(rateContextKey, &rated{organizationID: organizationID, requestType: req.RequestType})
+	ctx.SetValue(rateContextKey, &rated{
+		organizationID: organizationID,
+		requestType:    req.RequestType,
+		reservedTokens: reserveTokens,
+		reservedMinute: count.MinuteStart,
+	})
 	return nil
 }
 
@@ -233,18 +273,32 @@ func (p *Plugin) countTokens(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	if counted == nil {
 		return
 	}
-	usage := usageOf(resp, bifrostErr)
-	if usage == nil || usage.TotalTokens <= 0 {
+	var used int64
+	if usage := usageOf(resp, bifrostErr); usage != nil && usage.TotalTokens > 0 {
+		used = int64(usage.TotalTokens)
+	}
+	// the first attempt to end settles the request's reservation, even with nothing used (an
+	// error before any token): a later fallback adds what it used
+	settles := counted.settled.CompareAndSwap(false, true) && counted.reservedTokens > 0
+	if !settles && used == 0 {
 		return
 	}
-	organizationID, tokens := counted.organizationID, int64(usage.TotalTokens)
-	p.rateTokens.Add(1)
+	if !p.rateTokens.start() {
+		// shutting down: the count is lost with the process, and only limits a minute that ends
+		return
+	}
 	go func() {
-		defer p.rateTokens.Done()
+		defer p.rateTokens.done()
 		ledgerCtx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
 		defer cancel()
-		if err := p.ledger.AddRateTokens(ledgerCtx, organizationID, tokens); err != nil {
-			p.logger.Warn("credits: %d tokens of organization %s were not added to its rate limit: %v", tokens, organizationID, err)
+		var err error
+		if settles {
+			err = p.ledger.SettleRateTokens(ledgerCtx, counted.organizationID, used, counted.reservedTokens, counted.reservedMinute)
+		} else {
+			err = p.ledger.AddRateTokens(ledgerCtx, counted.organizationID, used)
+		}
+		if err != nil {
+			p.logger.Warn("credits: %d tokens of organization %s were not put in its rate limit: %v", used, counted.organizationID, err)
 		}
 	}()
 }
@@ -253,4 +307,34 @@ func (p *Plugin) countTokens(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 // except a stream's chunks before the final one.
 func isLastOfAttempt(ctx *schemas.BifrostContext, requestType schemas.RequestType, bifrostErr *schemas.BifrostError) bool {
 	return bifrostErr != nil || !bifrost.IsStreamRequestType(requestType) || bifrost.IsFinalChunk(ctx)
+}
+
+// pendingWrites counts the token writes still on their way to the database, and refuses new ones
+// once the plugin is closing: a write started after close would race the wait (a WaitGroup must
+// not gain work while it is waited on) and then meet a closed pool.
+type pendingWrites struct {
+	mu       sync.Mutex
+	isClosed bool
+	group    sync.WaitGroup
+}
+
+// start reserves a place for one write; false once closing.
+func (w *pendingWrites) start() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.isClosed {
+		return false
+	}
+	w.group.Add(1)
+	return true
+}
+
+func (w *pendingWrites) done() { w.group.Done() }
+
+// closeAndWait refuses new writes, then waits for those already started.
+func (w *pendingWrites) closeAndWait() {
+	w.mu.Lock()
+	w.isClosed = true
+	w.mu.Unlock()
+	w.group.Wait()
 }

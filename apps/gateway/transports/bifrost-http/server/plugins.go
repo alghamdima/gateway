@@ -17,7 +17,7 @@ import (
 	"github.com/maximhq/bifrost/plugins/telemetry"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/lib"
-	"github.com/maximhq/bifrost/transports/v2/bifrost-http/providerlimits"
+	"github.com/maximhq/bifrost/plugins/providerlimits"
 )
 
 // InferPluginTypes determines which interface types a plugin implements

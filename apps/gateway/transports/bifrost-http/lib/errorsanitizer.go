@@ -172,6 +172,10 @@ func providerErrorClassOf(status int, failure schemas.FailureClass, text string)
 		return providerFailed
 	case isAccountFailure:
 		return providerUnavailable
+	case failure == schemas.FailureClassRateLimit:
+		// a provider's rate limit under another status (some answer 400 or 404) still speaks of
+		// the platform's account with it: the caller gets the product's own words
+		return providerRateLimited
 	}
 	return nil
 }

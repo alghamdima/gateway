@@ -2350,8 +2350,9 @@ func (m *TracingMiddleware) Middleware() schemas.BifrostHTTPMiddleware {
 			if headerTraceID == "" {
 				headerTraceID = traceID
 			}
-			// x-bifrost-request-id is the one to read: a provider that answers with its own
-			// x-request-id replaces the deprecated header, which is kept for compatibility.
+			// x-request-id and x-bifrost-request-id both carry the gateway's id: no route passes
+			// a provider's own x-request-id on (lib.ForwardProviderResponseHeaders,
+			// lib.IsPassthroughWithheldResponseHeader).
 			ctx.Response.Header.Set(lib.HeaderBifrostRequestID, requestID)
 			ctx.Response.Header.Set(lib.HeaderRequestID, requestID)
 			ctx.Response.Header.Set(lib.HeaderBifrostTraceID, headerTraceID)

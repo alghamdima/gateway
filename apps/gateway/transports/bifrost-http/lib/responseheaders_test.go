@@ -256,6 +256,29 @@ func TestIsProviderAccountHeader(t *testing.T) {
 	}
 }
 
+// TestIsPassthroughWithheldResponseHeader pins what a passthrough route keeps from the caller:
+// the gateway's own headers, the platform's account with the provider, and the provider's request
+// and trace ids; what describes the answer itself still goes through.
+func TestIsPassthroughWithheldResponseHeader(t *testing.T) {
+	for name, want := range map[string]bool{
+		"x-bifrost-provider":             true,
+		"openai-organization":            true,
+		"x-ratelimit-remaining-requests": true,
+		"X-Request-Id":                   true,
+		"request-id":                     true,
+		"x-amzn-requestid":               true,
+		"cf-ray":                         true,
+		"openai-processing-ms":           true,
+		"traceparent":                    true,
+		"content-type":                   false,
+		"content-encoding":               false,
+		"retry-after":                    false,
+		"":                               false,
+	} {
+		assert.Equal(t, want, IsPassthroughWithheldResponseHeader(name), name)
+	}
+}
+
 // TestIsGatewayOwnedResponseHeader pins which provider response header names are never forwarded:
 // the x-bifrost-* family in any case, and nothing that merely shares its first letters.
 func TestIsGatewayOwnedResponseHeader(t *testing.T) {

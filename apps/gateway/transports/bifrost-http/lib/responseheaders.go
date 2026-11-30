@@ -74,6 +74,34 @@ func IsProviderAccountHeader(name string) bool {
 		strings.Contains(lower, "project") || strings.Contains(lower, "workspace")
 }
 
+// providerTraceResponseHeaders are a provider's own request and trace ids: they name the
+// provider's record of the platform's call, not the caller's request, and x-request-id is the
+// gateway's own (TracingMiddleware). Lowercased.
+var providerTraceResponseHeaders = map[string]bool{
+	"x-request-id":                  true,
+	"request-id":                    true,
+	"x-amzn-requestid":              true,
+	"x-amz-request-id":              true,
+	"x-amzn-trace-id":               true,
+	"cf-ray":                        true,
+	"openai-processing-ms":          true,
+	"openai-version":                true,
+	"x-envoy-upstream-service-time": true,
+	"traceparent":                   true,
+	"tracestate":                    true,
+	"x-cloud-trace-context":         true,
+}
+
+// IsPassthroughWithheldResponseHeader reports whether a passthrough route keeps a provider
+// response header from the caller: the gateway's own headers (set by the gateway), the headers
+// about the platform's account with the provider, and the provider's request and trace ids.
+// Passthrough forwards a provider's answer as it is, so this is the one list both its plain and
+// streamed paths use.
+func IsPassthroughWithheldResponseHeader(name string) bool {
+	return IsGatewayOwnedResponseHeader(name) || IsProviderAccountHeader(name) ||
+		providerTraceResponseHeaders[strings.ToLower(name)]
+}
+
 // HTTP response header names for the routed identity. Set on success and error
 // responses from any integration so callers can recover the actual provider /
 // model that handled the request — even when the integration converts the

@@ -9,6 +9,7 @@ use (
 	./plugins/logging
 	./plugins/modelcatalogresolver
 	./plugins/otel
+	./plugins/providerlimits
 	./plugins/routing
 	./plugins/semanticcache
 	./plugins/telemetry

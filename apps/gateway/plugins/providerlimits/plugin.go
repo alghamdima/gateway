@@ -70,9 +70,15 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 			p.tracker.Refuse(string(provider), try.KeyID, class, now)
 		}
 	}
-	// the key of the last try answered last: its headers are the ones on the context
+	// the headers on the context are those of the last try that got an answer from the provider.
+	// They are the last try's only when it got one: a try that failed before any answer (the
+	// network, a timeout) leaves an earlier try's headers there, which are not its key's.
+	last := trail[len(trail)-1]
+	if bifrostErr != nil && last.StatusCode == nil {
+		return resp, bifrostErr, nil
+	}
 	headers, _ := ctx.Value(schemas.BifrostContextKeyProviderResponseHeaders).(map[string]string)
-	p.tracker.Observe(string(provider), trail[len(trail)-1].KeyID, model, headers, bifrostErr == nil, now)
+	p.tracker.Observe(string(provider), last.KeyID, model, headers, bifrostErr == nil, now)
 	return resp, bifrostErr, nil
 }
 

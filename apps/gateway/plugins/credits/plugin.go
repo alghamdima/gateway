@@ -68,8 +68,9 @@ type ledger interface {
 	Extend(ctx context.Context, reservationID string, ttl time.Duration) (bool, error)
 	Shortfall(ctx context.Context, organizationID, virtualKeyID string) (Shortfall, error)
 	CountFree(ctx context.Context, organizationID, virtualKeyID string, inputTokens int) (FreeCount, error)
-	CountRequest(ctx context.Context, organizationID string) (RateCount, error)
+	CountRequest(ctx context.Context, organizationID string, reserveTokens int64) (RateCount, error)
 	AddRateTokens(ctx context.Context, organizationID string, tokens int64) error
+	SettleRateTokens(ctx context.Context, organizationID string, used, reserved int64, minute time.Time) error
 }
 
 // reaper releases holds whose settlement never arrived.
@@ -113,7 +114,7 @@ type Plugin struct {
 	settleBackoff time.Duration
 	shutdownGrace time.Duration
 	// rateTokens counts the token counts still on their way to the database (ratelimit.go)
-	rateTokens sync.WaitGroup
+	rateTokens pendingWrites
 }
 
 // hold is what PreLLMHook leaves on the context for the matching PostLLMHook.
@@ -218,7 +219,7 @@ func (p *Plugin) Cleanup() error {
 	if p.background != nil {
 		p.background.stop()
 	}
-	p.rateTokens.Wait()
+	p.rateTokens.closeAndWait()
 	if p.pool != nil {
 		p.pool.Close()
 	}
@@ -262,6 +263,9 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 			RemedyHint:  "A problem on our side that retrying will not fix. Contact support.",
 		}), nil
 	}
+	// each attempt has its own hold: a fallback shares the request's context, and a free fallback
+	// after a paid attempt must not find that attempt's settled hold and be taken for paid
+	ctx.ClearValue(holdContextKey)
 	if req == nil {
 		return req, refuse(400, ErrorTypeUnsupportedRequest, "The request is empty.", schemas.Refusal{
 			LimitSource: schemas.LimitSourceRequestType,
@@ -299,8 +303,15 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		return req, refuseNoOrganization(), nil
 	}
 
+	// the most tokens this request can use, reserved in the token limit as it is counted; a request
+	// whose size cannot be told reserves none, and is refused by the estimate below anyway
+	inputTokens, outputTokens, boundErr := p.tokenBound(req)
+	reserve := int64(0)
+	if boundErr == nil {
+		reserve = int64(inputTokens + outputTokens)
+	}
 	// the rate limit before anything is priced or held: a request over it costs the ledger one statement
-	if refusal := p.countRequest(ctx, req, organizationID); refusal != nil {
+	if refusal := p.countRequest(ctx, req, organizationID, reserve); refusal != nil {
 		return req, refusal, nil
 	}
 
@@ -313,7 +324,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	if reason := unboundable(ctx, req); reason != "" {
 		return req, refuseUnbounded(string(reason)), nil
 	}
-	amount, err := p.estimate(ctx, req, fx.effectiveE6)
+	amount, err := p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
 	var cannotBound unboundableError
 	if errors.As(err, &cannotBound) {
 		return req, refuseUnbounded(string(cannotBound.reason)), nil
@@ -453,9 +464,39 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	return resp, bifrostErr, nil
 }
 
+// tokenBound is the most tokens a request can use: its input, measured, and the most output it
+// may generate (the model's maximum, or the request's own lower limit, times the answers asked
+// for). It is what the rate limit reserves and what the estimate prices.
+func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTokens int, err error) {
+	provider, model, _ := req.GetRequestFields()
+	if model == "" {
+		return 0, 0, errors.New("request names no model")
+	}
+	body, outputLimit, generates, err := requestBody(req)
+	if err != nil {
+		return 0, 0, err
+	}
+	inputTokens, shape, err := p.measureInput(body)
+	if err != nil {
+		return 0, 0, err
+	}
+	if generates {
+		outputTokens = p.pricer.GetMaxOutputTokens(model, provider)
+		if outputLimit != nil && *outputLimit > 0 && (outputTokens == 0 || *outputLimit < outputTokens) {
+			outputTokens = *outputLimit
+		}
+		if outputTokens == 0 {
+			return 0, 0, fmt.Errorf("%s/%s has no maximum output and the request sets none", provider, model)
+		}
+		// n and best_of generate that many answers, each up to the limit
+		outputTokens *= shape.completions
+	}
+	return inputTokens, outputTokens, nil
+}
+
 // estimate returns the most this attempt can cost, in micro-SAR at the effective rate rateE6,
-// rounded up.
-func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, rateE6 int64) (int64, error) {
+// rounded up, from the request's token bound (tokenBound, measured once per attempt).
+func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, rateE6 int64, inputTokens, outputTokens int, boundErr error) (int64, error) {
 	provider, model, _ := req.GetRequestFields()
 	if model == "" {
 		return 0, errors.New("request names no model")
@@ -463,27 +504,8 @@ func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostReque
 	if p.pricer.GetPricingEntryForModel(model, provider) == nil {
 		return 0, fmt.Errorf("no price for %s/%s", provider, model)
 	}
-
-	body, outputLimit, generates, err := requestBody(req)
-	if err != nil {
-		return 0, err
-	}
-	inputTokens, shape, err := p.measureInput(body)
-	if err != nil {
-		return 0, err
-	}
-
-	outputTokens := 0
-	if generates {
-		outputTokens = p.pricer.GetMaxOutputTokens(model, provider)
-		if outputLimit != nil && *outputLimit > 0 && (outputTokens == 0 || *outputLimit < outputTokens) {
-			outputTokens = *outputLimit
-		}
-		if outputTokens == 0 {
-			return 0, fmt.Errorf("%s/%s has no maximum output and the request sets none", provider, model)
-		}
-		// n and best_of generate that many answers, each up to the limit
-		outputTokens *= shape.completions
+	if boundErr != nil {
+		return 0, boundErr
 	}
 
 	usage := &schemas.BifrostLLMUsage{PromptTokens: inputTokens, CompletionTokens: outputTokens, TotalTokens: inputTokens + outputTokens}

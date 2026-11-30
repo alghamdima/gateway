@@ -148,6 +148,8 @@ func TestSanitizeHidesProviderAccountErrors(t *testing.T) {
 		{"no permission", providerError(403, "permission_error", "", "Your organization must be verified to use this model."), 503, "provider_unavailable"},
 		{"payment required", providerError(402, "billing_error", "", "Your credit balance is too low."), 503, "provider_unavailable"},
 		{"rate limit", providerError(429, "rate_limit_error", "rate_limit_exceeded", "Rate limit reached for org-abc123 on tokens per min. Visit https://platform.openai.com/account/rate-limits."), 429, "provider_rate_limited"},
+		// some providers send their rate limit as a 400: it is still about the platform's account
+		{"rate limit under 400", providerError(400, "rate_limit_error", "rate_limit_exceeded", "Rate limit reached for org-abc123 on tokens per min."), 429, "provider_rate_limited"},
 		{"provider outage", providerError(500, "server_error", "", "The server had an error. Contact us through help.openai.com with request ID req_123."), 502, "provider_error"},
 		{"provider overloaded", providerError(529, "overloaded_error", "", "Overloaded"), 502, "provider_error"},
 		{"provider timeout", providerError(408, "", "", "upstream timed out after 60s at 10.0.0.7"), 502, "provider_error"},

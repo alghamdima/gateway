@@ -92,6 +92,24 @@ func TestPostLLMHook_ARateLimitRetriedToSuccessIsCountedOnceAndTheAnswerRead(t *
 	t.Fatal("no reading for the key that answered")
 }
 
+// A last try that failed before the provider answered leaves the earlier try's headers on the
+// context: they are not shown as the last key's.
+func TestPostLLMHook_ALastTryWithNoAnswerShowsNoOtherKeysLimits(t *testing.T) {
+	p := newPlugin()
+	ctx := newContext()
+	startAttempt(ctx, openAIHeaders(10),
+		try("key-a", schemas.FailureClassRateLimit, 429),
+		try("key-b", "", 0))
+
+	_, _, err := p.PostLLMHook(ctx, nil, failure(schemas.OpenAI, "gpt-6.1-terra", 502))
+	require.NoError(t, err)
+
+	for _, key := range p.Snapshot() {
+		assert.NotEqual(t, "key-b", key.KeyID, "key-b got no answer, so no reading is its")
+	}
+	assert.Equal(t, map[RefusalClass]int{RefusalRateLimit: 1}, refusalsOf(p.Snapshot(), "openai", "key-a"))
+}
+
 func TestPostLLMHook_ARateLimitThenAFallbackCountsEachAttemptOnce(t *testing.T) {
 	p := newPlugin()
 	ctx := newContext()

@@ -14,7 +14,7 @@ Two facts shaped the design. A limit that refills continuously (OpenAI resets in
 
 ## Decision
 
-A built-in gateway plugin, `provider-limits` (`transports/bifrost-http/providerlimits`), always on, reads at the end of every attempt (its answer, its error, or a stream's final chunk):
+A built-in gateway plugin, `provider-limits` (`apps/gateway/plugins/providerlimits`), always on, reads at the end of every attempt (its answer, its error, or a stream's final chunk):
 
 - **the limits the provider reported**, parsed from the two header forms by pattern, per provider, key and model (OpenAI's limits differ per model). It keeps the latest reading, when it was read, when each limit refills, and per minute for the last hour the lowest remaining each limit was seen at. An answer with headers but no limit marks the provider as one that does not report them. A reset it cannot read is kept as sent.
 - **the refusals each try met**, from the attempt trail by the engine's failure class: rate limit, quota (an empty balance or a reached spend cap: this is how a spend cap shows, since no header reports it), credential, and access (model access, location). Each attempt's tries are counted once: a fallback that a plugin refuses before any provider is called finds the previous attempt's tries and skips them. The product's own refusals (credits, its rate limits) never reach a provider and are not counted.

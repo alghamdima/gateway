@@ -79,15 +79,25 @@ type fakeLedger struct {
 	freeCalls atomic.Int64
 	freeInput atomic.Int64 // the input CountFree was last given
 
-	rateBreach *RateBreach // when set, CountRequest refuses with it
-	rateErr    error
-	rateCalls  atomic.Int64
-	rateTokens atomic.Int64 // the tokens AddRateTokens was given, in all
+	rateBreach   *RateBreach // when set, CountRequest refuses with it
+	rateErr      error
+	rateCalls    atomic.Int64
+	rateTokens   atomic.Int64 // the tokens AddRateTokens was given, in all
+	rateReserved atomic.Int64 // the tokens the last CountRequest reserved
+	rateSettled  atomic.Int64 // used minus reserved, in all, from SettleRateTokens
+	rateSettles  atomic.Int64 // how many reservations were settled
 }
 
-func (f *fakeLedger) CountRequest(context.Context, string) (RateCount, error) {
+func (f *fakeLedger) CountRequest(_ context.Context, _ string, reserveTokens int64) (RateCount, error) {
 	f.rateCalls.Add(1)
-	return RateCount{Breach: f.rateBreach}, f.rateErr
+	f.rateReserved.Store(reserveTokens)
+	return RateCount{Breach: f.rateBreach, MinuteStart: time.Now().Truncate(time.Minute)}, f.rateErr
+}
+
+func (f *fakeLedger) SettleRateTokens(_ context.Context, _ string, used, reserved int64, _ time.Time) error {
+	f.rateSettled.Add(used - reserved)
+	f.rateSettles.Add(1)
+	return nil
 }
 
 func (f *fakeLedger) AddRateTokens(_ context.Context, _ string, tokens int64) error {

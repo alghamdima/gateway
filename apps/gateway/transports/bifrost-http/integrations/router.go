@@ -3914,7 +3914,7 @@ func (g *GenericRouter) handlePassthroughNonStream(
 
 	ctx.SetStatusCode(resp.StatusCode)
 	for k, v := range resp.Headers {
-		if lib.IsGatewayOwnedResponseHeader(k) || lib.IsProviderAccountHeader(k) {
+		if lib.IsPassthroughWithheldResponseHeader(k) {
 			continue
 		}
 		switch strings.ToLower(k) {
@@ -4203,7 +4203,7 @@ func (g *GenericRouter) handlePassthroughStream(
 	ctx.Response.Header.Set("Connection", "keep-alive")
 	ctx.Response.Header.Set("X-Accel-Buffering", "no")
 	for k, v := range passthroughResp.Headers {
-		if lib.IsGatewayOwnedResponseHeader(k) {
+		if lib.IsPassthroughWithheldResponseHeader(k) {
 			continue
 		}
 		switch strings.ToLower(k) {
