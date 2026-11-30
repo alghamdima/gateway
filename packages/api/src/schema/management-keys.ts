@@ -30,7 +30,11 @@ export const updateManagementKeySchema = z.object({
 const sarLimitSchema = z
   .number()
   .positive()
-  .max(MAX_KEY_LIMIT_MICRO_SAR / 1_000_000);
+  .max(MAX_KEY_LIMIT_MICRO_SAR / 1_000_000)
+  // stored in micro-SAR: what rounds to none is no limit at all
+  .refine((sar) => Math.round(sar * 1_000_000) >= 1, {
+    message: "A limit is at least 0.000001 SAR",
+  });
 
 /**
  * POST /api/v1/keys, as OpenRouter's (its field names), with the money in SAR.

@@ -36,6 +36,21 @@ Where OpenRouter's documentation is silent, the row says the choice is ours.
 5. **New cross tests:** a key made without naming a member is the maker's; one made with `creator_user_id: null` is charged to the organization and no member, and survives a member leaving; with a creator it counts against that member's budget and stops when they leave; it gets the organization's data policy, the default limit and expiry; a management key cannot call a model; a read-only one cannot make a key; one whose creator is no longer an admin is refused.
 6. **Staging check:** make a management key in the dashboard, make, list, change and delete a key with it, and send a request with the key it made.
 
+## Code review (2026-11-30)
+
+A review of management keys and `/api/v1/keys` found eight faults; all are fixed, with tests:
+
+- a PATCH that was refused could already have moved the key (everything is checked first, and the move is done last);
+- a limit too small to store (under 0.000001 SAR) gave a 500 (it is a 400);
+- a management key outlived a maximum lifetime staff set after it was made (the maximum is checked on every use);
+- a database fault while placing a key came back as "workspace not found" (only a missing workspace is a 404);
+- moving the key of a member who left said to add them to the workspace (it says they left the organization);
+- a read-only key was refused on HEAD;
+- disabling a disabled key overwrote the day it first stopped;
+- an unsafe type cast on the error status (now a fixed table of refusal statuses).
+
+The review found nothing in the payment links' switch to the site's public address.
+
 ## Where it differs from OpenRouter
 
 - A member who leaves: OpenRouter asks for their keys to be deleted before they are removed from a workspace; here their keys are disabled when they leave (C2, owner, 2026-11-29), whether a management key made them or not.

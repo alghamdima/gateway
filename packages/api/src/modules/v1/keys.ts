@@ -20,6 +20,7 @@ import {
   updateKey,
 } from "../keys/keys";
 import { authenticateManagementKey } from "../management-keys/management-keys";
+import { requireFeature } from "../plans/plans";
 import {
   moveKeyToWorkspace,
   viewerIn,
@@ -67,11 +68,29 @@ const MESSAGES: Record<string, string> = {
   "organization:workspaces.error.keyNotFound": "API key not found",
 };
 
+/** The refusals the dashboard's code gives, as the API answers them; a 401 there is a 403 here. */
+const REFUSAL_STATUSES = {
+  400: 400,
+  401: 403,
+  403: 403,
+  404: 404,
+  409: 409,
+  422: 422,
+} as const satisfies Record<number, ContentfulStatusCode>;
+
+const isRefusalStatus = (
+  status: number,
+): status is keyof typeof REFUSAL_STATUSES => status in REFUSAL_STATUSES;
+
 /** The dashboard's refusals in the API's contract; anything else is a fault on our side. */
 const asApiError = (error: unknown) => {
-  if (error instanceof HttpException && error.status) {
+  if (
+    error instanceof HttpException &&
+    error.status &&
+    isRefusalStatus(error.status)
+  ) {
     return apiError(
-      error.status === 401 ? 403 : (error.status as ContentfulStatusCode),
+      REFUSAL_STATUSES[error.status],
       (error.code && MESSAGES[error.code]) ?? "The request was refused",
     );
   }
@@ -111,7 +130,12 @@ const enforceManagementKey = createMiddleware<{
     });
   }
   // a read-only key reads, and nothing else (fixed when it was made)
-  if (result.key.access === "read_only" && c.req.method !== "GET") {
+  // a read-only key reads: GET, and HEAD, which answers as GET does
+  if (
+    result.key.access === "read_only" &&
+    c.req.method !== "GET" &&
+    c.req.method !== "HEAD"
+  ) {
     return apiError(403, "This management key is read only", {
       limit_source: "management_key",
       reason: "read_only",
@@ -194,6 +218,14 @@ const toLimit = (
  * reaches no other. With a member named, they must belong to it (OpenRouter's
  * 409); otherwise the maker's reach applies.
  */
+/** A workspace that is not there, or not reachable, is undefined; any other failure is thrown on. */
+const unlessNotFound = (error: unknown) => {
+  if (error instanceof HttpException && error.status === 404) {
+    return undefined;
+  }
+  throw error;
+};
+
 const placeFor = async (
   key: CallingManagementKey,
   workspaceId: string | undefined,
@@ -207,7 +239,7 @@ const placeFor = async (
     key.organizationId,
     named,
     actorOf(key),
-  ).catch(() => undefined);
+  ).catch(unlessNotFound);
   if (!placed) {
     return { error: apiError(404, "Workspace not found") };
   }
@@ -216,7 +248,7 @@ const placeFor = async (
       key.organizationId,
       placed,
       creator,
-    ).catch(() => undefined);
+    ).catch(unlessNotFound);
     if (!reachable) {
       return {
         error: conflict(
@@ -380,6 +412,8 @@ export const managementKeysApi = new Hono<{
               reset: input.limit_reset ?? null,
             };
     try {
+      // everything that can refuse is checked before anything changes
+      let moveTo: string | undefined;
       if (input.workspace_id && input.workspace_id !== found.workspaceId) {
         // a member's key moves only where its member belongs (OpenRouter's 409)
         const creator = found.createdBy
@@ -387,19 +421,17 @@ export const managementKeysApi = new Hono<{
           : null;
         if (found.createdBy && !creator) {
           return conflict(
-            "The API key creator is not a member of the target workspace. Add them to the workspace, then retry.",
+            "The API key creator is no longer a member of the organization, so the key cannot move. Delete it, or make a new key in the target workspace.",
           );
         }
         const place = await placeFor(key, input.workspace_id, creator);
         if ("error" in place) {
           return place.error;
         }
-        await moveKeyToWorkspace({
-          organizationId: key.organizationId,
-          keyId: hash,
-          workspaceId: place.workspaceId,
-          viewer: actorOf(key),
-        });
+        moveTo = place.workspaceId;
+      }
+      if (limitChanges && limit) {
+        await requireFeature(key.organizationId, "keyLimits");
       }
       if (
         input.name !== undefined ||
@@ -417,6 +449,15 @@ export const managementKeysApi = new Hono<{
           undefined,
           scopeOf(key),
         );
+      }
+      // the move last: the record is already as asked, and a move's gateway step is retried by its job
+      if (moveTo) {
+        await moveKeyToWorkspace({
+          organizationId: key.organizationId,
+          keyId: hash,
+          workspaceId: moveTo,
+          viewer: actorOf(key),
+        });
       }
       const updated = await getKey(key.organizationId, hash);
       return updated ? c.json({ data: toApi(updated) }) : notFound();

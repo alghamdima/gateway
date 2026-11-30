@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { and, desc, eq } from "@workspace/db";
+import { and, desc, eq, sql } from "@workspace/db";
 import { managementKey, workspace } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
@@ -141,7 +141,12 @@ export const setManagementKeyDisabled = async (
   await requireManager(organizationId, userId);
   const [row] = await db
     .update(managementKey)
-    .set({ disabledAt: disabled ? new Date() : null })
+    // disabling again keeps the day it first stopped
+    .set({
+      disabledAt: disabled
+        ? sql`coalesce(${managementKey.disabledAt}, now())`
+        : null,
+    })
     .where(
       and(
         eq(managementKey.id, id),
@@ -243,6 +248,7 @@ export const authenticateManagementKey = async (
       createdBy: managementKey.createdBy,
       disabledAt: managementKey.disabledAt,
       expiresAt: managementKey.expiresAt,
+      createdAt: managementKey.createdAt,
     })
     .from(managementKey)
     .where(eq(managementKey.valueHash, hashKey(value)));
@@ -252,7 +258,12 @@ export const authenticateManagementKey = async (
   if (row.disabledAt) {
     return refused("key_disabled", 401);
   }
-  if (row.expiresAt && row.expiresAt <= now) {
+  // the platform's maximum lifetime as it is now (ADMIN-12): staff shortening it cuts keys made before
+  const { maxLifetimeSeconds } = await getKeySettings();
+  const isPastMaximum =
+    maxLifetimeSeconds !== null &&
+    row.createdAt.getTime() + maxLifetimeSeconds * 1000 <= now.getTime();
+  if ((row.expiresAt && row.expiresAt <= now) || isPastMaximum) {
     return refused("key_expired", 401);
   }
   const maker = await viewerIn(row.organizationId, row.createdBy);

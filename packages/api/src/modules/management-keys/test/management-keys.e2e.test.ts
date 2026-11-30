@@ -641,5 +641,69 @@ describe.skipIf(!adminUrl || !binary)(
       expect(notInPlan.metadata?.reason).toBe("not_in_plan");
       await sql`update plan_feature set is_enabled = true where plan_id = 'standard' and feature = 'managementKeys'`;
     });
+
+    it("changes nothing when a PATCH is refused, and refuses a limit too small to store as a bad request", async () => {
+      const mk = await makeManagementKey();
+      const { data } = await created(
+        await api(mk, "", { method: "POST", body: { name: "unchanged" } }),
+      );
+      // on a plan without a key's own limit, a move with a limit is refused whole
+      await sql`update plan_feature set is_enabled = false where plan_id = 'standard' and feature = 'keyLimits'`;
+      await errorOf(
+        await api(mk, `/${data.hash}`, {
+          method: "PATCH",
+          body: { workspace_id: "ws_b", limit: 5, name: "renamed" },
+        }),
+        403,
+      );
+      await sql`update plan_feature set is_enabled = true where plan_id = 'standard' and feature = 'keyLimits'`;
+      const after = (await (await api(mk, `/${data.hash}`)).json()) as {
+        data: ApiKeyBody;
+      };
+      expect(after.data).toMatchObject({
+        name: "unchanged",
+        workspace_id: data.workspace_id,
+      });
+
+      for (const body of [{ name: "tiny", limit: 0.0000004 }]) {
+        await errorOf(await api(mk, "", { method: "POST", body }), 400);
+      }
+      await errorOf(
+        await api(mk, `/${data.hash}`, {
+          method: "PATCH",
+          body: { limit: 0.0000004 },
+        }),
+        400,
+      );
+    });
+
+    it("cuts a management key made before staff shortened the platform's maximum lifetime", async () => {
+      const value = await makeManagementKey();
+      expect((await api(value, "")).status).toBe(200);
+      await sql`update management_key set created_at = now() - interval '100 days' where value_hash is not null and expires_at is null and name like 'mk read_write%'`;
+      await sql`update key_settings set max_lifetime_seconds = ${90 * 86_400}, default_expiry_seconds = ${30 * 86_400}`;
+      const refused = await errorOf(await api(value, ""), 401);
+      expect(refused.metadata?.reason).toBe("key_expired");
+      await sql`update key_settings set max_lifetime_seconds = null`;
+    });
+
+    it("lets a read-only key ask with HEAD, and keeps the day a management key first stopped", async () => {
+      const mk = await makeManagementKey("read_only");
+      const head = await v1.request("/keys", {
+        method: "HEAD",
+        headers: { Authorization: `Bearer ${mk}` },
+      });
+      expect(head.status).toBe(200);
+
+      const [row] = await sql<{ id: string }[]>`
+        select id from management_key order by created_at desc limit 1`;
+      const id = row?.id ?? "";
+      await managementKeys.setManagementKeyDisabled(ORG, "u_owner", id, true);
+      await sql`update management_key set disabled_at = now() - interval '9 days' where id = ${id}`;
+      await managementKeys.setManagementKeyDisabled(ORG, "u_owner", id, true);
+      const [stopped] = await sql<{ days: number }[]>`
+        select extract(day from now() - disabled_at)::int as days from management_key where id = ${id}`;
+      expect(stopped?.days).toBe(9);
+    });
   },
 );
