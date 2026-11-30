@@ -5741,10 +5741,6 @@
                   },
                   "description": "OAuth2 scopes for Entra authentication"
                 },
-                "api_version": {
-                  "type": "string",
-                  "description": "Deprecated: Bifrost now uses the Azure OpenAI v1 API which does not require an api-version parameter."
-                },
                 "use_speech_endpoints": {
                   "type": "boolean",
                   "description": "Send speech and transcription requests to Azure AI Speech (SSML text to speech, fast transcription) instead of Azure OpenAI.",

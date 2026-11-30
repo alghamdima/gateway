@@ -243,6 +243,8 @@ func applyProviderConfigUpdates(config *configstore.ProviderConfig, payload *pro
 // RegisterRoutes registers all provider management routes
 func (h *ProviderHandler) RegisterRoutes(r *router.Router, middlewares ...schemas.BifrostHTTPMiddleware) {
 	// Provider CRUD operations
+	// Lemru (ADR 0021): what each supported provider needs from a key
+	r.GET("/api/provider-kinds", lib.ChainMiddlewares(h.listProviderKinds, middlewares...))
 	r.GET("/api/providers", lib.ChainMiddlewares(h.listProviders, middlewares...))
 	r.GET("/api/providers/{provider}", lib.ChainMiddlewares(h.getProvider, middlewares...))
 	r.GET("/api/providers/{provider}/keys", lib.ChainMiddlewares(h.listProviderKeys, middlewares...))
@@ -391,6 +393,11 @@ func (h *ProviderHandler) addProvider(ctx *fasthttp.RequestCtx) {
 		// custom provider key should not be same as standard provider names
 		if bifrost.IsStandardProvider(payload.Provider) {
 			SendError(ctx, fasthttp.StatusBadRequest, "Custom provider cannot be same as a standard provider")
+			return
+		}
+		// Lemru (ADR 0021): nor a name the model catalog would file under another provider
+		if err := lib.ValidateNewCustomProviderName(payload.Provider); err != nil {
+			SendError(ctx, fasthttp.StatusBadRequest, err.Error())
 			return
 		}
 		if payload.CustomProviderConfig.BaseProviderType == "" {

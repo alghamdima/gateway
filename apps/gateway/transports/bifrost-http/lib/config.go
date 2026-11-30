@@ -1363,6 +1363,12 @@ func processProvider(
 	if err := providerCfgInFile.Passthrough.Validate(); err != nil {
 		return fmt.Errorf("invalid passthrough for provider %s: %w", provider, err)
 	}
+	// Lemru (ADR 0021): the same name rule for a custom provider the file creates
+	if _, exists := providersInConfigStore[provider]; !exists && providerCfgInFile.CustomProviderConfig != nil {
+		if err := ValidateNewCustomProviderName(provider); err != nil {
+			return err
+		}
+	}
 
 	baseProvider := provider
 	if providerCfgInFile.CustomProviderConfig != nil && providerCfgInFile.CustomProviderConfig.BaseProviderType != "" {
@@ -6206,6 +6212,12 @@ func (c *Config) AddProvider(ctx context.Context, provider schemas.ModelProvider
 	// Validate CustomProviderConfig if present
 	if err := ValidateCustomProvider(config, provider); err != nil {
 		return err
+	}
+	// Lemru (ADR 0021): a new custom provider must not take a name the catalog misfiles
+	if config.CustomProviderConfig != nil {
+		if err := ValidateNewCustomProviderName(provider); err != nil {
+			return err
+		}
 	}
 	for i, key := range config.Keys {
 		if key.ID == "" {

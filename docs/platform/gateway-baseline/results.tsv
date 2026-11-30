@@ -6683,6 +6683,7 @@ framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalcul
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_UnknownModelIsUnpriced	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_UsesResolutionBandedRate	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_UsesVideoTokenRate	pass
+framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCanonicalProvider	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCapabilityFieldsRoundTripThroughPricingConversions	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCatalogPricingOverrides_EmptyStore	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCatalogPricingOverrides_IgnoresMismatchedProvider	pass
@@ -9892,6 +9893,13 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPr
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKeyWeight_RejectsNegative	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKeyWrites_AnthropicWorkloadIdentity	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKeyWrites_RejectUnknownOAuthKeyConfigFields	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_EveryStandardProviderHasAKind	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_KeySchema	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_KeySchemaMatchesTheGoStructs	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_KeySchemaUsesOnlyKnownKeywords	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_ListProviderKinds	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_MaskedKeyFieldsReadsTheWholeKey	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderKinds_SecretFieldsAreWhatTheGatewayMasks	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderResponse_ExtraHeadersSecretVars	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderWrites_RejectMalformedPassthrough	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestProviderWrites_StorePassthrough	pass
@@ -11037,7 +11045,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestUpdateG
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestUserFromContext	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestVKProviderConfig_WeightZeroPreserved	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateClientConfig_VKRotationCooldown	pass
-transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateConfigSchema_AzureKeyConfig_ApiVersionOptional	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateConfigSchema_AzureKeyConfig_EndpointAlone	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateConfigSchema_AzureKeyConfig_MissingEndpoint	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateConfigSchema_BedrockKeyConfig_MissingRegion	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateConfigSchema_Budget_MissingId	pass
@@ -11109,6 +11117,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidat
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateCustomProviderUpdate_ConvertsReservedName	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateCustomProvider_BaseProviderTypes	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateGlobalProxyURL_ErrorsDoNotQuotePassword	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidateNewCustomProviderName	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidatePassthroughBody_AcceptsSchemaValidShapes	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidatePromptCacheInjectionPoints	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestValidatePromptCacheMatchesConfigSchemaEnum	pass

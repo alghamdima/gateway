@@ -1207,8 +1207,8 @@ func TestValidateConfigSchema_AzureKeyConfig_MissingEndpoint(t *testing.T) {
 	}
 }
 
-func TestValidateConfigSchema_AzureKeyConfig_ApiVersionOptional(t *testing.T) {
-	// api_version is optional; Azure uses the provider default when it is omitted.
+func TestValidateConfigSchema_AzureKeyConfig_EndpointAlone(t *testing.T) {
+	// The endpoint is all an Azure key needs.
 	validConfig := `{
 		"providers": {
 			"azure": {
@@ -1228,7 +1228,7 @@ func TestValidateConfigSchema_AzureKeyConfig_ApiVersionOptional(t *testing.T) {
 
 	err := ValidateConfigSchema([]byte(validConfig), loadLocalSchema(t))
 	if err != nil {
-		t.Errorf("expected config missing optional 'api_version' in Azure key config to pass validation, got: %v", err)
+		t.Errorf("expected an Azure key config with only its endpoint to pass validation, got: %v", err)
 	}
 }
 
@@ -2330,8 +2330,7 @@ func TestSchemaKeyAliases(t *testing.T) {
 						"models": ["gpt-4o"],
 						"aliases": {"gpt-4o": "gpt-4o-deployment"},
 						"azure_key_config": {
-							"endpoint": "https://my-resource.openai.azure.com",
-							"api_version": "2024-02-01"
+							"endpoint": "https://my-resource.openai.azure.com"
 						}
 					}]
 				}
