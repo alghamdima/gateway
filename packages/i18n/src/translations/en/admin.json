@@ -520,7 +520,7 @@
         "models": {
           "short": "define models",
           "title": "Every model known to the gateway",
-          "detail_zero": "No model we sell is missing a definition. {{total}} of the models it lists are not defined.",
+          "detail_zero": "No model we sell is missing a definition.",
           "detail_one": "{{count}} model we sell is not defined: requests to it are refused. Define it under Models.",
           "detail_other": "{{count}} models we sell are not defined: requests to them are refused. Define them under Models."
         },
