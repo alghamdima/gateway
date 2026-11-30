@@ -1,0 +1,13 @@
+#!/bin/sh
+# Calls one Lemru internal job: lemru-job <name> (deploy/systemd/README.md). The bearer is CRON_SECRET from
+# the checkout's .env.local, passed to curl on stdin so it never appears in ps.
+#   LEMRU_ENV_FILE  the env file (default /home/gateway/.env.local)
+#   LEMRU_WEB_URL   where the web app listens (default http://localhost:3000)
+set -eu
+name="$1"
+env_file="${LEMRU_ENV_FILE:-/home/gateway/.env.local}"
+web_url="${LEMRU_WEB_URL:-http://localhost:3000}"
+secret=$(sed -n 's/^CRON_SECRET="\(.*\)"$/\1/p' "$env_file")
+printf 'Authorization: Bearer %s\n' "$secret" | curl -sS --fail-with-body --max-time 300 -X POST \
+  -H @- -H 'content-type: application/json' -d '{}' "$web_url/api/internal/$name"
+echo

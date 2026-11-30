@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job data-policy (*:0/5)
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+Unit=lemru-job@data-policy.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job credit-expiry (*:07)
+
+[Timer]
+OnCalendar=*:07
+Persistent=true
+Unit=lemru-job@credit-expiry.service
+
+[Install]
+WantedBy=timers.target

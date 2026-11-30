@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job low-balance (hourly)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=lemru-job@low-balance.service
+
+[Install]
+WantedBy=timers.target

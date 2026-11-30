@@ -24,6 +24,8 @@ Most effects run through a few mechanisms that several features already rely on.
 
 **E1. The edge configuration into the repo** (no open decision). **Done 2026-11-30:** `deploy/caddy/Caddyfile`, the host from `LEMRU_SITE_ADDRESS`, read by the Caddy service from the checkout (`deploy/caddy/caddy.service.d-lemru.conf`); `v1/test/edge.test.ts` pins the public paths and the stripped headers. The Caddy rules live only on the staging server; production starts from the repo (owner, 2026-11-30). Move them in with a check that the public paths are exactly the ones the product serves. Every new public route (C8) then changes this file in the same commit.
 
+**E1b. The jobs' schedule into the repo** (found 2026-11-30, done the same day): the systemd timers and the job runner lived only on the staging server. They are now `deploy/systemd`, installed with `install.sh`; `reconciliation/test/schedule.test.ts` checks that every internal job has exactly one timer.
+
 **E2. A provider that reports no usage is charged nothing** (_seen_ in `plugins/credits/plugin.go`: no usage gives a cost of 0). Custom providers (ADR 0021) and new request types (C8) make it likelier. Decide and build what the plugin does then (charge the hold, refuse the provider, or alert staff), with a test, before C8.
 
 ## The steps

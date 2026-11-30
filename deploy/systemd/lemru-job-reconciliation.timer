@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job reconciliation (*-*-* 00:30:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+Unit=lemru-job@reconciliation.service
+
+[Install]
+WantedBy=timers.target

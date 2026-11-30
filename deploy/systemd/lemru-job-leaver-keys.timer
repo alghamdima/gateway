@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job leaver-keys (minutely)
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+Unit=lemru-job@leaver-keys.service
+
+[Install]
+WantedBy=timers.target

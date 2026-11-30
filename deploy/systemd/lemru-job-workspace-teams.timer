@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job workspace-teams (minutely)
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+Unit=lemru-job@workspace-teams.service
+
+[Install]
+WantedBy=timers.target
