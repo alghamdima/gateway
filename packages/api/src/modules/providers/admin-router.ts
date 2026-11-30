@@ -59,7 +59,7 @@ const pushPolicies = async () => ({
 
 /** Mounted under /api/admin, behind enforceAdmin. */
 export const providersRouter = new Hono<{
-  Variables: { user: User; auditChange?: AuditChange };
+  Variables: { user: User; auditChange?: AuditChange; auditTargetId?: string };
 }>()
   .get("/", async (c) => c.json(await getProviderCatalog()))
   // a provider's profile and logo as the catalog shows them (SPEC C10)
@@ -120,7 +120,10 @@ export const providersRouter = new Hono<{
     "/accounts",
     validate("json", createProviderAccountSchema),
     async (c) => {
-      await createProviderAccount(c.req.valid("json"));
+      const input = c.req.valid("json");
+      await createProviderAccount(input);
+      // the path does not name what was made: the audit entry is about this provider
+      c.set("auditTargetId", input.name);
       return c.json({ isCreated: true });
     },
   )

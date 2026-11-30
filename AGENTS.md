@@ -62,22 +62,23 @@ Findings from reviews or subagents are claims: verify them in the code before bu
 
 ## Where to look first
 
-| Task                  | Start here                                                                                               |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| Where things stand    | `docs/platform/STATE.md`, then `PLAN.md` and `adr/`                                                      |
-| What to build next    | `docs/platform/SPEC.md` (features, status, done-when, build order, open decisions)                       |
-| A product feature     | `packages/api/src/modules/<feature>` (keys, credits, activity, data-policy, pricing, reconciliation, v1) |
-| Admin (staff) feature | `packages/api/src/modules/admin/<feature>` and `apps/web/src/modules/admin/<feature>`                    |
-| Access of staff roles | `packages/api/src/modules/admin/access.ts` (a route with no rule is refused)                             |
-| Talking to the engine | `packages/gateway-client/src/client.ts`                                                                  |
-| Engine behaviour      | `apps/gateway` (core, framework, transports, plugins/credits)                                            |
-| Auth logic            | `packages/auth/` → then app-specific usage                                                               |
-| Database schema       | `packages/db/src/schema/`                                                                                |
-| UI components         | `packages/ui/web/`                                                                                       |
-| Payments              | `packages/billing/{shared,web}/`, top-ups in `modules/credits`                                           |
-| Translations          | `packages/i18n/src/translations/` (English only for now)                                                 |
-| Email templates       | `packages/email/src/templates/`                                                                          |
-| Web pages             | `apps/web/src/app/[locale]/`                                                                             |
+| Task                  | Start here                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Where things stand    | `docs/platform/STATE.md`, then `PLAN.md` and `adr/`                                                          |
+| What to build next    | `docs/platform/SPEC.md` (features, status, done-when, build order, open decisions)                           |
+| A product feature     | `packages/api/src/modules/<feature>` (keys, credits, activity, data-policy, pricing, reconciliation, v1)     |
+| Admin (staff) feature | `packages/api/src/modules/admin/<feature>` and `apps/web/src/modules/admin/<feature>`                        |
+| Access of staff roles | `packages/api/src/modules/admin/access.ts` (a route with no rule is refused)                                 |
+| An upstream provider  | `packages/api/src/modules/providers` (accounts, keys, data terms, profile; ADR 0021), read through its index |
+| Talking to the engine | `packages/gateway-client/src/client.ts`                                                                      |
+| Engine behaviour      | `apps/gateway` (core, framework, transports, plugins/credits)                                                |
+| Auth logic            | `packages/auth/` → then app-specific usage                                                                   |
+| Database schema       | `packages/db/src/schema/`                                                                                    |
+| UI components         | `packages/ui/web/`                                                                                           |
+| Payments              | `packages/billing/{shared,web}/`, top-ups in `modules/credits`                                               |
+| Translations          | `packages/i18n/src/translations/` (English only for now)                                                     |
+| Email templates       | `packages/email/src/templates/`                                                                              |
+| Web pages             | `apps/web/src/app/[locale]/`                                                                                 |
 
 ## Project structure
 

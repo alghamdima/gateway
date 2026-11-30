@@ -28,7 +28,12 @@ export interface AuditChange {
  * successful change in the audit log (ADR 0011).
  */
 export const enforceStaffAccess = createMiddleware<{
-  Variables: { user: User; auditChange?: AuditChange };
+  Variables: {
+    user: User;
+    auditChange?: AuditChange;
+    /** What a route made, when the path cannot name it (a new provider). */
+    auditTargetId?: string;
+  };
 }>(async (c, next) => {
   const path = c.req.path.replace(/^.*?\/api\/admin/, "") || "/";
   const user = c.var.user;
@@ -56,7 +61,7 @@ export const enforceStaffAccess = createMiddleware<{
       actorRole: user.role ?? null,
       action: audit.action,
       targetType: audit.target,
-      targetId: auditTarget(path),
+      targetId: c.var.auditTargetId ?? auditTarget(path),
       details: {
         method: c.req.method,
         path,
