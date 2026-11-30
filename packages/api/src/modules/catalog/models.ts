@@ -741,6 +741,97 @@ export const syncDraftsFromGateway = async (listed: GatewayModel[]) => {
 };
 
 /**
+ * Takes a provider the gateway no longer has off the catalog: each of its
+ * models leaves the record it served, and a record left with no provider goes
+ * if it was a draft and is hidden otherwise, as when staff detach one. Each
+ * change is in the record's history. Called when staff delete the provider,
+ * and by the scheduled job for a provider that left the gateway another way
+ * (taken out of the engine, deleted outside the admin). changedBy is null for
+ * the job.
+ */
+export const releaseCatalogProvider = (
+  provider: string,
+  changedBy: string | null,
+) =>
+  db.transaction(async (tx) => {
+    const endpoints = await tx
+      .select({ modelId: catalogModelEndpoint.modelId })
+      .from(catalogModelEndpoint)
+      .where(eq(catalogModelEndpoint.provider, provider))
+      .for("update");
+    const modelIds = [...new Set(endpoints.map((e) => e.modelId))];
+    let removed = 0;
+    let hidden = 0;
+    for (const modelId of modelIds) {
+      const before = await endpointsOf(tx, modelId);
+      await tx
+        .delete(catalogModelEndpoint)
+        .where(
+          and(
+            eq(catalogModelEndpoint.modelId, modelId),
+            eq(catalogModelEndpoint.provider, provider),
+          ),
+        );
+      const after = await endpointsOf(tx, modelId);
+      await tx.insert(catalogModelChange).values({
+        modelId,
+        before: { endpoints: before },
+        after: { endpoints: after, reason: "provider removed", provider },
+        changedBy,
+      });
+      if (after.length > 0) {
+        continue;
+      }
+      const [model] = await tx
+        .select({ status: catalogModel.status })
+        .from(catalogModel)
+        .where(eq(catalogModel.id, modelId))
+        .for("update");
+      if (model?.status === "draft") {
+        await tx.delete(catalogModel).where(eq(catalogModel.id, modelId));
+        removed++;
+      } else if (model && model.status !== "hidden") {
+        await tx
+          .update(catalogModel)
+          .set({
+            status: "hidden",
+            updatedAt: new Date(),
+            updatedBy: changedBy,
+          })
+          .where(eq(catalogModel.id, modelId));
+        await tx.insert(catalogModelChange).values({
+          modelId,
+          before: { status: model.status },
+          after: { status: "hidden", reason: "no endpoint left" },
+          changedBy,
+        });
+        hidden++;
+      }
+    }
+    return { endpoints: endpoints.length, removed, hidden };
+  });
+
+/**
+ * Releases from the catalog every provider it names that the gateway no longer
+ * has (releaseCatalogProvider). A gateway that lists no provider at all is
+ * taken for one that could not say, and nothing is released.
+ */
+export const releaseRemovedProviders = async (gatewayProviders: string[]) => {
+  if (gatewayProviders.length === 0) {
+    return { providers: [] as string[] };
+  }
+  const known = new Set(gatewayProviders);
+  const named = await db
+    .selectDistinct({ provider: catalogModelEndpoint.provider })
+    .from(catalogModelEndpoint);
+  const gone = named.map((row) => row.provider).filter((p) => !known.has(p));
+  for (const provider of gone) {
+    await releaseCatalogProvider(provider, null);
+  }
+  return { providers: gone };
+};
+
+/**
  * The published record of each (provider, model) pair, keyed as the public
  * list looks it up: provider, then the model in lower case.
  */

@@ -438,7 +438,11 @@ describe.skipIf(!adminUrl || !binary)("a provider of our own", () => {
 
     const removed = await accounts.deleteProviderAccount("beta", "staff");
 
-    expect(removed).toEqual({ keys: [], modelDefinitions: ["beta-large"] });
+    expect(removed).toEqual({
+      keys: [],
+      modelDefinitions: ["beta-large"],
+      catalog: { endpoints: 0, removed: 0, hidden: 0 },
+    });
     expect(await datasheet()).toEqual([]);
     // its price stays, as a provider's own price always does: the next sync
     // does not fail on it, and the check says the gateway no longer lists the model

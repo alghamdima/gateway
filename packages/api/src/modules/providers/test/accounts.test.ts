@@ -393,6 +393,37 @@ describe.skipIf(!adminUrl)("provider accounts", () => {
     expect(await termsOf()).toEqual([]);
   });
 
+  it("takes a deleted provider off the catalog: its draft goes, a published model it alone served is hidden", async () => {
+    const catalog = await import("../../catalog/models");
+    await catalog.syncDraftsFromGateway([
+      { name: "allam-draft", provider: "humain" },
+      { name: "allam-live", provider: "humain" },
+    ]);
+    await catalog.setCatalogModelStatus({
+      id: "humain/allam-live",
+      status: "published",
+      staffId: "staff1",
+    });
+
+    const removed = await accounts.deleteProviderAccount(
+      "humain",
+      "staff1",
+      fakeGateway([HUMAIN]).client,
+    );
+
+    expect(removed.catalog).toEqual({ endpoints: 2, removed: 1, hidden: 1 });
+    const models = await catalog.listCatalogModels();
+    expect(
+      models.find((model) => model.id === "humain/allam-draft"),
+    ).toBeUndefined();
+    expect(
+      models.find((model) => model.id === "humain/allam-live"),
+    ).toMatchObject({
+      status: "hidden",
+      endpoints: [],
+    });
+  });
+
   it("removes a deleted provider's model definitions first: the gateway would keep them", async () => {
     const row = {
       provider: "humain",

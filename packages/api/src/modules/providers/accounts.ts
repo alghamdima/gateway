@@ -1,5 +1,6 @@
 import { getGateway } from "@workspace/gateway-client/server";
 
+import { releaseCatalogProvider } from "../catalog/models";
 import { assertKeyConfig, configOfKind, keyForAudit } from "./key-config";
 import { getKindOfProvider, getProviderKinds } from "./kinds";
 import { removeProviderModelDefinitions } from "./model-definitions";
@@ -56,14 +57,16 @@ export const createProviderAccount = async (
 export interface DeletedProvider {
   keys: string[];
   modelDefinitions: string[];
+  /** What it left in the catalog: endpoints taken off, drafts removed, records hidden. */
+  catalog: { endpoints: number; removed: number; hidden: number };
 }
 
 /**
  * Deletes a provider and what belongs to it. The gateway deletes its keys
  * with it; this removes what the gateway would keep or cannot know: the
  * provider's model definitions (first, while the provider is still there),
- * and the data terms of its keys (which marks every data policy to be pushed
- * again). Its prices, its profile and its past requests stay: a provider's own
+ * the data terms of its keys (which marks every data policy to be pushed
+ * again), and its models in the catalog (releaseCatalogProvider). Its prices, its profile and its past requests stay: a provider's own
  * price cannot be ended (ADR 0018 ends only a key's price), so a provider
  * added again under the same name is served at them, and until then the price
  * check lists them as not in the catalog.
@@ -84,7 +87,9 @@ export const deleteProviderAccount = async (
   for (const key of keys) {
     await removeProviderTerms(key.id, staffId);
   }
-  return { keys: keys.map((key) => key.name), modelDefinitions };
+  // its models leave the catalog: drafts go, a published model with no provider left is hidden
+  const catalog = await releaseCatalogProvider(name, staffId);
+  return { keys: keys.map((key) => key.name), modelDefinitions, catalog };
 };
 
 /**

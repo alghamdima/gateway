@@ -409,4 +409,73 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
       modalities_by_staff: false,
     });
   });
+
+  it("takes a provider the gateway no longer has off the catalog: its drafts go, a published model with no provider left is hidden", async () => {
+    await catalog.syncDraftsFromGateway([
+      { ...listed("kev"), provider: "ollama" },
+      { ...listed("kev-small"), provider: "ollama" },
+      { ...listed("shared"), provider: "ollama" },
+      { ...listed("shared"), provider: "deepinfra" },
+      { ...listed("served"), provider: "ollama" },
+    ] as GatewayModel[]);
+    // one model served by two providers, one published model served only by the one going
+    await catalog.attachCatalogEndpoint({
+      modelId: "deepinfra/shared",
+      provider: "ollama",
+      providerModel: "shared",
+      staffId: "staff",
+    });
+    await catalog.setCatalogModelStatus({
+      id: "ollama/served",
+      status: "published",
+      staffId: "staff",
+    });
+
+    // a gateway that lists no provider could not say: nothing is released
+    expect(await catalog.releaseRemovedProviders([])).toEqual({
+      providers: [],
+    });
+
+    expect(
+      await catalog.releaseRemovedProviders([
+        "openai",
+        "deepinfra",
+        "acme",
+        "other",
+      ]),
+    ).toEqual({ providers: ["ollama"] });
+
+    const ids = (await catalog.listCatalogModels()).map((model) => [
+      model.id,
+      model.status,
+      model.endpoints.map((e) => e.provider),
+    ]);
+    // the drafts that only it served are gone
+    expect(ids.find(([id]) => id === "ollama/kev")).toBeUndefined();
+    expect(ids.find(([id]) => id === "ollama/kev-small")).toBeUndefined();
+    // the shared model keeps its other provider
+    expect(ids).toContainEqual(["deepinfra/shared", "draft", ["deepinfra"]]);
+    // the published one is hidden, with why in its history
+    expect(ids).toContainEqual(["ollama/served", "hidden", []]);
+    const served = await catalog.getCatalogModel("ollama/served");
+    expect(served.changes[0]).toMatchObject({
+      changedBy: null,
+      after: { status: "hidden", reason: "no endpoint left" },
+    });
+    // nothing named ollama is left to attach elsewhere
+    expect(
+      (await catalog.listCatalogModels())
+        .flatMap((m) => m.endpoints)
+        .filter((e) => e.provider === "ollama"),
+    ).toEqual([]);
+    // run again: nothing more to do
+    expect(
+      await catalog.releaseRemovedProviders([
+        "openai",
+        "deepinfra",
+        "acme",
+        "other",
+      ]),
+    ).toEqual({ providers: [] });
+  });
 });
