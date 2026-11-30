@@ -227,19 +227,14 @@ func normalizeAsyncCallItems(messages []schemas.ResponsesMessage, supported bool
 }
 
 // PromptCacheBreakpointModeExplicit is the only mode a prompt_cache_breakpoint
-// accepts. OpenAI defined the field for gpt-5.6+; OpenRouter reuses it as the
-// Responses-shaped spelling of an Anthropic cache breakpoint.
+// accepts. OpenAI defined the field for gpt-5.6+.
 const PromptCacheBreakpointModeExplicit = "explicit"
 
-// maxResponsesCacheBreakpoints mirrors the ceiling the Anthropic Messages API
-// enforces on blocks carrying cache_control. Exceeding it is a hard rejection
-// rather than a degradation ("A maximum of 4 blocks with cache_control may be
-// provided. Found 5."), and it binds here because OpenRouter converts every
-// prompt_cache_breakpoint it receives back into an Anthropic breakpoint before
-// dispatching to Claude. Kept local rather than imported from the anthropic
-// provider so this package takes on no provider-to-provider dependency; see
-// AnthropicMaxCacheBreakpoints in core/providers/anthropic/utils.go for the
-// live verification behind the number.
+// maxResponsesCacheBreakpoints is the most breakpoints a request may carry: four
+// cache write slots, the ceiling the Anthropic Messages API also enforces on blocks
+// carrying cache_control (AnthropicMaxCacheBreakpoints in
+// core/providers/anthropic/utils.go). Kept local so this package takes on no
+// provider-to-provider dependency.
 const maxResponsesCacheBreakpoints = 4
 
 // maxImplicitModeCacheBreakpoints is the marker ceiling on the OpenAI family when the
@@ -251,8 +246,8 @@ const maxImplicitModeCacheBreakpoints = 3
 // promptCacheBreakpointCeiling returns how many breakpoints translation may leave on a
 // request. Only the OpenAI family has an implicit breakpoint to make room for, and only
 // when the caller has not switched it off with mode=explicit.
-func promptCacheBreakpointCeiling(ctx *schemas.BifrostContext, openAIFamily bool, options *schemas.PromptCacheOptions, extraParams map[string]interface{}) int {
-	if !openAIFamily || effectivePromptCacheMode(ctx, options, extraParams) == PromptCacheBreakpointModeExplicit {
+func promptCacheBreakpointCeiling(ctx *schemas.BifrostContext, options *schemas.PromptCacheOptions, extraParams map[string]interface{}) int {
+	if effectivePromptCacheMode(ctx, options, extraParams) == PromptCacheBreakpointModeExplicit {
 		return maxResponsesCacheBreakpoints
 	}
 	return maxImplicitModeCacheBreakpoints
@@ -285,41 +280,15 @@ func effectivePromptCacheMode(ctx *schemas.BifrostContext, options *schemas.Prom
 	return ""
 }
 
-// responsesUsesPromptCacheBreakpoints reports whether this provider and model take
-// caching intent as prompt_cache_breakpoint on a content block rather than as
-// Anthropic-style per-block cache_control.
-//
-// Two unrelated families landed on the same field. OpenRouter does not expose
-// per-block cache_control through /v1/responses and converts a breakpoint back into
-// an Anthropic one (#6290). OpenAI defined the field for gpt-5.6 and later; Azure and Bedrock Mantle serve the same models
-// through the same wire format, so they inherit it (#6180). Bedrock is listed for the
-// same reason: its OpenAI-compatible surfaces on both hosts speak that wire format, and
-// a request there reports the bedrock key rather than bedrock_mantle.
-//
-// Everything else either accepts cache_control directly or caches implicitly, and for
-// those the serializer's existing strip is the correct behaviour.
-func responsesUsesPromptCacheBreakpoints(caps schemas.ModelCaps, provider schemas.ModelProvider, model string) bool {
-	switch provider {
-	case schemas.OpenRouter:
-		return caps.SupportsPromptCacheBreakpoints(
-			schemas.IsAnthropicModel(model) || schemas.ModelSupportsPromptCacheBreakpoint(model),
-		)
-	case schemas.OpenAI, schemas.Azure, schemas.BedrockMantle, schemas.Bedrock:
-		return caps.SupportsPromptCacheBreakpoint(schemas.ModelSupportsPromptCacheBreakpoint(model))
-	default:
-		return false
-	}
-}
-
 // isMarkableResponsesInputBlock reports whether a message content block has a
-// documented home for prompt_cache_breakpoint. input_text is documented by both
-// OpenAI and OpenRouter; input_image and input_file only by OpenAI.
-func isMarkableResponsesInputBlock(b schemas.ResponsesMessageContentBlock, openAIFamily bool) bool {
+// documented home for prompt_cache_breakpoint: OpenAI documents it on input_text,
+// input_image and input_file.
+func isMarkableResponsesInputBlock(b schemas.ResponsesMessageContentBlock) bool {
 	switch b.Type {
 	case schemas.ResponsesInputMessageContentBlockTypeText:
 		return b.Text != nil
 	case schemas.ResponsesInputMessageContentBlockTypeImage, schemas.ResponsesInputMessageContentBlockTypeFile:
-		return openAIFamily
+		return true
 	}
 	return false
 }
@@ -332,13 +301,16 @@ func isMarkableResponsesToolOutputBlock(b schemas.ResponsesMessageContentBlock) 
 	if b.Type == schemas.ResponsesOutputMessageContentTypeText {
 		return b.Text != nil
 	}
-	return isMarkableResponsesInputBlock(b, true)
+	return isMarkableResponsesInputBlock(b)
 }
 
-// responsesIsOpenAIFamilyBreakpointTarget reports whether the target is the OpenAI half
-// of the breakpoint gate (gpt-5.6 and later on OpenAI, Azure, Bedrock and Bedrock
-// Mantle). Those targets accept breakpoints on image, file and function_call_output
-// parts, and run an implicit breakpoint alongside explicit ones.
+// usesPromptCacheBreakpoints reports whether this provider and model take caching intent
+// as prompt_cache_breakpoint on a content block rather than as Anthropic-style per-block
+// cache_control: gpt-5.6 and later on OpenAI, and on Azure, Bedrock and Bedrock Mantle,
+// which serve the same models through the same wire format (#6180). Those targets accept
+// breakpoints on text, image, file and function_call_output parts, and run an implicit
+// breakpoint alongside explicit ones. Everything else either accepts cache_control
+// directly or caches implicitly, and for those the serializer's strip is correct.
 //
 // Bifrost never sets prompt_cache_options.mode=explicit on its own. Implicit mode, the
 // default, honours explicit breakpoints and also looks back over up to 20 earlier
@@ -347,7 +319,7 @@ func isMarkableResponsesToolOutputBlock(b schemas.ResponsesMessageContentBlock) 
 // newest tool_result) would then never read back the previous turn's entry and would
 // rewrite the whole conversation at the 1.25x write rate every turn. A caller that
 // wants explicit-only caching sends prompt_cache_options itself, and it passes through.
-func responsesIsOpenAIFamilyBreakpointTarget(caps schemas.ModelCaps, provider schemas.ModelProvider, model string) bool {
+func usesPromptCacheBreakpoints(caps schemas.ModelCaps, provider schemas.ModelProvider, model string) bool {
 	switch provider {
 	case schemas.OpenAI, schemas.Azure, schemas.BedrockMantle, schemas.Bedrock:
 		return caps.SupportsPromptCacheBreakpoint(schemas.ModelSupportsPromptCacheBreakpoint(model))
@@ -357,59 +329,38 @@ func responsesIsOpenAIFamilyBreakpointTarget(caps schemas.ModelCaps, provider sc
 }
 
 // applyResponsesCacheBreakpoints rewrites Anthropic-style per-block cache_control
-// markers into the prompt_cache_breakpoint representation the target actually accepts.
+// markers into the prompt_cache_breakpoint representation the target accepts.
 //
-// OpenRouter does not expose per-block cache_control through /v1/responses. The
-// documented equivalent is prompt_cache_breakpoint on an individual input_text
-// block, which OpenRouter converts back into a default Anthropic breakpoint when
-// the request routes to Claude:
-// https://openrouter.ai/docs/features/prompt-caching#anthropic-claude
+// OpenAI defined prompt_cache_breakpoint natively for the gpt-5.6 family, and callers
+// arriving through an Anthropic-shaped surface (or through breakpoint injection, which
+// writes the neutral marker) express the same intent as cache_control. Translating here
+// means callers do not have to know which dialect their target speaks. Without it,
+// OpenAIResponsesRequestInput.MarshalJSON deletes the marker and puts nothing in its place.
 //
-// The gpt-5.6 family reaches the same field from the other direction: OpenAI defined
-// prompt_cache_breakpoint natively, and callers arriving through an Anthropic-shaped
-// surface (or through breakpoint injection, which writes the neutral marker) express
-// the same intent as cache_control. Translating here means one implementation serves
-// both, and callers do not have to know which dialect their target speaks.
+// What is marked, as OpenAI's Responses reference documents it:
 //
-// Without this, OpenAIResponsesRequestInput.MarshalJSON deletes the marker and
-// puts nothing in its place, so Claude prompt caching never activates on the
-// Responses path (#6290). The Chat path needs no equivalent: OpenRouter accepts
-// cache_control verbatim there, so OpenAIChatRequest.MarshalJSON simply keeps it
-// behind its keepCacheControl branch (#4203).
-//
-// Two deliberate limits, both forced by the wire format rather than chosen:
-//
-//   - Only input_text blocks are marked. The OpenRouter doc places the
-//     breakpoint on a text content block and names input_text as its Responses
-//     spelling. Marking output_text would be an unverified capability claim, and
-//     a rejected field costs more than the miss it would fix.
-//   - Tool definitions are not marked. schemas.ResponsesTool has no
-//     PromptCacheBreakpoint field and neither target documents a tool-level
-//     Responses breakpoint.
-//   - input_image and input_file blocks, and function_call_output items, are
-//     marked only when openAIFamily is set, which the caller derives from the
-//     OpenAI half of the gate. OpenAI's Responses reference accepts
-//     prompt_cache_breakpoint on input_text, input_image and input_file parts,
-//     both in a message and inside a function_call_output; OpenRouter documents
-//     only input_text. The tool-output case is the turn Claude Code produces
+//   - input_text, input_image and input_file parts, in a message and inside a
+//     function_call_output. The tool-output case is the turn Claude Code produces
 //     after every tool call: its marker sits on the tool_result, which the
 //     Anthropic converter carries as message-level CacheControl (string body) or
 //     as a marker on an output block. A bare string body is promoted to a single
 //     input_text block so the marker has somewhere to live, and
 //     isFunctionCallOutputBlocksFlattenable then declines to collapse it back
 //     into a string.
+//   - Tool definitions are not marked. schemas.ResponsesTool has no
+//     PromptCacheBreakpoint field and no tool-level Responses breakpoint is documented.
 //
 // A cache_control marker's TTL is not carried across. prompt_cache_breakpoint.ttl
 // accepts only "30m" or "12h", and neither matches cache_control's 5m / "1h"
 // (https://platform.claude.com/docs/en/build-with-claude/prompt-caching): turning "1h"
 // into "12h" would double the write price behind the caller's back. A client wanting
-// 12h sends prompt_cache_breakpoint.ttl itself; it passes through on OpenAI, Azure
-// and OpenRouter, and is dropped for Bedrock Mantle, which rejects it.
+// 12h sends prompt_cache_breakpoint.ttl itself; it passes through on OpenAI and Azure,
+// and is dropped for Bedrock Mantle, which rejects it.
 //
 // messages is this function's own slice, but each element's Content pointer and
 // the block array beneath it still alias bifrostReq.Input, which plugins and the
 // fallback chain reuse. Both are copied before a marker is written.
-func applyResponsesCacheBreakpoints(messages []schemas.ResponsesMessage, openAIFamily bool, ceiling int) {
+func applyResponsesCacheBreakpoints(messages []schemas.ResponsesMessage, ceiling int) {
 	// Locate every markable block in render order, and count the breakpoints the
 	// caller already set, before anything is copied. A toolOutput ref addresses a
 	// function_call_output item: block is the index into its output blocks, or -1
@@ -434,7 +385,7 @@ func applyResponsesCacheBreakpoints(messages []schemas.ResponsesMessage, openAIF
 					existing++
 					continue
 				}
-				if !isEphemeral(block.CacheControl) || !isMarkableResponsesInputBlock(block, openAIFamily) {
+				if !isEphemeral(block.CacheControl) || !isMarkableResponsesInputBlock(block) {
 					continue
 				}
 				refs = append(refs, blockRef{msg: i, block: j})
@@ -454,11 +405,11 @@ func applyResponsesCacheBreakpoints(messages []schemas.ResponsesMessage, openAIF
 					existing++
 					continue
 				}
-				if openAIFamily && isEphemeral(block.CacheControl) && isMarkableResponsesToolOutputBlock(block) {
+				if isEphemeral(block.CacheControl) && isMarkableResponsesToolOutputBlock(block) {
 					marked = j
 				}
 			}
-			if marked < 0 && openAIFamily && isEphemeral(messages[i].CacheControl) {
+			if marked < 0 && isEphemeral(messages[i].CacheControl) {
 				// Message-level marker with a block body: mark the last markable
 				// block, which is the end of the item and so the end of the cached prefix.
 				for j := len(blocks) - 1; j >= 0; j-- {
@@ -471,7 +422,7 @@ func applyResponsesCacheBreakpoints(messages []schemas.ResponsesMessage, openAIF
 			if marked >= 0 {
 				refs = append(refs, blockRef{msg: i, block: marked, toolOutput: true})
 			}
-		} else if openAIFamily && output.ResponsesToolCallOutputStr != nil && isEphemeral(messages[i].CacheControl) {
+		} else if output.ResponsesToolCallOutputStr != nil && isEphemeral(messages[i].CacheControl) {
 			refs = append(refs, blockRef{msg: i, block: -1, toolOutput: true})
 		}
 	}
@@ -1015,17 +966,14 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 	// in its place, and the caller's breakpoint silently vanishes. The injector resolves the same way in
 	// core/bifrost.go, and providers/utils does too; this call site was the odd one out.
 	cachePromptProvider := schemas.ResolveBaseProvider(ctx, bifrostReq.Provider)
-	if responsesUsesPromptCacheBreakpoints(caps, cachePromptProvider, capModel) {
-		// Only the OpenAI family documents a breakpoint on image/file blocks and on
-		// function_call_output content.
-		openAIFamily := responsesIsOpenAIFamilyBreakpointTarget(caps, cachePromptProvider, capModel)
+	if usesPromptCacheBreakpoints(caps, cachePromptProvider, capModel) {
 		var callerCacheOptions *schemas.PromptCacheOptions
 		var extraParams map[string]interface{}
 		if bifrostReq.Params != nil {
 			callerCacheOptions = bifrostReq.Params.PromptCacheOptions
 			extraParams = bifrostReq.Params.ExtraParams
 		}
-		applyResponsesCacheBreakpoints(messages, openAIFamily, promptCacheBreakpointCeiling(ctx, openAIFamily, callerCacheOptions, extraParams))
+		applyResponsesCacheBreakpoints(messages, promptCacheBreakpointCeiling(ctx, callerCacheOptions, extraParams))
 	}
 	// Bedrock Mantle rejects prompt_cache_breakpoint.ttl on every model (no 12h there).
 	if cachePromptProvider == schemas.BedrockMantle || cachePromptProvider == schemas.Bedrock {
@@ -1058,17 +1006,6 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			optsCopy := *opts
 			optsCopy.TTL = nil
 			req.PromptCacheOptions = &optsCopy
-		}
-		// OpenRouter Responses accepts only mode "explicit"; "implicit" is the default, so omit it.
-		if opts := req.PromptCacheOptions; opts != nil && opts.Mode != nil && *opts.Mode == "implicit" &&
-			cachePromptProvider == schemas.OpenRouter {
-			if opts.TTL == nil {
-				req.PromptCacheOptions = nil
-			} else {
-				optsCopy := *opts
-				optsCopy.Mode = nil
-				req.PromptCacheOptions = &optsCopy
-			}
 		}
 		req.ServiceTier = serviceTierForModel(caps, req.ServiceTier)
 		if req.ResponsesParameters.MaxOutputTokens != nil && *req.ResponsesParameters.MaxOutputTokens < MinMaxCompletionTokens {
@@ -1531,14 +1468,7 @@ func (resp *OpenAIResponsesRequest) filterUnsupportedTools(webSearchContentTypes
 	filteredTools := make([]schemas.ResponsesTool, 0, len(resp.Tools))
 	for i := range resp.Tools {
 		tool := &resp.Tools[i]
-		// OpenRouter exposes server-side tools under the "openrouter:" namespace
-		// (web_search, web_fetch, datetime, image_generation, apply_patch, subagent, ...).
-		// They are native to OpenRouter and must not be stripped by the
-		// OpenAI-oriented whitelist. Match the whole namespace so future tools are
-		// covered without per-tool additions.
-		isOpenRouterServerTool := resp.Provider == schemas.OpenRouter &&
-			strings.HasPrefix(string(tool.Type), schemas.ResponsesToolTypeOpenRouterPrefix)
-		if isOpenAISupportedToolType(tool.Type, baseProvider) || isOpenRouterServerTool {
+		if isOpenAISupportedToolType(tool.Type, baseProvider) {
 			// check for computer use preview
 			if tool.Type == schemas.ResponsesToolTypeComputerUsePreview && tool.ResponsesToolComputerUsePreview != nil && tool.ResponsesToolComputerUsePreview.EnableZoom != nil {
 				newTool := *tool

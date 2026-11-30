@@ -3,7 +3,6 @@ package openai
 import (
 	"encoding/json"
 	"maps"
-	"slices"
 	"strings"
 
 	"github.com/maximhq/bifrost/core/providers/utils"
@@ -117,9 +116,9 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 	// resolved on the base provider so a custom provider built on OpenAI is not
 	// sent down the strip-only default.
 	// The request stays in the provider's default mode: see
-	// responsesIsOpenAIFamilyBreakpointTarget for why Bifrost never sets explicit mode.
-	if chatUsesPromptCacheBreakpoints(caps, schemas.ResolveBaseProvider(ctx, bifrostReq.Provider), capModel) {
-		ceiling := promptCacheBreakpointCeiling(ctx, true, openaiReq.ChatParameters.PromptCacheOptions, openaiReq.ExtraParams)
+	// usesPromptCacheBreakpoints for why Bifrost never sets explicit mode.
+	if usesPromptCacheBreakpoints(caps, schemas.ResolveBaseProvider(ctx, bifrostReq.Provider), capModel) {
+		ceiling := promptCacheBreakpointCeiling(ctx, openaiReq.ChatParameters.PromptCacheOptions, openaiReq.ExtraParams)
 		openaiReq.Messages = applyChatCacheBreakpoints(openaiReq.Messages, ceiling)
 		openaiReq.Messages = stripChatCacheBreakpointTTL(openaiReq.Messages)
 		if opts := openaiReq.ChatParameters.PromptCacheOptions; opts != nil && opts.TTL != nil && *opts.TTL != "30m" {
@@ -127,12 +126,6 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 			optsCopy.TTL = nil
 			openaiReq.ChatParameters.PromptCacheOptions = &optsCopy
 		}
-	}
-
-	// OpenRouter forwards cache_control verbatim to Claude, which rejects more than four
-	// markers outright, so clamp the same way the direct Anthropic path does.
-	if schemas.ResolveBaseProvider(ctx, bifrostReq.Provider) == schemas.OpenRouter && schemas.IsAnthropicModel(capModel) {
-		clampOpenRouterCacheControl(openaiReq, maxResponsesCacheBreakpoints)
 	}
 
 	// prompt_cache_options is a gpt-5.6+ model field, valid on any host serving one.
@@ -623,90 +616,6 @@ func (req *OpenAIChatRequest) applyXAICompatibility(caps schemas.ModelCaps) {
 	if req.ChatParameters.Reasoning != nil &&
 		caps.FieldUnsupported(schemas.FieldReasoningEffort, effortUnsupported) {
 		req.ChatParameters.Reasoning.Effort = nil
-	}
-}
-
-// chatUsesPromptCacheBreakpoints is the Chat Completions half of the gate behind
-// responsesIsOpenAIFamilyBreakpointTarget: the OpenAI family on gpt-5.6 and later. OpenRouter
-// is deliberately absent, since it accepts cache_control verbatim on this path.
-func chatUsesPromptCacheBreakpoints(caps schemas.ModelCaps, provider schemas.ModelProvider, model string) bool {
-	switch provider {
-	case schemas.OpenAI, schemas.Azure, schemas.BedrockMantle, schemas.Bedrock:
-		return caps.SupportsPromptCacheBreakpoint(schemas.ModelSupportsPromptCacheBreakpoint(model))
-	default:
-		return false
-	}
-}
-
-type openRouterCacheRef struct {
-	tool, msg, block, toolCall int
-}
-
-// clampOpenRouterCacheControl drops the earliest surplus markers so at most n remain
-// (same trade-off as clampAnthropicCacheBreakpoints).
-func clampOpenRouterCacheControl(req *OpenAIChatRequest, n int) {
-	if req == nil {
-		return
-	}
-	var buf [8]openRouterCacheRef // stays on the stack for the usual marker counts
-	refs := buf[:0]
-	for i := range req.ChatParameters.Tools {
-		if req.ChatParameters.Tools[i].CacheControl != nil {
-			refs = append(refs, openRouterCacheRef{tool: i, msg: -1, block: -1, toolCall: -1})
-		}
-	}
-	for i := range req.Messages {
-		msg := &req.Messages[i]
-		if msg.Content != nil {
-			for j := range msg.Content.ContentBlocks {
-				if msg.Content.ContentBlocks[j].CacheControl != nil {
-					refs = append(refs, openRouterCacheRef{tool: -1, msg: i, block: j, toolCall: -1})
-				}
-			}
-		}
-		if msg.OpenAIChatAssistantMessage != nil {
-			for j := range msg.OpenAIChatAssistantMessage.ToolCalls {
-				if msg.OpenAIChatAssistantMessage.ToolCalls[j].CacheControl != nil {
-					refs = append(refs, openRouterCacheRef{tool: -1, msg: i, block: -1, toolCall: j})
-				}
-			}
-		}
-	}
-	excess := len(refs) - n
-	if excess <= 0 {
-		return
-	}
-
-	toolsCopied := false
-	contentCopied := map[int]bool{}
-	assistantCopied := map[int]bool{}
-	for _, ref := range refs[:excess] {
-		switch {
-		case ref.tool >= 0:
-			if !toolsCopied {
-				req.ChatParameters.Tools = slices.Clone(req.ChatParameters.Tools)
-				toolsCopied = true
-			}
-			req.ChatParameters.Tools[ref.tool].CacheControl = nil
-		case ref.block >= 0:
-			msg := &req.Messages[ref.msg]
-			if !contentCopied[ref.msg] {
-				contentCopy := *msg.Content
-				contentCopy.ContentBlocks = slices.Clone(msg.Content.ContentBlocks)
-				msg.Content = &contentCopy
-				contentCopied[ref.msg] = true
-			}
-			msg.Content.ContentBlocks[ref.block].CacheControl = nil
-		case ref.toolCall >= 0:
-			msg := &req.Messages[ref.msg]
-			if !assistantCopied[ref.msg] {
-				assistantCopy := *msg.OpenAIChatAssistantMessage
-				assistantCopy.ToolCalls = slices.Clone(msg.OpenAIChatAssistantMessage.ToolCalls)
-				msg.OpenAIChatAssistantMessage = &assistantCopy
-				assistantCopied[ref.msg] = true
-			}
-			msg.OpenAIChatAssistantMessage.ToolCalls[ref.toolCall].CacheControl = nil
-		}
 	}
 }
 

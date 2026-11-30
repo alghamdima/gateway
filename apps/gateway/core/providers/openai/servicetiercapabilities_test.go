@@ -78,10 +78,10 @@ func TestOpenAIConvertersFilterServiceTierByModelCapability(t *testing.T) {
 		if provider == schemas.OpenAI && model == "gpt-5.6-sol" {
 			return &schemas.ModelCapabilities{ServiceTiers: []string{"ultrafast"}}
 		}
-		if provider == schemas.OpenRouter && model == "compatible-fast-model" {
+		if provider == schemas.Groq && model == "compatible-fast-model" {
 			return &schemas.ModelCapabilities{ServiceTiers: []string{"ultrafast"}}
 		}
-		if provider == schemas.OpenRouter && model == "compatible-standard-model" {
+		if provider == schemas.Groq && model == "compatible-standard-model" {
 			return &schemas.ModelCapabilities{ServiceTiers: []string{"default", "priority"}}
 		}
 		if provider == schemas.BedrockMantle && model == "xai.grok-4.6" {
@@ -100,9 +100,9 @@ func TestOpenAIConvertersFilterServiceTierByModelCapability(t *testing.T) {
 	}{
 		{name: "OpenAI supported model", provider: schemas.OpenAI, model: "gpt-5.6-sol", tier: ultrafast, wantTier: true},
 		{name: "OpenAI model without tier metadata", provider: schemas.OpenAI, model: "other-model", tier: ultrafast, wantTier: true},
-		{name: "compatible provider without tier metadata", provider: schemas.OpenRouter, model: "other-model", tier: ultrafast, wantTier: true},
-		{name: "compatible provider explicitly unsupported tier", provider: schemas.OpenRouter, model: "compatible-standard-model", tier: ultrafast, wantTier: false},
-		{name: "compatible provider supported model", provider: schemas.OpenRouter, model: "compatible-fast-model", tier: ultrafast, wantTier: true},
+		{name: "compatible provider without tier metadata", provider: schemas.Groq, model: "other-model", tier: ultrafast, wantTier: true},
+		{name: "compatible provider explicitly unsupported tier", provider: schemas.Groq, model: "compatible-standard-model", tier: ultrafast, wantTier: false},
+		{name: "compatible provider supported model", provider: schemas.Groq, model: "compatible-fast-model", tier: ultrafast, wantTier: true},
 		{name: "bedrock mantle keeps explicitly supported tier", provider: schemas.BedrockMantle, model: "xai.grok-4.6", tier: schemas.BifrostServiceTierPriority, wantTier: true},
 		{name: "bedrock mantle drops tier without metadata", provider: schemas.BedrockMantle, model: "openai.gpt-5.6-terra", tier: ultrafast, wantTier: false},
 		{name: "bedrock mantle drops tier for bare name", provider: schemas.BedrockMantle, model: "gpt-5.6-terra", tier: ultrafast, wantTier: false},

@@ -987,7 +987,7 @@ type listedModel struct {
 //   - include_deprecated: If true, list deprecated models even when nothing is searched for.
 //     Without it, deprecated models appear only in a search (`query`), sorted below live ones.
 //   - decisions: If true, list only models that serve decisions natively: every model of a
-//     Typesafe-based provider, Typesafe models on OpenRouter, and models the datasheet (or
+//     Typesafe-based provider, and models the datasheet (or
 //     built-in default) marks as decision models, such as OpenAI's gpt-6-luna.
 //
 // Request headers:
@@ -1207,14 +1207,12 @@ func toPricingOverrideSummary(o modelcatalog.PricingOverride) ModelPricingOverri
 // Gemini Decision models, as its Decision gates them, since the same server
 // serves chat models too. Typesafe lists every model, and any other provider
 // a model the datasheet marks supports_decisions, or without a row the
-// provider's name-based fallback (the gpt-6-luna family on OpenAI, a TypeSafe
-// System One model on OpenRouter, a Clef model on Cloudflare, a decider model on
+// provider's name-based fallback (the gpt-6-luna family on OpenAI,
+// a Clef model on Cloudflare, a decider model on
 // Perplexity, a decision-models/ slug on Baseten,
 // a Gemini Decision model on Gemini, a Microsoft decision model or the
 // gpt-6-luna family on Azure, which serves it on /openai/v1/decisions).
-// Any other provider hosting gpt-6-luna serves it as a chat model (OpenRouter
-// serves its decisions under its own id, openai/gpt-6-luna-decisions, marked by
-// its datasheet row). A key alias is checked as the model it points at, as the
+// Any other provider hosting gpt-6-luna serves it as a chat model. A key alias is checked as the model it points at, as the
 // request path checks it; on Azure the alias is the model name and its target a
 // deployment name of the user's choosing, so the alias name is checked too.
 func (h *ProviderHandler) supportsDecisions(provider schemas.ModelProvider, model string) bool {
@@ -1235,8 +1233,6 @@ func (h *ProviderHandler) supportsDecisions(provider schemas.ModelProvider, mode
 	case provider == schemas.Azure:
 		fallback = schemas.IsMicrosoftDecisionModel(listed) || schemas.IsMicrosoftDecisionModel(model) ||
 			schemas.DefaultSupportsDecisions(listed) || schemas.DefaultSupportsDecisions(model)
-	case provider == schemas.OpenRouter:
-		fallback = schemas.IsTypesafeModel(model)
 	case provider == schemas.Cloudflare:
 		fallback = schemas.IsClefModel(model)
 	case provider == schemas.Perplexity:
@@ -1522,7 +1518,7 @@ func (h *ProviderHandler) getModelParameters(ctx *fasthttp.RequestCtx) {
 	}
 
 	// Prefer catalog-aware resolution so provider-qualified IDs from
-	// /v1/models ("openai/gpt-5.5", "openrouter/openai/gpt-5.5") and bare
+	// /v1/models ("openai/gpt-5.5") and bare
 	// aliases resolve to the datasheet's stored key instead of 404ing on an
 	// exact-match miss.
 	var params *tables.TableModelParameters

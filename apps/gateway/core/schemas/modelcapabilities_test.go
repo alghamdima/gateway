@@ -468,7 +468,7 @@ func TestResolveModelCaps_NormalizesRepeatedProviderPrefix(t *testing.T) {
 		{"repeated prefix stripped (gemini)", Gemini, "gemini/gemini-2.5-flash", "gemini-2.5-flash"},
 		{"repeated prefix stripped (openai)", OpenAI, "openai/gpt-5.2", "gpt-5.2"},
 		// A different provider's prefix is a real routing distinction.
-		{"cross-provider prefix kept", OpenRouter, "openai/gpt-5.1", "openai/gpt-5.1"},
+		{"cross-provider prefix kept", Groq, "openai/gpt-oss-120b", "openai/gpt-oss-120b"},
 		// Namespaces that merely look like a prefix must survive.
 		{"model namespace kept", Bedrock, "meta-llama/Llama-3.1-8B", "meta-llama/Llama-3.1-8B"},
 		// bedrock_mantle is its own provider, so "bedrock/" is not its prefix.

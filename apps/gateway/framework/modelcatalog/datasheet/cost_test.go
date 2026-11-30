@@ -2666,8 +2666,7 @@ func TestComputeImageCost_TokensWithoutTokenRateFallBackToPerImage(t *testing.T)
 }
 
 func TestComputeImageCost_TokensWithZeroTokenRateFallBackToPerImage(t *testing.T) {
-	// openrouter/bytedance-seed/seedream-5-0-pro: explicit zero token rates next
-	// to a per-image rate.
+	// A row with explicit zero token rates next to a per-image rate.
 	p := configstoreTables.TableModelPricing{
 		InputCostPerToken:  bifrost.Ptr(0.0),
 		OutputCostPerToken: bifrost.Ptr(0.0),
@@ -3823,12 +3822,12 @@ func TestCalculateCost_ImageProviderComputedCostPassthrough(t *testing.T) {
 
 // Transcription usage is rebuilt into a new BifrostLLMUsage before pricing, so the
 // provider-reported cost has to be carried over for the short circuit to see it.
-// The usage is OpenRouter's voxtral response: billed per second, with a fixed
-// prompt token count that says nothing about the audio length.
+// The usage is a voxtral response billed per second, with a fixed prompt token
+// count that says nothing about the audio length.
 func TestCalculateCost_TranscriptionProviderComputedCostPassthrough(t *testing.T) {
 	pricing := configstoreTables.TableModelPricing{
-		Model:                      "mistralai/voxtral-mini-transcribe-2602",
-		Provider:                   "openrouter",
+		Model:                      "voxtral-mini-transcribe-2602",
+		Provider:                   "mistral",
 		Mode:                       "audio_transcription",
 		InputCostPerAudioPerSecond: bifrost.Ptr(0.0001), // deliberately unlike the reported cost
 	}
@@ -3840,7 +3839,7 @@ func TestCalculateCost_TranscriptionProviderComputedCostPassthrough(t *testing.T
 	require.NoError(t, json.Unmarshal([]byte(`{"seconds":31,"total_tokens":202,"input_tokens":6,"output_tokens":196,"cost":0.001705}`), &usage))
 	extra := schemas.BifrostResponseExtraFields{
 		RequestType: schemas.TranscriptionRequest,
-		RoutingInfo: routingInfoFor(schemas.OpenRouter, pricing.Model),
+		RoutingInfo: routingInfoFor(schemas.Mistral, pricing.Model),
 	}
 
 	resp := &schemas.BifrostResponse{
@@ -7093,12 +7092,12 @@ func TestDecisionPricing_DecisionsModeRowWins(t *testing.T) {
 // negative cost.
 func TestDecisionPricing_NegativeRateIsUnpriced(t *testing.T) {
 	s := testStoreWithPricing(map[string]configstoreTables.TableModelPricing{
-		makeKeyNormalized("typesafe/jev-router", "openrouter", "chat"): {
-			Model: "typesafe/jev-router", Provider: "openrouter", Mode: "chat",
+		makeKeyNormalized("typesafe/jev-router", "groq", "chat"): {
+			Model: "typesafe/jev-router", Provider: "groq", Mode: "chat",
 			InputCostPerToken: bifrost.Ptr(-1.0), OutputCostPerToken: bifrost.Ptr(-1.0),
 		},
 	})
-	resp := makeDecisionResponse(schemas.OpenRouter, "typesafe/jev-router", &schemas.BifrostLLMUsage{PromptTokens: 1000, CompletionTokens: 10, TotalTokens: 1010})
+	resp := makeDecisionResponse(schemas.Groq, "typesafe/jev-router", &schemas.BifrostLLMUsage{PromptTokens: 1000, CompletionTokens: 10, TotalTokens: 1010})
 
 	assert.Equal(t, 0.0, s.CalculateCost(resp, nil))
 }

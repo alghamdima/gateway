@@ -3444,7 +3444,7 @@ func TestValidateRoutingFallbacks(t *testing.T) {
 		{name: "empty", fbsJSON: `[]`, wantErr: false},
 		{name: "provider model", fbsJSON: `["openai/gpt-4o"]`, wantErr: false},
 		{name: "provider slash incoming model", fbsJSON: `["azure/"]`, wantErr: false},
-		{name: "bare known provider name rejected", fbsJSON: `["openrouter"]`, wantErr: true},
+		{name: "bare known provider name rejected", fbsJSON: `["groq"]`, wantErr: true},
 		{name: "bare model rejected", fbsJSON: `["gpt-4o"]`, wantErr: true},
 		{name: "empty element", fbsJSON: `["openai/gpt-4o",""]`, wantErr: true},
 		{name: "huggingface namespace not a provider prefix", fbsJSON: `["meta-llama/Llama-3.1-8B"]`, wantErr: true},

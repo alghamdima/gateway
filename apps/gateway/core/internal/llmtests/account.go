@@ -181,7 +181,6 @@ func (account *ComprehensiveTestAccount) GetConfiguredProviders() ([]schemas.Mod
 		schemas.Anthropic,
 		schemas.Bedrock,
 		schemas.BedrockMantle,
-		schemas.SageMaker,
 		schemas.Cohere,
 		schemas.Azure,
 		schemas.Vertex,
@@ -193,7 +192,6 @@ func (account *ComprehensiveTestAccount) GetConfiguredProviders() ([]schemas.Mod
 		schemas.Cerebras,
 		schemas.DeepSeek,
 		schemas.Gemini,
-		schemas.OpenRouter,
 		schemas.HuggingFace,
 		schemas.Nebius,
 		schemas.XAI,
@@ -336,23 +334,6 @@ func (account *ComprehensiveTestAccount) GetKeysForProvider(ctx context.Context,
 				// filter so those requests reach the provider's unsupported-operation stub
 				// (the BatchUnsupported/FileUnsupported harness checks), as other non-batch
 				// providers (e.g. Cohere) do.
-				UseForBatchAPI: bifrost.Ptr(true),
-			},
-		}, nil
-	case schemas.SageMaker:
-		// One key serves the endpoint in SAGEMAKER_ENDPOINT_NAME (the test passes it as the model).
-		// SageMaker has no models endpoint, so ListModels lists the allowlist: name the endpoint.
-		// Bifrost mints the bearer token from these AWS credentials.
-		return []schemas.Key{
-			{
-				Models: []string{getEnvWithDefault("SAGEMAKER_ENDPOINT_NAME", "*")},
-				Weight: 1.0,
-				SageMakerKeyConfig: &schemas.SageMakerKeyConfig{
-					AccessKey:    *schemas.NewSecretVar("env.AWS_ACCESS_KEY_ID"),
-					SecretKey:    *schemas.NewSecretVar("env.AWS_SECRET_ACCESS_KEY"),
-					SessionToken: schemas.NewSecretVar("env.AWS_SESSION_TOKEN"),
-					Region:       schemas.NewSecretVar(getEnvWithDefault("SAGEMAKER_REGION", getEnvWithDefault("AWS_REGION", "us-east-1"))),
-				},
 				UseForBatchAPI: bifrost.Ptr(true),
 			},
 		}, nil
@@ -617,15 +598,6 @@ func (account *ComprehensiveTestAccount) GetKeysForProvider(ctx context.Context,
 				UseForBatchAPI: bifrost.Ptr(true),
 			},
 		}, nil
-	case schemas.OpenRouter:
-		return []schemas.Key{
-			{
-				Value:          *schemas.NewSecretVar("env.OPENROUTER_API_KEY"),
-				Models:         []string{"*"},
-				Weight:         1.0,
-				UseForBatchAPI: bifrost.Ptr(true),
-			},
-		}, nil
 	case schemas.HuggingFace:
 		return []schemas.Key{
 			{
@@ -765,7 +737,7 @@ func (account *ComprehensiveTestAccount) GetConfigForProvider(providerKey schema
 				BufferSize:  10,
 			},
 		}, nil
-	case schemas.BedrockMantle, schemas.SageMaker:
+	case schemas.BedrockMantle:
 		return &schemas.ProviderConfig{
 			NetworkConfig: schemas.NetworkConfig{
 				DefaultRequestTimeoutInSeconds: 120,
@@ -1010,19 +982,6 @@ func (account *ComprehensiveTestAccount) GetConfigForProvider(providerKey schema
 			ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{
 				Concurrency: Concurrency,
 				BufferSize:  20,
-			},
-		}, nil
-	case schemas.OpenRouter:
-		return &schemas.ProviderConfig{
-			NetworkConfig: schemas.NetworkConfig{
-				DefaultRequestTimeoutInSeconds: 300,
-				MaxRetries:                     10, // OpenRouter can be variable (proxy service)
-				RetryBackoffInitial:            1 * time.Second,
-				RetryBackoffMax:                12 * time.Second,
-			},
-			ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{
-				Concurrency: Concurrency,
-				BufferSize:  10,
 			},
 		}, nil
 	case schemas.HuggingFace:
@@ -1614,42 +1573,6 @@ var AllProviderConfigs = []ComprehensiveTestConfig{
 			FileRetrieve:               true,
 			FileDelete:                 true,
 			FileContent:                false, // Gemini doesn't support direct content download
-		},
-		Fallbacks: []schemas.Fallback{
-			{Provider: schemas.OpenAI, Model: "gpt-4o-mini"},
-		},
-	},
-	{
-		Provider:  schemas.OpenRouter,
-		ChatModel: "openai/gpt-4o",
-		TextModel: "google/gemini-2.5-flash",
-		Scenarios: TestScenarios{
-			TextCompletion:             true,
-			SimpleChat:                 true,
-			CompletionStream:           true,
-			MultiTurnConversation:      true,
-			ToolCalls:                  true,
-			ToolCallsStreaming:         true,
-			MultipleToolCalls:          true,
-			MultipleToolCallsStreaming: true,
-			End2EndToolCalling:         true,
-			AutomaticFunctionCall:      true,
-			ImageURL:                   true,
-			ImageBase64:                true,
-			MultipleImages:             true,
-			CompleteEnd2End:            true,
-			ImageGeneration:            false,
-			ImageGenerationStream:      false,
-			ImageEdit:                  false, // OpenRouter does not support image editing
-			ImageEditStream:            false, // OpenRouter does not support streaming image editing
-			ImageVariation:             false, // OpenRouter does not support image variation
-			ImageVariationStream:       false, // OpenRouter does not support streaming image variation
-			SpeechSynthesis:            false,
-			SpeechSynthesisStream:      false,
-			Transcription:              false,
-			TranscriptionStream:        false,
-			Embedding:                  false,
-			ListModels:                 true,
 		},
 		Fallbacks: []schemas.Fallback{
 			{Provider: schemas.OpenAI, Model: "gpt-4o-mini"},

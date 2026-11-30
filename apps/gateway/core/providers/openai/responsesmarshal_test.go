@@ -1423,8 +1423,8 @@ func TestToOpenAIResponsesRequest_AnthropicIngressToolResultImageDetail(t *testi
 	}
 }
 
-// The #8849 request through Anthropic ingress to an OpenAI-shaped fallback (OpenRouter): the
-// user turn stays one message, the empty text document is dropped (OpenRouter rejects the empty
+// The #8849 request through Anthropic ingress to an OpenAI-shaped fallback: the
+// user turn stays one message, the empty text document is dropped (an upstream rejects the empty
 // data URL with "Invalid base64 data URL: missing mime type or base64 content", and an empty
 // document carries nothing to lose), and the untitled document gets a filename here, at the
 // egress that needs it.
@@ -1438,7 +1438,7 @@ func TestToOpenAIResponsesRequest_AnthropicIngressEmptyTextDocument(t *testing.T
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	bifrostReq := anthropicReq.ToBifrostResponsesRequest(ctx)
-	bifrostReq.Provider, bifrostReq.Model = schemas.OpenRouter, "anthropic/claude-haiku-4.5"
+	bifrostReq.Provider, bifrostReq.Model = schemas.Groq, "openai/gpt-oss-120b"
 
 	data, err := sonic.Marshal(ToOpenAIResponsesRequest(ctx, bifrostReq))
 	if err != nil {
@@ -1926,20 +1926,12 @@ func TestAllTurnsContextPredicateAgainstCatalogIDs(t *testing.T) {
 	}
 }
 
-// TestToOpenAIResponsesRequest_OpenRouterCacheControlBreakpoint is the
-// Responses-path parallel of TestToOpenAIChatRequest_CacheControl_OpenRouterOnly
-// (added by the Chat-path fix in #4203). Regression test for #6290.
-//
-// OpenRouter does NOT expose Anthropic-style per-block cache_control through
-// /v1/responses. The documented Responses equivalent is prompt_cache_breakpoint
-// on an individual input_text block, which OpenRouter converts into a default
-// Anthropic cache_control breakpoint when the request routes to Claude:
-// https://openrouter.ai/docs/features/prompt-caching#anthropic-claude
-//
-// Both OpenRouterProvider.Responses and OpenRouterProvider.ResponsesStream build
-// their outbound body through ToOpenAIResponsesRequest + MarshalJSON, so
-// asserting on the marshalled body covers streaming and non-streaming alike.
-func TestToOpenAIResponsesRequest_OpenRouterCacheControlBreakpoint(t *testing.T) {
+// TestToOpenAIResponsesRequest_CacheControlBreakpoint pins how an Anthropic-style
+// per-block cache_control reaches the Responses wire: on a target that takes
+// prompt_cache_breakpoint (gpt-5.6 and later) the marked input_text block gains
+// one and the marker is dropped; on any other target the marker is stripped and
+// nothing is put in its place.
+func TestToOpenAIResponsesRequest_CacheControlBreakpoint(t *testing.T) {
 	newBifrostReq := func(provider schemas.ModelProvider, model string) *schemas.BifrostResponsesRequest {
 		return &schemas.BifrostResponsesRequest{
 			Provider: provider,
@@ -1998,19 +1990,19 @@ func TestToOpenAIResponsesRequest_OpenRouterCacheControlBreakpoint(t *testing.T)
 		return blocks, raw
 	}
 
-	t.Run("openrouter converts cache_control to prompt_cache_breakpoint", func(t *testing.T) {
-		blocks, raw := contentBlocks(t, newBifrostReq(schemas.OpenRouter, "anthropic/claude-sonnet-4"))
+	t.Run("gpt-5.6 converts cache_control to prompt_cache_breakpoint", func(t *testing.T) {
+		blocks, raw := contentBlocks(t, newBifrostReq(schemas.OpenAI, "gpt-5.6-sol"))
 
 		marked, ok := blocks[0].(map[string]any)
 		if !ok {
 			t.Fatalf("expected content[0] to be an object; raw=%s", raw)
 		}
 
-		// The caching intent must survive in the form OpenRouter's Responses
-		// endpoint actually accepts.
+		// The caching intent must survive in the form the Responses endpoint
+		// actually accepts.
 		bp, ok := marked["prompt_cache_breakpoint"].(map[string]any)
 		if !ok {
-			t.Fatalf("OpenRouter Responses: cache_control must be converted to prompt_cache_breakpoint on the marked text block; raw=%s", raw)
+			t.Fatalf("Responses: cache_control must be converted to prompt_cache_breakpoint on the marked text block; raw=%s", raw)
 		}
 		if mode, _ := bp["mode"].(string); mode != "explicit" {
 			t.Errorf("prompt_cache_breakpoint.mode = %q, want \"explicit\"; raw=%s", mode, raw)
@@ -2019,7 +2011,7 @@ func TestToOpenAIResponsesRequest_OpenRouterCacheControlBreakpoint(t *testing.T)
 		// Per-block cache_control is not exposed through the Responses API, so
 		// it must not remain on the wire once translated.
 		if _, present := marked["cache_control"]; present {
-			t.Errorf("OpenRouter Responses: per-block cache_control must not be forwarded; raw=%s", raw)
+			t.Errorf("Responses: per-block cache_control must not be forwarded; raw=%s", raw)
 		}
 
 		// Only the marked block becomes a breakpoint; an unmarked block must
@@ -2033,57 +2025,7 @@ func TestToOpenAIResponsesRequest_OpenRouterCacheControlBreakpoint(t *testing.T)
 		}
 	})
 
-	t.Run("openrouter non-claude model strips cache_control and adds no breakpoint", func(t *testing.T) {
-		blocks, raw := contentBlocks(t, newBifrostReq(schemas.OpenRouter, "openai/gpt-5.4"))
-
-		for i, b := range blocks {
-			block, ok := b.(map[string]any)
-			if !ok {
-				t.Fatalf("expected content[%d] to be an object; raw=%s", i, raw)
-			}
-			if _, present := block["cache_control"]; present {
-				t.Errorf("OpenRouter gpt-5.4: cache_control must be stripped on content[%d]; raw=%s", i, raw)
-			}
-			if _, present := block["prompt_cache_breakpoint"]; present {
-				t.Errorf("OpenRouter gpt-5.4: upstream rejects prompt_cache_breakpoint, none may be synthesized on content[%d]; raw=%s", i, raw)
-			}
-		}
-	})
-
-	t.Run("openrouter gpt-5.6 converts cache_control to prompt_cache_breakpoint", func(t *testing.T) {
-		blocks, raw := contentBlocks(t, newBifrostReq(schemas.OpenRouter, "openai/gpt-5.6"))
-
-		marked, _ := blocks[0].(map[string]any)
-		if _, ok := marked["prompt_cache_breakpoint"].(map[string]any); !ok {
-			t.Fatalf("OpenRouter gpt-5.6: cache_control must be converted to prompt_cache_breakpoint; raw=%s", raw)
-		}
-	})
-
-	t.Run("datasheet can disable breakpoints on an openrouter claude model", func(t *testing.T) {
-		no := false
-		setToolChoiceCaps(t, schemas.OpenRouter, "anthropic/claude-sonnet-4", schemas.ModelCapabilities{SupportsPromptCacheBreakpoints: &no})
-
-		blocks, raw := contentBlocks(t, newBifrostReq(schemas.OpenRouter, "anthropic/claude-sonnet-4"))
-		for i, b := range blocks {
-			block, _ := b.(map[string]any)
-			if _, present := block["prompt_cache_breakpoint"]; present {
-				t.Errorf("datasheet false must suppress prompt_cache_breakpoint on content[%d]; raw=%s", i, raw)
-			}
-		}
-	})
-
-	t.Run("datasheet can enable breakpoints on an openrouter model the fallback rejects", func(t *testing.T) {
-		yes := true
-		setToolChoiceCaps(t, schemas.OpenRouter, "openai/gpt-5.4", schemas.ModelCapabilities{SupportsPromptCacheBreakpoints: &yes})
-
-		blocks, raw := contentBlocks(t, newBifrostReq(schemas.OpenRouter, "openai/gpt-5.4"))
-		marked, _ := blocks[0].(map[string]any)
-		if _, ok := marked["prompt_cache_breakpoint"].(map[string]any); !ok {
-			t.Fatalf("datasheet true must produce prompt_cache_breakpoint; raw=%s", raw)
-		}
-	})
-
-	t.Run("openai still strips cache_control and adds no breakpoint", func(t *testing.T) {
+	t.Run("a model before gpt-5.6 strips cache_control and adds no breakpoint", func(t *testing.T) {
 		blocks, raw := contentBlocks(t, newBifrostReq(schemas.OpenAI, "gpt-4o"))
 
 		for i, b := range blocks {
@@ -2101,9 +2043,12 @@ func TestToOpenAIResponsesRequest_OpenRouterCacheControlBreakpoint(t *testing.T)
 	})
 }
 
-// openRouterCacheReq builds a single user message whose input_text blocks each
-// carry an Anthropic cache_control marker, one per entry in texts.
-func openRouterCacheReq(texts ...string) *schemas.BifrostResponsesRequest {
+// cacheBreakpointReq builds a single user message whose input_text blocks each
+// carry an Anthropic cache_control marker, one per entry in texts, for a gpt-5.6
+// target. The caller's mode is explicit, so no slot is kept for an implicit
+// breakpoint and all four are available (TestToOpenAIResponsesRequest_GPT56ClampLeavesImplicitSlot
+// covers the default mode).
+func cacheBreakpointReq(texts ...string) *schemas.BifrostResponsesRequest {
 	blocks := make([]schemas.ResponsesMessageContentBlock, 0, len(texts))
 	for _, text := range texts {
 		blocks = append(blocks, schemas.ResponsesMessageContentBlock{
@@ -2113,13 +2058,16 @@ func openRouterCacheReq(texts ...string) *schemas.BifrostResponsesRequest {
 		})
 	}
 	return &schemas.BifrostResponsesRequest{
-		Provider: schemas.OpenRouter,
-		Model:    "anthropic/claude-sonnet-4",
+		Provider: schemas.OpenAI,
+		Model:    "gpt-5.6-sol",
 		Input: []schemas.ResponsesMessage{
 			{
 				Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
 				Content: &schemas.ResponsesMessageContent{ContentBlocks: blocks},
 			},
+		},
+		Params: &schemas.ResponsesParameters{
+			PromptCacheOptions: &schemas.PromptCacheOptions{Mode: schemas.Ptr(PromptCacheBreakpointModeExplicit)},
 		},
 	}
 }
@@ -2169,18 +2117,14 @@ func breakpointModesCtx(t *testing.T, ctx *schemas.BifrostContext, bifrostReq *s
 	return modes, raw
 }
 
-// TestToOpenAIResponsesRequest_OpenRouterClampsCacheBreakpoints pins the clamp
-// that makes the #6290 fix safe to ship. OpenRouter turns each
-// prompt_cache_breakpoint into an Anthropic cache_control block, and Anthropic
-// rejects a request carrying more than four outright ("A maximum of 4 blocks
-// with cache_control may be provided. Found 5.") rather than degrading. Before
-// the fix, unconditional stripping hid that; converting every marker without a
-// clamp would turn today's silent cache miss into a hard upstream error.
+// TestToOpenAIResponsesRequest_ClampsCacheBreakpoints pins the clamp: a request
+// may carry four breakpoints, and converting every marker without a clamp would
+// turn a silent cache miss into a hard upstream error.
 //
 // The earliest markers are the ones dropped: caching is cumulative up to each
 // breakpoint, so a later marker anchors a strictly longer prefix.
-func TestToOpenAIResponsesRequest_OpenRouterClampsCacheBreakpoints(t *testing.T) {
-	modes, raw := breakpointModes(t, openRouterCacheReq("p1", "p2", "p3", "p4", "p5"))
+func TestToOpenAIResponsesRequest_ClampsCacheBreakpoints(t *testing.T) {
+	modes, raw := breakpointModes(t, cacheBreakpointReq("p1", "p2", "p3", "p4", "p5"))
 	if len(modes) != 5 {
 		t.Fatalf("expected 5 content blocks, got %d; raw=%s", len(modes), raw)
 	}
@@ -2194,14 +2138,14 @@ func TestToOpenAIResponsesRequest_OpenRouterClampsCacheBreakpoints(t *testing.T)
 	}
 }
 
-// TestToOpenAIResponsesRequest_OpenRouterRespectsCallerBreakpoints verifies the
+// TestToOpenAIResponsesRequest_RespectsCallerBreakpoints verifies the
 // conversion neither overwrites a breakpoint the caller set explicitly nor
 // spends budget the caller has already committed. A caller who fills the
 // four-breakpoint ceiling by hand gets their request forwarded as written; the
 // converter declines to push it over the edge.
-func TestToOpenAIResponsesRequest_OpenRouterRespectsCallerBreakpoints(t *testing.T) {
+func TestToOpenAIResponsesRequest_RespectsCallerBreakpoints(t *testing.T) {
 	t.Run("caller breakpoint is not overwritten", func(t *testing.T) {
-		bifrostReq := openRouterCacheReq("p1", "p2")
+		bifrostReq := cacheBreakpointReq("p1", "p2")
 		// Caller marked the first block themselves, and also left a cache_control
 		// on it; the explicit breakpoint wins and is left untouched.
 		bifrostReq.Input[0].Content.ContentBlocks[0].PromptCacheBreakpoint = &schemas.PromptCacheBreakpoint{
@@ -2222,8 +2166,8 @@ func TestToOpenAIResponsesRequest_OpenRouterRespectsCallerBreakpoints(t *testing
 	t.Run("caller-filled ceiling leaves no budget", func(t *testing.T) {
 		// Five blocks: the first four already carry caller breakpoints, so the
 		// fifth block's cache_control has no budget left and must not be
-		// converted. Converting it would make five, which Anthropic rejects.
-		bifrostReq := openRouterCacheReq("p1", "p2", "p3", "p4", "p5")
+		// converted. Converting it would make five, over the ceiling.
+		bifrostReq := cacheBreakpointReq("p1", "p2", "p3", "p4", "p5")
 		for i := 0; i < 4; i++ {
 			bifrostReq.Input[0].Content.ContentBlocks[i].CacheControl = nil
 			bifrostReq.Input[0].Content.ContentBlocks[i].PromptCacheBreakpoint = &schemas.PromptCacheBreakpoint{
@@ -2241,14 +2185,14 @@ func TestToOpenAIResponsesRequest_OpenRouterRespectsCallerBreakpoints(t *testing
 	})
 }
 
-// TestToOpenAIResponsesRequest_OpenRouterDoesNotMutateInput guards the
-// copy-on-write in applyOpenRouterCacheBreakpoints. The ResponsesMessage
+// TestToOpenAIResponsesRequest_CacheBreakpointsDoNotMutateInput guards the
+// copy-on-write in applyResponsesCacheBreakpoints. The ResponsesMessage
 // Content pointer and its block array are shared with the caller's
 // BifrostResponsesRequest, which plugins and the fallback chain reuse. Writing a
-// breakpoint in place would leak an OpenRouter-only field into a retry against a
+// breakpoint in place would leak a field of this target into a retry against a
 // different provider.
-func TestToOpenAIResponsesRequest_OpenRouterDoesNotMutateInput(t *testing.T) {
-	bifrostReq := openRouterCacheReq("p1", "p2")
+func TestToOpenAIResponsesRequest_CacheBreakpointsDoNotMutateInput(t *testing.T) {
+	bifrostReq := cacheBreakpointReq("p1", "p2")
 
 	request := ToOpenAIResponsesRequest(nil, bifrostReq)
 	if request == nil {
@@ -2268,18 +2212,14 @@ func TestToOpenAIResponsesRequest_OpenRouterDoesNotMutateInput(t *testing.T) {
 	}
 }
 
-// TestToOpenAIResponsesRequest_OpenRouterIgnoresNonEphemeralCacheControl pins the
+// TestToOpenAIResponsesRequest_IgnoresNonEphemeralCacheControl pins the
 // type guard on the conversion. "ephemeral" is the only cache type Anthropic
 // defines, and nothing upstream of ToOpenAIResponsesRequest validates the field -
 // schemas.CacheControl.Type is a bare string with no allowed-value check. Without
 // the guard, a malformed marker such as {"cache_control": {}} would be upgraded
 // into a valid prompt_cache_breakpoint that the caller never asked for, and would
 // consume budget against the four-breakpoint ceiling.
-//
-// The Chat path forwards cache_control verbatim and lets upstream reject a bad
-// value; the Responses path must not be more permissive just because it rewrites
-// the field.
-func TestToOpenAIResponsesRequest_OpenRouterIgnoresNonEphemeralCacheControl(t *testing.T) {
+func TestToOpenAIResponsesRequest_IgnoresNonEphemeralCacheControl(t *testing.T) {
 	cases := []struct {
 		name string
 		cc   *schemas.CacheControl
@@ -2292,7 +2232,7 @@ func TestToOpenAIResponsesRequest_OpenRouterIgnoresNonEphemeralCacheControl(t *t
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			bifrostReq := openRouterCacheReq("p1")
+			bifrostReq := cacheBreakpointReq("p1")
 			bifrostReq.Input[0].Content.ContentBlocks[0].CacheControl = tc.cc
 
 			modes, raw := breakpointModes(t, bifrostReq)
@@ -2305,7 +2245,7 @@ func TestToOpenAIResponsesRequest_OpenRouterIgnoresNonEphemeralCacheControl(t *t
 			}
 
 			// Whatever the type, the marker itself must never reach the wire:
-			// per-block cache_control is not exposed on OpenRouter Responses.
+			// per-block cache_control is not part of the Responses wire.
 			if strings.Contains(raw, "cache_control") {
 				t.Errorf("cache_control must not be forwarded regardless of type; raw=%s", raw)
 			}
@@ -2313,13 +2253,13 @@ func TestToOpenAIResponsesRequest_OpenRouterIgnoresNonEphemeralCacheControl(t *t
 	}
 }
 
-// TestToOpenAIResponsesRequest_OpenRouterNonEphemeralDoesNotSpendClampBudget
+// TestToOpenAIResponsesRequest_NonEphemeralDoesNotSpendClampBudget
 // verifies the type guard also keeps malformed markers from displacing valid
 // ones. Five blocks carry cache_control but only the last four are ephemeral, so
 // all four valid markers must survive - a naive nil-only guard would count the
 // malformed first block toward the ceiling and drop a real breakpoint.
-func TestToOpenAIResponsesRequest_OpenRouterNonEphemeralDoesNotSpendClampBudget(t *testing.T) {
-	bifrostReq := openRouterCacheReq("p1", "p2", "p3", "p4", "p5")
+func TestToOpenAIResponsesRequest_NonEphemeralDoesNotSpendClampBudget(t *testing.T) {
+	bifrostReq := cacheBreakpointReq("p1", "p2", "p3", "p4", "p5")
 	bifrostReq.Input[0].Content.ContentBlocks[0].CacheControl = &schemas.CacheControl{Type: "bogus"}
 
 	modes, raw := breakpointModes(t, bifrostReq)
@@ -2394,8 +2334,8 @@ func firstBlock(t *testing.T, m map[string]any, idx int, raw string) map[string]
 	return block
 }
 
-// TestToOpenAIResponsesRequest_GPT56CacheBreakpoint extends the #6290 OpenRouter
-// translation to the gpt-5.6 family (#6180). These models define
+// TestToOpenAIResponsesRequest_GPT56CacheBreakpoint pins the cache_control
+// translation for the gpt-5.6 family (#6180). These models define
 // prompt_cache_breakpoint natively, so a cache_control marker becomes one. The request
 // stays in the default implicit mode, which honours explicit breakpoints and also looks
 // back over earlier message endings; explicit-only mode would drop that lookback
@@ -2541,7 +2481,6 @@ func TestToOpenAIResponsesRequest_PreGPT56DropsPromptCacheOptions(t *testing.T) 
 		{schemas.Azure, "gpt-4o", false},
 		{schemas.OpenAI, "gpt-5.6-luna", true},
 		{schemas.Azure, "gpt-6-luna", true},
-		{schemas.OpenRouter, "openai/gpt-4o-mini", false},
 		{schemas.BedrockMantle, "openai.gpt-5.6-luna", true},
 		{schemas.BedrockMantle, "openai.gpt-oss-120b", false},
 		{schemas.Bedrock, "openai.gpt-oss-120b", false},
@@ -2608,38 +2547,9 @@ func TestToOpenAIResponsesRequest_PromptCacheOptionsCatalogRow(t *testing.T) {
 	}
 }
 
-// TestToOpenAIResponsesRequest_OpenRouterOmitsImplicitCacheMode pins that OpenRouter's
-// Responses endpoint, which accepts only mode "explicit" (live 400 "expected
-// \"explicit\""), never receives mode "implicit". Implicit is OpenAI's default when
-// mode is absent, so omitting it is lossless; ttl and explicit mode still pass through.
-func TestToOpenAIResponsesRequest_OpenRouterOmitsImplicitCacheMode(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		opts *schemas.PromptCacheOptions
-		want string
-	}{
-		{"implicit only", &schemas.PromptCacheOptions{Mode: new("implicit")}, ""},
-		{"implicit with ttl", &schemas.PromptCacheOptions{Mode: new("implicit"), TTL: new("30m")}, `{"ttl":"30m"}`},
-		{"explicit", &schemas.PromptCacheOptions{Mode: new("explicit")}, `{"mode":"explicit"}`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			req := &schemas.BifrostResponsesRequest{
-				Provider: schemas.OpenRouter,
-				Model:    "openai/gpt-5.6",
-				Input:    []schemas.ResponsesMessage{{Role: new(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: new("hi")}}},
-				Params:   &schemas.ResponsesParameters{PromptCacheOptions: tc.opts},
-			}
-			_, raw := marshalResponses(t, req)
-			if got := gjson.Get(raw, "prompt_cache_options").Raw; got != tc.want {
-				t.Errorf("prompt_cache_options = %s, want %s; raw=%s", got, tc.want, raw)
-			}
-			if req.Params.PromptCacheOptions != tc.opts || tc.opts.Mode == nil {
-				t.Error("caller PromptCacheOptions must not be mutated")
-			}
-		})
-	}
-
-	// OpenAI itself keeps the explicit default it was sent.
+// TestToOpenAIResponsesRequest_KeepsCallerImplicitCacheMode pins that a caller's
+// prompt_cache_options.mode "implicit" reaches OpenAI as sent.
+func TestToOpenAIResponsesRequest_KeepsCallerImplicitCacheMode(t *testing.T) {
 	_, raw := marshalResponses(t, &schemas.BifrostResponsesRequest{
 		Provider: schemas.OpenAI,
 		Model:    "gpt-5.6-luna",
@@ -2728,13 +2638,14 @@ func TestToOpenAIResponsesRequest_GPT56RespectsCallerCacheOptions(t *testing.T) 
 // TestToOpenAIResponsesRequest_GPT56ClampLeavesImplicitSlot pins the marker budget on
 // the OpenAI family. A request can create up to four cache writes, and in implicit mode
 // the implicit breakpoint takes one of them, leaving three for explicit markers. A
-// caller that sets explicit mode itself has no implicit breakpoint and keeps all four.
-// OpenRouter is unaffected and keeps four (TestToOpenAIResponsesRequest_OpenRouterClampsCacheBreakpoints).
+// caller that sets explicit mode itself has no implicit breakpoint and keeps all four
+// (also TestToOpenAIResponsesRequest_ClampsCacheBreakpoints).
 func TestToOpenAIResponsesRequest_GPT56ClampLeavesImplicitSlot(t *testing.T) {
 	overMarked := func() *schemas.BifrostResponsesRequest {
-		req := openRouterCacheReq("p1", "p2", "p3", "p4", "p5")
+		req := cacheBreakpointReq("p1", "p2", "p3", "p4", "p5")
 		req.Provider = schemas.Bedrock
 		req.Model = "openai.gpt-5.6-sol"
+		req.Params = nil // the default, implicit mode
 		return req
 	}
 
@@ -2855,7 +2766,7 @@ func TestToOpenAIResponsesRequest_GPT56MarkerTTLIsNotCarried(t *testing.T) {
 // request arrived under.
 //
 // A custom provider reports its own name. Matching the raw name against a switch that
-// only knows "openai"/"azure"/"bedrock_mantle"/"openrouter" sends every such request to
+// only knows "openai"/"azure"/"bedrock_mantle" sends every such request to
 // the default branch, where the serializer strips cache_control and puts nothing in its
 // place - so the caller's explicit breakpoint vanishes and the request silently drops
 // back to the implicit caching that #6180 exists to escape. Nothing in the response
@@ -3202,7 +3113,7 @@ func TestToOpenAIResponsesRequest_StripsAsyncFromUnsupportedToolKinds(t *testing
 // reasoning.type is an Anthropic thinking type; it must never reach the wire of
 // OpenAI or the OpenAI-compatible providers that share this converter.
 func TestToOpenAIResponsesRequest_DoesNotEmitReasoningType(t *testing.T) {
-	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure, schemas.Groq, schemas.OpenRouter, schemas.XAI} {
+	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure, schemas.Groq, schemas.XAI} {
 		req := &schemas.BifrostResponsesRequest{
 			Provider: provider,
 			Model:    "gpt-5",
@@ -3452,28 +3363,6 @@ func TestToOpenAIResponsesRequest_ImageAndFileCacheBreakpoints(t *testing.T) {
 		}
 		if _, present := m["prompt_cache_options"]; present {
 			t.Errorf("request must stay in implicit mode; raw=%s", raw)
-		}
-	})
-
-	t.Run("openrouter still marks only input_text", func(t *testing.T) {
-		req := &schemas.BifrostResponsesRequest{
-			Provider: schemas.OpenRouter,
-			Model:    "anthropic/claude-sonnet-4.6",
-			Input: []schemas.ResponsesMessage{{
-				Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
-				Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
-					{Type: schemas.ResponsesInputMessageContentBlockTypeImage, CacheControl: ephemeral,
-						ResponsesInputMessageContentBlockImage: &schemas.ResponsesInputMessageContentBlockImage{ImageURL: &imageURL}},
-					{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: schemas.Ptr("Describe."), CacheControl: ephemeral},
-				}},
-			}},
-		}
-		m, raw := marshalResponses(t, req)
-		if _, present := firstBlock(t, m, 0, raw)["prompt_cache_breakpoint"]; present {
-			t.Errorf("OpenRouter documents no image breakpoint; none may be synthesized; raw=%s", raw)
-		}
-		if _, ok := firstBlock(t, m, 1, raw)["prompt_cache_breakpoint"].(map[string]any); !ok {
-			t.Errorf("OpenRouter input_text breakpoint must still be translated; raw=%s", raw)
 		}
 	})
 

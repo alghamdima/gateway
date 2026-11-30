@@ -73,8 +73,8 @@ func RunFileURLChatCompletionsTest(t *testing.T, client *bifrost.Bifrost, ctx co
 			t.Parallel()
 		}
 
-		// Skip Chat Completions for OpenAI and OpenRouter (file URL not supported)
-		if testConfig.Provider == schemas.OpenAI || testConfig.Provider == schemas.OpenRouter {
+		// Skip Chat Completions for OpenAI (file URL not supported)
+		if testConfig.Provider == schemas.OpenAI {
 			t.Skipf("Skipping FileURL Chat Completions test for provider %s (file URL not supported)", testConfig.Provider)
 			return
 		}

@@ -120,7 +120,7 @@ func TestResponseFormatSchemaBytesReachOpenAIVerbatim(t *testing.T) {
 func TestResponseFormatSurvivesDelegatingProviders(t *testing.T) {
 	delegating := []schemas.ModelProvider{
 		schemas.Azure, schemas.Cerebras, schemas.Groq,
-		schemas.OpenRouter, schemas.XAI,
+		schemas.XAI,
 		schemas.Wafer, schemas.Fireworks, schemas.Parasail,
 	}
 

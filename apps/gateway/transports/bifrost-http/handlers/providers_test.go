@@ -1521,13 +1521,11 @@ func TestListModels_DecisionsKeepsTypesafeBasedModels(t *testing.T) {
 	}
 }
 
-// TestListModels_DecisionsOpenRouterFollowsDatasheet pins that decisions=true
-// lists OpenRouter models by the rule its Decision call gates on: a
-// supports_decisions row decides in either direction, and only a model with no
-// row falls back to the TypeSafe System One name check. The gpt-6-luna name rule does
-// not apply there: OpenRouter's gpt-6-luna chat models are rejected by its decisions
-// endpoint, which serves the family as openai/gpt-6-luna-decisions under its own row.
-func TestListModels_DecisionsOpenRouterFollowsDatasheet(t *testing.T) {
+// TestListModels_DecisionsFollowDatasheetRows pins that decisions=true lists a
+// provider's models by the rule its Decision call gates on: a supports_decisions
+// row decides in either direction, and on a provider with no name-based fallback
+// (Groq here) a model with no row is not a decision model, whatever its name.
+func TestListModels_DecisionsFollowDatasheetRows(t *testing.T) {
 	SetLogger(&mockLogger{})
 
 	rows := map[string]bool{"microsoft/decision-1": true, "typesafe/jev-router": false, "openai/gpt-6-luna-decisions": true}
@@ -1540,11 +1538,11 @@ func TestListModels_DecisionsOpenRouterFollowsDatasheet(t *testing.T) {
 	t.Cleanup(func() { schemas.SetCapabilityResolver(nil) })
 
 	models := []string{"microsoft/decision-1", "typesafe/jev-router", "typesafe/jev-1.13", "openai/gpt-6-luna-decisions", "openai/gpt-6-luna-pro", "openai/gpt-6-luna", "openai/gpt-4o"}
-	h := providerHandlerForTest(schemas.OpenRouter, []schemas.Key{{ID: "key-a"}}, models, models)
+	h := providerHandlerForTest(schemas.Groq, []schemas.Key{{ID: "key-a"}}, models, models)
 
 	ctx := &fasthttp.RequestCtx{}
 	ctx.Request.Header.SetMethod("GET")
-	ctx.Request.SetRequestURI("/api/models?provider=openrouter&decisions=true&limit=10")
+	ctx.Request.SetRequestURI("/api/models?provider=groq&decisions=true&limit=10")
 	h.listModels(ctx)
 
 	if ctx.Response.StatusCode() != fasthttp.StatusOK {
@@ -1559,7 +1557,7 @@ func TestListModels_DecisionsOpenRouterFollowsDatasheet(t *testing.T) {
 		names = append(names, model.Name)
 	}
 	slices.Sort(names)
-	if want := []string{"microsoft/decision-1", "openai/gpt-6-luna-decisions", "typesafe/jev-1.13"}; !slices.Equal(names, want) {
+	if want := []string{"microsoft/decision-1", "openai/gpt-6-luna-decisions"}; !slices.Equal(names, want) {
 		t.Fatalf("expected %v, got %v", want, names)
 	}
 }

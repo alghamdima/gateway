@@ -1154,8 +1154,6 @@ func TestToOpenAIChatRequest_PromptCacheOptions(t *testing.T) {
 		{schemas.OpenAI, "", "gpt-5.5", false},
 		{schemas.Azure, "", "gpt-4o", false},
 		{schemas.Azure, "", "gpt-6-luna", true},
-		{schemas.OpenRouter, "", "openai/gpt-5.6-luna", true},
-		{schemas.OpenRouter, "", "openai/gpt-4o-mini", false},
 		{schemas.BedrockMantle, "", "openai.gpt-5.6-luna", true},
 		{schemas.BedrockMantle, "", "openai.gpt-oss-120b", false},
 		{schemas.Bedrock, "", "openai.gpt-5.6-luna", true},
@@ -1882,12 +1880,10 @@ func TestApplyXAICompatibility(t *testing.T) {
 	}
 }
 
-// TestToOpenAIChatRequest_CacheControl_OpenRouterOnly verifies that
-// Anthropic-style cache_control breakpoints on message content blocks and on
-// tools survive marshalling only when the originating provider is OpenRouter
-// (which forwards them to the underlying Claude/Gemini model). For OpenAI and
-// other OpenAI-format providers, cache_control is still stripped.
-func TestToOpenAIChatRequest_CacheControl_OpenRouterOnly(t *testing.T) {
+// TestToOpenAIChatRequest_CacheControlStripped verifies that Anthropic-style
+// cache_control breakpoints on message content blocks and on tools never reach
+// an OpenAI-format provider's wire.
+func TestToOpenAIChatRequest_CacheControlStripped(t *testing.T) {
 	makeReq := func(provider schemas.ModelProvider) *schemas.BifrostChatRequest {
 		return &schemas.BifrostChatRequest{
 			Provider: provider,
@@ -1931,11 +1927,10 @@ func TestToOpenAIChatRequest_CacheControl_OpenRouterOnly(t *testing.T) {
 	tests := []struct {
 		name     string
 		provider schemas.ModelProvider
-		wantKept bool
 	}{
-		{name: "openrouter preserves cache_control", provider: schemas.OpenRouter, wantKept: true},
-		{name: "openai strips cache_control", provider: schemas.OpenAI, wantKept: false},
-		{name: "gemini strips cache_control", provider: schemas.Gemini, wantKept: false},
+		{name: "openai strips cache_control", provider: schemas.OpenAI},
+		{name: "groq strips cache_control", provider: schemas.Groq},
+		{name: "gemini strips cache_control", provider: schemas.Gemini},
 	}
 
 	for _, tt := range tests {
@@ -1950,13 +1945,7 @@ func TestToOpenAIChatRequest_CacheControl_OpenRouterOnly(t *testing.T) {
 			require.NoError(t, err)
 			s := string(wireBody)
 
-			if tt.wantKept {
-				require.Contains(t, s, "cache_control", "cache_control must be preserved for OpenRouter: %s", s)
-				// Both the content-block breakpoint and the tool breakpoint must survive.
-				require.Equal(t, 2, strings.Count(s, "cache_control"), "expected cache_control on both content block and tool: %s", s)
-			} else {
-				require.NotContains(t, s, "cache_control", "cache_control must be stripped for %s: %s", tt.provider, s)
-			}
+			require.NotContains(t, s, "cache_control", "cache_control must be stripped for %s: %s", tt.provider, s)
 
 			// The tool identity must always survive regardless of stripping.
 			require.Contains(t, s, "lookup")
@@ -2049,13 +2038,9 @@ func TestToOpenAIChatRequest_LegacyMaxTokensProvidersUseMaxTokensOnWire(t *testi
 	}
 }
 
-// When a conversation switches from Gemini to OpenAI, Gemini's thoughtSignature is
-// embedded in the tool call_id as "<baseID>_ts_<sig>" and can exceed OpenAI's 64-char
-// limit. The chat converter must strip it to the base ID on the wire while leaving the
-// caller's input intact (so a later Gemini turn can still recover the signature).
-func TestToOpenAIChatRequest_ToolCallCacheControl_OpenRouterOnly(t *testing.T) {
-	// The tool_calls marker follows the same rule as block and tool markers: forwarded to
-	// OpenRouter, which relays it to Claude, and stripped for every other OpenAI-shaped target.
+func TestToOpenAIChatRequest_ToolCallCacheControlStripped(t *testing.T) {
+	// The tool_calls marker follows the same rule as block and tool markers: stripped for
+	// every OpenAI-shaped target.
 	makeReq := func(provider schemas.ModelProvider) *schemas.BifrostChatRequest {
 		return &schemas.BifrostChatRequest{
 			Provider: provider,
@@ -2076,101 +2061,24 @@ func TestToOpenAIChatRequest_ToolCallCacheControl_OpenRouterOnly(t *testing.T) {
 			},
 		}
 	}
-	for _, tt := range []struct {
-		provider schemas.ModelProvider
-		wantKept bool
-	}{{schemas.OpenRouter, true}, {schemas.OpenAI, false}, {schemas.Groq, false}} {
-		t.Run(string(tt.provider), func(t *testing.T) {
+	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Groq} {
+		t.Run(string(provider), func(t *testing.T) {
 			ctx, cancel := schemas.NewBifrostContextWithCancel(nil)
 			defer cancel()
-			req := makeReq(tt.provider)
+			req := makeReq(provider)
 			wire, err := json.Marshal(ToOpenAIChatRequest(ctx, req))
 			require.NoError(t, err)
-			if tt.wantKept {
-				require.Equal(t, 1, strings.Count(string(wire), "cache_control"), "OpenRouter must keep the tool_calls marker: %s", wire)
-			} else {
-				require.NotContains(t, string(wire), "cache_control", "%s must not receive the tool_calls marker: %s", tt.provider, wire)
-			}
+			require.NotContains(t, string(wire), "cache_control", "%s must not receive the tool_calls marker: %s", provider, wire)
 			require.Contains(t, string(wire), `"call_paris"`)
 			require.NotNil(t, req.Input[1].ChatAssistantMessage.ToolCalls[0].CacheControl, "strip must copy, not mutate the caller's request")
 		})
 	}
 }
 
-func TestToOpenAIChatRequest_OpenRouterClampsCacheControlToFour(t *testing.T) {
-	cc := func() *schemas.CacheControl { return &schemas.CacheControl{Type: schemas.CacheControlTypeEphemeral} }
-	// Five markers in render order: tool definition, system block, user block, tool call, tool result.
-	req := &schemas.BifrostChatRequest{
-		Provider: schemas.OpenRouter,
-		Model:    "anthropic/claude-sonnet-5",
-		Input: []schemas.ChatMessage{
-			{Role: schemas.ChatMessageRoleSystem, Content: &schemas.ChatMessageContent{ContentBlocks: []schemas.ChatContentBlock{
-				{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("You are a weather assistant."), CacheControl: cc()},
-			}}},
-			{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentBlocks: []schemas.ChatContentBlock{
-				{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("What is the weather in Paris?"), CacheControl: cc()},
-			}}},
-			{Role: schemas.ChatMessageRoleAssistant, ChatAssistantMessage: &schemas.ChatAssistantMessage{
-				ToolCalls: []schemas.ChatAssistantMessageToolCall{{
-					ID: schemas.Ptr("toolu_paris"), Type: schemas.Ptr(string(schemas.ChatToolTypeFunction)),
-					Function:     schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("get_weather"), Arguments: `{"city":"Paris"}`},
-					CacheControl: cc(),
-				}},
-			}},
-			{
-				Role: schemas.ChatMessageRoleTool, ChatToolMessage: &schemas.ChatToolMessage{ToolCallID: schemas.Ptr("toolu_paris")},
-				Content: &schemas.ChatMessageContent{ContentBlocks: []schemas.ChatContentBlock{
-					{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("18C, light rain"), CacheControl: cc()},
-				}},
-			},
-			{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Thanks. Is that warm?")}},
-		},
-		Params: &schemas.ChatParameters{Tools: []schemas.ChatTool{{
-			Type:         schemas.ChatToolTypeFunction,
-			Function:     &schemas.ChatToolFunction{Name: "get_weather", Parameters: &schemas.ToolFunctionParameters{Type: "object"}},
-			CacheControl: cc(),
-		}}},
-	}
-
-	ctx, cancel := schemas.NewBifrostContextWithCancel(nil)
-	defer cancel()
-	result := ToOpenAIChatRequest(ctx, req)
-	require.NotNil(t, result)
-
-	wireBody, err := json.Marshal(result)
-	require.NoError(t, err)
-	wire := string(wireBody)
-	require.Equal(t, 4, strings.Count(wire, "cache_control"), "OpenRouter relays markers to Claude, which caps them at 4: %s", wire)
-
-	// The earliest marker in render order (the tool definition) is the one dropped;
-	// the later ones, which anchor longer prefixes, all survive.
-	require.Nil(t, result.ChatParameters.Tools[0].CacheControl, "tool-definition marker must be the one dropped")
-	require.NotNil(t, result.Messages[0].Content.ContentBlocks[0].CacheControl, "system marker must survive")
-	require.NotNil(t, result.Messages[1].Content.ContentBlocks[0].CacheControl, "user marker must survive")
-	require.NotNil(t, result.Messages[2].OpenAIChatAssistantMessage.ToolCalls[0].CacheControl, "tool_calls marker must survive")
-	require.NotNil(t, result.Messages[3].Content.ContentBlocks[0].CacheControl, "tool result marker must survive")
-
-	// The caller's request is shared across retries and fallbacks and must not be mutated.
-	require.NotNil(t, req.Params.Tools[0].CacheControl, "clamp must copy, not mutate the caller's tools")
-	require.NotNil(t, req.Input[0].Content.ContentBlocks[0].CacheControl)
-	require.NotNil(t, req.Input[2].ChatAssistantMessage.ToolCalls[0].CacheControl)
-
-	// A non-Claude upstream on OpenRouter ignores the markers, so all five pass through.
-	req.Model = "google/gemini-2.5-pro"
-	result = ToOpenAIChatRequest(ctx, req)
-	wireBody, err = json.Marshal(result)
-	require.NoError(t, err)
-	require.Equal(t, 5, strings.Count(string(wireBody), "cache_control"), "clamp must be scoped to Claude upstreams: %s", wireBody)
-
-	// Four markers or fewer pass through untouched on Claude too.
-	req.Model = "anthropic/claude-sonnet-5"
-	req.Params.Tools[0].CacheControl = nil
-	result = ToOpenAIChatRequest(ctx, req)
-	wireBody, err = json.Marshal(result)
-	require.NoError(t, err)
-	require.Equal(t, 4, strings.Count(string(wireBody), "cache_control"))
-}
-
+// When a conversation switches from Gemini to OpenAI, Gemini's thoughtSignature is
+// embedded in the tool call_id as "<baseID>_ts_<sig>" and can exceed OpenAI's 64-char
+// limit. The chat converter must strip it to the base ID on the wire while leaving the
+// caller's input intact (so a later Gemini turn can still recover the signature).
 func TestToOpenAIChatRequest_StripsThoughtSignatureFromToolCallIDs(t *testing.T) {
 	embeddedID := "search" + providerUtils.ThoughtSignatureSeparator + strings.Repeat("A", 6000)
 
@@ -2594,7 +2502,7 @@ func TestOpenAICompatFiltersReadDatasheet(t *testing.T) {
 // reasoning.type is an Anthropic thinking type; it must never reach the wire of
 // OpenAI or the OpenAI-compatible providers that share this converter.
 func TestToOpenAIChatRequest_DoesNotEmitReasoningType(t *testing.T) {
-	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure, schemas.Groq, schemas.OpenRouter, schemas.XAI, schemas.Cerebras} {
+	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure, schemas.Groq, schemas.XAI, schemas.Cerebras} {
 		req := &schemas.BifrostChatRequest{
 			Provider: provider,
 			Model:    "gpt-5",
@@ -2616,7 +2524,7 @@ func TestToOpenAIChatRequest_DoesNotEmitReasoningType(t *testing.T) {
 }
 
 // Chat Completions rejects both the block and request-level ttl on OpenAI and Azure
-// (live 400); OpenRouter accepts it and bills the 12h rate.
+// (live 400).
 func TestToOpenAIChatRequest_CacheBreakpointTTL(t *testing.T) {
 	msgsJSON := `[{"role":"system","content":[{"type":"text","text":"STABLE","prompt_cache_breakpoint":{"mode":"explicit","ttl":"12h"}}]},` +
 		`{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"},"prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"text","text":"go"}]}]`
@@ -2624,11 +2532,9 @@ func TestToOpenAIChatRequest_CacheBreakpointTTL(t *testing.T) {
 		name     string
 		provider schemas.ModelProvider
 		model    string
-		wantTTL  bool
 	}{
-		{"openai", schemas.OpenAI, "gpt-5.6-sol", false},
-		{"azure", schemas.Azure, "gpt-6.1-luna", false},
-		{"openrouter", schemas.OpenRouter, "openai/gpt-5.6-luna", true},
+		{"openai", schemas.OpenAI, "gpt-5.6-sol"},
+		{"azure", schemas.Azure, "gpt-6.1-luna"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var msgs []schemas.ChatMessage
@@ -2643,20 +2549,12 @@ func TestToOpenAIChatRequest_CacheBreakpointTTL(t *testing.T) {
 			raw := string(b)
 			bp := gjson.Get(raw, "messages.0.content.0.prompt_cache_breakpoint")
 			require.Equal(t, "explicit", bp.Get("mode").String(), raw)
-			if tc.wantTTL {
-				require.Equal(t, "12h", bp.Get("ttl").String(), raw)
-			} else {
-				require.False(t, bp.Get("ttl").Exists(), raw)
-			}
+			require.False(t, bp.Get("ttl").Exists(), raw)
 			require.False(t, gjson.Get(raw, "messages.1.content.0.prompt_cache_breakpoint.ttl").Exists(), "no ttl must be invented; raw=%s", raw)
 			require.NotNil(t, msgs[0].Content.ContentBlocks[0].PromptCacheBreakpoint.TTL, "caller input must not be mutated")
 			// Request-level ttl: Responses accepts "12h", Chat rejects it (live 400 "Supported values are: '30m'").
 			require.Equal(t, "implicit", gjson.Get(raw, "prompt_cache_options.mode").String(), raw)
-			if tc.provider == schemas.OpenRouter { // the ttl fix-up is OpenAI-family only; OpenRouter gets the caller's value
-				require.Equal(t, "12h", gjson.Get(raw, "prompt_cache_options.ttl").String(), raw)
-			} else {
-				require.False(t, gjson.Get(raw, "prompt_cache_options.ttl").Exists(), raw)
-			}
+			require.False(t, gjson.Get(raw, "prompt_cache_options.ttl").Exists(), raw)
 			require.NotNil(t, opts.TTL, "caller params must not be mutated")
 		})
 	}
@@ -2776,17 +2674,6 @@ func TestToOpenAIChatRequest_GPT56CacheBreakpoint(t *testing.T) {
 		require.Falsef(t, present, "cache_control must still be stripped; raw=%s", raw)
 		_, present = m["prompt_cache_options"]
 		require.Falsef(t, present, "gpt-4o must not gain prompt_cache_options; raw=%s", raw)
-	})
-
-	t.Run("openrouter keeps cache_control verbatim and gains no breakpoint", func(t *testing.T) {
-		m, raw := marshal(t, mkReq(schemas.OpenRouter, "anthropic/claude-sonnet-4.6"))
-		p := part(t, m, 0, 0, raw)
-		_, present := p["prompt_cache_breakpoint"]
-		require.Falsef(t, present, "raw=%s", raw)
-		_, present = p["cache_control"]
-		require.Truef(t, present, "OpenRouter forwards cache_control itself; raw=%s", raw)
-		_, present = m["prompt_cache_options"]
-		require.Falsef(t, present, "raw=%s", raw)
 	})
 
 	overMarked := func() *schemas.BifrostChatRequest {
@@ -3549,10 +3436,9 @@ func BenchmarkResponsesUsageToChat(b *testing.B) {
 	}
 }
 
-// TestToOpenAIChatRequest_MessageLevelCacheControl_OpenRouter — a cache_control the
-// client set on the message object reaches OpenRouter as a block marker, and is still
-// stripped for a provider that does not take one.
-func TestToOpenAIChatRequest_MessageLevelCacheControl_OpenRouter(t *testing.T) {
+// TestToOpenAIChatRequest_MessageLevelCacheControlStripped — a cache_control the
+// client set on the message object is stripped for a provider that does not take one.
+func TestToOpenAIChatRequest_MessageLevelCacheControlStripped(t *testing.T) {
 	var input []schemas.ChatMessage
 	require.NoError(t, schemas.Unmarshal([]byte(`[
 	  {"role":"system","content":"You are a coding agent.","cache_control":{"type":"ephemeral"}},
@@ -3565,8 +3451,8 @@ func TestToOpenAIChatRequest_MessageLevelCacheControl_OpenRouter(t *testing.T) {
 		model    string
 		want     int
 	}{
-		{name: "openrouter keeps both breakpoints", provider: schemas.OpenRouter, model: "google/gemini-2.5-flash", want: 2},
-		{name: "openai drops them as before", provider: schemas.OpenAI, model: "gpt-4o", want: 0},
+		{name: "openai drops them", provider: schemas.OpenAI, model: "gpt-4o", want: 0},
+		{name: "groq drops them", provider: schemas.Groq, model: "openai/gpt-oss-120b", want: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -3585,7 +3471,7 @@ func TestToOpenAIChatRequest_MessageLevelCacheControl_OpenRouter(t *testing.T) {
 // decoded request it came from.
 func TestOpenAIChatRequest_MessageLevelCacheControlIngress(t *testing.T) {
 	var req OpenAIChatRequest
-	require.NoError(t, sonic.Unmarshal([]byte(`{"model":"openrouter/google/gemini-2.5-flash","messages":[
+	require.NoError(t, sonic.Unmarshal([]byte(`{"model":"groq/openai/gpt-oss-120b","messages":[
 	  {"role":"system","content":"You are a coding agent.","cache_control":{"type":"ephemeral"}},
 	  {"role":"user","content":[{"type":"text","text":"a"},{"type":"text","text":"b"}],"cache_control":{"type":"ephemeral"}},
 	  {"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function","function":{"name":"write","arguments":"{}"}}],"cache_control":{"type":"ephemeral"}},
@@ -3610,5 +3496,5 @@ func TestOpenAIChatRequest_MessageLevelCacheControlIngress(t *testing.T) {
 
 	body, err := sonic.Marshal(ToOpenAIChatRequest(ctx, bifrostReq))
 	require.NoError(t, err)
-	require.Equal(t, 3, strings.Count(string(body), `"cache_control"`), "all three breakpoints must reach OpenRouter: %s", body)
+	require.NotContains(t, string(body), `"cache_control"`, "an OpenAI-format wire carries no cache_control: %s", body)
 }

@@ -242,7 +242,7 @@ core/providers/<name>/
 └── responses.go           # Responses API + streaming converters
 ```
 
-**Category 2: OpenAI-compatible** (Groq, Cerebras, Perplexity, OpenRouter, Parasail, Nebius, xAI):
+**Category 2: OpenAI-compatible** (Groq, Cerebras, Perplexity, Parasail, Nebius, xAI):
 ```
 core/providers/<name>/
 ├── <name>.go              # Minimal — constructor + delegates to openai.HandleOpenAI* functions
@@ -402,7 +402,7 @@ Adding a new operation type requires changes across the entire codebase:
 
 ### 6. OpenAI Provider Changes Cascade to 9+ Providers
 
-Groq, Cerebras, Perplexity, OpenRouter, Parasail, Nebius and xAI all delegate to `openai.HandleOpenAI*` functions. **Any change to OpenAI converter logic affects all of them.** Always test broadly: `bash scripts/test.sh core`, and hand the owner the live scenario command of each provider it reaches.
+Groq, Cerebras, Perplexity, Parasail, Nebius and xAI all delegate to `openai.HandleOpenAI*` functions. **Any change to OpenAI converter logic affects all of them.** Always test broadly: `bash scripts/test.sh core`, and hand the owner the live scenario command of each provider it reaches.
 
 ### 7. Scanner Buffer Pool Has a Capacity Cap
 
@@ -531,7 +531,7 @@ A provider is reachable through more than its own SDK endpoint, and a fix that o
 - **The provider's native surface**: `/anthropic/v1/messages`, `/genai/...`, `/bedrock/...` and the matching SDK integration under `transports/bifrost-http/integrations/`.
 - **The neutral OpenAI-shaped surfaces**: `/v1/responses` and `/v1/chat/completions`, routed by the `provider/model` prefix. The payload arrives in neutral shape (for example a Responses `function` tool, not an Anthropic `input_schema` tool), and the client cannot set provider headers such as `anthropic-beta`, so any header the feature needs must be derived from the body by the gateway.
 - **The Go SDK**, which enters at the same neutral types as `/v1/responses`.
-- **Other hosts of the same model family** that reuse the provider's converters: Bedrock, Bedrock Mantle, Vertex, Azure, OpenRouter. Find them with `grep -rl "providers/<provider>\"" core/providers transports/bifrost-http` and check the per-host gates (`ProviderFeatures`, placement gates like `DefaultSupportsMidConversationSystem`) rather than assuming the converter change reaches them.
+- **Other hosts of the same model family** that reuse the provider's converters: Bedrock, Bedrock Mantle, Vertex, Azure. Find them with `grep -rl "providers/<provider>\"" core/providers transports/bifrost-http` and check the per-host gates (`ProviderFeatures`, placement gates like `DefaultSupportsMidConversationSystem`) rather than assuming the converter change reaches them.
 
 For each route the change reaches: a unit test that drives that route's ingress type into the provider egress, using the shape and headers a real client on that route would send (so a `/v1/responses` case must not carry `anthropic-beta`). Routes the change does not reach are not silently skipped: the change states each one and why (no equivalent construct on that wire, gated off by the feature table, dropped by a placement fallback), so the gap is a recorded decision and not an omission. If the fix leaves a host with the beta header on but the body construct dropped, say so explicitly; that mismatch is itself a bug to track.
 

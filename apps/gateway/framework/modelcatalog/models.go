@@ -238,7 +238,7 @@ func (mc *ModelCatalog) GetProvidersForModel(model string) []schemas.ModelProvid
 }
 
 // computeProvidersForModel composes the uncached answer across stores,
-// including the openrouter / vertex / groq-gpt / bedrock-claude special cases.
+// including the vertex / groq-gpt / bedrock-claude special cases.
 func (mc *ModelCatalog) computeProvidersForModel(model string) []schemas.ModelProvider {
 	baseModel := mc.datasheet.BaseModelName(model)
 
@@ -262,16 +262,6 @@ func (mc *ModelCatalog) computeProvidersForModel(model string) []schemas.ModelPr
 	}
 
 	// Cross-provider special cases
-	if _, ok := seen[schemas.OpenRouter]; !ok {
-		openRouterModels := mc.GetModelsForProvider(schemas.OpenRouter)
-		for _, p := range providers {
-			if slices.Contains(openRouterModels, string(p)+"/"+model) {
-				providers = append(providers, schemas.OpenRouter)
-				seen[schemas.OpenRouter] = struct{}{}
-				break
-			}
-		}
-	}
 	if _, ok := seen[schemas.Vertex]; !ok {
 		vertexModels := mc.GetModelsForProvider(schemas.Vertex)
 		for _, p := range providers {
@@ -623,7 +613,7 @@ func (mc *ModelCatalog) IsSameModel(model1, model2 string) bool {
 
 // RefineModelForProvider refines a model identifier for providers whose
 // catalog names carry a leading "provider/" segment (Groq, Replicate,
-// Perplexity, OpenRouter), resolving a bare request like "gpt-oss-120b" to
+// Perplexity), resolving a bare request like "gpt-oss-120b" to
 // the provider's catalog slug ("openai/gpt-oss-120b"). Returns the original
 // model unchanged when no refinement applies, or an error when multiple
 // catalog candidates match ambiguously.
@@ -634,8 +624,8 @@ func (mc *ModelCatalog) IsSameModel(model1, model2 string) bool {
 // exception is a model carrying the TARGET provider's own prefix (e.g. a
 // fallback entry built from another provider's refined form, or a
 // double-prefixed input): the prefix is stripped and the bare remainder
-// re-refined, so canonical own-prefixed names ("perplexity/sonar",
-// "openrouter/auto") round-trip through the catalog scan unchanged.
+// re-refined, so canonical own-prefixed names ("perplexity/sonar")
+// round-trip through the catalog scan unchanged.
 func (mc *ModelCatalog) RefineModelForProvider(provider schemas.ModelProvider, model string) (string, error) {
 	if prefixProvider, modelPart := schemas.ParseModelString(model, ""); prefixProvider != "" {
 		if prefixProvider == provider {
@@ -644,7 +634,7 @@ func (mc *ModelCatalog) RefineModelForProvider(provider schemas.ModelProvider, m
 		return model, nil
 	}
 	switch provider {
-	case schemas.Groq, schemas.Replicate, schemas.Perplexity, schemas.OpenRouter:
+	case schemas.Groq, schemas.Replicate, schemas.Perplexity:
 		return mc.refineNestedProviderModel(provider, model)
 	case schemas.Databricks:
 		// A key alias is resolved later, against the name it is given, so prefixing it here

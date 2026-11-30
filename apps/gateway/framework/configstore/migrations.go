@@ -470,7 +470,6 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"add_passthrough_json_column"}, run: migrationAddPassthroughJSONColumn},
 	{IDs: []string{"add_azure_use_speech_endpoints_column"}, run: migrationAddAzureUseSpeechEndpointsColumn},
 	{IDs: []string{"add_azure_use_voice_live_endpoints_column"}, run: migrationAddAzureUseVoiceLiveEndpointsColumn},
-	{IDs: []string{"add_sagemaker_key_columns"}, run: migrationAddSageMakerKeyColumns},
 	{IDs: []string{"add_video_token_pricing_column"}, run: migrationAddVideoTokenPricingColumn},
 	{IDs: []string{"add_voice_live_pricing_columns"}, run: migrationAddVoiceLivePricingColumns},
 	{IDs: []string{"add_anthropic_workload_identity_column"}, run: migrationAddAnthropicWorkloadIdentityColumn},
@@ -487,6 +486,7 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"drop_sessions_table"}, run: migrationDropSessionsTable},
 	{IDs: []string{"drop_business_unit_and_access_profile_columns"}, run: migrationDropBusinessUnitAndAccessProfileColumns},
 	{IDs: []string{"drop_self_hosted_providers"}, run: migrationDropSelfHostedProviders},
+	{IDs: []string{"drop_openrouter_and_sagemaker"}, run: migrationDropOpenRouterAndSageMaker},
 }
 
 // migrationDropBusinessUnitAndAccessProfileColumns drops the columns of two owner kinds taken out of
@@ -532,20 +532,42 @@ var selfHostedProviderNames = []string{"ollama", "vllm", "sgl"}
 
 // migrationDropSelfHostedProviders removes what a database created before that still holds of
 // them: any provider row under those names with its keys and its virtual key settings, and the
-// key columns that carried their server address. Their own migrations are gone, so a new
-// database never has the columns. Nothing is restored on rollback: the code that read them is
-// gone.
+// key columns that carried their server address.
 func migrationDropSelfHostedProviders(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
-	migrationName := "drop_self_hosted_providers"
+	return dropRemovedProviders(ctx, db, logger, "drop_self_hosted_providers", selfHostedProviderNames,
+		[]string{"vllm_url", "vllm_model_name", "ollama_url", "sgl_url"})
+}
+
+// resellerAndEndpointProviderNames are the providers taken out of the product on 2026-11-30
+// (MODIFICATIONS.md, "Removed"; owner: "I do not need them"): OpenRouter is another gateway, whose
+// service would be resold, and SageMaker serves a model from an endpoint in one's own AWS account,
+// which a public gateway does not offer as a provider.
+var resellerAndEndpointProviderNames = []string{"openrouter", "sagemaker"}
+
+// migrationDropOpenRouterAndSageMaker removes what a database created before that still holds of
+// them: any provider row under those names with its keys and its virtual key settings, and the
+// key columns that carried SageMaker's AWS credentials.
+func migrationDropOpenRouterAndSageMaker(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
+	return dropRemovedProviders(ctx, db, logger, "drop_openrouter_and_sagemaker", resellerAndEndpointProviderNames, []string{
+		"sagemaker_access_key", "sagemaker_secret_key", "sagemaker_session_token", "sagemaker_region",
+		"sagemaker_role_arn", "sagemaker_external_id", "sagemaker_role_session_name", "sagemaker_endpoints_json",
+	})
+}
+
+// dropRemovedProviders removes built-in providers that were taken out of the product from a
+// database created before that: the provider rows under names with their keys and their virtual
+// key settings, and keyColumns, the key columns only they used. The migrations that added the
+// columns are gone, so a new database never has them. Nothing is restored on rollback: the code
+// that read them is gone.
+func dropRemovedProviders(ctx context.Context, db *gorm.DB, logger schemas.Logger, migrationName string, names, keyColumns []string) error {
 	logger.Info("[configstore] starting migration %s", migrationName)
 	defer logger.Info("[configstore] finished migration %s", migrationName)
-	columns := []string{"vllm_url", "vllm_model_name", "ollama_url", "sgl_url"}
 	return RunSingleMigration(ctx, nil, db, logger, &migrator.Migration{
 		ID: migrationName,
 		Migrate: func(tx *gorm.DB) error {
 			tx = tx.WithContext(ctx)
 			mg := tx.Migrator()
-			for _, name := range selfHostedProviderNames {
+			for _, name := range names {
 				if mg.HasTable(&tables.TableVirtualKeyProviderConfig{}) {
 					if err := (&RDBConfigStore{}).cleanupVirtualKeyProviderConfigsForDeletedProvider(ctx, tx, name); err != nil {
 						return fmt.Errorf("remove virtual key settings of %s: %w", name, err)
@@ -554,14 +576,14 @@ func migrationDropSelfHostedProviders(ctx context.Context, db *gorm.DB, logger s
 			}
 			// keys before providers: not every database enforces the cascade
 			if mg.HasTable(&tables.TableKey{}) {
-				if err := tx.Where("provider IN ?", selfHostedProviderNames).Delete(&tables.TableKey{}).Error; err != nil {
-					return fmt.Errorf("remove keys of the self-hosted providers: %w", err)
+				if err := tx.Where("provider IN ?", names).Delete(&tables.TableKey{}).Error; err != nil {
+					return fmt.Errorf("remove keys of the removed providers: %w", err)
 				}
 				// In plain SQL, which Postgres and SQLite both take. The migrator's own
 				// DropColumn cannot be used: the columns are no longer fields of the model,
 				// and the SQLite driver needs the model to rebuild the table.
 				keyTable := tables.TableKey{}.TableName()
-				for _, column := range columns {
+				for _, column := range keyColumns {
 					if !mg.HasColumn(keyTable, column) {
 						continue
 					}
@@ -571,8 +593,8 @@ func migrationDropSelfHostedProviders(ctx context.Context, db *gorm.DB, logger s
 				}
 			}
 			if mg.HasTable(&tables.TableProvider{}) {
-				if err := tx.Where("name IN ?", selfHostedProviderNames).Delete(&tables.TableProvider{}).Error; err != nil {
-					return fmt.Errorf("remove the self-hosted providers: %w", err)
+				if err := tx.Where("name IN ?", names).Delete(&tables.TableProvider{}).Error; err != nil {
+					return fmt.Errorf("remove the removed providers: %w", err)
 				}
 			}
 			return nil
@@ -11274,52 +11296,6 @@ func migrationAddAzureUseVoiceLiveEndpointsColumn(ctx context.Context, db *gorm.
 	}})
 	if err := m.Migrate(); err != nil {
 		return fmt.Errorf("error running %s migration: %w", migrationName, err)
-	}
-	return nil
-}
-
-// migrationAddSageMakerKeyColumns adds the sagemaker_* credential and routing columns to the
-// config_keys table for the sagemaker provider.
-func migrationAddSageMakerKeyColumns(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
-	migrationName := "add_sagemaker_key_columns"
-	logger.Info("[configstore] starting migration %s", migrationName)
-	defer logger.Info("[configstore] finished migration %s", migrationName)
-	cols := []string{
-		"sagemaker_access_key",
-		"sagemaker_secret_key",
-		"sagemaker_session_token",
-		"sagemaker_region",
-		"sagemaker_role_arn",
-		"sagemaker_external_id",
-		"sagemaker_role_session_name",
-		"sagemaker_endpoints_json",
-	}
-	m := migrator.New(db, migrator.DefaultOptions, []*migrator.Migration{{
-		ID: migrationName,
-		Migrate: func(tx *gorm.DB) error {
-			tx = tx.WithContext(ctx)
-			if err := setMigrationLockTimeout(tx); err != nil {
-				return err
-			}
-			for _, col := range cols {
-				if err := addColumnIfNotExists(tx, logger, &tables.TableKey{}, col); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
-		Rollback: func(tx *gorm.DB) error {
-			tx = tx.WithContext(ctx)
-			for _, col := range cols {
-				if err := dropColumnIfExists(tx, logger, &tables.TableKey{}, col); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
-	}})
-	if err := m.Migrate(); err != nil {
-		return fmt.Errorf("error while running db migration: %s", err.Error())
 	}
 	return nil
 }

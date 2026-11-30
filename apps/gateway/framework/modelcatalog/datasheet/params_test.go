@@ -26,10 +26,10 @@ func TestModelParameterCandidates(t *testing.T) {
 	s.mu.Lock()
 	s.modelParameterKeys = []string{
 		"gpt-5.5",
-		"openrouter/moonshotai/kimi-k2.5",
-		"openrouter/openai/gpt-5.5",
-		"openrouter/moonshotai/kimi-k2.7",
-		"openrouter/moonshotai2/kimi-k2.5",
+		"groq/moonshotai/kimi-k2.5",
+		"groq/openai/gpt-5.5",
+		"groq/moonshotai/kimi-k2.7",
+		"groq/moonshotai2/kimi-k2.5",
 	}
 	s.mu.Unlock()
 
@@ -41,22 +41,22 @@ func TestModelParameterCandidates(t *testing.T) {
 		{
 			name:  "bare model stays first",
 			model: "gpt-5.5",
-			want:  []string{"gpt-5.5", "openrouter/openai/gpt-5.5"},
+			want:  []string{"gpt-5.5", "groq/openai/gpt-5.5"},
 		},
 		{
 			name:  "provider-qualified strips to bare",
 			model: "openai/gpt-5.5",
-			want:  []string{"openai/gpt-5.5", "gpt-5.5", "openrouter/openai/gpt-5.5"},
+			want:  []string{"openai/gpt-5.5", "gpt-5.5", "groq/openai/gpt-5.5"},
 		},
 		{
-			name:  "double-qualified openrouter id strips progressively",
-			model: "openrouter/openai/gpt-5.5",
-			want:  []string{"openrouter/openai/gpt-5.5", "openai/gpt-5.5", "gpt-5.5"},
+			name:  "double-qualified groq id strips progressively",
+			model: "groq/openai/gpt-5.5",
+			want:  []string{"groq/openai/gpt-5.5", "openai/gpt-5.5", "gpt-5.5"},
 		},
 		{
 			name:  "bare alias finds qualified datasheet keys sorted",
 			model: "kimi-k2.5",
-			want:  []string{"kimi-k2.5", "openrouter/moonshotai/kimi-k2.5", "openrouter/moonshotai2/kimi-k2.5"},
+			want:  []string{"kimi-k2.5", "groq/moonshotai/kimi-k2.5", "groq/moonshotai2/kimi-k2.5"},
 		},
 		{
 			name:  "dated model includes canonical base name",
@@ -412,7 +412,7 @@ func TestModelParameters_EmptySupportedParams(t *testing.T) {
 
 	rows := []configstoreTables.TableModelParameters{
 		{Model: "custom-anthropic/empty-params", Data: `{"provider":"custom-anthropic","max_output_tokens":32000,"model_parameters":[]`},
-		{Model: "openrouter/vendor/ignored-params", Data: `{"provider":"openrouter","max_output_tokens":16000,"supported_endpoints":["/v1/chat/completions"],"model_parameters":[{"id":"stream"},{"id":"promptTools"},{"id":"image_detail"}]`},
+		{Model: "groq/vendor/ignored-params", Data: `{"provider":"groq","max_output_tokens":16000,"supported_endpoints":["/v1/chat/completions"],"model_parameters":[{"id":"stream"},{"id":"promptTools"},{"id":"image_detail"}]`},
 		{Model: "bedrock_mantle/false-flags", Data: `{"provider":"bedrock_mantle","model_parameters":[]`},
 	}
 	for i := range rows {
@@ -480,10 +480,10 @@ func BenchmarkModelParameterCandidates(b *testing.B) {
 		rows[fmt.Sprintf("provider/model-%d", i)] = json.RawMessage(`{"max_output_tokens":32000}`)
 	}
 	rows["openai/target"] = json.RawMessage(`{"max_output_tokens":32000}`)
-	rows["openrouter/openai/target"] = json.RawMessage(`{"max_output_tokens":32000}`)
+	rows["groq/openai/target"] = json.RawMessage(`{"max_output_tokens":32000}`)
 	s := NewTestStore(nil)
 	s.applyModelParameters(rows)
-	for _, model := range []string{"target", "openai/target", "openrouter/openai/target", "missing"} {
+	for _, model := range []string{"target", "openai/target", "groq/openai/target", "missing"} {
 		b.Run(model, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {

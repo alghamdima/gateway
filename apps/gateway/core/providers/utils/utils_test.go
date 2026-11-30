@@ -2462,7 +2462,6 @@ func TestProviderSendsDoneMarker(t *testing.T) {
 		{schemas.Azure, true},
 		{schemas.Anthropic, true},
 		{schemas.Groq, true},
-		{schemas.OpenRouter, true},
 		// HuggingFace's router does send [DONE]. It was previously listed as not
 		// sending one, which made the stream loop break on finish_reason and drop
 		// the trailing usage-only chunk that several inference providers emit

@@ -498,20 +498,20 @@ func TestExtractModelIDs_StripsOwningProviderPrefix(t *testing.T) {
 	}
 }
 
-// TestExtractModelIDs_KeepsNestedProviderForGateway covers the
-// gateway-provider shape (OpenRouter returns IDs like "openrouter/openai/gpt-4")
+// TestExtractModelIDs_KeepsNestedProvider covers the
+// nested-provider shape (IDs like "groq/openai/gpt-oss-120b")
 // — ParseModelString splits on the first slash, so the parsed prefix matches
-// the owning provider and the remainder ("openai/gpt-4") is kept as-is.
-func TestExtractModelIDs_KeepsNestedProviderForGateway(t *testing.T) {
+// the owning provider and the remainder ("openai/gpt-oss-120b") is kept as-is.
+func TestExtractModelIDs_KeepsNestedProvider(t *testing.T) {
 	resp := &schemas.BifrostListModelsResponse{
 		Data: []schemas.Model{
-			{ID: "openrouter/openai/gpt-4"},
-			{ID: "openrouter/anthropic/claude-sonnet-4"},
+			{ID: "groq/openai/gpt-oss-120b"},
+			{ID: "groq/meta-llama/llama-4-scout"},
 		},
 	}
-	got, _ := extractModelIDs(resp, schemas.OpenRouter)
+	got, _ := extractModelIDs(resp, schemas.Groq)
 	slices.Sort(got)
-	want := []string{"anthropic/claude-sonnet-4", "openai/gpt-4"}
+	want := []string{"meta-llama/llama-4-scout", "openai/gpt-oss-120b"}
 	if !slices.Equal(got, want) {
 		t.Errorf("extractModelIDs = %v, want %v", got, want)
 	}

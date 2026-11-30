@@ -129,8 +129,6 @@ func TestClassifyFailure(t *testing.T) {
 		{"mistral model_not_found type", providerError(404, "model_not_found", "3040", "The model `mistral-ocr-2411` does not exist for router `ocr`."), schemas.FailureClassModelAccess},
 		{"mistral invalid_model type", providerError(400, "invalid_model", "1500", "Invalid model: mistral-medium-3.5"), schemas.FailureClassModelAccess},
 		{"anthropic model not available", providerError(404, "not_found_error", "", "Claude Fable 5 is not available. Please use Opus 4.8."), schemas.FailureClassModelAccess},
-		{"openrouter no endpoints", providerError(404, "not_found", "404", "No endpoints found for anthropic/claude-3.7-sonnet:thinking."), schemas.FailureClassModelAccess},
-		{"openrouter no allowed providers", providerError(404, "", "404", "No allowed providers are available for the selected model."), schemas.FailureClassModelAccess},
 		{"cohere model not found", providerError(404, "", "", "model 'xyz' not found, make sure the correct model ID was used and that you have access to the model."), schemas.FailureClassModelAccess},
 		{"vertex project not allowed publisher model", providerError(400, "FAILED_PRECONDITION", "", "Project 123 is not allowed to use Publisher Model projects/123/locations/us-central1/publishers/anthropic/models/claude-opus-4-8"), schemas.FailureClassModelAccess},
 		{"vertex not servable in region", providerError(400, "FAILED_PRECONDITION", "", "Publisher Model is not servable in region us-central1."), schemas.FailureClassModelAccess},

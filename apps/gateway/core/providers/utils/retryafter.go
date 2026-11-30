@@ -24,7 +24,7 @@ const (
 // is the provider's own answer for that error. Only explicit hints count, in this order:
 //
 //   - retry-after-ms: milliseconds (Azure OpenAI);
-//   - Retry-After: seconds or an HTTP date (OpenAI, Azure OpenAI, Anthropic, Groq, OpenRouter).
+//   - Retry-After: seconds or an HTTP date (OpenAI, Azure OpenAI, Anthropic, Groq).
 //
 // Rate-limit reset headers (x-ratelimit-reset-*, anthropic-ratelimit-*-reset) are not read:
 // they say when each limit refills, not how long this request must wait, and a request

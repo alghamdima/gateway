@@ -569,7 +569,6 @@ type PassthroughConfig struct {
 	AllowedRoutes []PassthroughRoute
 	StreamingPath func(method, path string) bool   // optional: decides which requests stream, replacing the generic markers
 	ModelFreePath func(method, path string) bool   // optional: requests that run no model, so model allowlists are skipped
-	PathModel     func(path string) string         // optional: the model a provider-shaped path addresses, used for key selection and governance
 	BodyModelKey  func(method, path string) string // optional: a body key that names what the request runs in place of "model" (an agent id)
 	NoPathModel   func(method, path string) bool   // optional: paths that never name a model, so the model comes from the body alone
 
@@ -3841,9 +3840,6 @@ func (g *GenericRouter) handlePassthrough(ctx *fasthttp.RequestCtx) {
 		resolvedModel = normalizeResourceModel(bodyModel)
 	} else {
 		resolvedModel = extractPassthroughModel(path, bodyModel)
-	}
-	if cfg.PathModel != nil {
-		resolvedModel = cfg.PathModel(path)
 	}
 	provider := cfg.Provider
 	if cfg.ProviderDetector != nil {

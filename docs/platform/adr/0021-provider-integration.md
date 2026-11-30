@@ -39,6 +39,10 @@ What the code does today (verified in the code and on staging, 2026-11-29):
 
 The owner removed Ollama, vLLM and SGLang from the engine: they run a model on a server of one's own, and a public gateway does not list them as providers. The engine now has 35 built-in providers, and every number above that says 38 was true when it was written. A server of that kind is still reachable as a provider of our own on the `openai` base (decision 3). Their names, like those of the providers removed earlier, cannot be taken by a provider of our own: the synced datasheet still prices models under them. The engine also refuses a name that is not built in and says nothing of what it is built on; it used to save one. The record is in `apps/gateway/MODIFICATIONS.md`.
 
+## Amended 2026-11-30 (second): no other gateway and no endpoint of one's own among the providers
+
+The owner removed OpenRouter and Amazon SageMaker from the engine ("I do not need them"): OpenRouter is another gateway, whose service we would be reselling, and SageMaker serves a model from an endpoint in one's own AWS account. The engine now has 33 built-in providers, and six of them need more than a key value (Azure, Vertex, Bedrock, Bedrock Mantle, Databricks, Cloudflare). The two names cannot be taken by a provider of our own. The record is in `apps/gateway/MODIFICATIONS.md`.
+
 ## Consequences
 
 - An engine change (ours, listed in `MODIFICATIONS.md`): the kinds route, the embedded schema, the name rule. New code goes in new files, so merges from upstream stay small.

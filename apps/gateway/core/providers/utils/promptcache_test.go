@@ -374,13 +374,11 @@ func TestPromptCacheInjectionEnabled(t *testing.T) {
 		want     bool
 	}{
 		{"anthropic claude", on, schemas.Anthropic, "claude-sonnet-4", true},
-		{"openrouter claude", on, schemas.OpenRouter, "anthropic/claude-sonnet-4", true},
 		{"bedrock claude", on, schemas.Bedrock, "anthropic.claude-sonnet-4", true},
 		{"vertex claude", on, schemas.Vertex, "claude-sonnet-4", true},
 		{"openai gpt-5.6", on, schemas.OpenAI, "gpt-5.6-sol", true},
 
 		{"openai pre-5.6 is implicit", on, schemas.OpenAI, "gpt-4o", false},
-		{"openrouter non-claude", on, schemas.OpenRouter, "openai/gpt-4o", false},
 		{"vertex gemini uses cachedContent", on, schemas.Vertex, "gemini-2.5-pro", false},
 		{"gemini is not markable", on, schemas.Gemini, "gemini-2.5-pro", false},
 		{"deepseek is provider-managed", on, schemas.DeepSeek, "deepseek-chat", false},

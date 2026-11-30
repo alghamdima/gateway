@@ -17,6 +17,7 @@ const MaxCustomProviderNameLength = 50
 // models it never defined, priced by rows that are not its own.
 var retiredProviderNames = map[string]struct{}{
 	"ollama": {}, "vllm": {}, "sgl": {},
+	"openrouter": {}, "sagemaker": {},
 	"github_copilot": {}, "github-copilot": {}, "opencode-zen": {}, "opencode-go": {},
 }
 

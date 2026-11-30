@@ -459,8 +459,8 @@ type OpenAIChatRequest struct {
 	// This Field is populated only for such providers and is NOT to be used externally.
 	MaxTokens *int `json:"max_tokens,omitempty"`
 
-	// Provider is the originating provider, used for provider-specific marshalling
-	// (e.g. preserving cache_control for OpenRouter). Not serialized to wire.
+	// Provider is the originating provider, used for provider-specific handling of the
+	// request's parameters. Not serialized to wire.
 	Provider schemas.ModelProvider `json:"-"`
 
 	// Bifrost specific field (only parsed when converting from Provider -> Bifrost request)
@@ -525,17 +525,10 @@ func (req *OpenAIChatRequest) MarshalJSON() ([]byte, error) {
 	}
 	type Alias OpenAIChatRequest
 
-	// OpenRouter forwards Anthropic-style cache_control breakpoints to the
-	// underlying model, so we must preserve cache_control (on content blocks
-	// and tools) when targeting OpenRouter. Everything else (citations,
-	// file types, Anthropic server tools, Anthropic-only tool flags) is still
-	// stripped — OpenRouter is otherwise an OpenAI-format endpoint.
-	keepCacheControl := req.Provider == schemas.OpenRouter
-
 	// First pass: check if we need to modify any messages
 	needsCopy := false
 	for _, msg := range req.Messages {
-		if hasFieldsToStripInChatMessage(msg, keepCacheControl) {
+		if hasFieldsToStripInChatMessage(msg) {
 			needsCopy = true
 			break
 		}
@@ -546,7 +539,7 @@ func (req *OpenAIChatRequest) MarshalJSON() ([]byte, error) {
 	if needsCopy {
 		processedMessages = make([]OpenAIMessage, len(req.Messages))
 		for i, msg := range req.Messages {
-			if !hasFieldsToStripInChatMessage(msg, keepCacheControl) {
+			if !hasFieldsToStripInChatMessage(msg) {
 				// No modification needed, use original
 				processedMessages[i] = msg
 				continue
@@ -556,8 +549,7 @@ func (req *OpenAIChatRequest) MarshalJSON() ([]byte, error) {
 			processedMessages[i] = msg
 
 			// Strip the Bifrost-extension citation text from assistant annotations and
-			// the Anthropic cache_control marker from tool_calls entries (kept for OpenRouter,
-			// like the block and tool markers above).
+			// the Anthropic cache_control marker from tool_calls entries.
 			if msg.OpenAIChatAssistantMessage != nil {
 				needsAnnotationStrip := false
 				for _, annotation := range msg.OpenAIChatAssistantMessage.Annotations {
@@ -567,12 +559,10 @@ func (req *OpenAIChatRequest) MarshalJSON() ([]byte, error) {
 					}
 				}
 				needsToolCallStrip := false
-				if !keepCacheControl {
-					for _, toolCall := range msg.OpenAIChatAssistantMessage.ToolCalls {
-						if toolCall.CacheControl != nil {
-							needsToolCallStrip = true
-							break
-						}
+				for _, toolCall := range msg.OpenAIChatAssistantMessage.ToolCalls {
+					if toolCall.CacheControl != nil {
+						needsToolCallStrip = true
+						break
 					}
 				}
 				if needsAnnotationStrip || needsToolCallStrip {
@@ -604,7 +594,7 @@ func (req *OpenAIChatRequest) MarshalJSON() ([]byte, error) {
 					if dropEmptyTextFiles && isEmptyChatTextFile(block.File) {
 						continue
 					}
-					stripBlockCacheControl := block.CacheControl != nil && !keepCacheControl
+					stripBlockCacheControl := block.CacheControl != nil
 					needsBlockCopy := stripBlockCacheControl || block.Citations != nil || (block.File != nil && (block.File.FileURL != nil || fileNeedsWireRewrite(block.File.FileData, block.File.Filename, block.File.FileType)))
 					if needsBlockCopy {
 						blockCopy := block
@@ -650,7 +640,7 @@ func (req *OpenAIChatRequest) MarshalJSON() ([]byte, error) {
 	if len(req.Tools) > 0 {
 		needsToolChange := false
 		for _, tool := range req.Tools {
-			stripToolCacheControl := tool.CacheControl != nil && !keepCacheControl
+			stripToolCacheControl := tool.CacheControl != nil
 			if stripToolCacheControl || isAnthropicServerToolShape(tool) || hasAnthropicOnlyToolFlags(tool) {
 				needsToolChange = true
 				break
@@ -665,7 +655,7 @@ func (req *OpenAIChatRequest) MarshalJSON() ([]byte, error) {
 				if isAnthropicServerToolShape(tool) {
 					continue
 				}
-				stripToolCacheControl := tool.CacheControl != nil && !keepCacheControl
+				stripToolCacheControl := tool.CacheControl != nil
 				if !stripToolCacheControl && !hasAnthropicOnlyToolFlags(tool) {
 					processedTools = append(processedTools, tool)
 					continue
@@ -1269,10 +1259,10 @@ func isAnthropicOnlyResponsesToolType(t schemas.ResponsesTool) bool {
 		t.Type == schemas.ResponsesToolTypeMemory
 }
 
-func hasFieldsToStripInChatMessage(msg OpenAIMessage, keepCacheControl bool) bool {
+func hasFieldsToStripInChatMessage(msg OpenAIMessage) bool {
 	if msg.Content != nil && msg.Content.ContentBlocks != nil {
 		for _, block := range msg.Content.ContentBlocks {
-			if block.CacheControl != nil && !keepCacheControl {
+			if block.CacheControl != nil {
 				return true
 			}
 			if block.Citations != nil {
@@ -1293,11 +1283,9 @@ func hasFieldsToStripInChatMessage(msg OpenAIMessage, keepCacheControl bool) boo
 				return true
 			}
 		}
-		if !keepCacheControl {
-			for _, toolCall := range msg.OpenAIChatAssistantMessage.ToolCalls {
-				if toolCall.CacheControl != nil {
-					return true
-				}
+		for _, toolCall := range msg.OpenAIChatAssistantMessage.ToolCalls {
+			if toolCall.CacheControl != nil {
+				return true
 			}
 		}
 	}

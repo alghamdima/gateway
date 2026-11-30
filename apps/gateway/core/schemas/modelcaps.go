@@ -45,8 +45,8 @@ func CapabilitiesFor(provider ModelProvider, model string) *ModelCapabilities {
 // fallbacks a string they cannot match on.
 //
 // Only a prefix equal to this provider is stripped, so model namespaces like
-// "meta-llama/Llama-3.1-8B" and cross-provider forms like "openai/gpt-5.1" on
-// provider "openrouter" survive untouched.
+// "meta-llama/Llama-3.1-8B" and cross-provider forms like "openai/gpt-oss-120b" on
+// provider "groq" survive untouched.
 func normalizeCapabilityModel(provider ModelProvider, model string) string {
 	if p, bare := ParseModelString(model, ""); p == provider && bare != "" {
 		return bare
@@ -388,15 +388,6 @@ func (c ModelCaps) SupportsForcedToolChoice(fallback bool) bool {
 func (c ModelCaps) SupportsDecisions(fallback bool) bool {
 	if c.record != nil && c.record.SupportsDecisions != nil {
 		return *c.record.SupportsDecisions
-	}
-	return fallback
-}
-
-// SupportsPromptCacheBreakpoints reports whether the Responses wire accepts
-// prompt_cache_breakpoint on input_text blocks in place of cache_control.
-func (c ModelCaps) SupportsPromptCacheBreakpoints(fallback bool) bool {
-	if c.record != nil && c.record.SupportsPromptCacheBreakpoints != nil {
-		return *c.record.SupportsPromptCacheBreakpoints
 	}
 	return fallback
 }

@@ -1246,10 +1246,9 @@ func TestPrepareResponsesBillingHeaderModelFamily(t *testing.T) {
 		{name: "Bedrock Claude", provider: schemas.Bedrock, model: "anthropic.claude-sonnet-4", keep: true},
 		{name: "Vertex Claude", provider: schemas.Vertex, model: "claude-sonnet-4", keep: true},
 		{name: "Azure Claude", provider: schemas.Azure, model: "claude-sonnet-4", keep: true},
-		{name: "OpenRouter Claude", provider: schemas.OpenRouter, model: "anthropic/claude-sonnet-4", keep: true},
 		{name: "Claude named GPT alias", provider: schemas.OpenAI, model: "claude-alias", alias: &schemas.AliasConfig{ModelID: "opaque", ModelFamily: schemas.Ptr(schemas.ModelFamilyOpenAI)}},
 		{name: "opaque Claude alias", provider: schemas.Azure, model: "deployment", alias: &schemas.AliasConfig{ModelID: "opaque", ModelFamily: schemas.Ptr(schemas.ModelFamilyAnthropic)}, keep: true},
-		{name: "canonical Claude alias", provider: schemas.OpenRouter, model: "deployment", alias: &schemas.AliasConfig{ModelID: "opaque", ModelName: schemas.Ptr("claude-sonnet-4")}, keep: true},
+		{name: "canonical Claude alias", provider: schemas.Azure, model: "deployment", alias: &schemas.AliasConfig{ModelID: "opaque", ModelName: schemas.Ptr("claude-sonnet-4")}, keep: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, req := billingHeaderRequest(t)

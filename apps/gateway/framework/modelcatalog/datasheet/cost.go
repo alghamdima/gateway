@@ -1562,7 +1562,7 @@ func computeRerankCost(pricing *configstoreTables.TableModelPricing, usage *sche
 // model costs.
 //
 // A negative rate is the datasheet's marker for a model with no fixed price
-// (e.g. openrouter/typesafe/jev-router at -1), so it is left unpriced rather
+// (a rate of -1), so it is left unpriced rather
 // than billed as a negative cost.
 //
 // Prompt-cache reads and writes, which the prompt tokens include, are priced

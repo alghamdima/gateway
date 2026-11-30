@@ -387,7 +387,7 @@ func (s *Store) GetModelParametersByModel(ctx context.Context, model string) (*c
 // ResolveModelParameters looks up a model-parameter row for model, falling
 // back through equivalent identifiers when the exact key has no row. The
 // model-parameters datasheet keys models inconsistently — some bare
-// ("gpt-5.5"), some provider-qualified ("openrouter/moonshotai/kimi-k2.5") —
+// ("gpt-5.5"), some provider-qualified ("groq/moonshotai/kimi-k2.5") —
 // so clients querying with the IDs returned by /v1/models need this
 // resolution to land on the stored key. Mirrors GetCapabilityEntry's
 // exact → stripped → base-model fallback chain.
@@ -461,10 +461,10 @@ func (s *Store) customParamsRow(model string) *configstoreTables.TableModelParam
 
 // modelParameterCandidates returns the ordered lookup keys tried by
 // ResolveModelParameters: the exact model, each progressively
-// provider-stripped form ("openrouter/openai/gpt-5.5" → "openai/gpt-5.5" →
+// provider-stripped form ("groq/openai/gpt-5.5" → "openai/gpt-5.5" →
 // "gpt-5.5"), the canonical base name, and finally any datasheet keys that
 // qualify the bare name with a provider path ("kimi-k2.5" →
-// "openrouter/moonshotai/kimi-k2.5"). Suffix matches are sorted so
+// "groq/moonshotai/kimi-k2.5"). Suffix matches are sorted so
 // resolution is deterministic when multiple qualified keys exist.
 func (s *Store) modelParameterCandidates(model string) []string {
 	candidates := []string{model}

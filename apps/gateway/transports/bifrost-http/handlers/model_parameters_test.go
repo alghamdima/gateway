@@ -29,7 +29,7 @@ func TestGetModelParameters_ResolvesQualifiedAndBareIDs(t *testing.T) {
 
 	require.NoError(t, store.UpsertModelParametersBatch(ctx, []configstoreTables.TableModelParameters{
 		{Model: "gpt-5.5", Data: `{"model_parameters":[{"id":"reasoning_effort"}]}`},
-		{Model: "openrouter/moonshotai/kimi-k2.5", Data: `{"model_parameters":[{"id":"temperature"}]}`},
+		{Model: "groq/moonshotai/kimi-k2.5", Data: `{"model_parameters":[{"id":"temperature"}]}`},
 	}))
 
 	ds := datasheet.New(store, &mockLogger{}, datasheet.Config{})
@@ -63,13 +63,13 @@ func TestGetModelParameters_ResolvesQualifiedAndBareIDs(t *testing.T) {
 			wantBody:   `{"model_parameters":[{"id":"reasoning_effort"}]}`,
 		},
 		{
-			name:       "openrouter double-qualified resolves to bare key",
-			model:      "openrouter/openai/gpt-5.5",
+			name:       "groq double-qualified resolves to bare key",
+			model:      "groq/openai/gpt-5.5",
 			wantStatus: fasthttp.StatusOK,
 			wantBody:   `{"model_parameters":[{"id":"reasoning_effort"}]}`,
 		},
 		{
-			name:       "bare alias resolves to openrouter-qualified key",
+			name:       "bare alias resolves to groq-qualified key",
 			model:      "kimi-k2.5",
 			wantStatus: fasthttp.StatusOK,
 			wantBody:   `{"model_parameters":[{"id":"temperature"}]}`,

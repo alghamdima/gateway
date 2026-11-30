@@ -1541,8 +1541,7 @@ func (s *BifrostHTTPServer) RefreshLiveModelsForProvider(ctx context.Context, pr
 // provider returns per-key statuses, but they do not abort the other call.
 // keyID="" scopes to "no specific key" — used for keyless providers and as
 // the legacy sentinel. Always validates keys for the providers that opt into
-// the check (today: OpenRouter, whose /v1/models is unauthenticated) so the
-// routing graph is the same at boot, after a key add, and after a reload —
+// the check, so the routing graph is the same at boot, after a key add, and after a reload —
 // stale-but-routable behavior would diverge otherwise.
 func (s *BifrostHTTPServer) FetchAndStoreLiveForKey(ctx context.Context, provider schemas.ModelProvider, keyID string) {
 	if s.Config == nil || s.Config.ModelCatalog == nil {

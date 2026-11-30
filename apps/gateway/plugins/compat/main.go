@@ -284,15 +284,13 @@ func (p *CompatPlugin) markForConversion(ctx *schemas.BifrostContext, provider s
 // markDecisionForEmulation marks a decision request for emulation through the
 // Responses API unless the model catalog lists the model as a native decisions
 // model: its supports_decisions row, or without a row the decisions model
-// families the providers recognize by name (gpt-6-luna on OpenAI, Typesafe's
-// typesafe/ models, Clef on Cloudflare, deciders on Perplexity,
+// families the providers recognize by name (gpt-6-luna on OpenAI,
+// Clef on Cloudflare, deciders on Perplexity,
 // Microsoft's decision models and gpt-6-luna on Azure,
 // ai_decide and System One models on Databricks, decision-models/ on Baseten,
 // Gemini Decision models on Gemini). gpt-6-luna is native by name only on OpenAI and
-// Azure (its /openai/v1/decisions route): another provider hosting it
-// (OpenRouter's gpt-6-luna chat models) serves it as a chat model, so it is
-// emulated unless that provider's datasheet row says otherwise (OpenRouter's
-// openai/gpt-6-luna-decisions).
+// Azure (its /openai/v1/decisions route): another provider hosting it serves it as a
+// chat model, so it is emulated unless that provider's datasheet row says otherwise.
 // Typesafe serves every model natively, so it is never marked. Custom
 // providers have no catalog rows and are matched by their own name, so one
 // serving a decisions model (on the Typesafe base, or gpt-6-luna on the OpenAI
@@ -301,7 +299,7 @@ func (p *CompatPlugin) markDecisionForEmulation(ctx *schemas.BifrostContext, pro
 	if provider == schemas.Typesafe {
 		return
 	}
-	fallback := (provider == schemas.OpenAI && schemas.DefaultSupportsDecisions(model)) || schemas.IsTypesafeModel(model) ||
+	fallback := (provider == schemas.OpenAI && schemas.DefaultSupportsDecisions(model)) ||
 		(provider == schemas.Cloudflare && schemas.IsClefModel(model)) ||
 		(provider == schemas.Perplexity && schemas.IsPerplexityDeciderModel(model)) ||
 		(provider == schemas.Azure && (schemas.IsMicrosoftDecisionModel(model) || schemas.DefaultSupportsDecisions(model))) ||

@@ -623,7 +623,6 @@ func TestMidConversationSystemSupported_IgnoresOlderKey(t *testing.T) {
 		{schemas.Bedrock, "us.anthropic.claude-sonnet-5", false},
 		{schemas.Vertex, "claude-mythos-5", false},
 		{schemas.Bedrock, "anthropic.claude-opus-4-8", false},
-		{schemas.OpenRouter, "anthropic/claude-opus-5-5", false},
 	} {
 		assert.Equal(t, tc.want, midConversationSystemSupported(schemas.ResolveModelCaps(tc.provider, tc.model)), "%s/%s", tc.provider, tc.model)
 	}

@@ -193,7 +193,7 @@ func TestParseModelString(t *testing.T) {
 		{"a bare model takes the default provider", "gpt-4o", Anthropic, Anthropic, "gpt-4o"},
 		{"a namespace is not a provider", "meta-llama/Llama-3.1-8B", "", "", "meta-llama/Llama-3.1-8B"},
 		{"a namespace keeps the default provider", "meta-llama/Llama-3.1-8B", HuggingFace, HuggingFace, "meta-llama/Llama-3.1-8B"},
-		{"only the first slash splits", "openrouter/anthropic/claude-3.5-sonnet", "", OpenRouter, "anthropic/claude-3.5-sonnet"},
+		{"only the first slash splits", "groq/openai/gpt-oss-120b", "", Groq, "openai/gpt-oss-120b"},
 		{"a deep model path", "fireworks/accounts/fireworks/models/llama-v3p1-8b-instruct", "", Fireworks, "accounts/fireworks/models/llama-v3p1-8b-instruct"},
 		{"a prefixed model beats the default provider", "vertex/gemini-2.5-flash", OpenAI, Vertex, "gemini-2.5-flash"},
 		{"a provider with nothing after it", "anthropic/", "", Anthropic, ""},

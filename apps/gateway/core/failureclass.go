@@ -51,7 +51,7 @@ var rateLimitPatterns = []string{
 }
 
 // quotaMarkers say the account behind the key is out of money or over a spend cap, which
-// providers report under a 400 (Anthropic), a 403 (OpenRouter, Vertex) or a 429 (Anthropic,
+// providers report under a 400 (Anthropic), a 403 (Vertex) or a 429 (Anthropic,
 // Gemini, OpenAI) that would otherwise read as a rate limit.
 var quotaMarkers = []string{
 	"credit balance",
@@ -163,9 +163,6 @@ var bedrockModelMarkers = []string{
 	"on-demand throughput",
 	"inference profile",
 }
-
-// openRouterModelMarkers are OpenRouter's 404 wordings for a model with no endpoint.
-var openRouterModelMarkers = []string{"no endpoints found", "no allowed providers"}
 
 // retiredModelCodes name a withdrawn model outright: Groq's and Azure's.
 var retiredModelCodes = []string{"model_decommissioned", "ServiceModelDeprecating"}
@@ -355,9 +352,6 @@ func modelSignals(status int, errType, code, lower string, body bool) (isModel, 
 		return containsAny(lower, googleModelMarkers), retired
 	}
 	if status == 404 {
-		if containsAny(lower, openRouterModelMarkers) {
-			return true, retired
-		}
 		if strings.Contains(lower, "model") && (strings.Contains(lower, "not found") || retired) {
 			return true, retired
 		}

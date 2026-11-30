@@ -28,7 +28,6 @@ var dynamicallyConfigurableProviders = []schemas.ModelProvider{
 	schemas.Azure,
 	schemas.Bedrock,
 	schemas.BedrockMantle,
-	schemas.SageMaker,
 	schemas.Baseten,
 	schemas.BytePlus,
 	schemas.Cerebras,
@@ -44,7 +43,6 @@ var dynamicallyConfigurableProviders = []schemas.ModelProvider{
 	schemas.Mistral,
 	schemas.Nebius,
 	schemas.OpenAI,
-	schemas.OpenRouter,
 	schemas.Parasail,
 	schemas.Perplexity,
 	schemas.Sarvam,
@@ -76,7 +74,7 @@ func providerRequiresKey(customConfig *schemas.CustomProviderConfig) bool {
 // CanProviderKeyValueBeEmpty returns true if the given provider allows the API key to be empty.
 // Some providers like Vertex and Bedrock have their credentials in additional key configs.
 func CanProviderKeyValueBeEmpty(providerKey schemas.ModelProvider) bool {
-	return providerKey == schemas.Vertex || providerKey == schemas.Bedrock || providerKey == schemas.BedrockMantle || providerKey == schemas.SageMaker || providerKey == schemas.Azure || providerKey == schemas.Databricks
+	return providerKey == schemas.Vertex || providerKey == schemas.Bedrock || providerKey == schemas.BedrockMantle || providerKey == schemas.Azure || providerKey == schemas.Databricks
 }
 
 // calculateBackoff implements exponential backoff with jitter for retry attempts.
@@ -140,11 +138,6 @@ func validateKey(providerKey schemas.ModelProvider, key *schemas.Key) error {
 		// BedrockMantleKeyConfig is optional — an empty config is valid for IRSA / ambient credential auth.
 		if key.BedrockMantleKeyConfig == nil {
 			key.BedrockMantleKeyConfig = &schemas.BedrockMantleKeyConfig{}
-		}
-	case schemas.SageMaker:
-		// SageMakerKeyConfig is optional — an empty config is valid for IRSA / ambient credential auth.
-		if key.SageMakerKeyConfig == nil {
-			key.SageMakerKeyConfig = &schemas.SageMakerKeyConfig{}
 		}
 	case schemas.Vertex:
 		if key.VertexKeyConfig == nil {

@@ -26,6 +26,8 @@ func TestValidateNewCustomProviderName(t *testing.T) {
 		{name: "contains vertex_ai", provider: "vertex_ai_eu", expectedErr: `filed under "vertex"`},
 		{name: "a removed provider", provider: "ollama", expectedErr: "no longer has"},
 		{name: "another removed provider", provider: "vllm", expectedErr: "no longer has"},
+		{name: "a removed gateway", provider: "openrouter", expectedErr: "no longer has"},
+		{name: "a removed cloud runtime", provider: "sagemaker", expectedErr: "no longer has"},
 		{name: "a name that only contains one", provider: "ollama-riyadh"},
 	}
 	for _, tt := range tests {

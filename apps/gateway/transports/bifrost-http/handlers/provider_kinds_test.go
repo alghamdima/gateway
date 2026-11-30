@@ -221,7 +221,6 @@ var keyConfigStructs = map[string]reflect.Type{
 	"vertex_key_config":         reflect.TypeFor[schemas.VertexKeyConfig](),
 	"bedrock_key_config":        reflect.TypeFor[schemas.BedrockKeyConfig](),
 	"bedrock_mantle_key_config": reflect.TypeFor[schemas.BedrockMantleKeyConfig](),
-	"sagemaker_key_config":      reflect.TypeFor[schemas.SageMakerKeyConfig](),
 	"replicate_key_config":      reflect.TypeFor[schemas.ReplicateKeyConfig](),
 	"databricks_key_config":     reflect.TypeFor[schemas.DatabricksKeyConfig](),
 	"cloudflare_key_config":     reflect.TypeFor[schemas.CloudflareKeyConfig](),

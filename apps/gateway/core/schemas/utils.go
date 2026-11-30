@@ -2193,12 +2193,6 @@ func IsElevenlabsSoundModel(model string) bool {
 	return strings.Contains(model, "eleven_text_to_sound")
 }
 
-// IsTypesafeModel checks if the model targets a TypeSafe System One decisions
-// endpoint (e.g. "typesafe/jev-1.13", "~typesafe/jev-latest") rather than chat.
-func IsTypesafeModel(model string) bool {
-	return strings.HasPrefix(strings.TrimPrefix(strings.ToLower(model), "~"), "typesafe/")
-}
-
 // IsClefModel checks if the model is a Clef decision model on Cloudflare Workers AI,
 // by its bare name ("clef-flash") or Cloudflare's full ID ("@cf/cloudflare/clef-flash").
 // Any "clef" name matches, so new Clef variants work without a code change.
@@ -2300,7 +2294,7 @@ func ResolveBedrockMantleBasePath(model string) BedrockMantleBasePath {
 // marker, so a breakpoint there would be inert.
 func ModelSupportsPromptCaching(provider ModelProvider, model string) bool {
 	switch provider {
-	case Anthropic, OpenRouter:
+	case Anthropic:
 		return IsAnthropicModel(model)
 	case Bedrock, BedrockMantle:
 		return BedrockModelSupportsCachePoints(model) || ModelSupportsPromptCacheBreakpoint(model)
@@ -2490,7 +2484,7 @@ var grokDateSuffixRe = regexp.MustCompile(`-\d{4}$`)
 // entire later lineup.
 func normalizeGrokModel(model string) string {
 	m := strings.ToLower(strings.TrimSpace(model))
-	// Drop any routing prefix, e.g. "xai/grok-4.6" or "openrouter/x-ai/grok-4.6".
+	// Drop any routing prefix, e.g. "xai/grok-4.6".
 	if idx := strings.LastIndex(m, "/"); idx != -1 {
 		m = m[idx+1:]
 	}

@@ -24,21 +24,6 @@ func TestCacheReadPolicyFor(t *testing.T) {
 			"an individual OpenAI turn may miss, so turn-over-turn stability must not be asserted")
 	})
 
-	t.Run("OpenRouter requires only a non-zero read", func(t *testing.T) {
-		t.Parallel()
-
-		policy := cacheReadPolicyFor(schemas.OpenRouter)
-		assert.False(t, policy.aggregateOnly,
-			"OpenRouter forwards explicit breakpoints, so every turn should read from the cache")
-		assert.Zero(t, policy.minReadPercentage,
-			"OpenRouter converts only input_text blocks into prompt_cache_breakpoint, so the "+
-				"surviving prefix collapses to the system breakpoint alone on function_call and "+
-				"assistant turns and can be well under half of a growing request")
-		assert.False(t, policy.requireStableRead,
-			"the same oscillation makes a turn-over-turn halving check read a documented "+
-				"conversion rule as a prefix mismatch")
-	})
-
 	t.Run("explicit caching providers keep the strict rules", func(t *testing.T) {
 		t.Parallel()
 

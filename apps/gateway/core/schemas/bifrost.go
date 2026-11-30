@@ -48,7 +48,6 @@ const (
 	Anthropic     ModelProvider = "anthropic"
 	Bedrock       ModelProvider = "bedrock"
 	BedrockMantle ModelProvider = "bedrock_mantle"
-	SageMaker     ModelProvider = "sagemaker"
 	Cohere        ModelProvider = "cohere"
 	Vertex        ModelProvider = "vertex"
 	Mistral       ModelProvider = "mistral"
@@ -58,7 +57,6 @@ const (
 	Cerebras      ModelProvider = "cerebras"
 	DeepSeek      ModelProvider = "deepseek"
 	Gemini        ModelProvider = "gemini"
-	OpenRouter    ModelProvider = "openrouter"
 	Elevenlabs    ModelProvider = "elevenlabs"
 	HuggingFace   ModelProvider = "huggingface"
 	Nebius        ModelProvider = "nebius"
@@ -98,7 +96,6 @@ var StandardProviders = []ModelProvider{
 	Azure,
 	Bedrock,
 	BedrockMantle,
-	SageMaker,
 	Cerebras,
 	Cohere,
 	DeepSeek,
@@ -109,7 +106,6 @@ var StandardProviders = []ModelProvider{
 	Parasail,
 	Perplexity,
 	Vertex,
-	OpenRouter,
 	Elevenlabs,
 	HuggingFace,
 	Nebius,
@@ -637,7 +633,7 @@ type KeyAttemptRecord struct {
 // RoutingEngineLogEntry represents a log entry from a routing engine
 // format: [timestamp] [engine] - message
 type RoutingEngineLogEntry struct {
-	Engine    string   `json:"engine"` // e.g., "governance", "routing-rule", "openrouter"
+	Engine    string   `json:"engine"` // e.g., "governance", "routing-rule"
 	Level     LogLevel `json:"level"`
 	Message   string   `json:"message"`   // Human-readable decision/action message
 	Timestamp int64    `json:"timestamp"` // Unix milliseconds

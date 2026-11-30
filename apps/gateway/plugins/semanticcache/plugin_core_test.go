@@ -552,7 +552,6 @@ func TestInvalidProviderRejection(t *testing.T) {
 		schemas.Anthropic,
 		schemas.Cerebras,
 		schemas.Groq,
-		schemas.OpenRouter,
 		schemas.Parasail,
 		schemas.Perplexity,
 		schemas.Replicate,

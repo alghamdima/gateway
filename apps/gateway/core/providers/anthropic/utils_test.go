@@ -2986,7 +2986,6 @@ func TestSupportsMidConversationSystem(t *testing.T) {
 		{schemas.BedrockMantle, "anthropic.claude-haiku-5-5", true},
 		{schemas.Vertex, "claude-sonnet-5", false},
 		{schemas.Bedrock, "us.anthropic.claude-sonnet-4-5-20250929-v1:0", false},
-		{schemas.OpenRouter, "anthropic/claude-opus-5-5", false},
 		// Not supported: Anthropic but Opus 4.7 (feature is 4.8+ only).
 		{schemas.Anthropic, "claude-opus-4-7", false},
 		{schemas.Anthropic, "claude-opus-4.7-20260401", false},

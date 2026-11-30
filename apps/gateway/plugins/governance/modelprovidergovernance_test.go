@@ -2297,7 +2297,7 @@ func TestPostHook_UpdatesModelRateLimitUsage_NoVirtualKey(t *testing.T) {
 // ============================================================================
 
 // TestStore_CheckModelBudget_CrossProviderModelMatch tests that a model-only config
-// for "gpt-4o" is matched when the request uses "openai/gpt-4o" (OpenRouter-style prefix).
+// for "gpt-4o" is matched when the request uses "openai/gpt-4o" (a provider-prefixed model name).
 func TestStore_CheckModelBudget_CrossProviderModelMatch(t *testing.T) {
 	logger := NewMockLogger()
 	budget := buildBudgetWithUsage("budget1", 100.0, 100.0, "1h") // At limit
@@ -2311,7 +2311,7 @@ func TestStore_CheckModelBudget_CrossProviderModelMatch(t *testing.T) {
 	require.NoError(t, err)
 
 	// Request with provider-prefixed model name should match the "gpt-4o" config
-	_, err = checkDeploymentBudgets(store, context.Background(), schemas.OpenRouter, "openai/gpt-4o", nil)
+	_, err = checkDeploymentBudgets(store, context.Background(), schemas.Groq, "openai/gpt-4o", nil)
 	assert.Error(t, err, "Should reject: openai/gpt-4o should match model-only config for gpt-4o")
 	assert.Contains(t, err.Error(), "budget exceeded")
 }
@@ -2330,7 +2330,7 @@ func TestStore_CheckModelBudget_CrossProviderModelMatch_WithinLimit(t *testing.T
 	}, mc, nil)
 	require.NoError(t, err)
 
-	_, err = checkDeploymentBudgets(store, context.Background(), schemas.OpenRouter, "openai/gpt-4o", nil)
+	_, err = checkDeploymentBudgets(store, context.Background(), schemas.Groq, "openai/gpt-4o", nil)
 	assert.NoError(t, err, "Should allow: budget is within limit")
 }
 
@@ -2348,7 +2348,7 @@ func TestStore_CheckModelRateLimit_CrossProviderModelMatch(t *testing.T) {
 	}, mc, nil)
 	require.NoError(t, err)
 
-	decision, errResult := checkDeploymentRateLimits(store, context.Background(), schemas.OpenRouter, "openai/gpt-4o", nil, nil)
+	decision, errResult := checkDeploymentRateLimits(store, context.Background(), schemas.Groq, "openai/gpt-4o", nil, nil)
 	assert.Error(t, errResult, "Should reject: openai/gpt-4o should match model-only rate limit for gpt-4o")
 	assert.Contains(t, errResult.Error(), "token limit exceeded")
 	assert.NotEqual(t, DecisionAllow, decision)
@@ -2369,15 +2369,15 @@ func TestStore_UpdateModelBudgetUsage_CrossProviderModelMatch(t *testing.T) {
 	require.NoError(t, err)
 
 	// Update usage with prefixed model name
-	err = chargeDeploymentBudgets(store, context.Background(), "openai/gpt-4o", schemas.OpenRouter, 50.0)
+	err = chargeDeploymentBudgets(store, context.Background(), "openai/gpt-4o", schemas.Groq, 50.0)
 	assert.NoError(t, err, "Should successfully update budget usage via cross-provider match")
 
 	// Now exceed the budget
-	err = chargeDeploymentBudgets(store, context.Background(), "openai/gpt-4o", schemas.OpenRouter, 55.0)
+	err = chargeDeploymentBudgets(store, context.Background(), "openai/gpt-4o", schemas.Groq, 55.0)
 	assert.NoError(t, err)
 
 	// Budget should now be exceeded
-	_, err = checkDeploymentBudgets(store, context.Background(), schemas.OpenRouter, "openai/gpt-4o", nil)
+	_, err = checkDeploymentBudgets(store, context.Background(), schemas.Groq, "openai/gpt-4o", nil)
 	assert.Error(t, err, "Budget should be exceeded after usage updates via cross-provider match")
 	assert.Contains(t, err.Error(), "budget exceeded")
 }
@@ -2397,11 +2397,11 @@ func TestStore_UpdateModelRateLimitUsage_CrossProviderModelMatch(t *testing.T) {
 	require.NoError(t, err)
 
 	// Update token usage with prefixed model name
-	err = chargeDeploymentRateLimits(store, context.Background(), "openai/gpt-4o", schemas.OpenRouter, 100, true, false)
+	err = chargeDeploymentRateLimits(store, context.Background(), "openai/gpt-4o", schemas.Groq, 100, true, false)
 	assert.NoError(t, err, "Should successfully update rate limit via cross-provider match")
 
 	// Rate limit should now be exceeded
-	decision, errResult := checkDeploymentRateLimits(store, context.Background(), schemas.OpenRouter, "openai/gpt-4o", nil, nil)
+	decision, errResult := checkDeploymentRateLimits(store, context.Background(), schemas.Groq, "openai/gpt-4o", nil, nil)
 	assert.Error(t, errResult, "Token limit should be exceeded after usage update via cross-provider match")
 	assert.Contains(t, errResult.Error(), "token limit exceeded")
 	assert.NotEqual(t, DecisionAllow, decision)
@@ -2427,7 +2427,7 @@ func TestStore_CheckModelBudget_ModelWithProvider_ExactMatchOnly(t *testing.T) {
 	assert.Error(t, err, "Exact model+provider match should apply budget")
 
 	// Request with a different provider should NOT match the provider-specific config
-	_, err = checkDeploymentBudgets(store, context.Background(), schemas.OpenRouter, "gpt-4o", nil)
+	_, err = checkDeploymentBudgets(store, context.Background(), schemas.Groq, "gpt-4o", nil)
 	assert.NoError(t, err, "Different provider should not match provider-specific config")
 }
 
@@ -2447,11 +2447,11 @@ func TestStore_CheckModelBudget_NoCatalog_NoMatch(t *testing.T) {
 	require.NoError(t, err)
 
 	// Without catalog, the dated alias of "gpt-4o" is not resolved to its base model
-	_, err = checkDeploymentBudgets(store, context.Background(), schemas.OpenRouter, "gpt-4o-2024-08-06", nil)
+	_, err = checkDeploymentBudgets(store, context.Background(), schemas.Groq, "gpt-4o-2024-08-06", nil)
 	assert.NoError(t, err, "Without model catalog, base-model aliasing should not happen")
 
 	// A known-provider prefix needs no catalog to strip, so "openai/gpt-4o" is "gpt-4o"
-	_, err = checkDeploymentBudgets(store, context.Background(), schemas.OpenRouter, "openai/gpt-4o", nil)
+	_, err = checkDeploymentBudgets(store, context.Background(), schemas.Groq, "openai/gpt-4o", nil)
 	assert.Error(t, err, "A provider-prefixed spelling must match the provider-less config without a catalog")
 
 	// Direct match should still work
