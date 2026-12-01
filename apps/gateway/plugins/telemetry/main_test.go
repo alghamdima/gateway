@@ -1305,7 +1305,10 @@ func TestNoAttemptWindowReportsHookWindow(t *testing.T) {
 	p := newTestPlugin(t)
 	ctx := newHookContext(schemas.ChatCompletionRequest)
 	ctx.ResetUpstreamLatency()
-	schemas.AddUpstreamLatency(ctx, 50*time.Millisecond)
+	// The latency accumulated before the hooks is far longer than the hook window, so the
+	// bound below tells the two apart with room for a loaded machine's late wake-up.
+	const accumulated = 2 * time.Second
+	schemas.AddUpstreamLatency(ctx, accumulated)
 	if _, _, err := p.PreLLMHook(ctx, &schemas.BifrostRequest{RequestType: schemas.ChatCompletionRequest}); err != nil {
 		t.Fatalf("PreLLMHook: %v", err)
 	}
@@ -1318,8 +1321,8 @@ func TestNoAttemptWindowReportsHookWindow(t *testing.T) {
 	if got := histogramSampleCount(t, p.registry, "bifrost_upstream_latency_seconds"); got != 1 {
 		t.Fatalf("upstream samples = %d, want 1", got)
 	}
-	if got := histogramSum(t, p.registry, "bifrost_upstream_latency_seconds"); got < 0.02 || got >= 0.05 {
-		t.Fatalf("upstream latency = %vs, want the ~20ms hook window, not the 50ms accumulated before the hooks", got)
+	if got := histogramSum(t, p.registry, "bifrost_upstream_latency_seconds"); got < 0.02 || got >= (accumulated/2).Seconds() {
+		t.Fatalf("upstream latency = %vs, want the ~20ms hook window, not the %v accumulated before the hooks", got, accumulated)
 	}
 }
 
