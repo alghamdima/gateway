@@ -75,7 +75,7 @@ export const ExportActivity = ({
           {t("organization:activity.export.description")}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:flex">
+      <div className="grid gap-2 sm:flex">
         <Select
           items={PERIODS.map((value) => ({
             value,
@@ -87,7 +87,7 @@ export const ExportActivity = ({
           }
         >
           <SelectTrigger
-            className="w-full sm:w-36"
+            className="w-full sm:w-52"
             aria-label={t("organization:activity.export.periodLabel")}
           >
             <SelectValue />
@@ -111,7 +111,7 @@ export const ExportActivity = ({
           }
         >
           <SelectTrigger
-            className="w-full sm:w-36"
+            className="w-full sm:w-52"
             aria-label={t("organization:activity.export.groupLabel")}
           >
             <SelectValue />
@@ -125,7 +125,6 @@ export const ExportActivity = ({
           </SelectContent>
         </Select>
         <Button
-          className="col-span-2 sm:col-span-1"
           variant="outline"
           disabled={isDownloading}
           onClick={() => void download()}
