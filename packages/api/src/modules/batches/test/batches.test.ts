@@ -504,10 +504,26 @@ describe.skipIf(!adminUrl)("batches (C8)", () => {
           body: providerBatch("completed", "batch_up_3"),
           requestId: "x",
         },
+        "GET /v1/batches/batch_up_3/results": {
+          status: 200,
+          body: { batch_id: "batch_up_3", results: [] },
+          requestId: "x",
+        },
       },
       [],
       deleted,
     );
+    // finished but not charged yet: its results are what it is charged from, so they stay
+    expect(await batches.deleteBatch(key, AUTH, id, finished)).toMatchObject({
+      ok: false,
+      status: 409,
+      message: expect.stringContaining("being charged"),
+    });
+    expect(deleted).toEqual([]);
+    await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, reference, metadata,
+        cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+      values (${`le_${id}`}, ${key.organizationId}, -900, 'usage', ${`batch:openai:batch_up_3`}, 'req_d1',
+              ${sql.json({ request_type: "batch_create", total_tokens: 100 })}, 240, 3750000, 0, 3750000)`;
     expect(await batches.deleteBatch(key, AUTH, id, finished)).toEqual({
       ok: true,
       status: 200,

@@ -68,7 +68,7 @@ func TestBatch_IsHeldForEachRequestAtTheBatchRate(t *testing.T) {
 		t.Errorf("the hold is not named after the request: %+v", ledger.batchHolds)
 	}
 	for _, item := range req.BatchCreateRequest.Requests {
-		if item.Body["model"] != "gpt-4o-mini" || item.Body["store"] != false {
+		if _, stored := item.Body["store"]; item.Body["model"] != "gpt-4o-mini" || stored {
 			t.Errorf("sent %v", item.Body)
 		}
 	}

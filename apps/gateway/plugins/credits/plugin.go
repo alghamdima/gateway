@@ -490,13 +490,6 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		}
 		req.ResponsesRequest.Params.Store = schemas.Ptr(false)
 	}
-	// nor a chat completion (OpenAI's stored completions)
-	if req.ChatRequest != nil {
-		if req.ChatRequest.Params == nil {
-			req.ChatRequest.Params = &schemas.ChatParameters{}
-		}
-		req.ChatRequest.Params.Store = schemas.Ptr(false)
-	}
 	held.renewedAt.Store(time.Now().UnixNano())
 	ctx.SetValue(holdContextKey, held)
 	return req, nil, nil

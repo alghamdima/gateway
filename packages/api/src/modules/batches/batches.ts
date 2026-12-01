@@ -2,6 +2,7 @@ import { and, desc, eq, isNull, lt, sql } from "@workspace/db";
 import { batch, creditLedgerEntry } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { getGateway } from "@workspace/gateway-client/server";
+import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
 import { getCatalogSettings } from "../catalog/settings";
@@ -529,6 +530,22 @@ export const deleteBatch = async (
           "The batch is still running: delete it once it has completed, failed, expired or been cancelled.",
       };
     }
+    // its results are what it is charged from: not deleted before the charge is in the ledger.
+    // Reading them has the gateway charge it at once (the engine's accounting settles on a read)
+    if (row.status !== "failed" && !(await chargeOf(row))) {
+      await gateway.asKey(
+        authorization,
+        "GET",
+        `/v1/batches/${encodeURIComponent(row.providerBatchId)}/results?provider=${encodeURIComponent(row.provider)}`,
+      );
+      if (!(await chargeOf(row))) {
+        return {
+          ok: false,
+          status: 409,
+          message: "The batch is being charged: delete it again in a minute.",
+        };
+      }
+    }
     await deleteAtProvider(row, gateway);
   }
   return {
@@ -563,8 +580,16 @@ export const deleteExpiredBatches = async (
     .limit(200);
   let deleted = 0;
   for (const row of rows) {
-    await deleteAtProvider(row, gateway);
-    deleted += 1;
+    // one batch the provider will not delete does not stop the others; it is tried next hour
+    try {
+      await deleteAtProvider(row, gateway);
+      deleted += 1;
+    } catch (error) {
+      logger.error("batch retention: could not delete batch", {
+        batch: row.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
   return deleted;
 };

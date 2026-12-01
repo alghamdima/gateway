@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 
+import { logger } from "@workspace/shared/logger";
+
 import { batchPageSchema, createBatchSchema } from "../../schema/batches";
 import { apiError } from "../v1/errors";
 import {
@@ -31,6 +33,13 @@ const answer = (result: BatchAnswer) =>
 const invalid = (message: string) => apiError(400, message);
 
 export const batchesRouter = new Hono<{ Variables: { key: CallingKey } }>()
+  // the gateway out of reach: the error contract, not an error page
+  .onError((error) => {
+    logger.error("batches: the gateway could not be reached", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return apiError(502, "Batches could not be reached. Try again shortly.");
+  })
   .post("/", async (c) => {
     const body: unknown = await c.req.json().catch(() => undefined);
     const parsed = createBatchSchema.safeParse(body);

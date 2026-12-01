@@ -105,7 +105,9 @@ func (p *Plugin) batchBoundOf(ctx *schemas.BifrostContext, req *schemas.BifrostR
 		// what is sent: the batch's one model (a dearer one may not ride in its requests), and
 		// nothing kept at the provider beyond the batch itself
 		body["model"] = model
-		if b.Endpoint == schemas.BatchEndpointChatCompletions || b.Endpoint == schemas.BatchEndpointResponses {
+		// a Responses answer is kept at OpenAI unless told not to (a chat completion is not, and
+		// store: true was refused above)
+		if b.Endpoint == schemas.BatchEndpointResponses {
 			body["store"] = false
 		}
 		raw, err := json.Marshal(body)

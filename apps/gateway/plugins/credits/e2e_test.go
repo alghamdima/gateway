@@ -1509,7 +1509,7 @@ func TestEndToEnd_ABatchIsHeldThenChargedWhatItCost(t *testing.T) {
 	provider.batchMu.Lock()
 	sent := string(provider.batchInput)
 	provider.batchMu.Unlock()
-	if strings.Count(sent, `"store":false`) != 2 || strings.Contains(sent, "openai/") {
+	if strings.Count(sent, `"model":"gpt-4o-mini"`) != 2 || strings.Contains(sent, "openai/") {
 		t.Errorf("the provider was sent: %s", sent)
 	}
 
