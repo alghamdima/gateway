@@ -43,8 +43,6 @@ type imageBound struct {
 	images int
 	// promptTokens is the request measured as the estimate measures text
 	promptTokens int
-	// inputImages are reference images sent with the prompt
-	inputImages int
 	// tokensPerImage is the staff-set most output tokens of one image; 0 when not set
 	tokensPerImage int
 	size, quality  string
@@ -89,7 +87,10 @@ func (p *Plugin) imageBoundOf(req *schemas.BifrostRequest, offered *offeredModel
 		if params.Quality != nil {
 			b.quality = strings.ToLower(*params.Quality)
 		}
-		b.inputImages = len(params.InputImages)
+		// reference images make it image-to-image, priced and bounded as an edit: not open yet
+		if len(params.InputImages) > 0 {
+			return imageBound{}, unboundableError{reason: "Reference images (input_images) are not available yet."}
+		}
 	}
 	promptTokens, _, err := p.measureInput(image)
 	if err != nil {
@@ -141,7 +142,7 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	if imageNamedQualities[b.quality] {
 		qualities = []string{b.quality}
 	}
-	input := schemas.ImageTokenDetails{TextTokens: b.promptTokens, ImageTokens: b.inputImages * imagePartTokens}
+	input := schemas.ImageTokenDetails{TextTokens: b.promptTokens}
 	output := 0
 	if tokenPriced {
 		output = b.images * b.tokensPerImage
@@ -151,7 +152,7 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 		for _, quality := range qualities {
 			// charged per image (or per pixel), as an answer without token usage is
 			perImage := schemas.ImageUsage{
-				InputTokens: b.promptTokens, InputTokensDetails: &input, NumInputImages: b.inputImages,
+				InputTokens: b.promptTokens, InputTokensDetails: &input,
 				OutputTokensDetails: &schemas.ImageTokenDetails{NImages: b.images},
 			}
 			worst = max(worst, price(perImage, size, quality))

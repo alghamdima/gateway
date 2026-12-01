@@ -936,6 +936,7 @@ export const getPublishedByPair = async () => {
       ...columns,
       provider: catalogModelEndpoint.provider,
       providerModel: catalogModelEndpoint.providerModel,
+      imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
     })
     .from(catalogModelEndpoint)
     .innerJoin(catalogModel, eq(catalogModel.id, catalogModelEndpoint.modelId))

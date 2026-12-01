@@ -458,38 +458,7 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 				t.Fatalf("charged %d micro-SAR, counted by the gateway %v, tokens %d + %d", charged, byGateway, prompt, completion)
 			}
 			// the gateway's own log records the same cost, so the daily reconciliation agrees with the ledger
-			var reference string
-			var providerCost float64
-			if err := db.admin.QueryRow(context.Background(), `SELECT reference, (metadata->>'provider_cost_usd')::float8
-				FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, tc.organization).Scan(&reference, &providerCost); err != nil {
-				t.Fatal(err)
-			}
-			var logged float64
-			found := false
-			for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
-				req, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=50", nil)
-				req.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
-				r, err := http.DefaultClient.Do(req)
-				if err != nil {
-					continue
-				}
-				var logs struct {
-					Logs []struct {
-						ID   string   `json:"id"`
-						Cost *float64 `json:"cost"`
-					} `json:"logs"`
-				}
-				_ = json.NewDecoder(r.Body).Decode(&logs)
-				r.Body.Close()
-				for _, entry := range logs.Logs {
-					if entry.ID == reference && entry.Cost != nil {
-						logged, found = *entry.Cost, true
-					}
-				}
-			}
-			if !found || logged <= 0 || math.Abs(logged-providerCost) > 1e-9 {
-				t.Fatalf("logged cost %v (found %v), ledger's provider cost %v", logged, found, providerCost)
-			}
+			loggedCostIsCharged(t, gw, db, tc.organization)
 		})
 	}
 
@@ -678,6 +647,7 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		if err := db.admin.QueryRow(context.Background(), `SELECT (metadata->>'images')::int, metadata->>'image_quality' FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, imaged).Scan(&images, &quality); err != nil || images != 2 || quality != "high" {
 			t.Fatalf("metadata: %d %q %v", images, quality, err)
 		}
+		loggedCostIsCharged(t, gw, db, imaged)
 	})
 
 	t.Run("an image answer without usage is never free (C8)", func(t *testing.T) {
@@ -690,6 +660,7 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		if s := settled(t, db, imagedNoUsage); s.UsageEntries != 1 || usd-s.Balance != perImage || s.Held != 0 {
 			t.Fatalf("state %+v, want one usage entry of %d", s, perImage)
 		}
+		loggedCostIsCharged(t, gw, db, imagedNoUsage)
 		// a row priced only by tokens: the staff-set most tokens of each image, counted by the gateway
 		status, body = gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imagedByTokens, map[string]any{"model": "openai/gpt-image-2.5-flare", "prompt": e2eNoUsagePrompt})
 		if status != 200 {
@@ -703,6 +674,8 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		if err := db.admin.QueryRow(context.Background(), `SELECT coalesce((metadata->>'usage_counted_by_gateway')::bool, false) FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, imagedByTokens).Scan(&byGateway); err != nil || !byGateway {
 			t.Fatalf("counted by the gateway: %v %v", byGateway, err)
 		}
+		// the usage counted is put on the answer before the log is written, so the log agrees
+		loggedCostIsCharged(t, gw, db, imagedByTokens)
 	})
 
 	t.Run("images of a model priced by tokens with no staff-set ceiling are refused and the provider is never called (C8)", func(t *testing.T) {
@@ -715,6 +688,11 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		status, body = gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imaged, map[string]any{"model": "openai/gpt-image-1", "prompt": "a cat", "response_format": "url"})
 		if status != 400 {
 			t.Fatalf("a URL answer: status %d: %s", status, body)
+		}
+		// the image stream is not open: refused before the provider
+		status, body = gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imaged, map[string]any{"model": "openai/gpt-image-1", "prompt": "a cat", "stream": true})
+		if status != 403 || !strings.Contains(body, ErrorTypeUnsupportedRequest) {
+			t.Fatalf("a streamed image: status %d: %s", status, body)
 		}
 		if provider.images.Load() != before {
 			t.Fatal("the provider was called for a refused image request")
@@ -936,5 +914,43 @@ func TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt(t *testing.T) {
 	}
 	if s := settled(t, db, org); s.UsageEntries != 1 || s.Held != 0 {
 		t.Fatalf("state %+v, want one usage entry and no open hold", s)
+	}
+}
+
+// loggedCostIsCharged checks that the gateway's own log records the provider cost the ledger charged
+// for the organization's one usage entry, so the daily reconciliation agrees with the ledger.
+func loggedCostIsCharged(t *testing.T, gw *e2eGateway, db *testDB, organizationID string) {
+	t.Helper()
+	var reference string
+	var providerCost float64
+	if err := db.admin.QueryRow(context.Background(), `SELECT reference, (metadata->>'provider_cost_usd')::float8
+		FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, organizationID).Scan(&reference, &providerCost); err != nil {
+		t.Fatal(err)
+	}
+	var logged float64
+	found := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
+		req, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=50", nil)
+		req.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			continue
+		}
+		var logs struct {
+			Logs []struct {
+				ID   string   `json:"id"`
+				Cost *float64 `json:"cost"`
+			} `json:"logs"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&logs)
+		r.Body.Close()
+		for _, entry := range logs.Logs {
+			if entry.ID == reference && entry.Cost != nil {
+				logged, found = *entry.Cost, true
+			}
+		}
+	}
+	if !found || logged <= 0 || math.Abs(logged-providerCost) > 1e-9 {
+		t.Fatalf("logged cost %v (found %v), ledger's provider cost %v", logged, found, providerCost)
 	}
 }

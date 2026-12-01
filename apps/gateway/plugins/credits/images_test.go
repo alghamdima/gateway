@@ -86,6 +86,7 @@ func TestImages_ARequestTheHoldCannotBoundIsRefused(t *testing.T) {
 		{"partial images", &schemas.ImageGenerationParameters{PartialImages: schemas.Ptr(2)}},
 		{"another operation", &schemas.ImageGenerationParameters{Type: schemas.Ptr("vectorize")}},
 		{"extra provider parameters", &schemas.ImageGenerationParameters{ExtraParams: map[string]any{"steps": 50}}},
+		{"reference images", &schemas.ImageGenerationParameters{InputImages: []string{"data:image/png;base64,aGVsbG8="}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ledger := &fakeLedger{balance: 10 * usd}

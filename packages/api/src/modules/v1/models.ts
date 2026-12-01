@@ -53,6 +53,10 @@ const IMAGE_RATES = {
 export const outputUsdOf = (price: ModelPriceVersion) =>
   price.outputUsd ?? price.otherRates[IMAGE_RATES.image_token] ?? null;
 
+/** Whether an image model's output is priced by the tokens its answers report. */
+const isImageTokenPriced = (price: ModelPriceVersion) =>
+  Number(price.otherRates[IMAGE_RATES.image_token] ?? 0) > 0;
+
 /** An image model is priced when any output image rate is set: per image, size, quality, pixel or token. */
 const imageOutputRates = (price: ModelPriceVersion) =>
   Object.entries(price.otherRates).filter(
@@ -167,6 +171,9 @@ const listOffered = async (
     !!record &&
     !!price &&
     hasPrice(price) &&
+    // an image model priced by tokens is served only once staff set the most tokens of one image
+    // (plugins/credits/images.go)
+    !(isImageTokenPriced(price) && record.imageOutputTokensMax === null) &&
     (!isZeroPrice(price) ||
       (record.isFree && catalogSettings.isFreeModelsEnabled));
   const models = allowedKeys

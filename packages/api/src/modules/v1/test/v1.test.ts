@@ -481,6 +481,13 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values ('openai/gpt-image-x', 'openai', 'gpt-image-x')`;
       models.clearModelCache();
       try {
+        // priced by tokens, with no most tokens per image set: the credits plugin refuses it, so it is not listed
+        const unset = await models.listPublicModels(
+          gatewayWith([{ name: "gpt-image-x", provider: "openai" }]),
+        );
+        expect(unset.data).toEqual([]);
+        await sql`update catalog_model_endpoint set image_output_tokens_max = 6240 where model_id = 'openai/gpt-image-x'`;
+        models.clearModelCache();
         const { data } = await models.listPublicModels(
           gatewayWith([{ name: "gpt-image-x", provider: "openai" }]),
         );
