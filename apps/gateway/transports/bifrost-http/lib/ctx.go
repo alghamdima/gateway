@@ -416,6 +416,21 @@ func ConvertToBifrostContext(ctx *fasthttp.RequestCtx, store HandlerStore) (*sch
 		"x-bf-api-key-id": true,
 		"x-bf-vk":         true,
 		"x-bf-direct-key": true,
+
+		// Our provider credentials and the account a request is billed to are ours to set:
+		// a caller's Authorization or api-key would replace the provider key on providers that
+		// apply extra headers after their own (Replicate), and an organization or project
+		// header would move the request to another account under our key.
+		"authorization":       true,
+		"api-key":             true,
+		"proxy-authenticate":  true,
+		"openai-organization": true,
+		"openai-project":      true,
+		"x-goog-user-project": true,
+	}
+	// Whole families that carry a provider's signing or account routing (AWS SigV4, Google).
+	callerHeaderBlocked := func(name string) bool {
+		return securityDenylist[name] || strings.HasPrefix(name, "x-amz-") || strings.HasPrefix(name, "x-goog-")
 	}
 
 	// Debug: Log header matcher state
@@ -595,7 +610,7 @@ func ConvertToBifrostContext(ctx *fasthttp.RequestCtx, store HandlerStore) (*sch
 			// Normalize header name to lowercase
 			labelName = strings.ToLower(labelName)
 			// Validate against security denylist (always enforced)
-			if securityDenylist[labelName] {
+			if callerHeaderBlocked(labelName) {
 				return true
 			}
 			// Apply configurable header filter
@@ -617,7 +632,7 @@ func ConvertToBifrostContext(ctx *fasthttp.RequestCtx, store HandlerStore) (*sch
 					return true
 				}
 				// Validate against security denylist (always enforced)
-				if securityDenylist[keyStr] {
+				if callerHeaderBlocked(keyStr) {
 					return true
 				}
 				// Check denylist

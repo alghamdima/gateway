@@ -191,6 +191,12 @@ func TestConvertToBifrostContext_StarAllowlistSecurityHeadersBlocked(t *testing.
 	ctx.Request.Header.Set("x-bf-eh-host", "should-be-blocked")
 	ctx.Request.Header.Set("x-bf-eh-connection", "should-be-blocked")
 	ctx.Request.Header.Set("x-bf-eh-proxy-authorization", "should-be-blocked")
+	ctx.Request.Header.Set("x-bf-eh-authorization", "should-be-blocked")
+	ctx.Request.Header.Set("x-bf-eh-api-key", "should-be-blocked")
+	ctx.Request.Header.Set("x-bf-eh-openai-organization", "should-be-blocked")
+	ctx.Request.Header.Set("x-bf-eh-openai-project", "should-be-blocked")
+	ctx.Request.Header.Set("x-bf-eh-x-goog-user-project", "should-be-blocked")
+	ctx.Request.Header.Set("x-bf-eh-x-amz-security-token", "should-be-blocked")
 
 	bifrostCtx, cancel := ConvertToBifrostContext(ctx, testHandlerStore{matcher: matcher})
 	defer cancel()
@@ -203,7 +209,8 @@ func TestConvertToBifrostContext_StarAllowlistSecurityHeadersBlocked(t *testing.
 	}
 
 	// Security headers should be blocked even with * allowlist
-	securityHeaders := []string{"cookie", "x-api-key", "host", "connection", "proxy-authorization"}
+	securityHeaders := []string{"cookie", "x-api-key", "host", "connection", "proxy-authorization",
+		"authorization", "api-key", "openai-organization", "openai-project", "x-goog-user-project", "x-amz-security-token"}
 	for _, h := range securityHeaders {
 		if _, ok := extraHeaders[h]; ok {
 			t.Errorf("expected security header %q to be blocked even with * allowlist", h)

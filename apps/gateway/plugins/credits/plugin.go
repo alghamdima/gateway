@@ -486,7 +486,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		requestType:    req.RequestType,
 		amount:         amount,
 		fx:             fx,
-		request:        req,
+		request:        heldRequest(req),
 		inputTokens:    inputTokens,
 	}
 	if imageTokenPriced {
@@ -890,6 +890,20 @@ func missingUsage(resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostErro
 	}
 	usage := reportedUsage(resp)
 	return usage == nil || usage.TotalTokens <= 0 && usage.PromptTokens <= 0 && usage.CompletionTokens <= 0
+}
+
+// heldRequest keeps what a hold reads later from the request: its type and payloads. The engine
+// returns the request itself to its pool as soon as a stream starts (core/bifrost.go,
+// handleStreamRequest), so a hold that kept the pointer would read a reset request, or another
+// customer's, when the stream ends without usage.
+func heldRequest(req *schemas.BifrostRequest) *schemas.BifrostRequest {
+	return &schemas.BifrostRequest{
+		RequestType:           req.RequestType,
+		ChatRequest:           req.ChatRequest,
+		ResponsesRequest:      req.ResponsesRequest,
+		TextCompletionRequest: req.TextCompletionRequest,
+		RerankRequest:         req.RerankRequest,
+	}
 }
 
 // countMissingUsage counts what an answer without usage used, as OpenRouter counts tokens itself:

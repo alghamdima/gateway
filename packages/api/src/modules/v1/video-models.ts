@@ -23,7 +23,7 @@ import type {
  */
 
 /** The providers whose videos the credits plugin makes (its `videoProviders`). */
-const VIDEO_PROVIDERS = new Set(["openai"]);
+const VIDEO_PROVIDERS = new Set(["openai", "gemini"]);
 
 /** The rates a video is priced by, as `pricing_skus` names them, with the gateway's name for each. */
 const VIDEO_RATES = {
