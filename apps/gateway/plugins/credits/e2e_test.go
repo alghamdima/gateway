@@ -37,12 +37,29 @@ type mockProvider struct {
 	images         atomic.Int64
 	speech         atomic.Int64
 	transcriptions atomic.Int64
+	reranks        atomic.Int64
 	others         atomic.Int64
 }
 
 func newMockProvider(t *testing.T) *mockProvider {
 	m := &mockProvider{}
 	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Cohere, called with its own key: its model list and its rerank (C8)
+		if strings.Contains(r.Header.Get("Authorization"), "sk-mock-cohere") {
+			w.Header().Set("Content-Type", "application/json")
+			if strings.HasSuffix(r.URL.Path, "/v2/rerank") {
+				m.reranks.Add(1)
+				raw, _ := io.ReadAll(r.Body)
+				if strings.Contains(string(raw), e2eNoUsagePrompt) {
+					fmt.Fprint(w, `{"id":"rr-1","results":[{"index":1,"relevance_score":0.9},{"index":0,"relevance_score":0.2}]}`)
+					return
+				}
+				fmt.Fprint(w, `{"id":"rr-1","results":[{"index":1,"relevance_score":0.9},{"index":0,"relevance_score":0.2}],"meta":{"billed_units":{"search_units":1}}}`)
+				return
+			}
+			fmt.Fprint(w, `{"models":[{"name":"rerank-english-v3.0","endpoints":["rerank"]}]}`)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/audio/transcriptions") {
 			// OpenAI's transcription answer, with its duration as usage, unless the file asks for none
 			m.transcriptions.Add(1)
@@ -244,7 +261,10 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 	pricing := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(migrations))), "apps", "gateway", "examples", "configs", "withlocalpricingfiles")
 
 	// allowed_models and key_ids both default to deny-all: a key that lists neither can call nothing
-	providerConfigs := []map[string]any{{"provider": "openai", "allowed_models": []string{"*"}, "key_ids": []string{"*"}}}
+	providerConfigs := []map[string]any{
+		{"provider": "openai", "allowed_models": []string{"*"}, "key_ids": []string{"*"}},
+		{"provider": "cohere", "allowed_models": []string{"*"}, "key_ids": []string{"*"}},
+	}
 	customers := []map[string]any{}
 	keys := []map[string]any{{
 		"id": "vk-no-org", "name": "no organization", "value": "sk-bf-e2e-no-organization", "is_active": true,
@@ -261,6 +281,9 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 	// what a deployment adds at run time: providers, customers and keys, and pricing
 	config["providers"] = map[string]any{"openai": map[string]any{
 		"keys":           []map[string]any{{"name": "mock", "value": "sk-mock-upstream", "models": []string{"*"}, "weight": 1}},
+		"network_config": map[string]any{"base_url": provider.server.URL, "allow_private_network": true, "max_retries": 0},
+	}, "cohere": map[string]any{
+		"keys":           []map[string]any{{"name": "mock-cohere", "value": "sk-mock-cohere", "models": []string{"*"}, "weight": 1}},
 		"network_config": map[string]any{"base_url": provider.server.URL, "allow_private_network": true, "max_retries": 0},
 	}}
 	config["governance"] = map[string]any{"customers": customers, "virtual_keys": keys}
@@ -462,6 +485,9 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	spokenByTokens := db.organization(t, usd)
 	heard := db.organization(t, usd)
 	heardNoUsage := db.organization(t, usd)
+	ranked := db.organization(t, usd)
+	rankedNoUsage := db.organization(t, usd)
+	db.publish(t, "cohere", "rerank-english-v3.0")
 	db.publish(t, "openai", "gpt-transcribe")
 	db.publish(t, "openai", "tts-1")
 	db.publish(t, "openai", "gpt-4o-mini-tts")
@@ -474,7 +500,7 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = $1 WHERE provider_model IN ('gpt-image-1', 'gpt-image-2.5-flare')`, e2eImageTokensMax); err != nil {
 		t.Fatal(err)
 	}
-	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens, spoken, spokenByTokens, heard, heardNoUsage})
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens, spoken, spokenByTokens, heard, heardNoUsage, ranked, rankedNoUsage})
 
 	// gpt-4o-mini in the local pricing file: 0.15 USD per million input tokens, 0.60 per million output
 	providerCost := e2ePromptTokens*0.15e-6 + e2eCompletionTokens*0.60e-6 // 0.00045 USD
@@ -667,11 +693,11 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		// a model the key may use reaches the plugin, which refuses the switched-off type in the
 		// error contract (SPEC API-08), with no Retry-After: switching it on is not a matter of time
 		before := provider.others.Load()
-		status, body, headers := gw.postWithHeaders(t, "/v1/rerank", "sk-bf-e2e-"+funded, map[string]any{"model": "openai/gpt-4o-mini", "query": "hello", "documents": []string{"a", "b"}})
+		status, body, headers := gw.postWithHeaders(t, "/v1/decisions", "sk-bf-e2e-"+funded, map[string]any{"model": "openai/gpt-4o-mini", "input": "hello", "questions": []map[string]any{{"id": "q1", "type": "noun", "question": "what?"}}})
 		if status != 403 || !strings.Contains(body, ErrorTypeUnsupportedRequest) {
 			t.Fatalf("status %d: %s", status, body)
 		}
-		if refusal := checkRefusal(t, status, body, "request_type", ReasonRequestTypeNotEnabled); refusal.Error.Metadata["request_type"] != "rerank" {
+		if refusal := checkRefusal(t, status, body, "request_type", ReasonRequestTypeNotEnabled); refusal.Error.Metadata["request_type"] != "decisions" {
 			t.Fatalf("metadata %v", refusal.Error.Metadata)
 		}
 		if headers.Get("Retry-After") != "" {
@@ -827,6 +853,38 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
 		}
 		loggedCostIsCharged(t, gw, db, heardNoUsage)
+	})
+
+	t.Run("a rerank is charged the searches the provider reports (C8)", func(t *testing.T) {
+		status, body := gw.post(t, "/v1/rerank", "sk-bf-e2e-"+ranked, map[string]any{"model": "cohere/rerank-english-v3.0", "query": "which is about cats?", "documents": []string{"dogs bark", "cats purr"}})
+		if status != 200 || !strings.Contains(body, "relevance_score") {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		// rerank-english-v3.0 in the local pricing file: 0.002 USD a search, one search
+		charge, _ := toMicroSAR(0.002, pegRate)
+		if s := settled(t, db, ranked); s.UsageEntries != 1 || usd-s.Balance != charge || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		loggedCostIsCharged(t, gw, db, ranked)
+		before := provider.reranks.Load()
+		if status, body := gw.post(t, "/v1/rerank", "sk-bf-e2e-"+ranked, map[string]any{"model": "cohere/rerank-english-v3.0", "query": "x", "documents": []string{"a"}, "priority": 1}); status != 400 {
+			t.Fatalf("priority: status %d: %s", status, body)
+		}
+		if provider.reranks.Load() != before {
+			t.Fatal("the provider was called for a refused rerank")
+		}
+	})
+
+	t.Run("a rerank answered without usage is charged the searches its documents make (C8)", func(t *testing.T) {
+		status, _ := gw.post(t, "/v1/rerank", "sk-bf-e2e-"+rankedNoUsage, map[string]any{"model": "cohere/rerank-english-v3.0", "query": e2eNoUsagePrompt, "documents": []string{"dogs bark", "cats purr"}})
+		if status != 200 {
+			t.Fatalf("status %d", status)
+		}
+		charge, _ := toMicroSAR(0.002, pegRate)
+		if s := settled(t, db, rankedNoUsage); s.UsageEntries != 1 || usd-s.Balance != charge || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		loggedCostIsCharged(t, gw, db, rankedNoUsage)
 	})
 
 	t.Run("images of a model priced by tokens with no staff-set ceiling are refused and the provider is never called (C8)", func(t *testing.T) {

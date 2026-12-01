@@ -74,6 +74,8 @@ func extraParamsOf(req *schemas.BifrostRequest) map[string]any {
 		return req.SpeechRequest.Params.ExtraParams
 	case req.TranscriptionRequest != nil && req.TranscriptionRequest.Params != nil:
 		return req.TranscriptionRequest.Params.ExtraParams
+	case req.RerankRequest != nil && req.RerankRequest.Params != nil:
+		return req.RerankRequest.Params.ExtraParams
 	}
 	return nil
 }

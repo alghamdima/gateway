@@ -41,6 +41,7 @@ export const PUSHED_REQUEST_TYPES = [
   "image_generation",
   "speech",
   "transcription",
+  "rerank",
 ] as const;
 
 export const overrideName = (versionId: number) =>

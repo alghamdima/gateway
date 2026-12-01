@@ -946,3 +946,11 @@ func TestEstimateAnswerCountsPromptAndOutput(t *testing.T) {
 		t.Fatalf("output only: %+v", usage)
 	}
 }
+
+// CountText counts with the model's tokenizer and names it.
+func TestCountText(t *testing.T) {
+	n, name, err := CountText("gpt-4o", "Hello there, how can I help you today?")
+	if err != nil || n <= 0 || name == "" {
+		t.Fatalf("count: %d %q %v", n, name, err)
+	}
+}

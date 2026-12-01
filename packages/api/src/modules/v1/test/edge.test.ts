@@ -20,6 +20,7 @@ const INFERENCE_PATHS = [
   "/api/v1/images/generations",
   "/api/v1/audio/speech",
   "/api/v1/audio/transcriptions",
+  "/api/v1/rerank",
   // reached through /api/v1/messages, OpenRouter's Anthropic Messages path
   "/api/anthropic/v1/messages",
 ];

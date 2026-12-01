@@ -198,5 +198,11 @@
     "mode": "audio_transcription",
     "output_cost_per_second": 0.0001,
     "provider": "openai"
+  },
+  "rerank-english-v3.0": {
+    "input_cost_per_query": 0.002,
+    "max_input_tokens": 4096,
+    "mode": "rerank",
+    "provider": "cohere"
   }
 }

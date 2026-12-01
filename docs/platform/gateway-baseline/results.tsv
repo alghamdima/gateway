@@ -4921,6 +4921,7 @@ core	github.com/maximhq/bifrost/core/schemas	TestWithoutOverheadBreakdownSpans_N
 core	github.com/maximhq/bifrost/core/streamusage	-	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestBPEMergeOrder	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestConfigureGatesFamilies	pass
+core	github.com/maximhq/bifrost/core/streamusage	TestCountText	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestDocumentedHelperContracts	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestEmbeddedVocabulariesMatchManifest	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestEstimateAnswerCountsPromptAndOutput	pass
@@ -7632,6 +7633,9 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefreshLoop_Keeps
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefreshLoop_PicksUpPublicationAndKeepsTheLastSetOnFailure	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefreshLoop_RetriesQuicklyUntilTheFirstLoad	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefusingPlugin_RefusesEverythingThatCouldCost	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRerank_ChargedWhatIsReportedOrCountedWhenNothingIs	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRerank_PriorityAndUnknownParametersAreRefused	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRerank_SearchesAndTokensAreBounded	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentHoldsNeverExceedTheKeyLimit	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentHoldsNeverExceedTheMemberBudget	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentHoldsNeverExceedTheWorkspaceBudget	skip

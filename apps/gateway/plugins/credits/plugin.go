@@ -271,7 +271,7 @@ func classify(requestType schemas.RequestType) requestClass {
 		schemas.ResponsesRequest, schemas.ResponsesStreamRequest,
 		schemas.TextCompletionRequest, schemas.TextCompletionStreamRequest,
 		schemas.EmbeddingRequest, schemas.ImageGenerationRequest, schemas.SpeechRequest,
-		schemas.TranscriptionRequest:
+		schemas.TranscriptionRequest, schemas.RerankRequest:
 		return classBillable
 	default:
 		return classUnsupported
@@ -335,6 +335,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	var image imageBound
 	var speech speechBound
 	var transcription transcriptionBound
+	var rerank rerankBound
 	switch {
 	case req.ImageGenerationRequest != nil:
 		image, boundErr = p.imageBoundOf(req, offered)
@@ -345,6 +346,9 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	case req.TranscriptionRequest != nil:
 		transcription, boundErr = p.transcriptionBoundOf(req, offered)
 		inputTokens, outputTokens = transcription.promptTokens+transcription.audioTokens, transcription.outputTokens
+	case req.RerankRequest != nil:
+		rerank, boundErr = p.rerankBoundOf(req)
+		inputTokens = rerank.tokens
 	default:
 		inputTokens, outputTokens, boundErr = p.tokenBound(req)
 	}
@@ -369,7 +373,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	var amount int64
 	var imageTokenPriced, speechOutputPriced bool
 	switch {
-	case (req.ImageGenerationRequest != nil || req.SpeechRequest != nil || req.TranscriptionRequest != nil) && boundErr != nil:
+	case (req.ImageGenerationRequest != nil || req.SpeechRequest != nil || req.TranscriptionRequest != nil || req.RerankRequest != nil) && boundErr != nil:
 		err = boundErr
 	case req.ImageGenerationRequest != nil:
 		amount, imageTokenPriced, err = p.estimateImage(ctx, req, fx.effectiveE6, image)
@@ -377,6 +381,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		amount, speechOutputPriced, err = p.estimateSpeech(ctx, req, fx.effectiveE6, speech)
 	case req.TranscriptionRequest != nil:
 		amount, err = p.estimateTranscription(ctx, req, fx.effectiveE6, transcription)
+	case req.RerankRequest != nil:
+		amount, err = p.estimateRerank(ctx, req, fx.effectiveE6, rerank)
 	default:
 		amount, err = p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
 	}
@@ -414,6 +420,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 			lower = "send shorter text"
 		case req.TranscriptionRequest != nil:
 			lower = "send shorter audio"
+		case req.RerankRequest != nil:
+			lower = "send fewer or shorter documents"
 		}
 		return req, p.refuseHold(organizationID, virtualKeyID, outcome, amount, lower), nil
 	}
@@ -467,6 +475,7 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	// an answer without usage is never free: its tokens are counted here (E2)
 	estimated := countsTextTokens(held.requestType) && missingUsage(resp, bifrostErr)
 	unitsCounted := false
+	rerankTokenizer := ""
 	if estimated {
 		usage := p.countMissingUsage(ctx, held, model, resp)
 		setUsage(resp, usage)
@@ -502,6 +511,14 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 			costUSD = p.pricer.CalculateCost(resp, scopes)
 			unitsCounted = true
 			p.logger.Warn("credits: %s/%s answered a transcription without usage; attempt %s was charged for its duration",
+				provider, model, held.reservationID)
+		}
+		// a rerank that reported nothing it used is charged its searches and counted tokens
+		if held.requestType == schemas.RerankRequest && rerankUsageUnreported(resp) {
+			rerankTokenizer = countRerankUsage(resp, held, model)
+			costUSD = p.pricer.CalculateCost(resp, scopes)
+			unitsCounted = true
+			p.logger.Warn("credits: %s/%s answered a rerank without usage; attempt %s was charged for its searches and counted tokens",
 				provider, model, held.reservationID)
 		}
 	case bifrostErr != nil && bifrostErr.ExtraFields.BilledUsage != nil:
@@ -564,6 +581,9 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	if unitsCounted {
 		settlement.Metadata["usage_counted_by_gateway"] = true
 		settlement.Metadata["usage_tokenizer"] = "staff_ceiling"
+		if rerankTokenizer != "" {
+			settlement.Metadata["usage_tokenizer"] = rerankTokenizer
+		}
 	}
 	// what a speech request read and made
 	if resp != nil && resp.SpeechResponse != nil && resp.SpeechResponse.Usage != nil {

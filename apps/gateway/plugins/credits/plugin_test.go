@@ -102,6 +102,9 @@ func (f *fakePricer) CalculateCost(r *schemas.BifrostResponse, s *modelcatalog.P
 	if r.ChatResponse != nil && r.ChatResponse.Usage != nil {
 		return f.CalculateCostForUsage(r.ChatResponse.Usage, "", "", "", s)
 	}
+	if rr := r.RerankResponse; rr != nil && rr.Usage != nil {
+		return f.CalculateCostForUsage(rr.Usage, "", "", schemas.RerankRequest, s)
+	}
 	if t := r.TranscriptionResponse; t != nil && t.Usage != nil {
 		return f.CalculateTranscriptionCostForUsage(t.Usage, "", "", s)
 	}
@@ -439,8 +442,8 @@ func TestPreLLMHook_Refuses(t *testing.T) {
 			chatRequest(schemas.ChatCompletionRequest, nil), 503, ErrorTypeLedgerUnavailable, 1, "service", ReasonLedgerUnavailable},
 		{"a request type it cannot bound: video generation", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
 			&schemas.BifrostRequest{RequestType: schemas.VideoGenerationRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
-		{"a request type it cannot bound: rerank", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
-			&schemas.BifrostRequest{RequestType: schemas.RerankRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
+		{"a request type it cannot bound: decision", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
+			&schemas.BifrostRequest{RequestType: schemas.DecisionRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 		{"a request type it has never heard of", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
 			&schemas.BifrostRequest{RequestType: schemas.RequestType("something_new")}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 	}

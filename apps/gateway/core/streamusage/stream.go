@@ -29,6 +29,18 @@ func Estimate(ctx *schemas.BifrostContext, request *schemas.BifrostRequest, mode
 	estimate(ctx, ctx.GetAccumulatedResponse(), request, model, failure, idle)
 }
 
+// CountText counts text with the tokenizer this package picks for the model, and names it (Lemru,
+// 2026-12-01): what a provider that reports no usage for a request other than a chat or a stream
+// (a rerank) is charged by.
+func CountText(model, text string) (int, string, error) {
+	c, err := selectCounter(model)
+	if err != nil {
+		return 0, "", err
+	}
+	n, err := c.count(text)
+	return n, c.name, err
+}
+
 // EstimateAnswer counts the usage of an answer a provider gave without reporting any (Lemru,
 // 2026-11-30): its prompt from the request and its output from the answer's text, with the
 // tokenizer this package picks for the model, as Estimate does for a cancelled stream. The

@@ -414,6 +414,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
           "image_generation",
           "speech",
           "transcription",
+          "rerank",
         ],
         patch: { input_cost_per_token: 1.5e-7, output_cost_per_token: 6e-7 },
       });
