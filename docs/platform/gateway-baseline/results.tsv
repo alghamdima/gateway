@@ -7703,6 +7703,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_Wav
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_ChargedOnlyByItsReport	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_IsHeldForWhatRuns	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_RefusesWhatCannotBeHeld	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_VeoIsAskedForWithAudio	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	-	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestARequestIsChargedOnlyToTheProviderConfigItUsed	pass

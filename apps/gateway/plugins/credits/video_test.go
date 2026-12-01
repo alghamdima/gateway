@@ -120,3 +120,24 @@ func TestVideo_ChargedOnlyByItsReport(t *testing.T) {
 		t.Errorf("charged %+v", ledger.settled)
 	}
 }
+
+// A Veo video is always asked for with audio, the price the list carries; a silent one is refused.
+func TestVideo_VeoIsAskedForWithAudio(t *testing.T) {
+	saved := videoProviders[schemas.Gemini]
+	videoProviders[schemas.Gemini] = true
+	t.Cleanup(func() { videoProviders[schemas.Gemini] = saved })
+
+	ledger := &fakeLedger{balance: 10 * usd}
+	req := videoRequest("veo-test", nil)
+	if _, sc, _ := videoPlugin(ledger, map[string]float64{"": 0.40}).PreLLMHook(testContext(testOrg), req); sc != nil {
+		t.Fatalf("refused: %+v", sc.Error.Error)
+	}
+	if a := req.VideoGenerationRequest.Params.Audio; a == nil || !*a {
+		t.Fatalf("sent audio %v", a)
+	}
+	silent := videoRequest("veo-test", &schemas.VideoGenerationParameters{Audio: schemas.Ptr(false)})
+	_, sc, _ := videoPlugin(&fakeLedger{balance: 10 * usd}, map[string]float64{"": 0.40}).PreLLMHook(testContext(testOrg), silent)
+	if sc == nil || sc.Error == nil || !strings.Contains(sc.Error.Error.Message, "without audio") {
+		t.Fatalf("a silent Veo video: %+v", sc)
+	}
+}

@@ -16,7 +16,7 @@ The owner's order after batches. OpenRouter's Video API, for every provider the 
 
 ## OpenAI shut its video API (found 2026-12-01)
 
-OpenAI shut down the Sora 2 models and its Videos API on 2026-09-24, with no replacement (its deprecations page); the engine's price list marks them deprecated and OpenRouter lists no OpenAI video model. The build below is done and proven against a mock of OpenAI's API, but no video can be made live until a provider that still makes video is connected (the engine settles Google's Gemini and Vertex, MiniMax, ByteDance, Runway, Replicate, Runware) and opened in `videoProviders` once its bill is proven. Google's Veo prices with and without audio apart, which the engine does not: opening it needs the audio flag held and priced.
+OpenAI shut down the Sora 2 models and its Videos API on 2026-09-24, with no replacement (its deprecations page); the engine's price list marks them deprecated and OpenRouter lists no OpenAI video model. The build below is done and proven against a mock of OpenAI's API, but no video can be made live until a provider that still makes video is connected (the engine settles Google's Gemini and Vertex, MiniMax, ByteDance, Runway, Replicate, Runware) and opened in `videoProviders` once its bill is proven. Google's Veo prices with and without audio apart, which the engine does not: its videos are always asked for with audio, the price the list carries (`videoWithAudio`), and a silent one is refused until audio is priced apart. The owner chose Google's Veo (2026-12-01): Google is opened in `videoProviders` once a Gemini API key is connected and a live video's charge matches Google's bill.
 
 ## The build
 
