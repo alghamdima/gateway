@@ -7527,6 +7527,11 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	-	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestAddRateTokens_TokensUsedRefuseTheNextRequestOfTheMinute	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBackground_FiftyConcurrentRequestsAgainstTheRealLedger	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBackground_TheReaperLoopReleasesAnAbandonedHold	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBatch_AnthropicMessages	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBatch_IsHeldForEachRequestAtTheBatchRate	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBatch_RefusesWhatCannotBeHeld	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBatch_ReportUsageChargesTheHold	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBatch_TheHoldOutlivesTheRequest	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBounds_AllowsWhatItCanBound	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBounds_EachImageIsHeldAtItsCeilingWhateverItsSize	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestBounds_NAndBestOfMultiplyTheOutputHeld	pass
@@ -7547,6 +7552,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_AnOr
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_RequestsAtOnceAreHeldByTheTokensTheyReserve	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_TheSecondIsItsOwnWindow	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCreditsRefusal_SaysWhetherRetryingCanHelp	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchIsHeldThenChargedWhatItCost	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_EveryAnswerIsThePublicShape	skip

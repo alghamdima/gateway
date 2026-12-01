@@ -179,6 +179,10 @@ func AccountJob(ctx context.Context, stateStore JobStore, logStore AggregateLogS
 	if req.UsageReporter != nil && job.GovernanceReportedAt == nil {
 		report := usageReportFor(req.Provider, entry, out)
 		report.SkipRequestCount = settlement.SkipRequestCount
+		report.JobID = job.JobID
+		if job.SourceLogID != nil {
+			report.SourceRequestID = *job.SourceLogID
+		}
 		if err := req.UsageReporter.ReportUsage(ctx, report); err != nil {
 			_ = stateStore.FailProviderJob(ctx, job.ID, runnerID, err)
 			return nil, err

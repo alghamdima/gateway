@@ -18,8 +18,10 @@ import (
 // fakePricer prices by token: input and output rates are USD per token.
 type fakePricer struct {
 	inputRate, outputRate float64
-	maxOutput             int
-	unknown               bool
+	// batchRatio is the batch rate as a share of the standard one; 0: the model has no batch rate
+	batchRatio float64
+	maxOutput  int
+	unknown    bool
 	// cost overrides what a finished response costs; nil prices its usage
 	cost *float64
 	// override is the name of the pricing override that priced the attempt; "" for none
@@ -97,7 +99,14 @@ func (f *fakePricer) GetPricingEntryForModel(string, schemas.ModelProvider) *mod
 	if f.unknown {
 		return nil
 	}
-	return &modelcatalog.PricingEntry{}
+	entry := &modelcatalog.PricingEntry{}
+	if f.batchRatio > 0 {
+		entry.InputCostPerTokenBatches = schemas.Ptr(f.inputRate * f.batchRatio)
+	}
+	return entry
+}
+func (f *fakePricer) CalculateBatchCostDetailsForUsage(u *schemas.BifrostLLMUsage, provider schemas.ModelProvider, model string, requestType schemas.RequestType, s *modelcatalog.PricingLookupScopes) modelcatalog.BatchCostDetails {
+	return modelcatalog.BatchCostDetails{Cost: f.CalculateCostForUsage(u, provider, model, requestType, s) * f.batchRatio}
 }
 func (f *fakePricer) GetMaxOutputTokens(string, schemas.ModelProvider) int { return f.maxOutput }
 func (f *fakePricer) PricingOverrideName(string, schemas.RequestType, *modelcatalog.PricingLookupScopes) string {
@@ -149,6 +158,9 @@ type fakeLedger struct {
 	reserveErr  error
 	settleErr   error
 	reserveCall atomic.Int64
+	ttls        []time.Duration      // the lifetime each hold was taken for
+	batchHolds  map[string]batchHold // a batch's hold by the request that created it
+	markErr     error
 	virtualKeys []string // the key each Reserve call named
 	keyLimited  bool     // refuse every hold as over the key's limit
 	// workspaceLimited refuses every hold as over a budget of the key's workspace
@@ -244,10 +256,11 @@ func (f *fakeLedger) OrganizationFor(_ context.Context, customerID string) (stri
 	return customerID, true, nil
 }
 
-func (f *fakeLedger) Reserve(_ context.Context, _, virtualKeyID string, amount int64, fx fxRate, _ time.Duration) (string, ReserveOutcome, error) {
+func (f *fakeLedger) Reserve(_ context.Context, _, virtualKeyID string, amount int64, fx fxRate, ttl time.Duration) (string, ReserveOutcome, error) {
 	f.reserveCall.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.ttls = append(f.ttls, ttl)
 	f.virtualKeys = append(f.virtualKeys, virtualKeyID)
 	if f.reserveErr != nil {
 		return "", InsufficientCredits, f.reserveErr
@@ -267,6 +280,30 @@ func (f *fakeLedger) Reserve(_ context.Context, _, virtualKeyID string, amount i
 	f.reserved = append(f.reserved, amount)
 	f.fxs = append(f.fxs, fx)
 	return "res_1", Reserved, nil
+}
+
+func (f *fakeLedger) MarkBatch(_ context.Context, reservationID, requestID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.markErr != nil {
+		return f.markErr
+	}
+	if f.batchHolds == nil {
+		f.batchHolds = map[string]batchHold{}
+	}
+	h := batchHold{reservationID: reservationID, organizationID: testOrg}
+	if n := len(f.reserved); n > 0 {
+		h.amount, h.fx = f.reserved[n-1], f.fxs[n-1]
+	}
+	f.batchHolds[requestID] = h
+	return nil
+}
+
+func (f *fakeLedger) BatchHold(_ context.Context, requestID string) (batchHold, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	h, ok := f.batchHolds[requestID]
+	return h, ok, nil
 }
 
 func (f *fakeLedger) Settle(_ context.Context, st Settlement) (SettleResult, error) {

@@ -610,6 +610,13 @@
       "when": 1796128392797,
       "tag": "0086_endpoint_image_input_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796137466370,
+      "tag": "0087_batch_holds",
+      "breakpoints": true
     }
   ]
 }

@@ -33,6 +33,9 @@ type offeredModels struct {
 	transcription map[string]transcriptionFigures
 	// transcriptionMinBytesPerSecond is catalog_settings' fewest bytes a second of audio can take
 	transcriptionMinBytesPerSecond int
+	// batchHoldHours and batchMaxRequests are catalog_settings' lifetime of a batch's hold and the
+	// most requests one batch carries (batch.go)
+	batchHoldHours, batchMaxRequests int
 }
 
 // transcriptionFigures are the staff-set most audio input and text output tokens a minute of audio
@@ -168,8 +171,9 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	offered.imageTokens = imageTokens
 	offered.speech = speech
 	offered.transcription = transcription
-	if err := s.pool.QueryRow(ctx, `SELECT transcription_min_bytes_per_second FROM catalog_settings WHERE id = 1`).Scan(&offered.transcriptionMinBytesPerSecond); err != nil {
-		return offeredModels{}, fmt.Errorf("credits: load the fewest bytes a second of audio can take: %w", err)
+	if err := s.pool.QueryRow(ctx, `SELECT transcription_min_bytes_per_second, batch_hold_hours, batch_max_requests FROM catalog_settings WHERE id = 1`).Scan(
+		&offered.transcriptionMinBytesPerSecond, &offered.batchHoldHours, &offered.batchMaxRequests); err != nil {
+		return offeredModels{}, fmt.Errorf("credits: load the catalog settings: %w", err)
 	}
 	return offered, nil
 }

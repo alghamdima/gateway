@@ -3,6 +3,7 @@ package credits
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -744,4 +745,47 @@ func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID stri
 		out.Outcome = FreeAllowed
 	}
 	return out, nil
+}
+
+// batchHold is the hold of a batch, read back when the engine reports what the batch cost.
+type batchHold struct {
+	reservationID, organizationID string
+	amount                        int64
+	fx                            fxRate
+}
+
+// MarkBatch names an open hold after the request that created the batch (batch.go); the engine's
+// accounting names the same request when it reports the batch. A hold already named, settled or
+// gone is an error.
+func (s *Store) MarkBatch(ctx context.Context, reservationID, requestID string) error {
+	if requestID == "" {
+		return fmt.Errorf("credits: a batch hold needs its request id")
+	}
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE credit_reservation SET batch_request_id = $2 WHERE id = $1 AND settled_at IS NULL AND batch_request_id IS NULL`,
+		reservationID, requestID)
+	if err != nil {
+		return fmt.Errorf("credits: mark batch hold: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("credits: batch hold %s is not open", reservationID)
+	}
+	return nil
+}
+
+// BatchHold reads the hold of the batch a request created, open or not: a batch is charged even
+// after its hold's lifetime.
+func (s *Store) BatchHold(ctx context.Context, requestID string) (batchHold, bool, error) {
+	var h batchHold
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, organization_id, amount, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6
+		   FROM credit_reservation WHERE batch_request_id = $1`, requestID).
+		Scan(&h.reservationID, &h.organizationID, &h.amount, &h.fx.officialE6, &h.fx.spreadBps, &h.fx.effectiveE6)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return batchHold{}, false, nil
+	}
+	if err != nil {
+		return batchHold{}, false, fmt.Errorf("credits: read batch hold: %w", err)
+	}
+	return h, true, nil
 }

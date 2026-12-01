@@ -67,6 +67,10 @@ type ledger interface {
 	Reserve(ctx context.Context, organizationID, virtualKeyID string, amount int64, fx fxRate, ttl time.Duration) (string, ReserveOutcome, error)
 	Settle(ctx context.Context, st Settlement) (SettleResult, error)
 	Extend(ctx context.Context, reservationID string, ttl time.Duration) (bool, error)
+	// MarkBatch names a batch's hold after the request that created it; BatchHold reads it back
+	// when the batch's cost is reported (batch.go)
+	MarkBatch(ctx context.Context, reservationID, requestID string) error
+	BatchHold(ctx context.Context, requestID string) (batchHold, bool, error)
 	Shortfall(ctx context.Context, organizationID, virtualKeyID string) (Shortfall, error)
 	CountFree(ctx context.Context, organizationID, virtualKeyID string, inputTokens int) (FreeCount, error)
 	CountRequest(ctx context.Context, organizationID string, reserveTokens int64) (RateCount, error)
@@ -94,6 +98,9 @@ type pricer interface {
 	// CalculateTranscriptionCostForUsage prices a transcription from a bare usage, as CalculateCost
 	// prices the transcription answer (transcription.go)
 	CalculateTranscriptionCostForUsage(usage *schemas.TranscriptionUsage, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
+	// CalculateBatchCostDetailsForUsage prices a batch's request at the batch rate, as the engine's
+	// batch accounting prices its results (batch.go)
+	CalculateBatchCostDetailsForUsage(usage *schemas.BifrostLLMUsage, provider schemas.ModelProvider, model string, requestType schemas.RequestType, scopes *modelcatalog.PricingLookupScopes) modelcatalog.BatchCostDetails
 	// PricingOverrideName names the pricing override that priced the attempt: the control
 	// plane names each one after the version of its price table (docs/platform/adr/0018-model-price-table.md)
 	PricingOverrideName(model string, requestType schemas.RequestType, scopes *modelcatalog.PricingLookupScopes) string
@@ -271,8 +278,14 @@ func classify(requestType schemas.RequestType) requestClass {
 		schemas.ResponsesRequest, schemas.ResponsesStreamRequest,
 		schemas.TextCompletionRequest, schemas.TextCompletionStreamRequest,
 		schemas.EmbeddingRequest, schemas.ImageGenerationRequest, schemas.SpeechRequest,
-		schemas.TranscriptionRequest, schemas.RerankRequest, schemas.ImageEditRequest:
+		schemas.TranscriptionRequest, schemas.RerankRequest, schemas.ImageEditRequest,
+		schemas.BatchCreateRequest:
 		return classBillable
+	// reading, listing, cancelling or deleting a batch calls no model: what it ran is charged when
+	// the engine's accounting reports it (batch.go)
+	case schemas.BatchRetrieveRequest, schemas.BatchListRequest, schemas.BatchResultsRequest,
+		schemas.BatchCancelRequest, schemas.BatchDeleteRequest:
+		return classFree
 	default:
 		return classUnsupported
 	}
@@ -336,6 +349,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	var speech speechBound
 	var transcription transcriptionBound
 	var rerank rerankBound
+	var batch batchBound
 	switch {
 	case req.ImageGenerationRequest != nil || req.ImageEditRequest != nil:
 		image, boundErr = p.imageBoundOf(req, offered)
@@ -349,11 +363,16 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	case req.RerankRequest != nil:
 		rerank, boundErr = p.rerankBoundOf(req)
 		inputTokens = rerank.tokens
+	case req.BatchCreateRequest != nil:
+		batch, boundErr = p.batchBoundOf(ctx, req, offered)
+		inputTokens, outputTokens = batch.tokens()
 	default:
 		inputTokens, outputTokens, boundErr = p.tokenBound(req)
 	}
 	reserve := int64(0)
-	if boundErr == nil {
+	// a batch runs over hours and takes no tokens from the per-minute limit (OpenRouter limits
+	// batches by their number in progress); it counts as one request
+	if boundErr == nil && req.BatchCreateRequest == nil {
 		reserve = int64(inputTokens + outputTokens)
 	}
 	// the rate limit before anything is priced or held: a request over it costs the ledger one statement
@@ -373,7 +392,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	var amount int64
 	var imageTokenPriced, speechOutputPriced bool
 	switch {
-	case (req.ImageGenerationRequest != nil || req.ImageEditRequest != nil || req.SpeechRequest != nil || req.TranscriptionRequest != nil || req.RerankRequest != nil) && boundErr != nil:
+	case (req.ImageGenerationRequest != nil || req.ImageEditRequest != nil || req.SpeechRequest != nil || req.TranscriptionRequest != nil || req.RerankRequest != nil || req.BatchCreateRequest != nil) && boundErr != nil:
 		err = boundErr
 	case req.ImageGenerationRequest != nil || req.ImageEditRequest != nil:
 		amount, imageTokenPriced, err = p.estimateImage(ctx, req, fx.effectiveE6, image)
@@ -383,6 +402,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		amount, err = p.estimateTranscription(ctx, req, fx.effectiveE6, transcription)
 	case req.RerankRequest != nil:
 		amount, err = p.estimateRerank(ctx, req, fx.effectiveE6, rerank)
+	case req.BatchCreateRequest != nil:
+		amount, err = p.estimateBatch(ctx, req, fx.effectiveE6, batch)
 	default:
 		amount, err = p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
 	}
@@ -406,7 +427,12 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 
 	ledgerCtx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
 	defer cancel()
-	reservationID, outcome, err := p.ledger.Reserve(ledgerCtx, organizationID, virtualKeyID, amount, fx, p.reservationTTL)
+	ttl := p.reservationTTL
+	if req.BatchCreateRequest != nil {
+		// a batch's hold outlives the request: it settles when the batch has run (batch.go)
+		ttl = batchHoldTTL(offered)
+	}
+	reservationID, outcome, err := p.ledger.Reserve(ledgerCtx, organizationID, virtualKeyID, amount, fx, ttl)
 	if err != nil {
 		p.logger.Error("credits: reserve failed for organization %s: %v", organizationID, err)
 		return req, refuseLedgerUnavailable("Credits could not be checked. Try again shortly."), nil
@@ -422,8 +448,20 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 			lower = "send shorter audio"
 		case req.RerankRequest != nil:
 			lower = "send fewer or shorter documents"
+		case req.BatchCreateRequest != nil:
+			lower = "send fewer requests or lower their max_tokens"
 		}
 		return req, p.refuseHold(organizationID, virtualKeyID, outcome, amount, lower), nil
+	}
+
+	if req.BatchCreateRequest != nil {
+		// named before the provider is called: a batch that runs is never without its hold
+		requestID := bifrost.GetStringFromContext(ctx, schemas.BifrostContextKeyRequestID)
+		if err := p.ledger.MarkBatch(ledgerCtx, reservationID, requestID); err != nil {
+			p.logger.Error("credits: cannot name the hold of batch request %s: %v", requestID, err)
+			p.settle(Settlement{ReservationID: reservationID, OrganizationID: organizationID, FX: fx, IdempotencyKey: "usage:" + reservationID})
+			return req, refuseLedgerUnavailable("Credits could not be checked. Try again shortly."), nil
+		}
 	}
 
 	held := &hold{
@@ -452,6 +490,13 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		}
 		req.ResponsesRequest.Params.Store = schemas.Ptr(false)
 	}
+	// nor a chat completion (OpenAI's stored completions)
+	if req.ChatRequest != nil {
+		if req.ChatRequest.Params == nil {
+			req.ChatRequest.Params = &schemas.ChatParameters{}
+		}
+		req.ChatRequest.Params.Store = schemas.Ptr(false)
+	}
 	held.renewedAt.Store(time.Now().UnixNano())
 	ctx.SetValue(holdContextKey, held)
 	return req, nil, nil
@@ -470,6 +515,11 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	}
 	if bifrostErr == nil && bifrost.IsStreamRequestType(held.requestType) && !bifrost.IsFinalChunk(ctx) {
 		p.keepAlive(held)
+		return resp, bifrostErr, nil
+	}
+	// a batch the provider took runs for hours: its hold stays open until the engine's accounting
+	// reports what it cost (ReportUsage); one the provider refused is released below, uncharged
+	if bifrostErr == nil && held.requestType == schemas.BatchCreateRequest {
 		return resp, bifrostErr, nil
 	}
 	if !held.settled.CompareAndSwap(false, true) {

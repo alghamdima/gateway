@@ -214,6 +214,15 @@ export const catalogSettings = pgTable(
      * is timed exactly from its own format instead.
      */
     transcriptionMinBytesPerSecond: integer().notNull().default(750),
+    /**
+     * Batches (C8): how long a batch's hold lasts, in hours (it settles when the provider has
+     * finished, within its 24-hour window and the polls after it); the most requests one batch may
+     * carry; and how many days its prompts and results are kept at the provider before they are
+     * deleted, unless the customer deletes the batch first (OpenRouter keeps them 30 days).
+     */
+    batchHoldHours: integer().notNull().default(48),
+    batchMaxRequests: integer().notNull().default(50_000),
+    batchKeepDays: integer().notNull().default(30),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
@@ -222,6 +231,18 @@ export const catalogSettings = pgTable(
     check(
       "catalog_settings_transcription_min_bytes_per_second_range",
       sql`${t.transcriptionMinBytesPerSecond} between 1 and ${sql.raw(String(MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND))}`,
+    ),
+    check(
+      "catalog_settings_batch_hold_hours_range",
+      sql`${t.batchHoldHours} between 25 and ${sql.raw(String(MAX_BATCH_HOLD_HOURS))}`,
+    ),
+    check(
+      "catalog_settings_batch_max_requests_range",
+      sql`${t.batchMaxRequests} between 1 and ${sql.raw(String(MAX_BATCH_REQUESTS))}`,
+    ),
+    check(
+      "catalog_settings_batch_keep_days_range",
+      sql`${t.batchKeepDays} between 1 and ${sql.raw(String(MAX_BATCH_KEEP_DAYS))}`,
     ),
     check(
       "catalog_settings_min_calls_range",
@@ -403,6 +424,12 @@ export const catalogModel = pgTable(
 export const MAX_IMAGE_OUTPUT_TOKENS = 1_000_000;
 /** Bytes per second of audio: a ceiling against a typo (uncompressed 48 kHz stereo is 192,000). */
 export const MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND = 1_000_000;
+/** Hours a batch's hold lasts: a ceiling against a typo (a month); at least 25, past the 24-hour window. */
+export const MAX_BATCH_HOLD_HOURS = 720;
+/** Requests in one batch: a ceiling against a typo. */
+export const MAX_BATCH_REQUESTS = 1_000_000;
+/** Days a batch's prompts and results are kept at the provider: a ceiling against a typo. */
+export const MAX_BATCH_KEEP_DAYS = 365;
 /** Seconds of speech per 1,000 characters: a ceiling against a typo (an hour). */
 export const MAX_SPEECH_SECONDS_PER_1K_CHARS = 3_600;
 

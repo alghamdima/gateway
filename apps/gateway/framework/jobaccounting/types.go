@@ -167,6 +167,28 @@ type UsageReport struct {
 	// SkipRequestCount reports tokens and cost without a request: the job's create already
 	// counted as one (an interaction run), so its settlement must not count a second.
 	SkipRequestCount bool
+	// JobID is the provider's id of the job, and SourceRequestID the request that created it
+	// (batch_jobs.source_log_id): a reporter that held for the job finds its hold by them (Lemru,
+	// 2026-12-01, the credits plugin's batch charge).
+	JobID           string
+	SourceRequestID string
+}
+
+// UsageReporters reports to each reporter in turn, stopping at the first error: the job is
+// retried, and every reporter is idempotent on the report (Lemru, 2026-12-01: the credits ledger
+// beside governance's budgets).
+type UsageReporters []UsageReporter
+
+func (reporters UsageReporters) ReportUsage(ctx context.Context, usage UsageReport) error {
+	for _, reporter := range reporters {
+		if reporter == nil {
+			continue
+		}
+		if err := reporter.ReportUsage(ctx, usage); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ModelUsage is one model's share of a settled job.

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,6 +42,59 @@ type mockProvider struct {
 	reranks        atomic.Int64
 	edits          atomic.Int64
 	others         atomic.Int64
+	// an OpenAI batch (C8): the JSONL the gateway uploaded, and the files deleted
+	batchMu      sync.Mutex
+	batchInput   []byte
+	deletedFiles []string
+}
+
+// serveBatch is OpenAI's batch API: the JSONL upload, the batch, finished at once, and its output
+// file, one answer with the mock's usage per request uploaded.
+func (m *mockProvider) serveBatch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	m.batchMu.Lock()
+	defer m.batchMu.Unlock()
+	lines := func() []map[string]any {
+		var items []map[string]any
+		for line := range strings.SplitSeq(strings.TrimSpace(string(m.batchInput)), "\n") {
+			var item map[string]any
+			if json.Unmarshal([]byte(line), &item) == nil {
+				items = append(items, item)
+			}
+		}
+		return items
+	}
+	batch := func(status string) string {
+		n := len(lines())
+		return fmt.Sprintf(`{"id":"batch_mock_1","object":"batch","endpoint":"/v1/chat/completions","input_file_id":"file-in-1","output_file_id":"file-out-1","completion_window":"24h","status":%q,"created_at":1,"completed_at":2,"request_counts":{"total":%d,"completed":%d,"failed":0}}`, status, n, n)
+	}
+	switch {
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/v1/files"):
+		_ = r.ParseMultipartForm(64 << 20)
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"message":"no file"}}`)
+			return
+		}
+		m.batchInput, _ = io.ReadAll(file)
+		fmt.Fprintf(w, `{"id":"file-in-1","object":"file","bytes":%d,"created_at":1,"filename":"batch_requests.jsonl","purpose":"batch","status":"processed"}`, len(m.batchInput))
+	case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/v1/files/"):
+		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		m.deletedFiles = append(m.deletedFiles, id)
+		fmt.Fprintf(w, `{"id":%q,"object":"file","deleted":true}`, id)
+	case strings.HasSuffix(r.URL.Path, "/v1/files/file-out-1/content"):
+		for _, item := range lines() {
+			fmt.Fprintf(w, `{"id":"batch_req_%[1]s","custom_id":%[1]q,"response":{"status_code":200,"request_id":"r-%[1]s","body":{"id":"chatcmpl-%[1]s","object":"chat.completion","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"done"},"finish_reason":"stop"}],"usage":{"prompt_tokens":%[2]d,"completion_tokens":%[3]d,"total_tokens":%[4]d}}},"error":null}`+"\n",
+				item["custom_id"], e2ePromptTokens, e2eCompletionTokens, e2ePromptTokens+e2eCompletionTokens)
+		}
+	case strings.Contains(r.URL.Path, "/v1/files/"):
+		fmt.Fprint(w, `{"id":"file-out-1","object":"file","bytes":1,"created_at":1,"filename":"out.jsonl","purpose":"batch_output","status":"processed"}`)
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/v1/batches"):
+		fmt.Fprint(w, batch("validating"))
+	default:
+		fmt.Fprint(w, batch("completed"))
+	}
 }
 
 func newMockProvider(t *testing.T) *mockProvider {
@@ -60,6 +114,10 @@ func newMockProvider(t *testing.T) *mockProvider {
 				return
 			}
 			fmt.Fprint(w, `{"models":[{"name":"rerank-english-v3.0","endpoints":["rerank"]}]}`)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/v1/files") || strings.Contains(r.URL.Path, "/v1/batches") {
+			m.serveBatch(w, r)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/images/edits") {
@@ -217,6 +275,8 @@ type e2eGateway struct {
 	url string
 	// logPath is the gateway's own log, for what it says at boot.
 	logPath string
+	// restart stops the gateway and starts it again on the same data, as a deploy or a crash does
+	restart func(t *testing.T)
 }
 
 // shippedConfig is the config we deploy (apps/gateway/compose/config.json):
@@ -295,7 +355,7 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 	config := shippedConfig(t, migrations)
 	// what a deployment adds at run time: providers, customers and keys, and pricing
 	config["providers"] = map[string]any{"openai": map[string]any{
-		"keys":           []map[string]any{{"name": "mock", "value": "sk-mock-upstream", "models": []string{"*"}, "weight": 1}},
+		"keys":           []map[string]any{{"name": "mock", "value": "sk-mock-upstream", "models": []string{"*"}, "weight": 1, "use_for_batch_api": true}},
 		"network_config": map[string]any{"base_url": provider.server.URL, "allow_private_network": true, "max_retries": 0},
 	}, "cohere": map[string]any{
 		"keys":           []map[string]any{{"name": "mock-cohere", "value": "sk-mock-cohere", "models": []string{"*"}, "weight": 1}},
@@ -317,12 +377,17 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 
 	logPath := filepath.Join(appDir, "gateway.log")
 	logFile, _ := os.Create(logPath)
-	cmd := exec.Command(binary, "-allow-sqlite", "-app-dir", appDir, "-port", fmt.Sprint(port), "-host", "127.0.0.1")
-	cmd.Stdout, cmd.Stderr = logFile, logFile
-	cmd.Env = append(os.Environ(), env...)
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start %s: %v", binary, err)
+	var cmd *exec.Cmd
+	launch := func(t *testing.T) {
+		t.Helper()
+		cmd = exec.Command(binary, "-allow-sqlite", "-app-dir", appDir, "-port", fmt.Sprint(port), "-host", "127.0.0.1")
+		cmd.Stdout, cmd.Stderr = logFile, logFile
+		cmd.Env = append(os.Environ(), env...)
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("start %s: %v", binary, err)
+		}
 	}
+	launch(t)
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
@@ -336,18 +401,29 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 	})
 
 	gw := &e2eGateway{url: fmt.Sprintf("http://127.0.0.1:%d", port), logPath: logPath}
-	deadline := time.Now().Add(90 * time.Second)
-	for time.Now().Before(deadline) {
-		if resp, err := http.Get(gw.url + "/health"); err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return gw
+	healthy := func(t *testing.T) {
+		t.Helper()
+		deadline := time.Now().Add(90 * time.Second)
+		for time.Now().Before(deadline) {
+			if resp, err := http.Get(gw.url + "/health"); err == nil {
+				resp.Body.Close()
+				if resp.StatusCode == http.StatusOK {
+					return
+				}
 			}
+			time.Sleep(250 * time.Millisecond)
 		}
-		time.Sleep(250 * time.Millisecond)
+		t.Fatal("the gateway did not become healthy")
 	}
-	t.Fatal("the gateway did not become healthy")
-	return nil
+	healthy(t)
+	gw.restart = func(t *testing.T) {
+		t.Helper()
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+		launch(t)
+		healthy(t)
+	}
+	return gw
 }
 
 func (g *e2eGateway) post(t *testing.T, path, key string, body map[string]any) (int, string) {
@@ -1391,4 +1467,108 @@ func TestEndToEnd_EveryAnswerIsThePublicShape(t *testing.T) {
 		}
 		keysWithin(t, "the error to a body that is no JSON", decode(t, string(raw)), "error")
 	})
+}
+
+// A batch (C8, docs/platform/plans/batches.md) is held for the most its requests can cost at the
+// batch rate, named after the request that created it; the hold survives a restart of the gateway;
+// and once the provider has finished, what the engine's accounting prices its results at is charged
+// at the hold's rate, once.
+func TestEndToEnd_ABatchIsHeldThenChargedWhatItCost(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-4o-mini")
+	provider := newMockProvider(t)
+	batcher := db.organization(t, usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{batcher})
+	key := "sk-bf-e2e-" + batcher
+
+	item := func(id string) map[string]any {
+		return map[string]any{"custom_id": id, "method": "POST", "url": "/v1/chat/completions", "body": map[string]any{
+			"model": "openai/gpt-4o-mini", "max_tokens": 600, "messages": []map[string]any{{"role": "user", "content": "say hello"}},
+		}}
+	}
+	status, out := gw.post(t, "/v1/batches", key, map[string]any{
+		"model": "openai/gpt-4o-mini", "endpoint": "/v1/chat/completions", "completion_window": "24h",
+		"requests": []map[string]any{item("a"), item("b")},
+	})
+	if status != 200 || !strings.Contains(out, "batch_mock_1") {
+		t.Fatalf("create: status %d: %s", status, out)
+	}
+	var held, open int64
+	var lifetime float64
+	if err := db.admin.QueryRow(context.Background(), `SELECT amount, (settled_at IS NULL)::int, extract(epoch FROM expires_at - created_at) / 3600
+		FROM credit_reservation WHERE organization_id = $1 AND batch_request_id IS NOT NULL`, batcher).Scan(&held, &open, &lifetime); err != nil {
+		t.Fatalf("no batch hold: %v", err)
+	}
+	if held <= 0 || open != 1 || lifetime < 47 || lifetime > 49 {
+		t.Fatalf("held %d, open %d, for %.1f hours", held, open, lifetime)
+	}
+	provider.batchMu.Lock()
+	sent := string(provider.batchInput)
+	provider.batchMu.Unlock()
+	if strings.Count(sent, `"store":false`) != 2 || strings.Contains(sent, "openai/") {
+		t.Errorf("the provider was sent: %s", sent)
+	}
+
+	// a deploy, or a crash, between the batch's create and its settlement
+	gw.restart(t)
+
+	req, _ := http.NewRequest(http.MethodGet, gw.url+"/v1/batches/batch_mock_1/results?provider=openai", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(raw), "chatcmpl-a") {
+		t.Fatalf("results: status %d: %s", resp.StatusCode, raw)
+	}
+
+	// two answers at gpt-4o-mini's batch rate: 7.5e-8 USD a prompt token, 3e-7 a completion token
+	cost := 2 * (e2ePromptTokens*7.5e-8 + e2eCompletionTokens*3e-7)
+	want, err := toMicroSAR(cost, pegRate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var charged int64
+	var key2 string
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		err := db.admin.QueryRow(context.Background(), `SELECT -amount, idempotency_key FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, batcher).Scan(&charged, &key2)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the batch was not charged: %v", err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if charged != want || key2 != "batch:openai:batch_mock_1" {
+		t.Errorf("charged %d under %q, want %d", charged, key2, want)
+	}
+	var stillOpen int64
+	var accountHeld int64
+	if err := db.admin.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM credit_reservation WHERE organization_id = $1 AND settled_at IS NULL), held FROM credit_account WHERE organization_id = $1`, batcher).Scan(&stillOpen, &accountHeld); err != nil {
+		t.Fatal(err)
+	}
+	if stillOpen != 0 || accountHeld != 0 {
+		t.Errorf("after settling: %d holds open, %d held", stillOpen, accountHeld)
+	}
+
+	// read again, the batch is not charged twice
+	req, _ = http.NewRequest(http.MethodGet, gw.url+"/v1/batches/batch_mock_1/results?provider=openai", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	if resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req); err == nil {
+		resp.Body.Close()
+	}
+	time.Sleep(2 * time.Second)
+	var entries int
+	_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, batcher).Scan(&entries)
+	if entries != 1 {
+		t.Errorf("%d usage entries, want 1", entries)
+	}
 }

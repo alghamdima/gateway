@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"github.com/maximhq/bifrost/plugins/credits"
 	"net/http"
 	"strings"
 	"time"
@@ -113,6 +114,11 @@ func (s *BifrostHTTPServer) WireBatchAccountingSweeper() {
 		if reporter, ok := governancePlugin.(jobaccounting.UsageReporter); ok {
 			usageReporter = reporter
 		}
+	}
+	// the credits ledger first (Lemru, 2026-12-01): a batch's hold is charged what it cost, then
+	// governance's budgets are told; both are idempotent on the report, and an error retries the job
+	if creditsPlugin, credErr := lib.FindPluginAs[*credits.Plugin](s.Config, credits.PluginName); credErr == nil && creditsPlugin != nil {
+		usageReporter = jobaccounting.UsageReporters{creditsPlugin, usageReporter}
 	}
 	loggerPlugin.SetBatchUsageReporter(usageReporter)
 	// Re-wire the settlement tracer on reload. No-op at first bootstrap (tracer not

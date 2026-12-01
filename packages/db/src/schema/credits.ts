@@ -1,4 +1,5 @@
 import {
+  uniqueIndex,
   bigint,
   check,
   date,
@@ -460,6 +461,12 @@ export const creditReservation = pgTable(
      * or the provider billed nothing.
      */
     unchargedCostMicroUsd: bigint({ mode: "number" }),
+    /**
+     * The gateway's request id of a batch create (C8): the batch's hold outlives the request, and
+     * the engine's accounting names this id (`batch_jobs.source_log_id`) when it reports what the
+     * batch cost. Null for every other request.
+     */
+    batchRequestId: text(),
     createdAt: timestamp().notNull().defaultNow(),
   },
   (t) => [
@@ -467,6 +474,9 @@ export const creditReservation = pgTable(
       "credit_reservation_uncharged_cost_positive",
       sql`${t.unchargedCostMicroUsd} is null or ${t.unchargedCostMicroUsd} > 0`,
     ),
+    uniqueIndex("credit_reservation_batchRequestId_idx")
+      .on(t.batchRequestId)
+      .where(sql`${t.batchRequestId} is not null`),
     index("credit_reservation_open_expiresAt_idx")
       .on(t.expiresAt)
       .where(sql`${t.settledAt} is null`),
