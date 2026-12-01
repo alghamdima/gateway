@@ -2,6 +2,7 @@ package credits
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -477,6 +478,71 @@ func TestEndToEnd_BatchPromptsAndAnswersAreNotStored(t *testing.T) {
 		t.Fatalf("no log entry appeared: %s", page)
 	}
 	for _, stored := range []string{secret, "chatcmpl-a", `"raw_request":"{`, `"raw_response":"{`} {
+		if strings.Contains(page, stored) {
+			t.Errorf("the log API returned %q: %s", stored, page)
+		}
+	}
+}
+
+// A video's prompt and the video made are not stored either (C8).
+func TestEndToEnd_VideoPromptsAreNotStored(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "sora-2")
+	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET video_durations = '{4}', video_sizes = '{720x1280}' WHERE provider_model = 'sora-2'`); err != nil {
+		t.Fatal(err)
+	}
+	provider := newMockProvider(t)
+	org := db.organization(t, 10*usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})
+
+	const secret = "the-customer-video-prompt-must-not-be-stored"
+	send := func(method, path string, payload []byte) string {
+		req, _ := http.NewRequest(method, gw.url+path, bytes.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer sk-bf-e2e-"+org)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-bf-disable-content-logging", "false")
+		req.Header.Set("x-bf-store-raw-request-response", "true")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", method, path, resp.StatusCode, answer)
+		}
+		return string(answer)
+	}
+	body, _ := json.Marshal(map[string]any{"model": "openai/sora-2", "prompt": secret})
+	send(http.MethodPost, "/v1/videos", body)
+	send(http.MethodGet, "/v1/videos/video_mock_ok:openai", nil)
+	settled(t, db, org)
+
+	var page string
+	found := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
+		logsReq, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=20", nil)
+		logsReq.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+		r, err := http.DefaultClient.Do(logsReq)
+		if err != nil {
+			continue
+		}
+		raw, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		page = string(raw)
+		var logs struct {
+			Logs []map[string]any `json:"logs"`
+		}
+		found = json.Unmarshal(raw, &logs) == nil && len(logs.Logs) > 0
+	}
+	if !found {
+		t.Fatalf("no log entry appeared: %s", page)
+	}
+	for _, stored := range []string{secret, "MP4-the-generated-video", `"raw_request":"{`, `"raw_response":"{`} {
 		if strings.Contains(page, stored) {
 			t.Errorf("the log API returned %q: %s", stored, page)
 		}

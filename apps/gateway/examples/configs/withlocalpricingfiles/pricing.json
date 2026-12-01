@@ -204,5 +204,10 @@
     "max_input_tokens": 4096,
     "mode": "rerank",
     "provider": "cohere"
+  },
+  "sora-2": {
+    "mode": "video_generation",
+    "output_cost_per_video_per_second": 0.1,
+    "provider": "openai"
   }
 }

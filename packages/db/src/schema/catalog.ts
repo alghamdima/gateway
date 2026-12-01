@@ -223,6 +223,8 @@ export const catalogSettings = pgTable(
     batchHoldHours: integer().notNull().default(48),
     batchMaxRequests: integer().notNull().default(50_000),
     batchKeepDays: integer().notNull().default(30),
+    /** How long a video's hold lasts, in hours: it settles when the provider has made it (C8). */
+    videoHoldHours: integer().notNull().default(24),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
@@ -239,6 +241,10 @@ export const catalogSettings = pgTable(
     check(
       "catalog_settings_batch_max_requests_range",
       sql`${t.batchMaxRequests} between 1 and ${sql.raw(String(MAX_BATCH_REQUESTS))}`,
+    ),
+    check(
+      "catalog_settings_video_hold_hours_range",
+      sql`${t.videoHoldHours} between 1 and ${sql.raw(String(MAX_BATCH_HOLD_HOURS))}`,
     ),
     check(
       "catalog_settings_batch_keep_days_range",
@@ -428,6 +434,8 @@ export const MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND = 1_000_000;
 export const MAX_BATCH_HOLD_HOURS = 720;
 /** Requests in one batch: a ceiling against a typo. */
 export const MAX_BATCH_REQUESTS = 1_000_000;
+/** Seconds of one video: a ceiling against a typo (ten minutes). */
+export const MAX_VIDEO_SECONDS = 600;
 /** Days a batch's prompts and results are kept at the provider: a ceiling against a typo. */
 export const MAX_BATCH_KEEP_DAYS = 365;
 /** Seconds of speech per 1,000 characters: a ceiling against a typo (an hour). */
@@ -477,6 +485,15 @@ export const catalogModelEndpoint = pgTable(
      */
     transcriptionAudioTokensPerMinute: integer(),
     transcriptionOutputTokensPerMinute: integer(),
+    /**
+     * For a video model (C8, docs/platform/plans/videos.md): the durations in seconds and the sizes
+     * (`WIDTHxHEIGHT`) its videos may be made in, the first of each the default, set by staff from
+     * the provider's documented options and the rows its prices are in. A request outside them is
+     * refused and one that names none is sent the defaults, so the hold prices what runs. While
+     * either is not set, the model's videos are refused.
+     */
+    videoDurations: integer().array(),
+    videoSizes: text().array(),
     createdAt: at().notNull().defaultNow(),
     createdBy: text(),
   },
@@ -505,6 +522,12 @@ export const catalogModelEndpoint = pgTable(
       "catalog_model_endpoint_transcription_tokens_per_minute",
       sql`(${t.transcriptionAudioTokensPerMinute} is null or ${t.transcriptionAudioTokensPerMinute} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
         and (${t.transcriptionOutputTokensPerMinute} is null or ${t.transcriptionOutputTokensPerMinute} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})`,
+    ),
+    check(
+      "catalog_model_endpoint_video_options",
+      sql`(${t.videoDurations} is null or (cardinality(${t.videoDurations}) between 1 and 20
+          and 0 < all(${t.videoDurations}) and ${sql.raw(String(MAX_VIDEO_SECONDS))} >= all(${t.videoDurations})))
+        and (${t.videoSizes} is null or cardinality(${t.videoSizes}) between 1 and 20)`,
     ),
     check(
       "catalog_model_endpoint_names",

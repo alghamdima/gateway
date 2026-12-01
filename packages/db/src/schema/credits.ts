@@ -462,9 +462,10 @@ export const creditReservation = pgTable(
      */
     unchargedCostMicroUsd: bigint({ mode: "number" }),
     /**
-     * The gateway's request id of a batch create (C8): the batch's hold outlives the request, and
-     * the engine's accounting names this id (`batch_jobs.source_log_id`) when it reports what the
-     * batch cost. Null for every other request.
+     * The gateway's request id of a job's create, a batch's or a video's (C8): the job's hold
+     * outlives the request, and the engine's accounting names this id (`batch_jobs.source_log_id`)
+     * when it reports what the job cost. Null for every other request. (Named for batches, the
+     * first job it held.)
      */
     batchRequestId: text(),
     createdAt: timestamp().notNull().defaultNow(),

@@ -36,12 +36,28 @@ type offeredModels struct {
 	// batchHoldHours and batchMaxRequests are catalog_settings' lifetime of a batch's hold and the
 	// most requests one batch carries (batch.go)
 	batchHoldHours, batchMaxRequests int
+	// video is the staff-set durations and sizes of each video model, by pair (video.go)
+	video map[string]videoOptions
+	// videoHoldHours is catalog_settings' lifetime of a video's hold
+	videoHoldHours int
 }
 
 // transcriptionFigures are the staff-set most audio input and text output tokens a minute of audio
 // makes; 0 where unset.
 type transcriptionFigures struct {
 	audio, output int
+}
+
+// videoOptions are the staff-set durations in seconds and sizes a video model's videos are made in,
+// the first of each the default (catalog_model_endpoint.video_durations, video_sizes).
+type videoOptions struct {
+	durations []int
+	sizes     []string
+}
+
+// videoOptions is what staff set for the pair's videos; empty while not set.
+func (o *offeredModels) videoOptions(provider schemas.ModelProvider, model string) videoOptions {
+	return o.video[offerKey(string(provider), model)]
 }
 
 // transcriptionFigures is what staff set for the pair's transcription tokens.
@@ -127,7 +143,8 @@ const loadOfferedSQL = `
 SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max, e.image_output_tokens_low, e.image_output_tokens_medium,
        e.image_input_tokens_max,
        e.speech_output_tokens_per_1k_chars, e.speech_seconds_per_1k_chars,
-       e.transcription_audio_tokens_per_minute, e.transcription_output_tokens_per_minute
+       e.transcription_audio_tokens_per_minute, e.transcription_output_tokens_per_minute,
+       e.video_durations, e.video_sizes
   FROM catalog_model_endpoint e
   JOIN catalog_model m ON m.id = e.model_id
  WHERE m.status = 'published'`
@@ -143,11 +160,14 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	imageTokens := map[string]imageTokenCeilings{}
 	speech := map[string]speechFigures{}
 	transcription := map[string]transcriptionFigures{}
+	video := map[string]videoOptions{}
 	for rows.Next() {
 		var provider, model string
 		var isFree bool
 		var other, low, medium, inputTokens, speechTokens, speechSeconds, audioTokens, outputTokens *int32
-		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium, &inputTokens, &speechTokens, &speechSeconds, &audioTokens, &outputTokens); err != nil {
+		var videoDurations []int32
+		var videoSizes []string
+		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium, &inputTokens, &speechTokens, &speechSeconds, &audioTokens, &outputTokens, &videoDurations, &videoSizes); err != nil {
 			return offeredModels{}, fmt.Errorf("credits: scan offered model: %w", err)
 		}
 		pairs = append(pairs, [2]string{provider, model})
@@ -160,6 +180,13 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 		if audioTokens != nil || outputTokens != nil {
 			transcription[offerKey(provider, model)] = transcriptionFigures{audio: intOf(audioTokens), output: intOf(outputTokens)}
 		}
+		if len(videoDurations) > 0 && len(videoSizes) > 0 {
+			options := videoOptions{sizes: videoSizes}
+			for _, seconds := range videoDurations {
+				options.durations = append(options.durations, int(seconds))
+			}
+			video[offerKey(provider, model)] = options
+		}
 		if isFree {
 			free = append(free, [2]string{provider, model})
 		}
@@ -171,8 +198,9 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	offered.imageTokens = imageTokens
 	offered.speech = speech
 	offered.transcription = transcription
-	if err := s.pool.QueryRow(ctx, `SELECT transcription_min_bytes_per_second, batch_hold_hours, batch_max_requests FROM catalog_settings WHERE id = 1`).Scan(
-		&offered.transcriptionMinBytesPerSecond, &offered.batchHoldHours, &offered.batchMaxRequests); err != nil {
+	offered.video = video
+	if err := s.pool.QueryRow(ctx, `SELECT transcription_min_bytes_per_second, batch_hold_hours, batch_max_requests, video_hold_hours FROM catalog_settings WHERE id = 1`).Scan(
+		&offered.transcriptionMinBytesPerSecond, &offered.batchHoldHours, &offered.batchMaxRequests, &offered.videoHoldHours); err != nil {
 		return offeredModels{}, fmt.Errorf("credits: load the catalog settings: %w", err)
 	}
 	return offered, nil

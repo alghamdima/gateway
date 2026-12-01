@@ -275,7 +275,7 @@ func batchHoldTTL(offered *offeredModels) time.Duration {
 
 var _ jobaccounting.UsageReporter = (*Plugin)(nil)
 
-// ReportUsage charges what a batch cost, once the engine's accounting has priced its results
+// ReportUsage charges what a job cost, a batch or a video, once the engine's accounting has priced it
 // (jobaccounting.UsageReporter). It is told at least once: the charge is idempotent on the
 // provider's job, at the rate the hold was taken at, and is made even after the hold's lifetime
 // (Settle charges a hold the reaper released). A batch with no hold of ours is not charged here.
@@ -284,7 +284,7 @@ func (p *Plugin) ReportUsage(ctx context.Context, usage jobaccounting.UsageRepor
 		p.logger.Warn("credits: a batch was reported without its request (%q) or job (%q): not charged", usage.SourceRequestID, usage.JobID)
 		return nil
 	}
-	held, found, err := p.ledger.BatchHold(ctx, usage.SourceRequestID)
+	held, found, err := p.ledger.JobHold(ctx, usage.SourceRequestID)
 	if err != nil {
 		return fmt.Errorf("credits: read the hold of batch %s: %w", usage.JobID, err)
 	}
@@ -300,6 +300,11 @@ func (p *Plugin) ReportUsage(ctx context.Context, usage jobaccounting.UsageRepor
 	if err != nil {
 		return fmt.Errorf("credits: batch %s cost: %w", usage.JobID, err)
 	}
+	// a batch, or a video (video.go): each charged under its own kind, once per provider job
+	kind, requestType := "batch", schemas.BatchCreateRequest
+	if usage.Kind == "video" {
+		kind, requestType = "video", schemas.VideoGenerationRequest
+	}
 	models := make([]map[string]any, 0, len(usage.ModelUsage))
 	for _, m := range usage.ModelUsage {
 		models = append(models, map[string]any{"model": m.Model, "provider_cost_usd": m.Cost, "tokens": m.TokensUsed})
@@ -310,16 +315,16 @@ func (p *Plugin) ReportUsage(ctx context.Context, usage jobaccounting.UsageRepor
 		Cost:           cost,
 		CostMicroUSD:   costMicroUSD,
 		FX:             held.fx,
-		IdempotencyKey: "batch:" + string(usage.Provider) + ":" + usage.JobID,
+		IdempotencyKey: kind + ":" + string(usage.Provider) + ":" + usage.JobID,
 		Reference:      usage.SourceRequestID,
 		Metadata: map[string]any{
-			"request_type":      string(schemas.BatchCreateRequest),
+			"request_type":      string(requestType),
 			"provider":          string(usage.Provider),
 			"model":             usage.Model,
 			"provider_cost_usd": usage.Cost,
 			"held":              held.amount,
 			"total_tokens":      usage.TokensUsed,
-			"batch_id":          usage.JobID,
+			"job_id":            usage.JobID,
 			"models":            models,
 		},
 	})

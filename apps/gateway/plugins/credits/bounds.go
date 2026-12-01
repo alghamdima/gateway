@@ -80,6 +80,8 @@ func extraParamsOf(req *schemas.BifrostRequest) map[string]any {
 		return req.RerankRequest.Params.ExtraParams
 	case req.BatchCreateRequest != nil:
 		return req.BatchCreateRequest.ExtraParams
+	case req.VideoGenerationRequest != nil && req.VideoGenerationRequest.Params != nil:
+		return req.VideoGenerationRequest.Params.ExtraParams
 	}
 	return nil
 }

@@ -64,8 +64,8 @@ func TestBatch_IsHeldForEachRequestAtTheBatchRate(t *testing.T) {
 	if got, half := ledger.reserved[0], whole/2; got < half || got > half*105/100 {
 		t.Errorf("held %d, want half of %d", got, whole)
 	}
-	if h, ok := ledger.batchHolds["req_1"]; !ok || h.reservationID != "res_1" {
-		t.Errorf("the hold is not named after the request: %+v", ledger.batchHolds)
+	if h, ok := ledger.jobHolds["req_1"]; !ok || h.reservationID != "res_1" {
+		t.Errorf("the hold is not named after the request: %+v", ledger.jobHolds)
 	}
 	for _, item := range req.BatchCreateRequest.Requests {
 		if _, stored := item.Body["store"]; item.Body["model"] != "gpt-4o-mini" || stored {

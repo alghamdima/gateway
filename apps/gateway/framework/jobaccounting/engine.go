@@ -180,6 +180,7 @@ func AccountJob(ctx context.Context, stateStore JobStore, logStore AggregateLogS
 		report := usageReportFor(req.Provider, entry, out)
 		report.SkipRequestCount = settlement.SkipRequestCount
 		report.JobID = job.JobID
+		report.Kind = job.Kind
 		if job.SourceLogID != nil {
 			report.SourceRequestID = *job.SourceLogID
 		}

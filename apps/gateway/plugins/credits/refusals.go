@@ -253,7 +253,7 @@ func requestTypeRefusal(requestType schemas.RequestType) *schemas.LLMPluginShort
 	return refuse(403, ErrorTypeUnsupportedRequest, fmt.Sprintf("Requests of type %q are not available.", requestType), schemas.Refusal{
 		LimitSource: schemas.LimitSourceRequestType,
 		Reason:      ReasonRequestTypeNotEnabled,
-		RemedyHint:  "This kind of request is not switched on yet. Chat, responses, Anthropic messages, text completions, embeddings, image generation, speech, transcription and rerank are available.",
+		RemedyHint:  "This kind of request is not switched on yet. Chat, responses, Anthropic messages, text completions, embeddings, image generation and edits, speech, transcription, rerank, batches and video generation are available.",
 		Details:     map[string]any{"request_type": string(requestType)},
 	})
 }

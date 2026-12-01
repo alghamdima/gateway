@@ -20,8 +20,10 @@ type fakePricer struct {
 	inputRate, outputRate float64
 	// batchRatio is the batch rate as a share of the standard one; 0: the model has no batch rate
 	batchRatio float64
-	maxOutput  int
-	unknown    bool
+	// videoPerSecond is the USD of a second of video by size ("" for any size); none: no video rate
+	videoPerSecond map[string]float64
+	maxOutput      int
+	unknown        bool
 	// cost overrides what a finished response costs; nil prices its usage
 	cost *float64
 	// override is the name of the pricing override that priced the attempt; "" for none
@@ -105,6 +107,16 @@ func (f *fakePricer) GetPricingEntryForModel(string, schemas.ModelProvider) *mod
 	}
 	return entry
 }
+func (f *fakePricer) CalculateVideoCostDetails(dims modelcatalog.VideoPricingDimensions, _ schemas.ModelProvider, _ *modelcatalog.PricingLookupScopes) modelcatalog.VideoCostDetails {
+	rate, ok := f.videoPerSecond[dims.Size]
+	if !ok {
+		rate, ok = f.videoPerSecond[""]
+	}
+	if !ok || dims.Seconds == nil {
+		return modelcatalog.VideoCostDetails{}
+	}
+	return modelcatalog.VideoCostDetails{Cost: rate * float64(*dims.Seconds), Priced: true}
+}
 func (f *fakePricer) CalculateBatchCostDetailsForUsage(u *schemas.BifrostLLMUsage, provider schemas.ModelProvider, model string, requestType schemas.RequestType, s *modelcatalog.PricingLookupScopes) modelcatalog.BatchCostDetails {
 	return modelcatalog.BatchCostDetails{Cost: f.CalculateCostForUsage(u, provider, model, requestType, s) * f.batchRatio}
 }
@@ -158,8 +170,8 @@ type fakeLedger struct {
 	reserveErr  error
 	settleErr   error
 	reserveCall atomic.Int64
-	ttls        []time.Duration      // the lifetime each hold was taken for
-	batchHolds  map[string]batchHold // a batch's hold by the request that created it
+	ttls        []time.Duration    // the lifetime each hold was taken for
+	jobHolds    map[string]jobHold // a batch's hold by the request that created it
 	markErr     error
 	virtualKeys []string // the key each Reserve call named
 	keyLimited  bool     // refuse every hold as over the key's limit
@@ -282,27 +294,27 @@ func (f *fakeLedger) Reserve(_ context.Context, _, virtualKeyID string, amount i
 	return "res_1", Reserved, nil
 }
 
-func (f *fakeLedger) MarkBatch(_ context.Context, reservationID, requestID string) error {
+func (f *fakeLedger) MarkJob(_ context.Context, reservationID, requestID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.markErr != nil {
 		return f.markErr
 	}
-	if f.batchHolds == nil {
-		f.batchHolds = map[string]batchHold{}
+	if f.jobHolds == nil {
+		f.jobHolds = map[string]jobHold{}
 	}
-	h := batchHold{reservationID: reservationID, organizationID: testOrg}
+	h := jobHold{reservationID: reservationID, organizationID: testOrg}
 	if n := len(f.reserved); n > 0 {
 		h.amount, h.fx = f.reserved[n-1], f.fxs[n-1]
 	}
-	f.batchHolds[requestID] = h
+	f.jobHolds[requestID] = h
 	return nil
 }
 
-func (f *fakeLedger) BatchHold(_ context.Context, requestID string) (batchHold, bool, error) {
+func (f *fakeLedger) JobHold(_ context.Context, requestID string) (jobHold, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	h, ok := f.batchHolds[requestID]
+	h, ok := f.jobHolds[requestID]
 	return h, ok, nil
 }
 
@@ -488,8 +500,8 @@ func TestPreLLMHook_Refuses(t *testing.T) {
 			chatRequest(schemas.ChatCompletionRequest, nil), 400, ErrorTypeUnpriced, 0, "credits", ReasonModelNotPriced},
 		{"a ledger that cannot be reached", &fakeLedger{balance: 10 * usd, reserveErr: errors.New("connection refused")}, testPricer(), testOrg,
 			chatRequest(schemas.ChatCompletionRequest, nil), 503, ErrorTypeLedgerUnavailable, 1, "service", ReasonLedgerUnavailable},
-		{"a request type it cannot bound: video generation", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
-			&schemas.BifrostRequest{RequestType: schemas.VideoGenerationRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
+		{"a request type it cannot bound: video remix", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
+			&schemas.BifrostRequest{RequestType: schemas.VideoRemixRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 		{"a request type it cannot bound: decision", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
 			&schemas.BifrostRequest{RequestType: schemas.DecisionRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 		{"a request type it has never heard of", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,

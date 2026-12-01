@@ -7555,6 +7555,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCreditsRefusal_Sa
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchIsHeldThenChargedWhatItCost	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AVideoIsHeldThenChargedWhatItCost	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_BatchPromptsAndAnswersAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_EveryAnswerIsThePublicShape	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImageEditsAreNotStored	skip
@@ -7564,6 +7565,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_RerankQu
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_SpeechTextAndAudioAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TheGatewayChargesTheLedger	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TranscriptionAudioAndTextAreNotStored	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_VideoPromptsAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestExtend_KeepsAnOpenHoldFromTheReaper	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_CannotMintCredit	skip
@@ -7698,6 +7700,9 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_AnA
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_HeldForTheMostAudioChargedForWhatWasHeard	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_RefusesWhatCannotBeBounded	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_WavSecondsCountOnlyTheBytesThere	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_ChargedOnlyByItsReport	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_IsHeldForWhatRuns	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_RefusesWhatCannotBeHeld	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	-	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestARequestIsChargedOnlyToTheProviderConfigItUsed	pass

@@ -46,6 +46,8 @@ type mockProvider struct {
 	batchMu      sync.Mutex
 	batchInput   []byte
 	deletedFiles []string
+	// OpenAI's videos (C8): what each create asked for, by prompt
+	videoAsked map[string]url.Values
 }
 
 // serveBatch is OpenAI's batch API: the JSONL upload, the batch, finished at once, and its output
@@ -97,6 +99,39 @@ func (m *mockProvider) serveBatch(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// serveVideo is OpenAI's video API: a create (multipart), queued; its status, made at once, or
+// failed when the prompt says "fail"; and its content.
+func (m *mockProvider) serveVideo(w http.ResponseWriter, r *http.Request) {
+	m.batchMu.Lock()
+	defer m.batchMu.Unlock()
+	if m.videoAsked == nil {
+		m.videoAsked = map[string]url.Values{}
+	}
+	if strings.HasSuffix(r.URL.Path, "/content") {
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("MP4-the-generated-video"))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodPost {
+		_ = r.ParseMultipartForm(32 << 20)
+		prompt := r.FormValue("prompt")
+		m.videoAsked[prompt] = r.MultipartForm.Value
+		id := "video_mock_ok"
+		if prompt == "fail" {
+			id = "video_mock_fail"
+		}
+		fmt.Fprintf(w, `{"id":%q,"object":"video","model":"sora-2","status":"queued","seconds":%q,"size":%q,"created_at":1}`, id, r.FormValue("seconds"), r.FormValue("size"))
+		return
+	}
+	id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	if id == "video_mock_fail" {
+		fmt.Fprint(w, `{"id":"video_mock_fail","object":"video","model":"sora-2","status":"failed","seconds":"4","size":"720x1280","created_at":1,"error":{"code":"internal_error","message":"the video could not be made"}}`)
+		return
+	}
+	fmt.Fprintf(w, `{"id":%q,"object":"video","model":"sora-2","status":"completed","progress":100,"seconds":"8","size":"1280x720","created_at":1,"completed_at":2,"expires_at":3}`, id)
+}
+
 func newMockProvider(t *testing.T) *mockProvider {
 	m := &mockProvider{}
 	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +149,10 @@ func newMockProvider(t *testing.T) *mockProvider {
 				return
 			}
 			fmt.Fprint(w, `{"models":[{"name":"rerank-english-v3.0","endpoints":["rerank"]}]}`)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/v1/videos") {
+			m.serveVideo(w, r)
 			return
 		}
 		if strings.Contains(r.URL.Path, "/v1/files") || strings.Contains(r.URL.Path, "/v1/batches") {
@@ -177,7 +216,7 @@ func newMockProvider(t *testing.T) *mockProvider {
 				m.others.Add(1)
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"},{"id":"gpt-image-1","object":"model","owned_by":"openai"},{"id":"gpt-image-2","object":"model","owned_by":"openai"},{"id":"gpt-image-2.5-flare","object":"model","owned_by":"openai"},{"id":"tts-1","object":"model","owned_by":"openai"},{"id":"gpt-4o-mini-tts","object":"model","owned_by":"openai"},{"id":"gpt-transcribe","object":"model","owned_by":"openai"},{"id":"whisper-1","object":"model","owned_by":"openai"}]}`)
+			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"},{"id":"gpt-image-1","object":"model","owned_by":"openai"},{"id":"gpt-image-2","object":"model","owned_by":"openai"},{"id":"gpt-image-2.5-flare","object":"model","owned_by":"openai"},{"id":"tts-1","object":"model","owned_by":"openai"},{"id":"gpt-4o-mini-tts","object":"model","owned_by":"openai"},{"id":"gpt-transcribe","object":"model","owned_by":"openai"},{"id":"whisper-1","object":"model","owned_by":"openai"},{"id":"sora-2","object":"model","owned_by":"openai"}]}`)
 			return
 		}
 		m.chats.Add(1)
@@ -1594,4 +1633,123 @@ func TestEndToEnd_ABatchIsHeldThenChargedWhatItCost(t *testing.T) {
 	} else {
 		resp.Body.Close()
 	}
+}
+
+// A video (C8, docs/platform/plans/videos.md) is held for exactly what runs, the seconds and size
+// asked for within the model's options, named after the request; charged what the engine prices the
+// made video at when it is read finished, once; and a failed one is released uncharged.
+func TestEndToEnd_AVideoIsHeldThenChargedWhatItCost(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "sora-2")
+	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET video_durations = '{4,8}', video_sizes = '{720x1280,1280x720}' WHERE provider_model = 'sora-2'`); err != nil {
+		t.Fatal(err)
+	}
+	provider := newMockProvider(t)
+	maker, failer := db.organization(t, 10*usd), db.organization(t, 10*usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{maker, failer})
+
+	get := func(key, path string) (int, string) {
+		req, _ := http.NewRequest(http.MethodGet, gw.url+path, nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(raw)
+	}
+	held := func(org string) (int64, bool) {
+		var amount int64
+		var open bool
+		if err := db.admin.QueryRow(context.Background(), `SELECT amount, settled_at IS NULL FROM credit_reservation WHERE organization_id = $1 AND batch_request_id IS NOT NULL`, org).Scan(&amount, &open); err != nil {
+			t.Fatalf("no video hold for %s: %v", org, err)
+		}
+		return amount, open
+	}
+
+	t.Run("a size outside the model's options is refused before the provider", func(t *testing.T) {
+		status, out := gw.post(t, "/v1/videos", "sk-bf-e2e-"+maker, map[string]any{"model": "openai/sora-2", "prompt": "a cat", "size": "1792x1024"})
+		if status != 400 || !strings.Contains(out, "size must be one of") {
+			t.Fatalf("status %d: %s", status, out)
+		}
+	})
+
+	t.Run("held for what is asked, charged what the made video costs", func(t *testing.T) {
+		status, out := gw.post(t, "/v1/videos", "sk-bf-e2e-"+maker, map[string]any{"model": "openai/sora-2", "prompt": "a cat", "seconds": "8", "size": "1280x720"})
+		if status != 200 || !strings.Contains(out, "video_mock_ok") {
+			t.Fatalf("create: status %d: %s", status, out)
+		}
+		provider.batchMu.Lock()
+		asked := provider.videoAsked["a cat"]
+		provider.batchMu.Unlock()
+		if asked.Get("seconds") != "8" || asked.Get("size") != "1280x720" {
+			t.Errorf("the provider was asked %v", asked)
+		}
+		// 8 seconds at 0.10 USD, at the peg
+		want, _ := toMicroSAR(0.8, pegRate)
+		amount, open := held(maker)
+		if !open || amount < want || amount > want+1 {
+			t.Fatalf("held %d (open %v), want %d", amount, open, want)
+		}
+		if status, out := get("sk-bf-e2e-"+maker, "/v1/videos/video_mock_ok:openai"); status != 200 || !strings.Contains(out, "completed") {
+			t.Fatalf("retrieve: status %d: %s", status, out)
+		}
+		var charged int64
+		var key string
+		deadline := time.Now().Add(60 * time.Second)
+		for {
+			err := db.admin.QueryRow(context.Background(), `SELECT -amount, idempotency_key FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, maker).Scan(&charged, &key)
+			if err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the video was not charged: %v", err)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		if charged < want || charged > want+1 || key != "video:openai:video_mock_ok:openai" {
+			t.Errorf("charged %d under %q, want %d", charged, key, want)
+		}
+		if _, open := held(maker); open {
+			t.Error("the hold is still open")
+		}
+		if status, out := get("sk-bf-e2e-"+maker, "/v1/videos/video_mock_ok:openai/content"); status != 200 || out != "MP4-the-generated-video" {
+			t.Errorf("content: status %d: %q", status, out)
+		}
+	})
+
+	t.Run("a video the provider could not make is not charged", func(t *testing.T) {
+		status, out := gw.post(t, "/v1/videos", "sk-bf-e2e-"+failer, map[string]any{"model": "openai/sora-2", "prompt": "fail"})
+		if status != 200 {
+			t.Fatalf("create: status %d: %s", status, out)
+		}
+		// the defaults were sent: the first duration and size staff listed
+		provider.batchMu.Lock()
+		asked := provider.videoAsked["fail"]
+		provider.batchMu.Unlock()
+		if asked.Get("seconds") != "4" || asked.Get("size") != "720x1280" {
+			t.Errorf("the provider was asked %v", asked)
+		}
+		_, _ = get("sk-bf-e2e-"+failer, "/v1/videos/video_mock_fail:openai")
+		deadline := time.Now().Add(60 * time.Second)
+		for {
+			if _, open := held(failer); !open {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the failed video's hold was not released")
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		var entries int
+		_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, failer).Scan(&entries)
+		if entries != 0 {
+			t.Errorf("%d usage entries for a failed video", entries)
+		}
+	})
 }

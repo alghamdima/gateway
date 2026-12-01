@@ -747,17 +747,17 @@ func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID stri
 	return out, nil
 }
 
-// batchHold is the hold of a batch, read back when the engine reports what the batch cost.
-type batchHold struct {
+// jobHold is the hold of a batch, read back when the engine reports what the batch cost.
+type jobHold struct {
 	reservationID, organizationID string
 	amount                        int64
 	fx                            fxRate
 }
 
-// MarkBatch names an open hold after the request that created the batch (batch.go); the engine's
+// MarkJob names an open hold after the request that created the batch (batch.go); the engine's
 // accounting names the same request when it reports the batch. A hold already named, settled or
 // gone is an error.
-func (s *Store) MarkBatch(ctx context.Context, reservationID, requestID string) error {
+func (s *Store) MarkJob(ctx context.Context, reservationID, requestID string) error {
 	if requestID == "" {
 		return fmt.Errorf("credits: a batch hold needs its request id")
 	}
@@ -773,19 +773,19 @@ func (s *Store) MarkBatch(ctx context.Context, reservationID, requestID string) 
 	return nil
 }
 
-// BatchHold reads the hold of the batch a request created, open or not: a batch is charged even
+// JobHold reads the hold of the batch a request created, open or not: a batch is charged even
 // after its hold's lifetime.
-func (s *Store) BatchHold(ctx context.Context, requestID string) (batchHold, bool, error) {
-	var h batchHold
+func (s *Store) JobHold(ctx context.Context, requestID string) (jobHold, bool, error) {
+	var h jobHold
 	err := s.pool.QueryRow(ctx,
 		`SELECT id, organization_id, amount, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6
 		   FROM credit_reservation WHERE batch_request_id = $1`, requestID).
 		Scan(&h.reservationID, &h.organizationID, &h.amount, &h.fx.officialE6, &h.fx.spreadBps, &h.fx.effectiveE6)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return batchHold{}, false, nil
+		return jobHold{}, false, nil
 	}
 	if err != nil {
-		return batchHold{}, false, fmt.Errorf("credits: read batch hold: %w", err)
+		return jobHold{}, false, fmt.Errorf("credits: read batch hold: %w", err)
 	}
 	return h, true, nil
 }

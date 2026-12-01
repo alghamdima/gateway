@@ -172,6 +172,8 @@ type UsageReport struct {
 	// 2026-12-01, the credits plugin's batch charge).
 	JobID           string
 	SourceRequestID string
+	// Kind is the job's kind (batch, video), so a reporter charges each under its own name.
+	Kind string
 }
 
 // UsageReporters reports to each reporter in turn, stopping at the first error: the job is
