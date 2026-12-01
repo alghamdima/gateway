@@ -48,6 +48,9 @@ type mockProvider struct {
 	deletedFiles []string
 	// OpenAI's videos (C8): what each create asked for, by prompt
 	videoAsked map[string]url.Values
+	// Gemini Omni (C8): the interaction asked for, and what was deleted at Google
+	omniAsked   map[string]any
+	omniDeleted []string
 }
 
 // serveBatch is OpenAI's batch API: the JSONL upload, the batch, finished at once, and its output
@@ -132,6 +135,31 @@ func (m *mockProvider) serveVideo(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, `{"id":%q,"object":"video","model":"sora-2","status":"completed","progress":100,"seconds":"8","size":"1280x720","created_at":1,"completed_at":2,"expires_at":3}`, id)
 }
 
+// serveOmni is Gemini Omni's video, as measured on a live key: the interaction, synchronous, with
+// its usage and the video's file; the file, ACTIVE; its bytes; and deletes.
+func (m *mockProvider) serveOmni(w http.ResponseWriter, r *http.Request) {
+	m.batchMu.Lock()
+	defer m.batchMu.Unlock()
+	switch {
+	case r.Method == http.MethodDelete:
+		m.omniDeleted = append(m.omniDeleted, strings.TrimPrefix(r.URL.Path, "/v1beta/"))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{}`)
+	case r.Method == http.MethodPost:
+		raw, _ := io.ReadAll(r.Body)
+		m.omniAsked = map[string]any{}
+		_ = json.Unmarshal(raw, &m.omniAsked)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"v1_omni_1","status":"completed","usage":{"total_tokens":17957,"total_input_tokens":11,"total_output_tokens":17376,"total_thought_tokens":570},"steps":[{"type":"thought","signature":"x"},{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","uri":"https://generativelanguage.googleapis.com/v1beta/files/omnifile1:download?alt=media"}]}],"object":"interaction","model":"gemini-omni-1.2-flash"}`)
+	case strings.HasSuffix(r.URL.Path, ":download"):
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("MP4-the-omni-video"))
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"name":"files/omnifile1","mimeType":"video/mp4","createTime":"2026-12-01T20:03:18.262023Z","state":"ACTIVE","videoMetadata":{"videoDuration":"3s"},"source":"GENERATED"}`)
+	}
+}
+
 func newMockProvider(t *testing.T) *mockProvider {
 	m := &mockProvider{}
 	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +177,10 @@ func newMockProvider(t *testing.T) *mockProvider {
 				return
 			}
 			fmt.Fprint(w, `{"models":[{"name":"rerank-english-v3.0","endpoints":["rerank"]}]}`)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/v1beta/interactions") || strings.Contains(r.URL.Path, "/v1beta/files") {
+			m.serveOmni(w, r)
 			return
 		}
 		if strings.Contains(r.URL.Path, "/v1/videos") {
@@ -378,6 +410,7 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 	providerConfigs := []map[string]any{
 		{"provider": "openai", "allowed_models": []string{"*"}, "key_ids": []string{"*"}},
 		{"provider": "cohere", "allowed_models": []string{"*"}, "key_ids": []string{"*"}},
+		{"provider": "gemini", "allowed_models": []string{"*"}, "key_ids": []string{"*"}},
 	}
 	customers := []map[string]any{}
 	keys := []map[string]any{{
@@ -399,6 +432,9 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 	}, "cohere": map[string]any{
 		"keys":           []map[string]any{{"name": "mock-cohere", "value": "sk-mock-cohere", "models": []string{"*"}, "weight": 1}},
 		"network_config": map[string]any{"base_url": provider.server.URL, "allow_private_network": true, "max_retries": 0},
+	}, "gemini": map[string]any{
+		"keys":           []map[string]any{{"name": "mock-gemini", "value": "mock-gemini-key", "models": []string{"*"}, "weight": 1}},
+		"network_config": map[string]any{"base_url": provider.server.URL + "/v1beta", "allow_private_network": true, "max_retries": 0},
 	}}
 	config["governance"] = map[string]any{"customers": customers, "virtual_keys": keys}
 	config["framework"] = map[string]any{"pricing": map[string]any{
@@ -1752,4 +1788,78 @@ func TestEndToEnd_AVideoIsHeldThenChargedWhatItCost(t *testing.T) {
 			t.Errorf("%d usage entries for a failed video", entries)
 		}
 	})
+}
+
+// A Gemini Omni video (C8): asked for through the Interactions API with the seconds and size held,
+// its interaction deleted at once so the prompt is not kept at Google, and charged exactly the
+// tokens Google reports: the video's at the video token rate, the thinking at the text rate, the
+// prompt at the input rate.
+func TestEndToEnd_AnOmniVideoIsChargedTheTokensGoogleBills(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "gemini", "gemini-omni-1.2-flash")
+	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET video_durations = '{3,8}', video_sizes = '{1280x720,720x1280}' WHERE provider_model = 'gemini-omni-1.2-flash'`); err != nil {
+		t.Fatal(err)
+	}
+	provider := newMockProvider(t)
+	org := db.organization(t, 10*usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})
+	key := "sk-bf-e2e-" + org
+
+	status, out := gw.post(t, "/v1/videos", key, map[string]any{"model": "gemini/gemini-omni-1.2-flash", "prompt": "a red ball"})
+	if status != 200 || !strings.Contains(out, "omnifile1:gemini") || !strings.Contains(out, `"completed"`) {
+		t.Fatalf("create: status %d: %s", status, out)
+	}
+	provider.batchMu.Lock()
+	asked, deleted := provider.omniAsked, slices.Clone(provider.omniDeleted)
+	provider.batchMu.Unlock()
+	format, _ := asked["response_format"].(map[string]any)
+	if format["duration"] != "3s" || format["resolution"] != "720p" || format["aspect_ratio"] != "16:9" || format["delivery"] != "uri" || asked["store"] != true {
+		t.Errorf("Google was asked %v", asked)
+	}
+	if !slices.Contains(deleted, "interactions/v1_omni_1") {
+		t.Errorf("the interaction was not deleted: %v", deleted)
+	}
+	// 17,376 video tokens at 12 USD a million, 570 thought at 9, 11 input at 1, at the peg
+	want, _ := toMicroSAR(17376*12e-6+570*9e-6+11*1e-6, pegRate)
+	req, _ := http.NewRequest(http.MethodGet, gw.url+"/v1/videos/omnifile1:gemini", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+	}
+	var charged int64
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		err := db.admin.QueryRow(context.Background(), `SELECT -amount FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, org).Scan(&charged)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the video was not charged: %v", err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if charged < want-1 || charged > want+1 {
+		t.Errorf("charged %d, want %d", charged, want)
+	}
+	var entries int
+	time.Sleep(2 * time.Second)
+	_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, org).Scan(&entries)
+	if entries != 1 {
+		t.Errorf("%d usage entries, want 1", entries)
+	}
+	req, _ = http.NewRequest(http.MethodGet, gw.url+"/v1/videos/omnifile1:gemini/content", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || string(raw) != "MP4-the-omni-video" {
+		t.Errorf("content: %d %q", resp.StatusCode, raw)
+	}
 }

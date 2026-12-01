@@ -22,8 +22,10 @@ type fakePricer struct {
 	batchRatio float64
 	// videoPerSecond is the USD of a second of video by size ("" for any size); none: no video rate
 	videoPerSecond map[string]float64
-	maxOutput      int
-	unknown        bool
+	// videoTokenMetered gives the model a per-video-token rate (Gemini Omni's)
+	videoTokenMetered bool
+	maxOutput         int
+	unknown           bool
 	// cost overrides what a finished response costs; nil prices its usage
 	cost *float64
 	// override is the name of the pricing override that priced the attempt; "" for none
@@ -104,6 +106,9 @@ func (f *fakePricer) GetPricingEntryForModel(string, schemas.ModelProvider) *mod
 	entry := &modelcatalog.PricingEntry{}
 	if f.batchRatio > 0 {
 		entry.InputCostPerTokenBatches = schemas.Ptr(f.inputRate * f.batchRatio)
+	}
+	if f.videoTokenMetered {
+		entry.OutputCostPerVideoToken = schemas.Ptr(12e-6)
 	}
 	return entry
 }

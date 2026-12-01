@@ -2137,6 +2137,11 @@ func computeVideoCost(pricing *configstoreTables.TableModelPricing, usage *schem
 	if usage != nil && usage.CompletionTokens > 0 {
 		outputCost = float64(usage.CompletionTokens) * videoOutputTokenRate(pricing, tierTokens, tier)
 	}
+	// the model's thinking, which a token-metered provider bills as text output beside the video
+	// (Lemru, 2026-12-01: Gemini Omni's total_thought_tokens)
+	if outputCost > 0 && usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokens > 0 {
+		outputCost += float64(usage.CompletionTokensDetails.ReasoningTokens) * tieredOutputRate(pricing, tierTokens, tier)
+	}
 	if outputCost == 0 && videoSeconds != nil && *videoSeconds > 0 {
 		// Seconds is one clip's duration, and a single job can return several clips
 		// (Veo's sampleCount). Count is 0 on a job that has not produced its outputs

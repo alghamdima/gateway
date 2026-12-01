@@ -136,6 +136,11 @@ type BifrostVideoGenerationResponse struct {
 type VideoUsage struct {
 	Cost         *BifrostCost `json:"cost,omitempty"`
 	OutputTokens int          `json:"output_tokens,omitempty"`
+	// InputTokens and ReasoningTokens are the prompt and the thinking a token-metered provider bills
+	// besides the video (Lemru, 2026-12-01: Gemini Omni reports total_input_tokens and
+	// total_thought_tokens), priced at the row's input and text output token rates.
+	InputTokens     int `json:"input_tokens,omitempty"`
+	ReasoningTokens int `json:"reasoning_tokens,omitempty"`
 }
 
 // getSecondsFromVideoRequest extracts Seconds from video-related requests.

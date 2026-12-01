@@ -2530,6 +2530,10 @@ func (provider *GeminiProvider) VideoGeneration(ctx *schemas.BifrostContext, key
 	}
 
 	model := bifrostReq.Model
+	// Gemini Omni makes video through the Interactions API (omnivideo.go)
+	if isOmniVideoModel(model) {
+		return provider.omniVideoGeneration(ctx, key, bifrostReq)
+	}
 
 	jsonData, bifrostErr := providerUtils.CheckContextAndGetRequestBody(
 		ctx,
@@ -2640,6 +2644,10 @@ func (provider *GeminiProvider) VideoRetrieve(ctx *schemas.BifrostContext, key s
 	operationID := bifrostReq.ID
 
 	operationID = providerUtils.StripVideoIDProviderSuffix(operationID, provider.GetProviderKey())
+	// a Gemini Omni video is a file (omnivideo.go)
+	if isOmniVideoID(operationID) {
+		return provider.omniVideoRetrieve(ctx, key, operationID)
+	}
 	operationPath, idErr := geminiVideoOperationPath(operationID)
 	if idErr != nil {
 		return nil, idErr
@@ -2700,6 +2708,10 @@ func (provider *GeminiProvider) VideoDownload(ctx *schemas.BifrostContext, key s
 	}
 	if request == nil || request.ID == "" {
 		return nil, providerUtils.NewBifrostOperationError("video_id is required", nil)
+	}
+	// a Gemini Omni video is downloaded from its file (omnivideo.go)
+	if fileID := providerUtils.StripVideoIDProviderSuffix(request.ID, provider.GetProviderKey()); isOmniVideoID(fileID) {
+		return provider.omniVideoDownload(ctx, key, fileID)
 	}
 	// Retrieve operation first so download behavior follows retrieve status.
 	bifrostVideoRetrieveRequest := &schemas.BifrostVideoRetrieveRequest{
@@ -2779,7 +2791,15 @@ func (provider *GeminiProvider) VideoDownload(ctx *schemas.BifrostContext, key s
 }
 
 // VideoDelete is not supported by the Gemini provider.
-func (provider *GeminiProvider) VideoDelete(_ *schemas.BifrostContext, _ schemas.Key, _ *schemas.BifrostVideoDeleteRequest) (*schemas.BifrostVideoDeleteResponse, *schemas.BifrostError) {
+func (provider *GeminiProvider) VideoDelete(ctx *schemas.BifrostContext, key schemas.Key, request *schemas.BifrostVideoDeleteRequest) (*schemas.BifrostVideoDeleteResponse, *schemas.BifrostError) {
+	// a Gemini Omni video is a file, deleted through the Files API (omnivideo.go); a Veo
+	// operation cannot be deleted
+	if request != nil {
+		if fileID := providerUtils.StripVideoIDProviderSuffix(request.ID, provider.GetProviderKey()); isOmniVideoID(fileID) {
+			provider.omniDelete(ctx, key, "/files/"+fileID)
+			return &schemas.BifrostVideoDeleteResponse{ID: request.ID, Deleted: true, Object: "video.deleted"}, nil
+		}
+	}
 	return nil, providerUtils.NewUnsupportedOperationError(schemas.VideoDeleteRequest, provider.GetProviderKey())
 }
 

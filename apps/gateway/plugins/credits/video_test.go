@@ -80,7 +80,6 @@ func TestVideo_RefusesWhatCannotBeHeld(t *testing.T) {
 		"a size staff did not list":       {videoRequest("sora-test", &schemas.VideoGenerationParameters{Size: "1792x1024"}), map[string]float64{"": 0.1}, "size must be one of"},
 		"a model without staff's options": {videoRequest("sora-unset", nil), map[string]float64{"": 0.1}, "cannot be priced"},
 		"a model without a video price":   {videoRequest("sora-test", nil), nil, "no video price"},
-		"a provider not proven yet":       {videoRequest("veo-test", nil), map[string]float64{"": 0.1}, "not available yet"},
 		"an upscale":                      {videoRequest("sora-test", &schemas.VideoGenerationParameters{Type: schemas.Ptr("upscale")}), map[string]float64{"": 0.1}, "Upscaling"},
 		"an extra parameter":              {videoRequest("sora-test", &schemas.VideoGenerationParameters{ExtraParams: map[string]any{"quality": "max"}}), map[string]float64{"": 0.1}, "quality"},
 	} {
@@ -123,10 +122,6 @@ func TestVideo_ChargedOnlyByItsReport(t *testing.T) {
 
 // A Veo video is always asked for with audio, the price the list carries; a silent one is refused.
 func TestVideo_VeoIsAskedForWithAudio(t *testing.T) {
-	saved := videoProviders[schemas.Gemini]
-	videoProviders[schemas.Gemini] = true
-	t.Cleanup(func() { videoProviders[schemas.Gemini] = saved })
-
 	ledger := &fakeLedger{balance: 10 * usd}
 	req := videoRequest("veo-test", nil)
 	if _, sc, _ := videoPlugin(ledger, map[string]float64{"": 0.40}).PreLLMHook(testContext(testOrg), req); sc != nil {
@@ -139,5 +134,26 @@ func TestVideo_VeoIsAskedForWithAudio(t *testing.T) {
 	_, sc, _ := videoPlugin(&fakeLedger{balance: 10 * usd}, map[string]float64{"": 0.40}).PreLLMHook(testContext(testOrg), silent)
 	if sc == nil || sc.Error == nil || !strings.Contains(sc.Error.Error.Message, "without audio") {
 		t.Fatalf("a silent Veo video: %+v", sc)
+	}
+}
+
+// A model that bills its video by tokens (Gemini Omni) is also held for its prompt and the most
+// thinking it can do, at its text rates; one that does not is held for the video alone.
+func TestVideo_TokenMeteredVideoHoldsItsThinking(t *testing.T) {
+	for _, metered := range []bool{false, true} {
+		ledger := &fakeLedger{balance: 10 * usd}
+		p := videoPlugin(ledger, map[string]float64{"": 0.10})
+		p.pricer.(*fakePricer).videoTokenMetered = metered
+		if _, sc, _ := p.PreLLMHook(testContext(testOrg), videoRequest("sora-test", nil)); sc != nil {
+			t.Fatalf("refused: %+v", sc.Error.Error)
+		}
+		// 4 s at 0.10 USD, and for a metered model the 1,000 most output tokens at 2 USD a million
+		want := int64(400_000)
+		if metered {
+			want += 2_000
+		}
+		if got := ledger.reserved[0]; got < want || got > want+5 {
+			t.Errorf("metered %v: held %d, want about %d", metered, got, want)
+		}
 	}
 }

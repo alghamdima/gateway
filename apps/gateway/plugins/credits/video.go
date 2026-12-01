@@ -23,7 +23,7 @@ import (
 // videoProviders are the providers whose videos the hold prices as they bill them: the engine does
 // not price audio apart, and OpenAI's video request carries no audio flag. Another provider is
 // opened here once its bill is proven against the engine's price.
-var videoProviders = map[schemas.ModelProvider]bool{schemas.OpenAI: true}
+var videoProviders = map[schemas.ModelProvider]bool{schemas.OpenAI: true, schemas.Gemini: true}
 
 // videoWithAudio are the providers whose video price is with audio (Google's Veo prices with and
 // without audio apart; the price list carries the price with audio, and the engine does not price
@@ -103,7 +103,8 @@ func joinInts(values []int) string {
 // engine's video function, the one its accounting charges by, at the seconds and size held.
 func (p *Plugin) estimateVideo(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, rateE6 int64, b videoBound) (int64, error) {
 	provider, model, _ := req.GetRequestFields()
-	if p.pricer.GetPricingEntryForModel(model, provider) == nil {
+	entry := p.pricer.GetPricingEntryForModel(model, provider)
+	if entry == nil {
 		return 0, fmt.Errorf("no price for %s/%s", provider, model)
 	}
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
@@ -114,7 +115,19 @@ func (p *Plugin) estimateVideo(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	if !details.Priced || details.Cost <= 0 {
 		return 0, unboundableError{reason: "This model has no video price: its videos are not available."}
 	}
-	return ceilMicroSAR(details.Cost, rateE6)
+	worst := details.Cost
+	// a model that bills its video by tokens also bills the prompt and its thinking, as text
+	// (Gemini Omni): held for the prompt as measured and the most output the model can make
+	if entry.OutputCostPerVideoToken != nil {
+		prompt := 0
+		if video := req.VideoGenerationRequest; video.Input != nil {
+			prompt = (len(video.Input.Prompt) + p.inputBytesPerToken - 1) / p.inputBytesPerToken
+		}
+		worst += p.pricer.CalculateCostForUsage(&schemas.BifrostLLMUsage{
+			PromptTokens: prompt, CompletionTokens: p.pricer.GetMaxOutputTokens(model, provider),
+		}, provider, model, schemas.ChatCompletionRequest, scopes)
+	}
+	return ceilMicroSAR(worst, rateE6)
 }
 
 // videoHoldTTL is how long a video's hold lasts.

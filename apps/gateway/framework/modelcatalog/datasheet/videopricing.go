@@ -62,6 +62,12 @@ type VideoPricingDimensions struct {
 	// looks price-relevant, and promote it to a typed field once its rate is
 	// actually published. Nothing reads it during pricing today.
 	Extra map[string]any `json:"extra,omitempty"`
+
+	// InputTokens and ReasoningTokens are what a token-metered provider bills besides the video:
+	// the prompt and the model's thinking (Lemru, 2026-12-01: Gemini Omni), at the row's input and
+	// text output token rates. Only a response reports them.
+	InputTokens     int `json:"input_tokens,omitempty"`
+	ReasoningTokens int `json:"reasoning_tokens,omitempty"`
 }
 
 // MergedWith layers observed dimensions over captured ones: whatever the argument
@@ -110,6 +116,12 @@ func (d VideoPricingDimensions) MergedWith(observed VideoPricingDimensions) Vide
 	if observed.OutputTokens > 0 {
 		out.OutputTokens = observed.OutputTokens
 	}
+	if observed.InputTokens > 0 {
+		out.InputTokens = observed.InputTokens
+	}
+	if observed.ReasoningTokens > 0 {
+		out.ReasoningTokens = observed.ReasoningTokens
+	}
 	for key, value := range observed.Extra {
 		if out.Extra == nil {
 			out.Extra = map[string]any{}
@@ -154,6 +166,13 @@ func (s *Store) CalculateVideoCostDetails(dims VideoPricingDimensions, provider 
 		lookupScopes = *scopes
 	}
 	pricing := s.resolvePricing(schemas.RoutingInfo{Provider: provider, Model: dims.Model}, requestType, lookupScopes)
+	// a chat model that also makes video is priced in its chat row (Lemru, 2026-12-01: Gemini
+	// Omni, whose row carries its video token rate): taken only when that row prices video
+	if pricing == nil && requestType == schemas.VideoGenerationRequest {
+		if chat := s.resolvePricing(schemas.RoutingInfo{Provider: provider, Model: dims.Model}, schemas.ChatCompletionRequest, lookupScopes); chat != nil && chat.OutputCostPerVideoToken != nil {
+			pricing = chat
+		}
+	}
 	if pricing == nil {
 		return VideoCostDetails{}
 	}
@@ -163,8 +182,11 @@ func (s *Store) CalculateVideoCostDetails(dims VideoPricingDimensions, provider 
 	// the catalog yet — so they resolve to unpriced rather than being silently
 	// billed as if they were a per-second generation of the same length.
 	var usage *schemas.BifrostLLMUsage
-	if dims.OutputTokens > 0 {
-		usage = &schemas.BifrostLLMUsage{CompletionTokens: dims.OutputTokens}
+	if dims.OutputTokens > 0 || dims.InputTokens > 0 || dims.ReasoningTokens > 0 {
+		usage = &schemas.BifrostLLMUsage{PromptTokens: dims.InputTokens, CompletionTokens: dims.OutputTokens}
+		if dims.ReasoningTokens > 0 {
+			usage.CompletionTokensDetails = &schemas.ChatCompletionTokensDetails{ReasoningTokens: dims.ReasoningTokens}
+		}
 	}
 	breakdown := computeVideoCost(pricing, usage, dims.Seconds, dims.Size, dims.OutputCount, serviceTier{})
 	if breakdown == nil || breakdown.TotalCost <= 0 {
@@ -208,6 +230,8 @@ func VideoDimensionsFromResponse(resp *schemas.BifrostVideoGenerationResponse) V
 			dims.ProviderCost = &total
 		}
 		dims.OutputTokens = resp.Usage.OutputTokens
+		dims.InputTokens = resp.Usage.InputTokens
+		dims.ReasoningTokens = resp.Usage.ReasoningTokens
 	}
 	return dims
 }

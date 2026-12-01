@@ -164,7 +164,10 @@ func (s *VideoSettler) Settle(ctx context.Context, pricing PricingManager, jobRe
 	// The settlement row is the only row that bills the job, so its token columns and
 	// the count governance is told come from here; polls never carry them.
 	if dims.OutputTokens > 0 {
-		settlement.Usage = schemas.BifrostLLMUsage{CompletionTokens: dims.OutputTokens, TotalTokens: dims.OutputTokens}
+		settlement.Usage = schemas.BifrostLLMUsage{
+			PromptTokens: dims.InputTokens, CompletionTokens: dims.OutputTokens + dims.ReasoningTokens,
+			TotalTokens: dims.InputTokens + dims.OutputTokens + dims.ReasoningTokens,
+		}
 	}
 
 	// Attached on every path below, including the unpriceable ones: a row with no

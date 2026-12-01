@@ -205,6 +205,15 @@
     "mode": "rerank",
     "provider": "cohere"
   },
+  "gemini-omni-1.2-flash": {
+    "input_cost_per_token": 1e-06,
+    "max_output_tokens": 65536,
+    "mode": "chat",
+    "output_cost_per_token": 9e-06,
+    "output_cost_per_video_per_second_720p": 0.069504,
+    "output_cost_per_video_token": 1.2e-05,
+    "provider": "gemini"
+  },
   "sora-2": {
     "mode": "video_generation",
     "output_cost_per_video_per_second": 0.1,
