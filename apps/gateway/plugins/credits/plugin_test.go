@@ -884,27 +884,32 @@ func TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesNothing(t *testing.T
 func TestPostLLMHook_ARunningStreamKeepsItsHoldAlive(t *testing.T) {
 	ledger := &fakeLedger{balance: 10 * usd}
 	plugin := testPlugin(ledger, testPricer())
-	plugin.reservationTTL = 300 * time.Millisecond
+	// A third of the lifetime (1s) is long next to a burst of chunks, so a loaded machine
+	// cannot stretch one burst across it; the sleeps between bursts are lower bounds.
+	plugin.reservationTTL = 3 * time.Second
 	ctx := testContext(testOrg)
 	plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionStreamRequest, nil))
-	extendsAfter := func(chunks int) int64 {
+	extendsAfter := func(chunks int, want int64) int64 {
 		t.Helper()
 		for range chunks {
 			plugin.PostLLMHook(ctx, chatResponse(schemas.ChatCompletionStreamRequest, 0, 0), nil)
 		}
-		time.Sleep(20 * time.Millisecond) // the extension runs off the stream's path
+		// The extension runs off the stream's path: wait for the one expected (bounded),
+		// then give a duplicate a moment to show before counting.
+		waitFor(t, "the hold's extension", func() bool { return ledger.extended.Load() >= want })
+		time.Sleep(20 * time.Millisecond)
 		return ledger.extended.Load()
 	}
 
-	if n := extendsAfter(5); n != 0 {
+	if n := extendsAfter(5, 0); n != 0 {
 		t.Fatalf("extended a fresh hold %d times", n)
 	}
 	time.Sleep(plugin.reservationTTL / 3)
-	if n := extendsAfter(5); n != 1 {
+	if n := extendsAfter(5, 1); n != 1 {
 		t.Fatalf("after a third of the lifetime, %d extensions for 5 chunks, want 1", n)
 	}
 	time.Sleep(plugin.reservationTTL / 3)
-	if n := extendsAfter(1); n != 2 {
+	if n := extendsAfter(1, 2); n != 2 {
 		t.Fatalf("extensions %d, want 2", n)
 	}
 }
