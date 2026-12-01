@@ -2657,6 +2657,8 @@ func (s *BifrostHTTPServer) Bootstrap(ctx context.Context) error {
 	inferenceMiddlewares = append(inferenceMiddlewares, handlers.TransportInterceptorMiddleware(s.Config))
 	outerMiddlewares := handlers.InferenceOuterMiddlewares(s.TracingMiddleware, s.CORSMiddleware)
 	inferenceMiddlewares = append(outerMiddlewares, inferenceMiddlewares...)
+	// first of all, so every answer of an inference route knows its shape (lib.PublicShaper)
+	inferenceMiddlewares = append([]schemas.BifrostHTTPMiddleware{handlers.ExtraFieldsPlacementMiddleware(s.Config)}, inferenceMiddlewares...)
 
 	err = s.RegisterInferenceRoutes(s.Ctx, inferenceMiddlewares...)
 	if err != nil {

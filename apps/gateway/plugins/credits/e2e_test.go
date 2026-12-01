@@ -1376,5 +1376,19 @@ func TestEndToEnd_EveryAnswerIsThePublicShape(t *testing.T) {
 		if !strings.Contains(string(answer["error"]), "previous_response_id") {
 			t.Errorf("error %s", answer["error"])
 		}
+		// an error written before the request is read is the same shape
+		req, _ := http.NewRequest(http.MethodPost, gw.url+"/v1/chat/completions", strings.NewReader("{not json"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer sk-bf-e2e-"+refused)
+		resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 400 {
+			t.Fatalf("a body that is no JSON: status %d: %s", resp.StatusCode, raw)
+		}
+		keysWithin(t, "the error to a body that is no JSON", decode(t, string(raw)), "error")
 	})
 }

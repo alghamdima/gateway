@@ -43,10 +43,13 @@ func TestPublicShape_NoCostBeforeTheCharge(t *testing.T) {
 // A stream event carries the answer under "response" (Responses) or "message" (Messages).
 func TestPublicShape_StreamEvents(t *testing.T) {
 	for _, key := range []string{"response", "message"} {
-		body := []byte(`{"type":"x","` + key + `":{"id":"resp_1","model":"gpt-4o","usage":{"input_tokens":1}}}`)
+		body := []byte(`{"type":"x","` + key + `":{"id":"resp_1","model":"gpt-4o","tool_usage":{"web_search":1},"usage":{"input_tokens":1}}}`)
 		got := gjson.ParseBytes(publicShape(body, "r1", "openai/gpt-4o", charged(2_000_000, true)))
 		if got.Get(key+".id").String() != "gen-r1" || got.Get(key+".model").String() != "openai/gpt-4o" || got.Get(key+".usage.cost").Raw != "2.000000" {
 			t.Errorf("%s: %s", key, got.Raw)
+		}
+		if got.Get(key + ".tool_usage").Exists() {
+			t.Errorf("%s: tool_usage is still there: %s", key, got.Raw)
 		}
 		if got.Get("type").String() != "x" {
 			t.Errorf("%s: the event type changed: %s", key, got.Raw)

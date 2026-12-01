@@ -2,6 +2,7 @@ package credits
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -1132,6 +1133,21 @@ func TestPreLLMHook_NothingIsKeptAtTheProvider(t *testing.T) {
 		if status, kind := refusalOf(t, sc); status != 400 || kind != ErrorTypeUnsupportedRequest {
 			t.Errorf("%s: %d %s", name, status, kind)
 		}
+	}
+	// a tool whose schema names such properties is no request to keep anything
+	schema := map[string]any{"type": "object", "properties": map[string]any{
+		"conversation": map[string]any{"type": "string"}, "store": map[string]any{"type": "boolean"},
+		"background": map[string]any{"type": "boolean"}, "previous_response_id": map[string]any{"type": "string"},
+	}}
+	tool := schemas.ResponsesTool{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("save"),
+		ResponsesToolFunction: &schemas.ResponsesToolFunction{Parameters: &schemas.ToolFunctionParameters{}}}
+	raw, _ := json.Marshal(schema)
+	if err := json.Unmarshal(raw, tool.ResponsesToolFunction.Parameters); err != nil {
+		t.Fatal(err)
+	}
+	withTool := responses(&schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(10), Tools: []schemas.ResponsesTool{tool}})
+	if _, sc, _ := testPlugin(&fakeLedger{balance: 10 * usd}, testPricer()).PreLLMHook(testContext(testOrg), withTool); sc != nil {
+		t.Fatalf("a tool's schema was refused: %+v", sc.Error.Error)
 	}
 	req := responses(&schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(10)})
 	if _, sc, _ := testPlugin(&fakeLedger{balance: 10 * usd}, testPricer()).PreLLMHook(testContext(testOrg), req); sc != nil {

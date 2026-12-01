@@ -129,6 +129,9 @@ func publicShape(body []byte, requestID, model string, charged func() (int64, bo
 				continue
 			}
 		}
+		if prefix != "" {
+			remove(prefix + "tool_usage")
+		}
 		if requestID != "" && object.Get("id").Type == gjson.String {
 			set(prefix+"id", quoted(GenerationID(requestID)))
 		}

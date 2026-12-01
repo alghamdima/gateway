@@ -150,17 +150,20 @@ func checkNode(key string, node map[string]any, shape *requestShape) refusal {
 	// state kept at the provider (2026-12-01): a stored response, or a chain from one, lives in the
 	// platform's one account with the provider, readable by its id across customers, and its stored
 	// context is input the estimate never measured. Every request carries its whole conversation.
-	if id, ok := node["previous_response_id"].(string); ok && id != "" {
-		return "previous_response_id is not available: send the whole conversation in input."
-	}
-	if conversation, ok := node["conversation"]; ok && conversation != nil {
-		return "Stored conversations are not available: send the whole conversation in input."
-	}
-	if store, ok := node["store"].(bool); ok && store {
-		return "store is not available: answers are not kept at the provider."
-	}
-	if background, ok := node["background"].(bool); ok && background {
-		return "Background responses are not available."
+	// Read on the request's own parameters only: a tool's schema may name a property so.
+	if key == "params" {
+		if id, ok := node["previous_response_id"].(string); ok && id != "" {
+			return "previous_response_id is not available: send the whole conversation in input."
+		}
+		if conversation, ok := node["conversation"]; ok && conversation != nil {
+			return "Stored conversations are not available: send the whole conversation in input."
+		}
+		if store, ok := node["store"].(bool); ok && store {
+			return "store is not available: answers are not kept at the provider."
+		}
+		if background, ok := node["background"].(bool); ok && background {
+			return "Background responses are not available."
+		}
 	}
 	if options, ok := node["web_search_options"]; ok && options != nil {
 		return "Provider-run web search is not available."

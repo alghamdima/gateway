@@ -98,6 +98,22 @@ func RecoveryMiddleware(cors *CorsMiddleware) schemas.BifrostHTTPMiddleware {
 	}
 }
 
+// ExtraFieldsPlacementMiddleware marks an inference request for headers mode from the config
+// (client.extra_fields_placement) before anything can answer it (Lemru, 2026-12-01): a body the
+// handler cannot parse, a refused key or a validation error is written before the request is
+// converted (lib.ConvertToBifrostContext, which marked it until now), and must take the public
+// shape too (lib.PublicShaper).
+func ExtraFieldsPlacementMiddleware(config *lib.Config) schemas.BifrostHTTPMiddleware {
+	return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
+		return func(ctx *fasthttp.RequestCtx) {
+			if config != nil && config.ShouldSendExtraFieldsInHeaders() {
+				ctx.SetUserValue(lib.FastHTTPUserValueExtraFieldsInHeaders, true)
+			}
+			next(ctx)
+		}
+	}
+}
+
 // restoreCorrelationHeaders re-sets the x-bifrost-request-id, x-request-id and
 // x-bifrost-trace-id response headers TracingMiddleware set, after RecoveryMiddleware
 // resets a panicked response.
