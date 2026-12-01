@@ -659,8 +659,14 @@ func TestInflightDedupPreventsDoubleSpawn(t *testing.T) {
 
 	// Release blocker and wait for its slot to free before dispatching again.
 	close(gate)
-	waitTerminal(t, store)            // blocker done
-	time.Sleep(10 * time.Millisecond) // let deferred semaphore release run
+	waitTerminal(t, store) // blocker done
+	// The blocker's goroutine frees its slot in a defer after the job turns terminal:
+	// wait for the slot (bounded) instead of a fixed sleep a loaded machine can outrun.
+	for deadline := time.Now().Add(5 * time.Second); len(r.sem) != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the blocker never released its slot")
+		}
+	}
 
 	r.dispatchOnce()       // slot is now free — picks up waiter
 	waitTerminal(t, store) // waiter done
