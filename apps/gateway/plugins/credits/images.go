@@ -43,7 +43,8 @@ type imageBound struct {
 	images int
 	// promptTokens is the request measured as the estimate measures text
 	promptTokens int
-	// tokensPerImage is the staff-set most output tokens of one image; 0 when not set
+	// tokensPerImage is the staff-set most output tokens of one image at the quality asked; 0 when
+	// not set
 	tokensPerImage int
 	size, quality  string
 }
@@ -106,7 +107,7 @@ func (p *Plugin) imageBoundOf(req *schemas.BifrostRequest, offered *offeredModel
 	}
 	b.promptTokens = promptTokens
 	provider, model, _ := req.GetRequestFields()
-	b.tokensPerImage = offered.imageTokensPerImage(provider, model)
+	b.tokensPerImage = offered.imageTokensPerImage(provider, model, b.quality)
 	return b, nil
 }
 

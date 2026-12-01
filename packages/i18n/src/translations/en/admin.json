@@ -1428,7 +1428,7 @@
             "replacementModelId": "Replacement model"
           },
           "endpoints": "Providers",
-          "imageTokens": "Most tokens per image ({{endpoint}})"
+          "imageTokens": "Most tokens per image, low / medium / other ({{endpoint}})"
         },
         "endpoints": {
           "choose": "Another provider's model…",
@@ -1440,11 +1440,12 @@
         },
         "imageTokens": {
           "label": "Most tokens one image can be",
-          "help": "For a model the provider prices by tokens: a request for images holds this many for each image, so set it to the most the provider's largest, highest-quality image can be (OpenAI publishes these). Leave it empty and the model's images are refused. A model priced per image is held at its own price and ignores it.",
+          "help": "For a model the provider prices by tokens: a request for images holds this many for each image, at the quality it asks for, so set each to the most an image of that quality can be at the largest size. \"Any other quality\" covers high, max and a request that names none, and is what low and medium fall back to when empty. Leave it empty and the model's images are refused. A model priced per image is held at its own price and ignores these.",
           "saved": "Most tokens per image saved.",
           "unset": "Most tokens per image: not set. Images from this model are refused if the provider prices them by tokens.",
-          "value_one": "Most tokens per image: {{count}}",
-          "value_other": "Most tokens per image: {{count}}"
+          "imageOutputTokensLow": "Low quality",
+          "imageOutputTokensMedium": "Medium quality",
+          "imageOutputTokensMax": "Any other quality"
         }
       },
       "bulk": {

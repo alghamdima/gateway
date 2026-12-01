@@ -409,42 +409,82 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       },
     });
 
-    // the most tokens of one image (C8): staff who set prices set it, and it is audited
-    const imageTokens = (imageOutputTokensMax: number | null) =>
-      jsonPost({
-        provider: "openai",
-        providerModel: "gpt-a",
-        imageOutputTokensMax,
-      });
+    // the most tokens of one image (C8): staff who set prices set it, by quality, and it is audited
     const path = "/api/admin/catalog/models/endpoints/image-tokens";
-    expect((await as("support").request(path, imageTokens(6240))).status).toBe(
-      403,
-    );
-    expect((await as("finance").request(path, imageTokens(0))).status).toBe(
-      422,
-    );
-    expect((await as("finance").request(path, imageTokens(6240))).status).toBe(
-      200,
-    );
+    const imageTokens = (values: Record<string, number | null>) =>
+      jsonPost({ provider: "openai", providerModel: "gpt-a", ...values });
+    expect(
+      (
+        await as("support").request(
+          path,
+          imageTokens({ imageOutputTokensMax: 20000 }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await as("finance").request(
+          path,
+          imageTokens({ imageOutputTokensMax: 0 }),
+        )
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await as("finance").request(
+          path,
+          imageTokens({
+            imageOutputTokensMax: 20000,
+            imageOutputTokensLow: 2500,
+            imageOutputTokensMedium: 5000,
+          }),
+        )
+      ).status,
+    ).toBe(200);
     const { getCatalogModel } = await import("../models");
     const model = await getCatalogModel("openai/gpt-a");
     expect(model.endpoints).toContainEqual({
       provider: "openai",
       providerModel: "gpt-a",
-      imageOutputTokensMax: 6240,
+      imageOutputTokensMax: 20000,
+      imageOutputTokensLow: 2500,
+      imageOutputTokensMedium: 5000,
     });
     expect(model.changes[0]).toMatchObject({
-      before: { imageOutputTokensMax: { "openai/gpt-a": null } },
-      after: { imageOutputTokensMax: { "openai/gpt-a": 6240 } },
+      after: {
+        imageOutputTokens: {
+          "openai/gpt-a": {
+            imageOutputTokensMax: 20000,
+            imageOutputTokensLow: 2500,
+            imageOutputTokensMedium: 5000,
+          },
+        },
+      },
     });
-    expect((await as("finance").request(path, imageTokens(null))).status).toBe(
-      200,
-    );
+    // the low and medium figures may be left out: they are cleared
+    expect(
+      (
+        await as("finance").request(
+          path,
+          imageTokens({ imageOutputTokensMax: null }),
+        )
+      ).status,
+    ).toBe(200);
     expect(audited.at(-1)).toMatchObject({
       action: "catalog.model-endpoint",
       details: {
-        before: { imageOutputTokensMax: { "openai/gpt-a": 6240 } },
-        after: { imageOutputTokensMax: { "openai/gpt-a": null } },
+        before: {
+          imageOutputTokens: { "openai/gpt-a": { imageOutputTokensLow: 2500 } },
+        },
+        after: {
+          imageOutputTokens: {
+            "openai/gpt-a": {
+              imageOutputTokensMax: null,
+              imageOutputTokensLow: null,
+              imageOutputTokensMedium: null,
+            },
+          },
+        },
       },
     });
   });

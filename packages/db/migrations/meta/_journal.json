@@ -575,6 +575,13 @@
       "when": 1796101757197,
       "tag": "0081_endpoint_image_output_tokens_max",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796114165345,
+      "tag": "0082_endpoint_image_tokens_by_quality",
+      "breakpoints": true
     }
   ]
 }

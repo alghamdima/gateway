@@ -16,7 +16,7 @@ func imagePlugin(ledger *fakeLedger, pricer *fakePricer, tokensPerImage int) *Pl
 	plugin := testPlugin(ledger, pricer)
 	offered := newOfferedModels([][2]string{testModel, imageModel})
 	if tokensPerImage > 0 {
-		offered.imageTokens = map[string]int{offerKey(imageModel[0], imageModel[1]): tokensPerImage}
+		offered.imageTokens = map[string]imageTokenCeilings{offerKey(imageModel[0], imageModel[1]): {other: tokensPerImage}}
 	}
 	plugin.offers = staticOffers{offered}
 	plugin.offered.Store(&offered)
@@ -222,5 +222,24 @@ func TestImages_ImagesWithoutTheirOutputTokensAreNotFree(t *testing.T) {
 	// 10 x 0.000001 + 5,000 x 0.00004
 	if st := ledger.settled[0]; st.Cost != 200_010 || st.Metadata["usage_counted_by_gateway"] != true {
 		t.Fatalf("settlement: %d %+v", st.Cost, st.Metadata)
+	}
+}
+
+// A low or medium quality request is held at the staff's figure for that quality; any other at the
+// figure for any quality, which is also what a missing low or medium figure falls back to.
+func TestImages_TheMostTokensFollowTheQualityAsked(t *testing.T) {
+	offered := newOfferedModels(nil)
+	offered.imageTokens = map[string]imageTokenCeilings{"openai/gpt-image-2": {low: 2500, medium: 5000, other: 20000}, "openai/only-other": {other: 20000}, "openai/no-other": {low: 2500}}
+	for _, tc := range []struct {
+		model, quality string
+		expected       int
+	}{
+		{"gpt-image-2", "low", 2500}, {"gpt-image-2", "medium", 5000}, {"gpt-image-2", "high", 20000},
+		{"gpt-image-2", "", 20000}, {"gpt-image-2", "max", 20000},
+		{"only-other", "low", 20000}, {"no-other", "low", 0},
+	} {
+		if got := offered.imageTokensPerImage("openai", tc.model, tc.quality); got != tc.expected {
+			t.Errorf("%s at %q: %d, want %d", tc.model, tc.quality, got, tc.expected)
+		}
 	}
 }

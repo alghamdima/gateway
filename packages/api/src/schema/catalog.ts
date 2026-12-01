@@ -181,13 +181,19 @@ export const attachCatalogEndpointSchema = catalogEndpointSchema.extend({
  * The most output tokens one image an endpoint makes can be (C8): what the credits plugin holds for
  * an image model the provider prices by tokens. Null clears it, and the model's images are refused.
  */
+const imageTokensSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_IMAGE_OUTPUT_TOKENS)
+  .nullable();
 export const setEndpointImageTokensSchema = catalogEndpointSchema.extend({
-  imageOutputTokensMax: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_IMAGE_OUTPUT_TOKENS)
-    .nullable(),
+  /** Any quality: high, max, auto or none given; and what low and medium fall back to. */
+  imageOutputTokensMax: imageTokensSchema,
+  /** A request for low quality, at any size. */
+  imageOutputTokensLow: imageTokensSchema.default(null),
+  /** A request for medium quality, at any size. */
+  imageOutputTokensMedium: imageTokensSchema.default(null),
 });
 
 /** Several models' status at once (from the admin's list). */

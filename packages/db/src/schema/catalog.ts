@@ -408,6 +408,12 @@ export const catalogModelEndpoint = pgTable(
      * many per image, and refuses the model's images while it is not set (ADR 0009, C8).
      */
     imageOutputTokensMax: integer(),
+    /**
+     * The same for a request that asks for low or for medium quality, at any size: held instead
+     * of the maximum, which then covers every other quality (high, max, auto, or none given).
+     */
+    imageOutputTokensLow: integer(),
+    imageOutputTokensMedium: integer(),
     createdAt: at().notNull().defaultNow(),
     createdBy: text(),
   },
@@ -420,6 +426,11 @@ export const catalogModelEndpoint = pgTable(
     check(
       "catalog_model_endpoint_image_output_tokens_max_range",
       sql`${t.imageOutputTokensMax} is null or ${t.imageOutputTokensMax} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))}`,
+    ),
+    check(
+      "catalog_model_endpoint_image_output_tokens_by_quality",
+      sql`(${t.imageOutputTokensLow} is null or ${t.imageOutputTokensLow} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
+        and (${t.imageOutputTokensMedium} is null or ${t.imageOutputTokensMedium} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})`,
     ),
     check(
       "catalog_model_endpoint_names",

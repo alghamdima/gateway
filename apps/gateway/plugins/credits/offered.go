@@ -25,13 +25,31 @@ type offerSource interface {
 type offeredModels struct {
 	pairs map[string]struct{}
 	free  map[string]struct{}
-	// imageTokens is the staff-set most output tokens of one image, by pair (images.go)
-	imageTokens map[string]int
+	// imageTokens is the staff-set most output tokens of one image, by pair and quality (images.go)
+	imageTokens map[string]imageTokenCeilings
 }
 
-// imageTokensPerImage is the staff-set most output tokens of one image the pair makes; 0 when unset.
-func (o *offeredModels) imageTokensPerImage(provider schemas.ModelProvider, model string) int {
-	return o.imageTokens[offerKey(string(provider), model)]
+// imageTokenCeilings are the staff-set most output tokens of one image: for a low and for a medium
+// quality request, and for any other; 0 where unset.
+type imageTokenCeilings struct {
+	low, medium, other int
+}
+
+// imageTokensPerImage is the staff-set most output tokens of one image the pair makes at quality:
+// the low or medium figure where the request asks for it and staff set one, else the figure for
+// any quality; 0 when that is unset.
+func (o *offeredModels) imageTokensPerImage(provider schemas.ModelProvider, model, quality string) int {
+	c := o.imageTokens[offerKey(string(provider), model)]
+	if c.other == 0 {
+		return 0
+	}
+	switch {
+	case quality == "low" && c.low > 0:
+		return c.low
+	case quality == "medium" && c.medium > 0:
+		return c.medium
+	}
+	return c.other
 }
 
 func offerKey(provider, model string) string {
@@ -68,7 +86,7 @@ func (o *offeredModels) offers(provider schemas.ModelProvider, model string) boo
 }
 
 const loadOfferedSQL = `
-SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max
+SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max, e.image_output_tokens_low, e.image_output_tokens_medium
   FROM catalog_model_endpoint e
   JOIN catalog_model m ON m.id = e.model_id
  WHERE m.status = 'published'`
@@ -81,17 +99,17 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	}
 	defer rows.Close()
 	var pairs, free [][2]string
-	imageTokens := map[string]int{}
+	imageTokens := map[string]imageTokenCeilings{}
 	for rows.Next() {
 		var provider, model string
 		var isFree bool
-		var tokensPerImage *int32
-		if err := rows.Scan(&provider, &model, &isFree, &tokensPerImage); err != nil {
+		var other, low, medium *int32
+		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium); err != nil {
 			return offeredModels{}, fmt.Errorf("credits: scan offered model: %w", err)
 		}
 		pairs = append(pairs, [2]string{provider, model})
-		if tokensPerImage != nil {
-			imageTokens[offerKey(provider, model)] = int(*tokensPerImage)
+		if other != nil {
+			imageTokens[offerKey(provider, model)] = imageTokenCeilings{low: intOf(low), medium: intOf(medium), other: int(*other)}
 		}
 		if isFree {
 			free = append(free, [2]string{provider, model})
@@ -130,4 +148,11 @@ func refuseNotOffered() *schemas.LLMPluginShortCircuit {
 		Reason:      ReasonModelNotOffered,
 		RemedyHint:  "Choose a model listed on /api/v1/models.",
 	})
+}
+
+func intOf(value *int32) int {
+	if value == nil {
+		return 0
+	}
+	return int(*value)
 }

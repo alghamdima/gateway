@@ -172,16 +172,19 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
         `${t("admin:catalog.models.detail.history.endpoints")}: ${endpointsBefore.join(", ") || "—"} → ${endpointsAfter.join(", ") || "—"}`,
       );
     }
-    // the most tokens of one image an endpoint makes (C8)
-    const tokensBefore = before.imageOutputTokensMax;
-    const tokensAfter = after.imageOutputTokensMax;
-    if (tokensBefore && tokensAfter && typeof tokensAfter === "object") {
+    // the most tokens of one image an endpoint makes, by quality (C8)
+    const tokensAfter = after.imageOutputTokens;
+    if (tokensAfter && typeof tokensAfter === "object") {
       for (const [endpoint, value] of Object.entries(tokensAfter)) {
-        const old: unknown = (tokensBefore as Record<string, unknown>)[
-          endpoint
-        ];
+        const figures =
+          value && typeof value === "object"
+            ? IMAGE_TOKEN_FIELDS.map((field) => {
+                const n = (value as Record<string, unknown>)[field];
+                return typeof n === "number" ? n.toLocaleString() : "—";
+              }).join(" / ")
+            : "—";
         parts.push(
-          `${t("admin:catalog.models.detail.history.imageTokens", { endpoint })}: ${typeof old === "number" ? old.toLocaleString() : "—"} → ${typeof value === "number" ? value.toLocaleString() : "—"}`,
+          `${t("admin:catalog.models.detail.history.imageTokens", { endpoint })}: ${figures}`,
         );
       }
     }
@@ -555,6 +558,8 @@ const ModelEndpoints = ({
     provider: string;
     providerModel: string;
     imageOutputTokensMax: number | null;
+    imageOutputTokensLow: number | null;
+    imageOutputTokensMedium: number | null;
   }[];
   readonly canEdit: boolean;
   readonly makesImages: boolean;
@@ -670,9 +675,18 @@ const ModelEndpoints = ({
   );
 };
 
+/** The three figures staff set, in the order the form shows them. */
+const IMAGE_TOKEN_FIELDS = [
+  "imageOutputTokensLow",
+  "imageOutputTokensMedium",
+  "imageOutputTokensMax",
+] as const;
+type ImageTokenField = (typeof IMAGE_TOKEN_FIELDS)[number];
+
 /**
- * The most output tokens one image an endpoint makes can be (C8): what a request for images is
- * held for when the provider prices them by tokens. Unset, the model's images are refused.
+ * The most output tokens one image an endpoint makes can be (C8), for a low and a medium quality
+ * request and for any other: what a request for images is held for when the provider prices them
+ * by tokens. Without the last, the model's images are refused.
  */
 const EndpointImageTokens = ({
   endpoint,
@@ -681,14 +695,19 @@ const EndpointImageTokens = ({
   readonly endpoint: {
     provider: string;
     providerModel: string;
-    imageOutputTokensMax: number | null;
-  };
+  } & Record<ImageTokenField, number | null>;
   readonly canEdit: boolean;
 }) => {
   const { t } = useTranslation(["common", "admin"]);
   const queryClient = useQueryClient();
-  const [value, setValue] = useState(
-    endpoint.imageOutputTokensMax?.toString() ?? "",
+  const [values, setValues] = useState<Record<ImageTokenField, string>>(
+    () =>
+      Object.fromEntries(
+        IMAGE_TOKEN_FIELDS.map((field) => [
+          field,
+          endpoint[field]?.toString() ?? "",
+        ]),
+      ) as Record<ImageTokenField, string>,
   );
   const save = useMutation({
     ...admin.mutations.catalogModels.setImageTokens,
@@ -702,43 +721,66 @@ const EndpointImageTokens = ({
       });
     },
   });
-  const inputId = `image-tokens-${endpoint.provider}-${endpoint.providerModel}`;
-  const parsed = value.trim() === "" ? null : Number(value);
-  const isValid =
-    parsed === null ||
-    (Number.isInteger(parsed) &&
-      parsed >= 1 &&
-      parsed <= MAX_IMAGE_OUTPUT_TOKENS);
-  const isChanged = parsed !== endpoint.imageOutputTokensMax;
+  const parsed = (field: ImageTokenField) =>
+    values[field].trim() === "" ? null : Number(values[field]);
+  const isValid = IMAGE_TOKEN_FIELDS.every((field) => {
+    const value = parsed(field);
+    return (
+      value === null ||
+      (Number.isInteger(value) &&
+        value >= 1 &&
+        value <= MAX_IMAGE_OUTPUT_TOKENS)
+    );
+  });
+  const isChanged = IMAGE_TOKEN_FIELDS.some(
+    (field) => parsed(field) !== endpoint[field],
+  );
 
   if (!canEdit) {
     return (
       <p className="text-muted-foreground text-xs">
         {endpoint.imageOutputTokensMax
-          ? t("admin:catalog.models.detail.imageTokens.value", {
-              count: endpoint.imageOutputTokensMax,
-            })
+          ? IMAGE_TOKEN_FIELDS.map(
+              (field) =>
+                `${t(`admin:catalog.models.detail.imageTokens.${field}`)}: ${endpoint[field]?.toLocaleString() ?? "—"}`,
+            ).join(" · ")
           : t("admin:catalog.models.detail.imageTokens.unset")}
       </p>
     );
   }
   return (
-    <div className="flex flex-col gap-1">
-      <Label htmlFor={inputId} className="text-xs">
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-xs font-medium">
         {t("admin:catalog.models.detail.imageTokens.label")}
-      </Label>
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          id={inputId}
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={MAX_IMAGE_OUTPUT_TOKENS}
-          className="h-8 w-36"
-          value={value}
-          aria-invalid={!isValid}
-          onChange={(event) => setValue(event.target.value)}
-        />
+      </legend>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {IMAGE_TOKEN_FIELDS.map((field) => {
+          const inputId = `${field}-${endpoint.provider}-${endpoint.providerModel}`;
+          return (
+            <div key={field} className="flex flex-col gap-1">
+              <Label htmlFor={inputId} className="text-xs">
+                {t(`admin:catalog.models.detail.imageTokens.${field}`)}
+              </Label>
+              <Input
+                id={inputId}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_IMAGE_OUTPUT_TOKENS}
+                className="h-8"
+                value={values[field]}
+                onChange={(event) =>
+                  setValues((current) => ({
+                    ...current,
+                    [field]: event.target.value,
+                  }))
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div>
         <Button
           size="sm"
           variant="outline"
@@ -747,7 +789,9 @@ const EndpointImageTokens = ({
             save.mutate({
               provider: endpoint.provider,
               providerModel: endpoint.providerModel,
-              imageOutputTokensMax: parsed,
+              imageOutputTokensLow: parsed("imageOutputTokensLow"),
+              imageOutputTokensMedium: parsed("imageOutputTokensMedium"),
+              imageOutputTokensMax: parsed("imageOutputTokensMax"),
             })
           }
         >
@@ -757,6 +801,6 @@ const EndpointImageTokens = ({
       <p className="text-muted-foreground text-xs">
         {t("admin:catalog.models.detail.imageTokens.help")}
       </p>
-    </div>
+    </fieldset>
   );
 };

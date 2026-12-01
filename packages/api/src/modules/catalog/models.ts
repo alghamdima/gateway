@@ -159,6 +159,8 @@ export const getCatalogModel = async (id: string) => {
         provider: catalogModelEndpoint.provider,
         providerModel: catalogModelEndpoint.providerModel,
         imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
+        imageOutputTokensLow: catalogModelEndpoint.imageOutputTokensLow,
+        imageOutputTokensMedium: catalogModelEndpoint.imageOutputTokensMedium,
       })
       .from(catalogModelEndpoint)
       .where(eq(catalogModelEndpoint.modelId, id))
@@ -583,40 +585,40 @@ export const setEndpointImageTokens = ({
   provider,
   providerModel,
   imageOutputTokensMax,
+  imageOutputTokensLow,
+  imageOutputTokensMedium,
   staffId,
 }: {
   provider: string;
   providerModel: string;
   imageOutputTokensMax: number | null;
+  imageOutputTokensLow: number | null;
+  imageOutputTokensMedium: number | null;
   staffId: string;
 }) =>
   db.transaction(async (tx) => {
     const endpoint = await lockEndpoint(tx, provider, providerModel);
+    const pair = and(
+      eq(catalogModelEndpoint.provider, provider),
+      eq(catalogModelEndpoint.providerModel, providerModel),
+    );
     const [current] = await tx
       .select({
         imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
+        imageOutputTokensLow: catalogModelEndpoint.imageOutputTokensLow,
+        imageOutputTokensMedium: catalogModelEndpoint.imageOutputTokensMedium,
       })
       .from(catalogModelEndpoint)
-      .where(
-        and(
-          eq(catalogModelEndpoint.provider, provider),
-          eq(catalogModelEndpoint.providerModel, providerModel),
-        ),
-      );
+      .where(pair);
     const name = `${provider}/${providerModel}`;
-    const before = {
-      imageOutputTokensMax: { [name]: current?.imageOutputTokensMax ?? null },
+    const values = {
+      imageOutputTokensMax,
+      imageOutputTokensLow,
+      imageOutputTokensMedium,
     };
-    const after = { imageOutputTokensMax: { [name]: imageOutputTokensMax } };
-    await tx
-      .update(catalogModelEndpoint)
-      .set({ imageOutputTokensMax })
-      .where(
-        and(
-          eq(catalogModelEndpoint.provider, provider),
-          eq(catalogModelEndpoint.providerModel, providerModel),
-        ),
-      );
+    const before = { imageOutputTokens: { [name]: current ?? null } };
+    const after = { imageOutputTokens: { [name]: values } };
+    await tx.update(catalogModelEndpoint).set(values).where(pair);
     await tx.insert(catalogModelChange).values({
       modelId: endpoint.modelId,
       before,

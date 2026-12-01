@@ -7565,6 +7565,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_AnAnswerWi
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ImagesWithoutTheirOutputTokensAreNotFree	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_OtherImageTypesStayRefused	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_TheHoldIsTheImagesAskedForAtTheQualityAskedFor	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_TheMostTokensFollowTheQualityAsked	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_AMisconfiguredPluginLoadsAndRefuses	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_LoadsTheRateBeforeServing	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestKeyLimitRefusal_GivesTheNumbersAndTheReset	pass
