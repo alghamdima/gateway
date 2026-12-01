@@ -291,7 +291,11 @@ func TestSetTraceAttribute(t *testing.T) {
 }
 
 func TestCleanupOldTraces_RemovesOrphanedDeferredSpans(t *testing.T) {
-	store := NewTraceStore(10*time.Millisecond, nil)
+	// The fresh trace below must stay younger than the TTL until the sweep runs, so the
+	// TTL is long enough for a loaded machine's pause (a 10ms TTL left 10ms of slack);
+	// the orphan's sleep of twice the TTL is a lower bound and cannot end early.
+	const ttl = 500 * time.Millisecond
+	store := NewTraceStore(ttl, nil)
 	defer store.Stop()
 
 	// Simulate a streaming request whose trace completer never ran: the trace
@@ -302,7 +306,7 @@ func TestCleanupOldTraces_RemovesOrphanedDeferredSpans(t *testing.T) {
 
 	// Let the orphan exceed the TTL, then register a fresh deferred span that
 	// must survive the sweep.
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(2 * ttl)
 	freshTraceID := store.CreateTrace("")
 	store.StoreDeferredSpan(freshTraceID, "fresh-span")
 
