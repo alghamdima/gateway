@@ -28,6 +28,9 @@
 		reverse_proxy {$LEMRU_GATEWAY_UPSTREAM:127.0.0.1:8080} {
 			# streamed answers reach the client as they are produced
 			flush_interval -1
+			# the engine's own headers (provider, model, routing, latency) are not the public API's: an answer
+			# says only what the OpenAI standard and OpenRouter say (lib.PublicShaper, X-Generation-Id)
+			header_down -X-Bifrost-*
 		}
 	}
 

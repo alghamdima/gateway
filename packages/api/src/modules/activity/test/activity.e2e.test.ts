@@ -571,9 +571,17 @@ describe.skipIf(!adminUrl || !binary)(
       const { data } = (await response.json()) as {
         data: Record<string, unknown>;
       };
+      // the id an answer carries (X-Generation-Id) reads back the same request
+      const byGenerationId = await v1Router.request(
+        `/generation?id=gen-${ids.stream ?? ""}`,
+        { headers: { Authorization: `Bearer ${key}` } },
+      );
+      expect(
+        ((await byGenerationId.json()) as { data: { id: string } }).data.id,
+      ).toBe(`gen-${ids.stream ?? ""}`);
       expect(data).toMatchObject({
-        id: ids.stream,
-        request_id: ids.stream,
+        id: `gen-${ids.stream ?? ""}`,
+        request_id: `gen-${ids.stream ?? ""}`,
         streamed: true,
         cancelled: false,
         native_tokens_prompt: 1000,

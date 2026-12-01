@@ -1111,3 +1111,33 @@ func TestPostLLMHook_AResponsesStreamIsChargedAndRecordedFromItsFinalChunk(t *te
 		t.Fatalf("metadata: %+v", st.Metadata)
 	}
 }
+
+// Nothing is kept at the provider: a stored or chained response is refused, and every Responses
+// request is sent with store false.
+func TestPreLLMHook_NothingIsKeptAtTheProvider(t *testing.T) {
+	input := "hi"
+	responses := func(params *schemas.ResponsesParameters) *schemas.BifrostRequest {
+		return &schemas.BifrostRequest{RequestType: schemas.ResponsesRequest, ResponsesRequest: &schemas.BifrostResponsesRequest{
+			Provider: schemas.OpenAI, Model: "gpt-4o-mini",
+			Input:  []schemas.ResponsesMessage{{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: &input}}},
+			Params: params,
+		}}
+	}
+	for name, params := range map[string]*schemas.ResponsesParameters{
+		"a chain":    {PreviousResponseID: schemas.Ptr("resp_123"), MaxOutputTokens: schemas.Ptr(10)},
+		"store true": {Store: schemas.Ptr(true), MaxOutputTokens: schemas.Ptr(10)},
+		"background": {Background: schemas.Ptr(true), MaxOutputTokens: schemas.Ptr(10)},
+	} {
+		_, sc, _ := testPlugin(&fakeLedger{balance: 10 * usd}, testPricer()).PreLLMHook(testContext(testOrg), responses(params))
+		if status, kind := refusalOf(t, sc); status != 400 || kind != ErrorTypeUnsupportedRequest {
+			t.Errorf("%s: %d %s", name, status, kind)
+		}
+	}
+	req := responses(&schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(10)})
+	if _, sc, _ := testPlugin(&fakeLedger{balance: 10 * usd}, testPricer()).PreLLMHook(testContext(testOrg), req); sc != nil {
+		t.Fatalf("refused: %+v", sc)
+	}
+	if s := req.ResponsesRequest.Params.Store; s == nil || *s {
+		t.Fatalf("store sent: %v", s)
+	}
+}

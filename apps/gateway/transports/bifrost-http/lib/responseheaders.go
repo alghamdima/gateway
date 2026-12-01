@@ -185,7 +185,7 @@ const (
 // response header not listed, and with client.extra_fields_placement = "headers" these headers
 // are the only place extra_fields reaches the client. Built once; requests reuse the string.
 var ExposedResponseHeaders = strings.Join([]string{
-	HeaderBifrostRequestID, HeaderBifrostTraceID, HeaderRequestID,
+	HeaderBifrostRequestID, HeaderBifrostTraceID, HeaderRequestID, HeaderGenerationID,
 	HeaderBifrostProvider, HeaderBifrostOriginalModel, HeaderBifrostResolvedModel,
 	HeaderBifrostFallbackIndex, HeaderBifrostRequestType, HeaderBifrostUpstreamLatency,
 	HeaderBifrostRoutingInfoProvider, HeaderBifrostRoutingInfoModel,

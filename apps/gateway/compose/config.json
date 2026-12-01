@@ -10,7 +10,8 @@
     "allow_per_request_content_storage_override": false,
     "allow_per_request_raw_override": false,
     "log_retention_days": 90,
-    "enforce_auth_on_inference": true
+    "enforce_auth_on_inference": true,
+    "extra_fields_placement": "headers"
   },
   "plugins": [
     {

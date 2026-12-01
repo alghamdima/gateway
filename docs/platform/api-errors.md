@@ -2,6 +2,16 @@
 
 The reference for developers calling Lemru (SPEC API-08). It covers the inference routes of the gateway (`/v1/...`, `/openai/v1/...`, `/anthropic/v1/...`) and the control plane's `/api/v1/...`. There is no customer docs site yet; when there is, this page moves there.
 
+## Answers (the public shape, 2026-12-01)
+
+Every answer on the inference routes is the OpenAI standard, the same on every route and for every provider, with OpenRouter's additions, so an SDK pointed at Lemru sees what it sees on OpenAI or OpenRouter (`lib.PublicShaper`, with the shipped `client.extra_fields_placement: "headers"`):
+
+- `id` is the platform's generation id, `gen-` and the gateway's request id, never the provider's (`chatcmpl-`, `resp_`, `msg_`); the same on every chunk of a stream, and in the `X-Generation-Id` header of every answer. `GET /api/v1/generation?id=gen-...` reads the request back (the bare id is read too).
+- `model` is the model as the caller named it (`openai/gpt-4o`).
+- `usage.cost` is what the request was charged, **in SAR** (the account's currency), exactly the ledger's amount, every attempt summed; `usage.is_byok` is `false`. On a chat stream it is on the usage chunk.
+- Nothing of the engine's or the provider's own: no `extra_fields`, `tool_usage`, a chat completion's `speed` or `inference_geo`, and no `x-bifrost-*` header (the edge removes them).
+- The Responses API keeps nothing at the provider, as OpenRouter's: `previous_response_id`, a stored `conversation`, `store: true` and `background: true` are refused with 400; send the whole conversation in `input`.
+
 ## The envelope
 
 A request the product refuses before any provider is called gets an HTTP error status and this body:
@@ -32,7 +42,7 @@ A request the product refuses before any provider is called gets an HTTP error s
 - **Branch on `metadata.limit_source` and `metadata.reason`**, never on the message.
 - Amounts are SAR, as decimal numbers, with `currency: "SAR"`.
 - `Retry-After` (seconds) is sent only when the same request can succeed later; `metadata.retry_after_seconds` repeats it. No `Retry-After` means retrying the same request will not help.
-- On the gateway's native routes the body also keeps the gateway's own fields beside `error` (`type`, `status_code`, `extra_fields`); clients may ignore them.
+- On the public routes the body is the `error` object alone (since 2026-12-01): the engine's own fields beside it (`is_bifrost_error`, `status_code`, `extra_fields`) are taken out before it is written (`lib.PublicShaper`, `apps/gateway/transports/bifrost-http/lib/publicresponse.go`).
 - On `/anthropic/v1/...` the body is Anthropic's envelope, `{"type":"error","error":{"type":"billing_error","message":...}}`, with the same `metadata` inside `error`. Anthropic's `type` follows the status: 401 `authentication_error`, 402 `billing_error`, 403 `permission_error`, 429 `rate_limit_error`.
 - An error a provider gives about the request itself (its 400, 404, 413, 422: a bad parameter, a prompt that is too long) is passed on in the provider's words and has no `metadata`. Every other provider error is replaced by one of the `provider` rows below: the provider's own message, which may be about the platform's account with it, is never sent.
 - An error after the response has started streaming keeps the 200 it began with; its body follows the same rules.

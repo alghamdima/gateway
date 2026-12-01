@@ -25,6 +25,9 @@ import { describeCredits, describeKey } from "./queries";
 import type { SpeechModel } from "./audio-models";
 import type { CallingKey, KeyRefusal } from "./auth";
 
+/** What the gateway puts before a request id to make the public generation id (lib.GenerationID). */
+const GENERATION_ID_PREFIX = "gen-";
+
 /**
  * The OpenRouter-compatible endpoints the control plane answers
  * (docs/platform/PLAN.md, step 8.2). The model endpoints themselves are the
@@ -254,9 +257,20 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
     if (!id) {
       return apiError(400, "Missing the id query parameter");
     }
-    const generation = await getGeneration(c.var.key.organizationId, id);
+    // the id an answer carries is the gateway's request id behind "gen-" (X-Generation-Id), the
+    // ledger's reference; the bare id, as the dashboard shows it, is read too
+    const reference = id.startsWith(GENERATION_ID_PREFIX)
+      ? id.slice(GENERATION_ID_PREFIX.length)
+      : id;
+    const generation = await getGeneration(c.var.key.organizationId, reference);
     return generation
-      ? c.json({ data: generation })
+      ? c.json({
+          data: {
+            ...generation,
+            id: GENERATION_ID_PREFIX + generation.id,
+            request_id: GENERATION_ID_PREFIX + generation.request_id,
+          },
+        })
       : apiError(404, "Generation not found");
   });
 

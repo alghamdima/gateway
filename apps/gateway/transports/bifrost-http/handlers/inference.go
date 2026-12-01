@@ -2380,6 +2380,8 @@ func (h *CompletionHandler) handleStreamingResponse(ctx *fasthttp.RequestCtx, bi
 	lib.ApplyBifrostStreamResponseHeaders(ctx, bifrostCtx, requestType)
 	// Read once on the handler goroutine: in headers mode every chunk drops extra_fields.
 	stripExtraFields := lib.ExtraFieldsInHeaders(ctx)
+	// the public shape of every event (lib.PublicShaper), read here for the same reason
+	publicShape := lib.NewPublicShaper(ctx, bifrostCtx)
 
 	// Signal to tracing middleware that trace completion should be deferred
 	// The streaming callback will complete the trace after the stream ends
@@ -2507,6 +2509,9 @@ func (h *CompletionHandler) handleStreamingResponse(ctx *fasthttp.RequestCtx, bi
 				if stripExtraFields {
 					errorJSON = lib.StripExtraFields(errorJSON)
 				}
+				if publicShape != nil {
+					errorJSON = publicShape(errorJSON)
+				}
 				reader.SendError(errorJSON)
 			}
 		})
@@ -2560,6 +2565,9 @@ func (h *CompletionHandler) handleStreamingResponse(ctx *fasthttp.RequestCtx, bi
 						if stripExtraFields {
 							errorJSON = lib.StripExtraFields(errorJSON)
 						}
+						if publicShape != nil {
+							errorJSON = publicShape(errorJSON)
+						}
 						// Return error event and stop streaming
 						reader.SendError(errorJSON)
 						cancel()
@@ -2581,6 +2589,9 @@ func (h *CompletionHandler) handleStreamingResponse(ctx *fasthttp.RequestCtx, bi
 			chunkJSON, err := sonic.Marshal(chunk)
 			if err == nil && stripExtraFields {
 				chunkJSON = lib.StripExtraFields(chunkJSON)
+			}
+			if err == nil && publicShape != nil {
+				chunkJSON = publicShape(chunkJSON)
 			}
 			streamTransportCPUNs += time.Since(cpuStart).Nanoseconds()
 			if err != nil {

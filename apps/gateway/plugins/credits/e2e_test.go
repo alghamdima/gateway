@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1223,4 +1224,157 @@ func loggedCostIsCharged(t *testing.T, gw *e2eGateway, db *testDB, organizationI
 	if !found || logged <= 0 || math.Abs(logged-providerCost) > 1e-9 {
 		t.Fatalf("logged cost %v (found %v), ledger's provider cost %v", logged, found, providerCost)
 	}
+}
+
+// Every answer through the gateway with the shipped config is the public shape (Lemru, 2026-12-01,
+// transports lib.PublicShaper): the OpenAI standard's keys and OpenRouter's additions only, the
+// platform's generation id (the ledger's reference, X-Generation-Id), the model as the caller named
+// it, and usage.cost exactly what the ledger charged, in SAR.
+func TestEndToEnd_EveryAnswerIsThePublicShape(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-4o-mini")
+	db.publish(t, "openai", "gpt-transcribe")
+	db.publish(t, "cohere", "rerank-english-v3.0")
+	provider := newMockProvider(t)
+	whole, streamed, heard, ranked, refused := db.organization(t, usd), db.organization(t, usd), db.organization(t, usd), db.organization(t, usd), db.organization(t, usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{whole, streamed, heard, ranked, refused})
+
+	// the one charge of an organization and the request it was made for
+	chargeOf := func(t *testing.T, organization string) (string, string) {
+		t.Helper()
+		var amount int64
+		var reference string
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			err := db.admin.QueryRow(context.Background(), `SELECT -amount, reference FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, organization).Scan(&amount, &reference)
+			if err == nil {
+				return fmt.Sprintf("%d.%06d", amount/1_000_000, amount%1_000_000), reference
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("no charge for %s: %v", organization, err)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	keysWithin := func(t *testing.T, what string, object map[string]json.RawMessage, allowed ...string) {
+		t.Helper()
+		for key := range object {
+			if !slices.Contains(allowed, key) {
+				t.Errorf("%s carries %q, outside the public shape", what, key)
+			}
+		}
+	}
+	decode := func(t *testing.T, raw string) map[string]json.RawMessage {
+		t.Helper()
+		var object map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(raw), &object); err != nil {
+			t.Fatalf("not a JSON object: %s", raw)
+		}
+		return object
+	}
+	text := func(raw json.RawMessage) string {
+		var value string
+		_ = json.Unmarshal(raw, &value)
+		return value
+	}
+	chatKeys := []string{"id", "object", "created", "model", "choices", "usage", "system_fingerprint", "service_tier"}
+	usageKeys := []string{"prompt_tokens", "completion_tokens", "total_tokens", "prompt_tokens_details", "completion_tokens_details", "cost", "is_byok"}
+
+	t.Run("a chat completion", func(t *testing.T) {
+		status, out, headers := gw.postWithHeaders(t, "/v1/chat/completions", "sk-bf-e2e-"+whole, chatBody(false))
+		if status != 200 {
+			t.Fatalf("status %d: %s", status, out)
+		}
+		answer := decode(t, out)
+		keysWithin(t, "the answer", answer, chatKeys...)
+		usage := decode(t, string(answer["usage"]))
+		keysWithin(t, "its usage", usage, usageKeys...)
+		cost, reference := chargeOf(t, whole)
+		if id := text(answer["id"]); id != "gen-"+reference || headers.Get("X-Generation-Id") != id {
+			t.Errorf("id %q, header %q, ledger reference %q", id, headers.Get("X-Generation-Id"), reference)
+		}
+		if model := text(answer["model"]); model != "openai/gpt-4o-mini" {
+			t.Errorf("model %q", model)
+		}
+		if string(usage["cost"]) != cost || string(usage["is_byok"]) != "false" {
+			t.Errorf("cost %s (is_byok %s), the ledger charged %s", usage["cost"], usage["is_byok"], cost)
+		}
+	})
+
+	t.Run("a streamed chat completion", func(t *testing.T) {
+		status, out, headers := gw.postWithHeaders(t, "/v1/chat/completions", "sk-bf-e2e-"+streamed, chatBody(true))
+		if status != 200 {
+			t.Fatalf("status %d: %s", status, out)
+		}
+		cost, reference := chargeOf(t, streamed)
+		if headers.Get("X-Generation-Id") != "gen-"+reference {
+			t.Errorf("header %q, ledger reference %q", headers.Get("X-Generation-Id"), reference)
+		}
+		var costs []string
+		for line := range strings.SplitSeq(out, "\n") {
+			data, ok := strings.CutPrefix(line, "data: ")
+			if !ok || data == "[DONE]" {
+				continue
+			}
+			chunk := decode(t, data)
+			keysWithin(t, "a chunk", chunk, chatKeys...)
+			if id := text(chunk["id"]); id != "gen-"+reference {
+				t.Errorf("a chunk's id %q, ledger reference %q", id, reference)
+			}
+			if raw, ok := chunk["usage"]; ok && string(raw) != "null" {
+				usage := decode(t, string(raw))
+				keysWithin(t, "a chunk's usage", usage, usageKeys...)
+				costs = append(costs, string(usage["cost"]))
+			}
+		}
+		if len(costs) == 0 || costs[len(costs)-1] != cost {
+			t.Errorf("the usage chunk's cost %v, the ledger charged %s", costs, cost)
+		}
+	})
+
+	t.Run("a transcription", func(t *testing.T) {
+		status, out := gw.postFile(t, "/v1/audio/transcriptions", "sk-bf-e2e-"+heard, map[string]string{"model": "openai/gpt-transcribe"}, make([]byte, 6000))
+		if status != 200 {
+			t.Fatalf("status %d: %s", status, out)
+		}
+		answer := decode(t, out)
+		keysWithin(t, "the answer", answer, "text", "usage", "language", "duration", "segments", "words", "task", "logprobs")
+		usage := decode(t, string(answer["usage"]))
+		keysWithin(t, "its usage", usage, "type", "seconds", "input_tokens", "input_token_details", "output_tokens", "total_tokens", "cost", "is_byok")
+		if cost, _ := chargeOf(t, heard); string(usage["cost"]) != cost {
+			t.Errorf("cost %s, the ledger charged %s", usage["cost"], cost)
+		}
+	})
+
+	t.Run("a rerank", func(t *testing.T) {
+		status, out, _ := gw.postWithHeaders(t, "/v1/rerank", "sk-bf-e2e-"+ranked, map[string]any{"model": "cohere/rerank-english-v3.0", "query": "which is about cats?", "documents": []string{"dogs bark", "cats purr"}})
+		if status != 200 {
+			t.Fatalf("status %d: %s", status, out)
+		}
+		answer := decode(t, out)
+		keysWithin(t, "the answer", answer, "id", "model", "results", "usage")
+		cost, reference := chargeOf(t, ranked)
+		if id := text(answer["id"]); id != "gen-"+reference {
+			t.Errorf("id %q, ledger reference %q", id, reference)
+		}
+		if usage := decode(t, string(answer["usage"])); string(usage["cost"]) != cost {
+			t.Errorf("cost %s, the ledger charged %s", usage["cost"], cost)
+		}
+	})
+
+	t.Run("an error is its error object alone, and nothing is kept at the provider", func(t *testing.T) {
+		status, out := gw.post(t, "/v1/responses", "sk-bf-e2e-"+refused, map[string]any{"model": "openai/gpt-4o-mini", "input": "hi", "previous_response_id": "resp_123"})
+		if status != 400 {
+			t.Fatalf("status %d: %s", status, out)
+		}
+		answer := decode(t, out)
+		keysWithin(t, "the error", answer, "error")
+		if !strings.Contains(string(answer["error"]), "previous_response_id") {
+			t.Errorf("error %s", answer["error"])
+		}
+	})
 }

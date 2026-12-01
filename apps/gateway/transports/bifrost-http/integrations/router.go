@@ -2969,6 +2969,8 @@ func (g *GenericRouter) handleStreaming(ctx *fasthttp.RequestCtx, bifrostCtx *sc
 
 	// Read here for the same reason: in headers mode every chunk drops extra_fields.
 	stripExtraFields := lib.ExtraFieldsInHeaders(ctx)
+	// the public shape of every event (lib.PublicShaper), read here for the same reason
+	publicShape := lib.NewPublicShaper(ctx, bifrostCtx)
 
 	// A raw audio stream is the audio alone, so nothing else may be written into it: no SSE event, heartbeat,
 	// error frame or [DONE] marker.
@@ -3319,6 +3321,9 @@ func (g *GenericRouter) handleStreaming(ctx *fasthttp.RequestCtx, bifrostCtx *sc
 					// Bytes are the audio itself, as on the unary path: written as they are, not as an SSE event.
 					sent = reader.Send(audio)
 				} else if sseString, ok := convertedResponse.(string); ok {
+					if publicShape != nil {
+						sseString = publicShape.SSE(sseString)
+					}
 					if strings.HasPrefix(sseString, "data: ") || strings.HasPrefix(sseString, "event: ") {
 						// Pre-formatted SSE string (e.g. Anthropic custom event types)
 						if eventType != "" {
@@ -3343,6 +3348,9 @@ func (g *GenericRouter) handleStreaming(ctx *fasthttp.RequestCtx, bifrostCtx *sc
 					}
 					if stripExtraFields {
 						responseJSON = lib.StripExtraFields(responseJSON)
+					}
+					if publicShape != nil {
+						responseJSON = publicShape(responseJSON)
 					}
 					sent = reader.SendEvent(eventType, responseJSON)
 				}

@@ -111,6 +111,7 @@ func restoreCorrelationHeaders(ctx *fasthttp.RequestCtx) {
 	requestID := ctx.Request.Header.Peek("x-request-id")
 	ctx.Response.Header.SetBytesV(lib.HeaderBifrostRequestID, requestID)
 	ctx.Response.Header.SetBytesV(lib.HeaderRequestID, requestID)
+	ctx.Response.Header.Set(lib.HeaderGenerationID, lib.GenerationID(string(requestID)))
 	ctx.Response.Header.Set(lib.HeaderBifrostTraceID, exportTraceID)
 }
 
@@ -2355,6 +2356,8 @@ func (m *TracingMiddleware) Middleware() schemas.BifrostHTTPMiddleware {
 			// lib.IsPassthroughWithheldResponseHeader).
 			ctx.Response.Header.Set(lib.HeaderBifrostRequestID, requestID)
 			ctx.Response.Header.Set(lib.HeaderRequestID, requestID)
+			// the public id of the request, as OpenRouter's X-Generation-Id (lib.GenerationID)
+			ctx.Response.Header.Set(lib.HeaderGenerationID, lib.GenerationID(requestID))
 			ctx.Response.Header.Set(lib.HeaderBifrostTraceID, headerTraceID)
 			// Store dimensions and session ID at the trace level (not as span
 			// attributes) so connectors can export them without changing the

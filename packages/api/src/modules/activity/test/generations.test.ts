@@ -771,9 +771,15 @@ describe.skipIf(!adminUrl)("generation records", () => {
 
     const found = await get("?id=mine");
     expect(found.status).toBe(200);
+    // the public id is the request id behind "gen-", as an answer's X-Generation-Id; both are read
+    expect(
+      ((await (await get("?id=gen-mine")).json()) as { data: { id: string } })
+        .data.id,
+    ).toBe("gen-mine");
     expect(await found.json()).toMatchObject({
       data: {
-        id: "mine",
+        id: "gen-mine",
+        request_id: "gen-mine",
         total_cost: 0.00045,
         tokens_prompt: 1000,
         tokens_completion: 500,

@@ -203,7 +203,11 @@ func (g *GenericRouter) sendSuccess(ctx *fasthttp.RequestCtx, bifrostCtx *schema
 		return
 	}
 
-	ctx.SetBody(lib.StripExtraFieldsIfInHeaders(ctx, responseBody))
+	responseBody = lib.StripExtraFieldsIfInHeaders(ctx, responseBody)
+	if shape := lib.NewPublicShaper(ctx, bifrostCtx); shape != nil {
+		responseBody = shape(responseBody)
+	}
+	ctx.SetBody(responseBody)
 }
 
 // tryStreamLargeResponse checks if large response mode was activated by the provider,

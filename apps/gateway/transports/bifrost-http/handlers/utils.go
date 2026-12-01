@@ -184,6 +184,9 @@ func SendJSON(ctx *fasthttp.RequestCtx, data interface{}) {
 		return
 	}
 	body = lib.StripExtraFieldsIfInHeaders(ctx, body)
+	if shape := lib.NewPublicShaper(ctx, nil); shape != nil {
+		body = shape(body)
+	}
 	ctx.SetBody(append(body, '\n'))
 }
 
@@ -198,6 +201,9 @@ func SendJSONWithStatus(ctx *fasthttp.RequestCtx, data interface{}, statusCode i
 		return
 	}
 	body = lib.StripExtraFieldsIfInHeaders(ctx, body)
+	if shape := lib.NewPublicShaper(ctx, nil); shape != nil {
+		body = shape(body)
+	}
 	ctx.SetBody(append(body, '\n'))
 }
 
@@ -249,7 +255,11 @@ func sendBifrostErrorWithContext(ctx *fasthttp.RequestCtx, bifrostCtx *schemas.B
 			ctx.SetBodyString(fmt.Sprintf("Failed to encode error response: %v", encodeErr))
 			return
 		}
-		ctx.SetBody(append(lib.StripExtraFields(body), '\n'))
+		body = lib.StripExtraFields(body)
+		if shape := lib.NewPublicShaper(ctx, bifrostCtx); shape != nil {
+			body = shape(body)
+		}
+		ctx.SetBody(append(body, '\n'))
 		return
 	}
 	if encodeErr := json.NewEncoder(ctx).Encode(bifrostErr); encodeErr != nil {

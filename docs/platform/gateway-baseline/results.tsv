@@ -7549,6 +7549,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_TheS
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCreditsRefusal_SaysWhetherRetryingCanHelp	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_EveryAnswerIsThePublicShape	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImageEditsAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImagePromptsAndImagesAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_PromptsAndCompletionsAreNotStored	skip
@@ -7621,6 +7622,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_HoldsT
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_LetsModelListingsThroughWithoutAHold	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_MatchesThePublishedModelWithoutCase	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_NamesTheVirtualKeyToTheLedger	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_NothingIsKeptAtTheProvider	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_Refuses	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesAFreeRequestOffOverTheLimitOrThroughAStoppingKey	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesAFreeRequestOverTheInputCeiling	pass
@@ -10816,6 +10818,12 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestProvide
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestProviderHashComparison_VertexNewProviderFromConfig	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestProviderHashComparison_VertexProviderFullLifecycle	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestProxyURLPasswordRedaction	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestPublicShape_AnAnswerIsThePlatforms	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestPublicShape_AnErrorIsItsErrorObject	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestPublicShape_NoCostBeforeTheCharge	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestPublicShape_NoIDIsAdded	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestPublicShape_StreamEvents	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestPublicShaper_SSE	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestReconcileProviderKeys_AnthropicWorkloadIdentity	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestReconcileProviderKeys_LegacyAliasHashKeepsStoredEdits	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestRecordCredentialKeepsTheUser	pass
@@ -10971,6 +10979,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitiz
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeKeepsProviderErrorsAboutTheRequest	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeLeavesOwnRefusalsAndGatewayErrors	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizePassesOnTheProvidersRetryHint	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSarOf	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSchemaAllowedOriginsWildcard	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSchemaAnthropicKeyConfig	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSchemaBedrockKeyConfigSTSFields	pass

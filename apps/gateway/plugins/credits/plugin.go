@@ -444,6 +444,14 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	if req.TranscriptionRequest != nil {
 		held.transcriptionSeconds = transcription.seconds
 	}
+	// nothing is kept at the provider: OpenAI keeps every Responses answer unless told not to
+	// (bounds.go has refused a request that asks it to)
+	if req.ResponsesRequest != nil {
+		if req.ResponsesRequest.Params == nil {
+			req.ResponsesRequest.Params = &schemas.ResponsesParameters{}
+		}
+		req.ResponsesRequest.Params.Store = schemas.Ptr(false)
+	}
 	held.renewedAt.Store(time.Now().UnixNano())
 	ctx.SetValue(holdContextKey, held)
 	return req, nil, nil
@@ -631,6 +639,10 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 		settlement.Tokens = tokenDetailsOf(usage)
 	}
 	p.settle(settlement)
+	// what the request was charged, every attempt summed as GET /api/v1/generation sums them: the
+	// answer says it as usage.cost (transports lib.PublicShaper)
+	charged, _ := ctx.Value(schemas.BifrostContextKeyChargedMicroSAR).(int64)
+	ctx.SetValue(schemas.BifrostContextKeyChargedMicroSAR, charged+cost)
 	return resp, bifrostErr, nil
 }
 
