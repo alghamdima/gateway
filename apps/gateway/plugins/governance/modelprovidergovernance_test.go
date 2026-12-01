@@ -2025,8 +2025,8 @@ func TestPostHook_UpdatesProviderRateLimitUsage_NoVirtualKey(t *testing.T) {
 	_, _, err = plugin.PostLLMHook(ctx1, result1, nil)
 	assert.NoError(t, err, "Should successfully process PostHook for provider rate limit usage update")
 
-	// Wait for async processing to complete
-	time.Sleep(200 * time.Millisecond)
+	// Wait for the post-hook's usage worker, which the plugin tracks in its wait group
+	plugin.wg.Wait()
 
 	// Second request: Should fail because we're already at the token limit (10000/10000)
 	parentCtx2 := context.WithValue(context.Background(), schemas.BifrostContextKeyRequestID, "req-2")
@@ -2273,8 +2273,8 @@ func TestPostHook_UpdatesModelRateLimitUsage_NoVirtualKey(t *testing.T) {
 	_, _, err = plugin.PostLLMHook(ctx1, result1, nil)
 	assert.NoError(t, err, "Should successfully process PostHook for model rate limit usage update")
 
-	// Wait for async processing to complete
-	time.Sleep(200 * time.Millisecond)
+	// Wait for the post-hook's usage worker, which the plugin tracks in its wait group
+	plugin.wg.Wait()
 
 	// Second request: Should fail because we're already at the token limit (10000/10000)
 	parentCtx2 := context.WithValue(context.Background(), schemas.BifrostContextKeyRequestID, "req-2")
