@@ -613,3 +613,35 @@ func RunMyScenarioTest(t *testing.T, client *bifrost.Bifrost, ctx context.Contex
 - **Context keys**: Use `BifrostContextKey` type. Custom plugins should define their own key types to avoid collisions.
 - **Struct comments**: Keep struct field comments to a short trailing one-liner (or none). Long multi-line explanations do not belong inside struct definitions; put the rationale in the doc comment of the function that uses the field, or in the package doc.
 - **Go filenames**: No underscores. The only permitted underscore is the `_test.go` suffix. Examples: `pluginpipeline.go`, `pluginpipeline_test.go` — never `plugin_pipeline.go` or `plugin_pipeline_race_test.go`. Concatenate words (lowercase, no separators) for multi-word filenames.
+
+### Rules for new and changed Go code (owner, 2026-12-01)
+
+From the review against new-api and the Go skills (`docs/platform/plans/engine-refactor.md`). They
+apply to code you write or change; old code is not rewritten for them alone.
+
+- **Modern idioms in new code**: `any`, not `interface{}`; `slices`, `maps`, `min`, `max`,
+  `strings.Cut`/`CutPrefix`, `for i := range n`, `sync.WaitGroup.Go`. To modernise an existing
+  file, run `go fix` with the fixers listed in the plan in a commit of its own, never mixed with a
+  change. Never `omitzero` and never a change to JSON output in a "mechanical" commit.
+- **Optional request fields are pointers with `omitempty`** (`*int`, `*float64`, `*bool`): an absent
+  field stays absent upstream and an explicit `0` or `false` is still sent.
+- **No new file over 2,000 lines.** Add a file beside a large one, split by concern, in the same package.
+- **An outside URL is fetched only through `core/providers/utils/fetch.go`** (`FetchAndEncodeURL`):
+  the SSRF-guarded client with its size limit. That covers a URL from a request (an image, a file)
+  and a URL from a provider's answer (an image or audio link). A provider's own client calls only
+  that provider's API.
+- **An error reaches a client only through `lib.SanitizeBifrostErrorForClient`.** Never marshal a
+  `BifrostError` or its wrapped Go error in a handler: a wrapped network error names the
+  provider's host and our account's resources.
+- **Nothing keeps a pooled object past its release.** `core` returns requests, messages and
+  responses to `sync.Pool`s (a stream's request as soon as the stream starts). Keep the payload
+  pointers you need, or a copy, as `core/bifrost.go` does for a cancelled stream and
+  `plugins/credits` does for a hold (`heldRequest`).
+- **Job-creating requests are not sent twice.** A request that starts a job or stores an object at
+  the provider is never retried or sent to a fallback when it may already have been accepted
+  (`jobOutcomeUnknown` in `core/failureclass.go`). A new job-creating request type is added to
+  `jobCreatingRequestTypes`.
+- **Money**: before changing anything listed in `.agents/rules/billing.md`, read it.
+- **Tests protect behaviour**: a table test with exact inputs and outputs; no wall-clock races (a
+  sleep against a deadline), use a channel, a sync point or a controllable clock; no test that only
+  raises coverage or pins a private detail; extend the existing test file of the code first.
