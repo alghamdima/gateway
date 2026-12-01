@@ -666,7 +666,7 @@ func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostReque
 // usageOf is the attempt's token usage: the response's, or what the provider billed for
 // before the attempt failed. Nil when neither says.
 func usageOf(resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) *schemas.BifrostLLMUsage {
-	if usage := resp.NormalizedUsage(); usage != nil {
+	if usage := reportedUsage(resp); usage != nil {
 		return usage
 	}
 	if bifrostErr != nil {
@@ -774,6 +774,21 @@ func countsTextTokens(requestType schemas.RequestType) bool {
 	return false
 }
 
+// reportedUsage is the usage an answer reports: the engine's normalized usage, and for the final
+// chunk of a Responses stream (response.completed) the usage of the response it carries, which
+// the normalized usage leaves to the accumulated result (2026-12-01: without it every Responses
+// stream was taken for an answer without usage, and its tokens were not recorded).
+func reportedUsage(resp *schemas.BifrostResponse) *schemas.BifrostLLMUsage {
+	if usage := resp.NormalizedUsage(); usage != nil {
+		return usage
+	}
+	if resp != nil && resp.ResponsesStreamResponse != nil && resp.ResponsesStreamResponse.Response != nil &&
+		resp.ResponsesStreamResponse.Response.Usage != nil {
+		return resp.ResponsesStreamResponse.Response.Usage.ToBifrostLLMUsage()
+	}
+	return nil
+}
+
 // missingUsage reports whether an attempt answered without saying what it used: a successful
 // answer whose usage is absent or all zero. An answer always reads its prompt, so zero is never
 // what it used. Before E2 (2026-11-30) such an answer cost nothing.
@@ -781,7 +796,7 @@ func missingUsage(resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostErro
 	if bifrostErr != nil || resp == nil {
 		return false
 	}
-	usage := resp.NormalizedUsage()
+	usage := reportedUsage(resp)
 	return usage == nil || usage.TotalTokens <= 0 && usage.PromptTokens <= 0 && usage.CompletionTokens <= 0
 }
 

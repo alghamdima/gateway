@@ -1067,3 +1067,34 @@ func TestPostLLMHook_AnAnswerWithUsageIsNotCountedAgain(t *testing.T) {
 		t.Fatalf("settlement: %+v", st)
 	}
 }
+
+// A Responses stream's usage comes on its final chunk (response.completed), inside the response it
+// carries: it is charged and recorded from it, and is not taken for an answer without usage.
+func TestPostLLMHook_AResponsesStreamIsChargedAndRecordedFromItsFinalChunk(t *testing.T) {
+	ledger := &fakeLedger{balance: 10 * usd}
+	pricer := testPricer()
+	cost := 0.002
+	pricer.cost = &cost
+	plugin := testPlugin(ledger, pricer)
+	ctx := testContext(testOrg)
+	input := "hello"
+	plugin.PreLLMHook(ctx, &schemas.BifrostRequest{RequestType: schemas.ResponsesStreamRequest, ResponsesRequest: &schemas.BifrostResponsesRequest{
+		Provider: schemas.OpenAI, Model: "gpt-4o-mini", Input: []schemas.ResponsesMessage{{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: &input}}},
+		Params: &schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(100)},
+	}})
+	ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
+	final := &schemas.BifrostResponse{ResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
+		Type:     schemas.ResponsesStreamResponseTypeCompleted,
+		Response: &schemas.BifrostResponsesResponse{Usage: &schemas.ResponsesResponseUsage{InputTokens: 1000, OutputTokens: 500, TotalTokens: 1500}},
+		ExtraFields: schemas.BifrostResponseExtraFields{
+			RequestType: schemas.ResponsesStreamRequest, Provider: schemas.OpenAI, OriginalModelRequested: "gpt-4o-mini",
+		},
+	}}
+	if _, _, err := plugin.PostLLMHook(ctx, final, nil); err != nil {
+		t.Fatal(err)
+	}
+	st := ledger.settled[0]
+	if st.Metadata["prompt_tokens"] != 1000 || st.Metadata["completion_tokens"] != 500 || st.Metadata["usage_counted_by_gateway"] != nil {
+		t.Fatalf("metadata: %+v", st.Metadata)
+	}
+}

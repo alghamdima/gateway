@@ -7589,6 +7589,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFail
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFreeFallbackAfterAPaidAttemptCountsItsTokens	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ALedgerFailureDoesNotBreakTheResponse	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ANonStreamingAttemptIsNotExtended	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AResponsesStreamIsChargedAndRecordedFromItsFinalChunk	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ARunningStreamKeepsItsHoldAlive	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AStreamIsChargedOnceOnItsFinalChunk	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnAnswerReplacesItsReservedTokensWithWhatItUsed	pass

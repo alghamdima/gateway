@@ -20,6 +20,8 @@ const INFERENCE_PATHS = [
   "/api/v1/images/generations",
   "/api/v1/audio/speech",
   "/api/v1/audio/transcriptions",
+  // reached through /api/v1/messages, OpenRouter's Anthropic Messages path
+  "/api/anthropic/v1/messages",
 ];
 
 const caddyfile = readFileSync(
@@ -60,7 +62,11 @@ describe("the edge", () => {
     ];
     expect(rewrites.map((match) => [match[1], match[2]])).toEqual([
       ["@images", "/api/v1/images/generations"],
+      ["@messages", "/api/anthropic/v1/messages"],
     ]);
+    expect(caddyfile).toMatch(
+      /^\s*@messages\s+path\s+\/api\/v1\/messages\s*$/m,
+    );
     expect(caddyfile).toMatch(/^\s*@images\s+path\s+\/api\/v1\/images\s*$/m);
   });
 
