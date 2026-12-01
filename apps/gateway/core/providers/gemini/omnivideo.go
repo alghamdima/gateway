@@ -57,7 +57,6 @@ type omniInteractionRequest struct {
 	Input          any                `json:"input"`
 	ResponseFormat omniResponseFormat `json:"response_format"`
 	Store          bool               `json:"store"`
-	Seed           *int               `json:"seed,omitempty"`
 }
 
 type omniInteraction struct {
@@ -145,10 +144,11 @@ func (provider *GeminiProvider) omniVideoGeneration(ctx *schemas.BifrostContext,
 			}
 		}
 	}
-	body := omniInteractionRequest{Model: bifrostReq.Model, Input: input, ResponseFormat: format, Store: true}
-	if bifrostReq.Params != nil {
-		body.Seed = bifrostReq.Params.Seed
+	// Google takes no seed for Omni ("Unknown parameter 'seed'", measured): refused, not dropped
+	if bifrostReq.Params != nil && bifrostReq.Params.Seed != nil {
+		return nil, providerUtils.NewBifrostBadRequestError("seed is not available for Gemini Omni videos.")
 	}
+	body := omniInteractionRequest{Model: bifrostReq.Model, Input: input, ResponseFormat: format, Store: true}
 	jsonData, err := json.Marshal(body)
 	if err != nil {
 		return nil, providerUtils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
