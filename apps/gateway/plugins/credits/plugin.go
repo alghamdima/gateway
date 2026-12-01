@@ -91,6 +91,9 @@ type pricer interface {
 	// CalculateSpeechCostForUsage prices a speech request from a bare usage, as CalculateCost
 	// prices the speech answer (speech.go)
 	CalculateSpeechCostForUsage(usage *schemas.SpeechUsage, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
+	// CalculateTranscriptionCostForUsage prices a transcription from a bare usage, as CalculateCost
+	// prices the transcription answer (transcription.go)
+	CalculateTranscriptionCostForUsage(usage *schemas.TranscriptionUsage, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
 	// PricingOverrideName names the pricing override that priced the attempt: the control
 	// plane names each one after the version of its price table (docs/platform/adr/0018-model-price-table.md)
 	PricingOverrideName(model string, requestType schemas.RequestType, scopes *modelcatalog.PricingLookupScopes) string
@@ -143,8 +146,11 @@ type hold struct {
 	imageTokensPerImage int
 	// speech is set for a speech model that prices its output audio: the most the input could make,
 	// which an answer reporting no output is charged for (speech.go)
-	speech  *speechBound
-	settled atomic.Bool
+	speech *speechBound
+	// transcriptionSeconds is the most audio a transcription's file can hold, which an answer
+	// reporting nothing it used is charged for (transcription.go)
+	transcriptionSeconds float64
+	settled              atomic.Bool
 	// when the hold's lifetime last started (unix nanoseconds): a stream that is still
 	// running pushes it forward (keepAlive)
 	renewedAt atomic.Int64
@@ -264,7 +270,8 @@ func classify(requestType schemas.RequestType) requestClass {
 	case schemas.ChatCompletionRequest, schemas.ChatCompletionStreamRequest,
 		schemas.ResponsesRequest, schemas.ResponsesStreamRequest,
 		schemas.TextCompletionRequest, schemas.TextCompletionStreamRequest,
-		schemas.EmbeddingRequest, schemas.ImageGenerationRequest, schemas.SpeechRequest:
+		schemas.EmbeddingRequest, schemas.ImageGenerationRequest, schemas.SpeechRequest,
+		schemas.TranscriptionRequest:
 		return classBillable
 	default:
 		return classUnsupported
@@ -327,6 +334,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	// images and speech are bounded by their own units (images.go, speech.go); the rest by tokens
 	var image imageBound
 	var speech speechBound
+	var transcription transcriptionBound
 	switch {
 	case req.ImageGenerationRequest != nil:
 		image, boundErr = p.imageBoundOf(req, offered)
@@ -334,6 +342,9 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	case req.SpeechRequest != nil:
 		speech, boundErr = p.speechBoundOf(req, offered)
 		inputTokens, outputTokens = speech.promptTokens, speech.outputTokens
+	case req.TranscriptionRequest != nil:
+		transcription, boundErr = p.transcriptionBoundOf(req, offered)
+		inputTokens, outputTokens = transcription.promptTokens+transcription.audioTokens, transcription.outputTokens
 	default:
 		inputTokens, outputTokens, boundErr = p.tokenBound(req)
 	}
@@ -358,12 +369,14 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	var amount int64
 	var imageTokenPriced, speechOutputPriced bool
 	switch {
-	case (req.ImageGenerationRequest != nil || req.SpeechRequest != nil) && boundErr != nil:
+	case (req.ImageGenerationRequest != nil || req.SpeechRequest != nil || req.TranscriptionRequest != nil) && boundErr != nil:
 		err = boundErr
 	case req.ImageGenerationRequest != nil:
 		amount, imageTokenPriced, err = p.estimateImage(ctx, req, fx.effectiveE6, image)
 	case req.SpeechRequest != nil:
 		amount, speechOutputPriced, err = p.estimateSpeech(ctx, req, fx.effectiveE6, speech)
+	case req.TranscriptionRequest != nil:
+		amount, err = p.estimateTranscription(ctx, req, fx.effectiveE6, transcription)
 	default:
 		amount, err = p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
 	}
@@ -399,6 +412,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 			lower = "ask for fewer images"
 		case req.SpeechRequest != nil:
 			lower = "send shorter text"
+		case req.TranscriptionRequest != nil:
+			lower = "send shorter audio"
 		}
 		return req, p.refuseHold(organizationID, virtualKeyID, outcome, amount, lower), nil
 	}
@@ -417,6 +432,9 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	}
 	if speechOutputPriced {
 		held.speech = &speech
+	}
+	if req.TranscriptionRequest != nil {
+		held.transcriptionSeconds = transcription.seconds
 	}
 	held.renewedAt.Store(time.Now().UnixNano())
 	ctx.SetValue(holdContextKey, held)
@@ -475,6 +493,15 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 			costUSD = p.pricer.CalculateCost(resp, scopes)
 			unitsCounted = true
 			p.logger.Warn("credits: %s/%s answered speech without its output; attempt %s was charged for the most its input could make",
+				provider, model, held.reservationID)
+		}
+		// a transcription that reported nothing it used is charged for its duration, or the most
+		// seconds its file can hold
+		if held.requestType == schemas.TranscriptionRequest && transcriptionUnreported(resp) {
+			countTranscriptionUsage(resp, held)
+			costUSD = p.pricer.CalculateCost(resp, scopes)
+			unitsCounted = true
+			p.logger.Warn("credits: %s/%s answered a transcription without usage; attempt %s was charged for its duration",
 				provider, model, held.reservationID)
 		}
 	case bifrostErr != nil && bifrostErr.ExtraFields.BilledUsage != nil:
@@ -545,6 +572,12 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 		}
 		if u := resp.SpeechResponse.Usage; u.AudioSeconds > 0 {
 			settlement.Metadata["audio_seconds"] = u.AudioSeconds
+		}
+	}
+	// how much audio a transcription read
+	if resp != nil && resp.TranscriptionResponse != nil && resp.TranscriptionResponse.Usage != nil {
+		if u := resp.TranscriptionResponse.Usage; u.Seconds != nil && *u.Seconds > 0 {
+			settlement.Metadata["audio_seconds"] = *u.Seconds
 		}
 	}
 	// what an image request made: how many, at what size and quality

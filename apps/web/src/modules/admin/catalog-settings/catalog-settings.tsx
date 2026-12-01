@@ -3,7 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { MAX_MIN_CALLS_FOR_STATS } from "@workspace/api/schema";
+import {
+  MAX_MIN_CALLS_FOR_STATS,
+  MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND,
+} from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import {
@@ -54,6 +57,8 @@ export const CatalogSettings = () => {
       settings.data?.freeBoughtThresholdMicroSar ?? 37_500_000,
     freeMaxOutputTokens: settings.data?.freeMaxOutputTokens ?? 4096,
     freeMaxInputTokens: settings.data?.freeMaxInputTokens ?? 8192,
+    transcriptionMinBytesPerSecond:
+      settings.data?.transcriptionMinBytesPerSecond ?? 750,
   };
   const save = useMutation({
     ...admin.mutations.catalogSettings.update,
@@ -91,6 +96,9 @@ export const CatalogSettings = () => {
         : null,
       typeof values.freeMaxInputTokens === "number"
         ? `${t("admin:catalogSettings.changes.fields.freeMaxInputTokens")}: ${values.freeMaxInputTokens}`
+        : null,
+      typeof values.transcriptionMinBytesPerSecond === "number"
+        ? `${t("admin:catalogSettings.changes.fields.transcriptionMinBytesPerSecond")}: ${values.transcriptionMinBytesPerSecond}`
         : null,
     ]
       .filter(Boolean)
@@ -169,6 +177,45 @@ export const CatalogSettings = () => {
           onSave={(values) => save.mutate({ ...current, ...values })}
         />
       )}
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {t("admin:catalogSettings.transcription.title")}
+          </CardTitle>
+          <CardDescription>
+            {t("admin:catalogSettings.transcription.description")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {settings.data ? (
+            <div className="flex flex-col gap-6">
+              <p className="text-xl font-semibold tabular-nums">
+                {settings.data.transcriptionMinBytesPerSecond.toLocaleString()}
+              </p>
+              {canEdit && (
+                <OrganizationLimitForm
+                  id="admin-catalog-transcription-form"
+                  value={settings.data.transcriptionMinBytesPerSecond}
+                  label={t("admin:catalogSettings.transcription.label")}
+                  max={MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND}
+                  invalidMessage={t(
+                    "admin:catalogSettings.transcription.invalid",
+                  )}
+                  description={t("admin:catalogSettings.transcription.help")}
+                  onSave={(value) =>
+                    save.mutateAsync({
+                      ...current,
+                      transcriptionMinBytesPerSecond: Math.max(1, value ?? 1),
+                    })
+                  }
+                />
+              )}
+            </div>
+          ) : (
+            <Skeleton className="h-24 w-full" />
+          )}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>{t("admin:catalogSettings.changes.title")}</CardTitle>

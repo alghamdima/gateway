@@ -451,6 +451,8 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       imageOutputTokensMedium: 5000,
       speechOutputTokensPer1kChars: null,
       speechSecondsPer1kChars: null,
+      transcriptionAudioTokensPerMinute: null,
+      transcriptionOutputTokensPerMinute: null,
     });
     expect(model.changes[0]).toMatchObject({
       after: {
@@ -508,6 +510,35 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
             "openai/gpt-a": {
               speechOutputTokensPer1kChars: 2000,
               speechSecondsPer1kChars: null,
+            },
+          },
+        },
+      },
+    });
+
+    // the most tokens a minute of audio makes, for transcription priced by tokens (C8)
+    const transcriptionPath =
+      "/api/admin/catalog/models/endpoints/transcription-figures";
+    const perMinute = jsonPost({
+      provider: "openai",
+      providerModel: "gpt-a",
+      transcriptionAudioTokensPerMinute: 600,
+      transcriptionOutputTokensPerMinute: 300,
+    });
+    expect(
+      (await as("support").request(transcriptionPath, perMinute)).status,
+    ).toBe(403);
+    expect(
+      (await as("finance").request(transcriptionPath, perMinute)).status,
+    ).toBe(200);
+    expect(audited.at(-1)).toMatchObject({
+      action: "catalog.model-endpoint",
+      details: {
+        after: {
+          transcriptionFigures: {
+            "openai/gpt-a": {
+              transcriptionAudioTokensPerMinute: 600,
+              transcriptionOutputTokensPerMinute: 300,
             },
           },
         },

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strings"
@@ -223,6 +224,69 @@ func TestEndToEnd_SpeechTextAndAudioAreNotStored(t *testing.T) {
 	}
 	// the mock's audio is "ID3-the-generated-audio", and the same in base64
 	for _, stored := range []string{secret, "ID3-the-generated-audio", "SUQzLXRoZS1nZW5lcmF0ZWQtYXVkaW8", "speech_input", "speech_output", `"raw_request":"{`, `"raw_response":"{`} {
+		if strings.Contains(page, stored) {
+			t.Errorf("the log API returned %q: %s", stored, page)
+		}
+	}
+}
+
+// A transcription's audio and the words heard are not stored either (C8).
+func TestEndToEnd_TranscriptionAudioAndTextAreNotStored(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-transcribe")
+	provider := newMockProvider(t)
+	org := db.organization(t, usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})
+
+	const secret = "the-customer-audio-must-not-be-stored"
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	_ = writer.WriteField("model", "openai/gpt-transcribe")
+	part, _ := writer.CreateFormFile("file", "clip.mp3")
+	_, _ = part.Write([]byte(secret))
+	_ = writer.Close()
+	req, _ := http.NewRequest(http.MethodPost, gw.url+"/v1/audio/transcriptions", &body)
+	req.Header.Set("Authorization", "Bearer sk-bf-e2e-"+org)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("x-bf-disable-content-logging", "false")
+	req.Header.Set("x-bf-store-raw-request-response", "true")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(answer), "the words that were heard") {
+		t.Fatalf("transcription: %d %s", resp.StatusCode, answer)
+	}
+	settled(t, db, org)
+
+	var page string
+	found := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
+		logsReq, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=10", nil)
+		logsReq.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+		r, err := http.DefaultClient.Do(logsReq)
+		if err != nil {
+			continue
+		}
+		raw, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		page = string(raw)
+		var logs struct {
+			Logs []map[string]any `json:"logs"`
+		}
+		found = json.Unmarshal(raw, &logs) == nil && len(logs.Logs) > 0
+	}
+	if !found {
+		t.Fatalf("no log entry appeared: %s", page)
+	}
+	// the audio, in the clear or in base64, and the words heard
+	for _, stored := range []string{secret, "dGhlLWN1c3RvbWVyLWF1ZGlv", "the words that were heard", "transcription_input", "transcription_output", `"raw_request":"{`, `"raw_response":"{`} {
 		if strings.Contains(page, stored) {
 			t.Errorf("the log API returned %q: %s", stored, page)
 		}

@@ -16,7 +16,7 @@
 	# OpenRouter's image path, /api/v1/images, is the OpenAI-shaped /api/v1/images/generations here (C8)
 	@images path /api/v1/images
 	rewrite @images /api/v1/images/generations
-	@inference path /api/v1/chat/completions /api/v1/completions /api/v1/responses /api/v1/embeddings /api/v1/images/generations /api/v1/audio/speech
+	@inference path /api/v1/chat/completions /api/v1/completions /api/v1/responses /api/v1/embeddings /api/v1/images/generations /api/v1/audio/speech /api/v1/audio/transcriptions
 	handle @inference {
 		uri strip_prefix /api
 		# the gateway's own wire headers are not for clients to set (SPEC API-09)

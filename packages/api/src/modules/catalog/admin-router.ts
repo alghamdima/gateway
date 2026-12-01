@@ -10,6 +10,7 @@ import {
   attachCatalogEndpointSchema,
   setEndpointImageTokensSchema,
   setEndpointSpeechFiguresSchema,
+  setEndpointTranscriptionFiguresSchema,
   catalogEndpointSchema,
   updateCatalogModelSchema,
   updateCatalogSettingsSchema,
@@ -24,6 +25,7 @@ import {
   detachCatalogEndpoint,
   setEndpointImageTokens,
   setEndpointSpeechFigures,
+  setEndpointTranscriptionFigures,
   updateCatalogModel,
 } from "./models";
 import {
@@ -125,6 +127,20 @@ export const catalogModelsAdminRouter = new Hono<{
         ...c.req.valid("json"),
         staffId: c.var.user.id,
       });
+      c.set("auditChange", { before, after });
+      return c.json(result);
+    },
+  )
+  // the most tokens a minute of audio makes, for a transcription model priced by tokens (C8)
+  .post(
+    "/endpoints/transcription-figures",
+    validate("json", setEndpointTranscriptionFiguresSchema),
+    async (c) => {
+      const { before, after, ...result } =
+        await setEndpointTranscriptionFigures({
+          ...c.req.valid("json"),
+          staffId: c.var.user.id,
+        });
       c.set("auditChange", { before, after });
       return c.json(result);
     },

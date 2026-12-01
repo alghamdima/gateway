@@ -187,5 +187,16 @@
     "input_cost_per_character": 1.5e-05,
     "mode": "audio_speech",
     "provider": "openai"
+  },
+  "gpt-transcribe": {
+    "input_cost_per_second": 7.5e-05,
+    "mode": "audio_transcription",
+    "provider": "openai"
+  },
+  "whisper-1": {
+    "input_cost_per_second": 0.0001,
+    "mode": "audio_transcription",
+    "output_cost_per_second": 0.0001,
+    "provider": "openai"
   }
 }

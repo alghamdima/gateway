@@ -70,3 +70,27 @@ func TestPrepareTranscriptionRequest_NoTimestampGranularities(t *testing.T) {
 		t.Fatalf("timestamp granularities = %v, want none", req.Params.TimestampGranularities)
 	}
 }
+
+// OpenAI's temperature is read as a number and not passed on as an extra parameter, which the
+// credits plugin would refuse (Lemru, 2026-12-01).
+func TestPrepareTranscriptionRequest_Temperature(t *testing.T) {
+	req, _, err := prepareTranscriptionRequest(multipartTranscriptionCtx(t, [][2]string{
+		{"model", "openai/gpt-transcribe"},
+		{"temperature", "0.2"},
+	}), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if req.Params.Temperature == nil || *req.Params.Temperature != 0.2 {
+		t.Fatalf("temperature = %v, want 0.2", req.Params.Temperature)
+	}
+	if _, leaked := req.Params.ExtraParams["temperature"]; leaked {
+		t.Fatalf("temperature leaked into extra params: %+v", req.Params.ExtraParams)
+	}
+	if _, _, err := prepareTranscriptionRequest(multipartTranscriptionCtx(t, [][2]string{
+		{"model", "openai/gpt-transcribe"},
+		{"temperature", "warm"},
+	}), nil); err == nil {
+		t.Fatal("a temperature that is not a number was accepted")
+	}
+}

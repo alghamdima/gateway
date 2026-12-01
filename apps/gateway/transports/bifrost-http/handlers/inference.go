@@ -390,6 +390,7 @@ var transcriptionParamsKnownFields = map[string]bool{
 	"prompt":          true,
 	"response_format": true,
 	"file_format":     true,
+	"temperature":     true,
 
 	"timestamp_granularities[]": true,
 }
@@ -1912,6 +1913,15 @@ func prepareTranscriptionRequest(ctx *fasthttp.RequestCtx, config *lib.Config) (
 	}
 	if responseFormatValues := form.Value["response_format"]; len(responseFormatValues) > 0 && responseFormatValues[0] != "" {
 		transcriptionParams.ResponseFormat = &responseFormatValues[0]
+	}
+	// OpenAI's sampling temperature (Lemru, 2026-12-01): it was neither read nor passed on, so it is
+	// read here; a value that is not a number is refused, as the provider would.
+	if temperatureValues := form.Value["temperature"]; len(temperatureValues) > 0 && temperatureValues[0] != "" {
+		temperature, err := strconv.ParseFloat(temperatureValues[0], 64)
+		if err != nil {
+			return nil, false, fmt.Errorf("temperature must be a number")
+		}
+		transcriptionParams.Temperature = &temperature
 	}
 	// Repeated "timestamp_granularities[]" fields, matching the OpenAI SDK's encoding and the /openai route.
 	if granularityValues := form.Value["timestamp_granularities[]"]; len(granularityValues) > 0 {

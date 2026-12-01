@@ -524,8 +524,18 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
           gatewayWith([{ name: "tts-x", provider: "openai" }]),
         );
         expect(tts.data).toEqual([]);
+        // nor a transcription model, which has token prices too (OpenRouter serves them apart)
+        await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, other_rates, source, created_by)
+          values ('openai', 'stt-x', now() - interval '1 minute', '0.0000025', '0.00001', ${sql.json({ input_cost_per_second: "0.0001" })}, 'manual', 'staff')`;
+        await sql`insert into catalog_model (id, name, status, input_modalities, output_modalities) values ('openai/stt-x', 'stt-x', 'published', ${["audio"]}, ${["text"]})`;
+        await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values ('openai/stt-x', 'openai', 'stt-x')`;
+        models.clearModelCache();
+        const stt = await models.listPublicModels(
+          gatewayWith([{ name: "stt-x", provider: "openai" }]),
+        );
+        expect(stt.data).toEqual([]);
       } finally {
-        await sql`delete from catalog_model where id in ('openai/gpt-image-x', 'fireworks/flux-x', 'openai/tts-x')`;
+        await sql`delete from catalog_model where id in ('openai/gpt-image-x', 'fireworks/flux-x', 'openai/tts-x', 'openai/stt-x')`;
         models.clearModelCache();
       }
     });

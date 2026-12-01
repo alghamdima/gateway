@@ -8380,3 +8380,30 @@ func TestCalculateCost_SpeechSecondsAndCharacters(t *testing.T) {
 	assert.InDelta(t, 12*0.002, s.CalculateSpeechCostForUsage(&schemas.SpeechUsage{AudioSeconds: 12}, "elevenlabs", "sound-x", nil), 1e-12)
 	assert.InDelta(t, 100*1.5e-05, s.CalculateSpeechCostForUsage(&schemas.SpeechUsage{InputChars: 100}, "openai", "tts-1", nil), 1e-12)
 }
+
+// CalculateTranscriptionCostForUsage prices a bare transcription usage exactly as CalculateCost
+// prices the answer that carries it: per second of audio, in and out, and by tokens.
+func TestCalculateTranscriptionCostForUsage_MatchesCalculateCost(t *testing.T) {
+	s := testStoreWithPricing(map[string]configstoreTables.TableModelPricing{
+		makeKeyNormalized("whisper-1", "openai", "audio_transcription"): {
+			Model: "whisper-1", Provider: "openai", Mode: "audio_transcription",
+			InputCostPerSecond: bifrost.Ptr(0.0001), OutputCostPerSecond: bifrost.Ptr(0.0001),
+		},
+		makeKeyNormalized("gpt-4o-transcribe", "openai", "audio_transcription"): {
+			Model: "gpt-4o-transcribe", Provider: "openai", Mode: "audio_transcription",
+			InputCostPerToken: bifrost.Ptr(2.5e-06), OutputCostPerToken: bifrost.Ptr(1e-05), InputCostPerAudioToken: bifrost.Ptr(6e-06),
+		},
+	})
+	for model, usage := range map[string]schemas.TranscriptionUsage{
+		"whisper-1":         {Type: "duration", Seconds: bifrost.Ptr(30.0)},
+		"gpt-4o-transcribe": {Type: "tokens", InputTokens: bifrost.Ptr(300), OutputTokens: bifrost.Ptr(50), InputTokenDetails: &schemas.TranscriptionUsageInputTokenDetails{AudioTokens: 300}},
+	} {
+		usage := usage
+		got := s.CalculateTranscriptionCostForUsage(&usage, "openai", model, nil)
+		resp := &schemas.BifrostResponse{TranscriptionResponse: &schemas.BifrostTranscriptionResponse{Usage: &usage, ExtraFields: schemas.BifrostResponseExtraFields{
+			RequestType: schemas.TranscriptionRequest, RoutingInfo: routingInfoFor("openai", model),
+		}}}
+		assert.Positive(t, got, model)
+		assert.InDelta(t, s.CalculateCost(resp, nil), got, 1e-12, model)
+	}
+}

@@ -589,6 +589,20 @@
       "when": 1796116021231,
       "tag": "0083_endpoint_speech_figures",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796119241484,
+      "tag": "0084_transcription_min_bytes_per_second",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796119336794,
+      "tag": "0085_endpoint_transcription_figures",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -31,16 +32,29 @@ const (
 
 // mockProvider answers like the OpenAI API and counts the calls that would cost money.
 type mockProvider struct {
-	server *httptest.Server
-	chats  atomic.Int64
-	images atomic.Int64
-	speech atomic.Int64
-	others atomic.Int64
+	server         *httptest.Server
+	chats          atomic.Int64
+	images         atomic.Int64
+	speech         atomic.Int64
+	transcriptions atomic.Int64
+	others         atomic.Int64
 }
 
 func newMockProvider(t *testing.T) *mockProvider {
 	m := &mockProvider{}
 	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/audio/transcriptions") {
+			// OpenAI's transcription answer, with its duration as usage, unless the file asks for none
+			m.transcriptions.Add(1)
+			_ = r.ParseMultipartForm(32 << 20)
+			w.Header().Set("Content-Type", "application/json")
+			if r.FormValue("prompt") == e2eNoUsagePrompt {
+				fmt.Fprint(w, `{"text":"the words that were heard"}`)
+				return
+			}
+			fmt.Fprint(w, `{"text":"the words that were heard","usage":{"type":"duration","seconds":3}}`)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/audio/speech") {
 			// OpenAI's speech answer: the audio itself, and no usage
 			m.speech.Add(1)
@@ -73,7 +87,7 @@ func newMockProvider(t *testing.T) *mockProvider {
 				m.others.Add(1)
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"},{"id":"gpt-image-1","object":"model","owned_by":"openai"},{"id":"gpt-image-2","object":"model","owned_by":"openai"},{"id":"gpt-image-2.5-flare","object":"model","owned_by":"openai"},{"id":"tts-1","object":"model","owned_by":"openai"},{"id":"gpt-4o-mini-tts","object":"model","owned_by":"openai"}]}`)
+			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"},{"id":"gpt-image-1","object":"model","owned_by":"openai"},{"id":"gpt-image-2","object":"model","owned_by":"openai"},{"id":"gpt-image-2.5-flare","object":"model","owned_by":"openai"},{"id":"tts-1","object":"model","owned_by":"openai"},{"id":"gpt-4o-mini-tts","object":"model","owned_by":"openai"},{"id":"gpt-transcribe","object":"model","owned_by":"openai"},{"id":"whisper-1","object":"model","owned_by":"openai"}]}`)
 			return
 		}
 		m.chats.Add(1)
@@ -304,6 +318,29 @@ func (g *e2eGateway) post(t *testing.T, path, key string, body map[string]any) (
 	return status, out
 }
 
+// postFile sends a multipart upload, as OpenAI's SDK sends audio to transcribe.
+func (g *e2eGateway) postFile(t *testing.T, path, key string, fields map[string]string, file []byte) (int, string) {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for name, value := range fields {
+		_ = writer.WriteField(name, value)
+	}
+	part, _ := writer.CreateFormFile("file", "clip.mp3")
+	_, _ = part.Write(file)
+	_ = writer.Close()
+	req, _ := http.NewRequest(http.MethodPost, g.url+path, &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatalf("POST %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(out)
+}
+
 func (g *e2eGateway) postWithHeaders(t *testing.T, path, key string, body map[string]any) (int, string, http.Header) {
 	t.Helper()
 	raw, _ := json.Marshal(body)
@@ -423,6 +460,9 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	imagedByTokens := db.organization(t, usd)
 	spoken := db.organization(t, usd)
 	spokenByTokens := db.organization(t, usd)
+	heard := db.organization(t, usd)
+	heardNoUsage := db.organization(t, usd)
+	db.publish(t, "openai", "gpt-transcribe")
 	db.publish(t, "openai", "tts-1")
 	db.publish(t, "openai", "gpt-4o-mini-tts")
 	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET speech_output_tokens_per_1k_chars = $1 WHERE provider_model = 'gpt-4o-mini-tts'`, e2eSpeechTokensPer1k); err != nil {
@@ -434,7 +474,7 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = $1 WHERE provider_model IN ('gpt-image-1', 'gpt-image-2.5-flare')`, e2eImageTokensMax); err != nil {
 		t.Fatal(err)
 	}
-	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens, spoken, spokenByTokens})
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens, spoken, spokenByTokens, heard, heardNoUsage})
 
 	// gpt-4o-mini in the local pricing file: 0.15 USD per million input tokens, 0.60 per million output
 	providerCost := e2ePromptTokens*0.15e-6 + e2eCompletionTokens*0.60e-6 // 0.00045 USD
@@ -740,6 +780,53 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		if status != 400 || !strings.Contains(body, "with_timestamps") || provider.speech.Load() != before {
 			t.Fatalf("with_timestamps: status %d: %s", status, body)
 		}
+	})
+
+	t.Run("a transcription is held for the most its file can hold and charged the seconds heard (C8)", func(t *testing.T) {
+		// 60,000 bytes of audio at the shipped fewest 750 bytes a second: at most 80 seconds held
+		status, body := gw.postFile(t, "/v1/audio/transcriptions", "sk-bf-e2e-"+heard, map[string]string{"model": "openai/gpt-transcribe"}, make([]byte, 60_000))
+		if status != 200 || !strings.Contains(body, "the words that were heard") {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		// gpt-transcribe in the local pricing file: 0.000075 USD a second, 3 seconds heard
+		charge, err := toMicroSAR(3*7.5e-05, pegRate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := settled(t, db, heard); s.UsageEntries != 1 || usd-s.Balance != charge || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		loggedCostIsCharged(t, gw, db, heard)
+		// a plain-text answer says nothing of what it used, and an unknown parameter is not passed on
+		before := provider.transcriptions.Load()
+		for _, fields := range []map[string]string{
+			{"model": "openai/gpt-transcribe", "response_format": "srt"},
+			{"model": "openai/gpt-transcribe", "diarize": "true"},
+		} {
+			if status, body := gw.postFile(t, "/v1/audio/transcriptions", "sk-bf-e2e-"+heard, fields, make([]byte, 6000)); status != 400 {
+				t.Fatalf("%v: status %d: %s", fields, status, body)
+			}
+		}
+		if status, body := gw.postFile(t, "/v1/audio/transcriptions", "sk-bf-e2e-"+heard, map[string]string{"model": "openai/gpt-transcribe", "stream": "true"}, make([]byte, 6000)); status != 403 {
+			t.Fatalf("a streamed transcription: status %d: %s", status, body)
+		}
+		if provider.transcriptions.Load() != before {
+			t.Fatal("the provider was called for a refused transcription")
+		}
+	})
+
+	t.Run("a transcription answered without usage is charged the most its file can hold (C8)", func(t *testing.T) {
+		status, _ := gw.postFile(t, "/v1/audio/transcriptions", "sk-bf-e2e-"+heardNoUsage, map[string]string{"model": "openai/gpt-transcribe", "prompt": e2eNoUsagePrompt}, make([]byte, 7500))
+		if status != 200 {
+			t.Fatalf("status %d", status)
+		}
+		// 7,500 bytes at 750 a second: 10 seconds
+		charge, _ := toMicroSAR(10*7.5e-05, pegRate)
+		// 0.00075 USD x 3.75 is 2,812.5 micro-SAR: the float product may round either way
+		if s := settled(t, db, heardNoUsage); s.UsageEntries != 1 || usd-s.Balance < charge-1 || usd-s.Balance > charge || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		loggedCostIsCharged(t, gw, db, heardNoUsage)
 	})
 
 	t.Run("images of a model priced by tokens with no staff-set ceiling are refused and the provider is never called (C8)", func(t *testing.T) {

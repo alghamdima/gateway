@@ -1222,7 +1222,8 @@
         "freeDailyRequestsBought": "Once credit is bought",
         "freeBoughtThresholdMicroSar": "Credit for the higher limit",
         "freeMaxOutputTokens": "Most tokens in a free reply",
-        "freeMaxInputTokens": "Most input tokens in a free request"
+        "freeMaxInputTokens": "Most input tokens in a free request",
+        "transcriptionMinBytesPerSecond": "Fewest bytes a second of audio"
       },
       "public": "shown",
       "hidden": "hidden",
@@ -1239,6 +1240,13 @@
       "freeMaxOutputTokens": "Most tokens in a free reply",
       "invalid": "Use whole numbers; the limit once credit is bought cannot be lower than the other.",
       "freeMaxInputTokens": "Most input tokens in a free request"
+    },
+    "transcription": {
+      "title": "Audio to transcribe",
+      "description": "A file sent to be transcribed is held for the most audio it can hold before it is sent: its size over the fewest bytes a second of audio can take in any format a provider accepts. A file's own claims about its length are not trusted; a WAV file is timed exactly from its format. The charge is always the seconds the provider reports.",
+      "label": "Fewest bytes a second of audio can take",
+      "invalid": "Enter a whole number from 1 to 1,000,000.",
+      "help": "750 is Opus at 6 kbps, the lowest common bitrate. Higher holds less for each file, but a file in a format smaller than this could cost more than it held."
     }
   },
   "siteSettings": {
@@ -1429,7 +1437,8 @@
           },
           "endpoints": "Providers",
           "imageTokens": "Most tokens per image, low / medium / other ({{endpoint}})",
-          "speechFigures": "Most speech output per 1,000 characters, tokens / seconds ({{endpoint}})"
+          "speechFigures": "Most speech output per 1,000 characters, tokens / seconds ({{endpoint}})",
+          "transcriptionFigures": "Most tokens per minute of audio, audio / text ({{endpoint}})"
         },
         "endpoints": {
           "choose": "Another provider's model…",
@@ -1454,6 +1463,13 @@
           "speechSecondsPer1kChars": "Seconds",
           "help": "For a speech model the provider prices by its output audio: a request holds this much for each 1,000 characters it sends (at least 100), more at a slower speed. Set the figure for the unit the provider charges (audio tokens or seconds), from measured speech. Where the provider reports what it made, the charge is what it reports; where it reports nothing (OpenAI outside a stream), this figure is the price of every request, so set it to the measured figure, not above. A model priced per character needs neither. With neither set, a model priced by its output is refused.",
           "saved": "Speech figures saved."
+        },
+        "transcriptionFigures": {
+          "label": "Most tokens per minute of audio",
+          "transcriptionAudioTokensPerMinute": "Audio input tokens",
+          "transcriptionOutputTokensPerMinute": "Text output tokens",
+          "help": "For a transcription model the provider prices by tokens: a request holds this many for each minute of audio its file can hold. Set both from measured transcriptions. A model priced by the second of audio needs neither. Without both, a model priced by tokens is refused.",
+          "saved": "Transcription figures saved."
         }
       },
       "bulk": {

@@ -6578,6 +6578,7 @@ framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalcul
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateGuardrailCostUsesJudgeProviderWithoutCallerSelectedKey	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateImageCostForUsage_MatchesCalculateCost	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateImageGenToolCost	pass
+framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateTranscriptionCostForUsage_MatchesCalculateCost	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_BillsEveryClip	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_IgnoreProviderCost	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_NoDurationIsUnpriced	pass
@@ -7550,6 +7551,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImagePro
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_PromptsAndCompletionsAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_SpeechTextAndAudioAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TheGatewayChargesTheLedger	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TranscriptionAudioAndTextAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestExtend_KeepsAnOpenHoldFromTheReaper	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_CannotMintCredit	skip
@@ -7672,6 +7674,10 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_UnknownPar
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroSAR	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroSAR_IsNearestAndMonotonic	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroUSD_IsTheProviderCost	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_AnAnswerWithoutUsageIsNotFree	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_HeldForTheMostAudioChargedForWhatWasHeard	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_RefusesWhatCannotBeBounded	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_WavSecondsCountOnlyTheBytesThere	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	-	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestARequestIsChargedOnlyToTheProviderConfigItUsed	pass
@@ -9820,6 +9826,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPr
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPrepareResponsesRequestPreservesRawNull	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPrepareSpeechRequestVoiceValidation	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPrepareTranscriptionRequest_NoTimestampGranularities	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPrepareTranscriptionRequest_Temperature	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPrepareTranscriptionRequest_TimestampGranularities	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPrepareVideoEditRequest_BareModelDefersToRouting	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestPrepareVideoEditRequest_BareModelStillResolvesProvider	pass

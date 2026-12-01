@@ -31,6 +31,8 @@ export interface CatalogSettings {
   freeMaxOutputTokens: number;
   /** The most input a free request may carry, in estimated tokens. */
   freeMaxInputTokens: number;
+  /** The fewest bytes a second of audio can take: what a file to transcribe is held for (C8). */
+  transcriptionMinBytesPerSecond: number;
 }
 
 const SETTINGS_ID = 1;
@@ -44,6 +46,8 @@ const columns = {
   freeBoughtThresholdMicroSar: catalogSettings.freeBoughtThresholdMicroSar,
   freeMaxOutputTokens: catalogSettings.freeMaxOutputTokens,
   freeMaxInputTokens: catalogSettings.freeMaxInputTokens,
+  transcriptionMinBytesPerSecond:
+    catalogSettings.transcriptionMinBytesPerSecond,
   updatedAt: catalogSettings.updatedAt,
   updatedBy: catalogSettings.updatedBy,
 };
@@ -57,6 +61,7 @@ const valuesOf = ({
   freeBoughtThresholdMicroSar,
   freeMaxOutputTokens,
   freeMaxInputTokens,
+  transcriptionMinBytesPerSecond,
 }: CatalogSettings): CatalogSettings => ({
   minCallsForStats,
   isTrafficPublic,
@@ -66,6 +71,7 @@ const valuesOf = ({
   freeBoughtThresholdMicroSar,
   freeMaxOutputTokens,
   freeMaxInputTokens,
+  transcriptionMinBytesPerSecond,
 });
 
 const missingRow = () =>

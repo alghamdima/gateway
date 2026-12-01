@@ -21,6 +21,7 @@ import {
   MAX_FREE_OUTPUT_TOKENS,
   MAX_IMAGE_OUTPUT_TOKENS,
   MAX_SPEECH_SECONDS_PER_1K_CHARS,
+  MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND,
   MAX_MIN_CALLS_FOR_STATS,
   PROVIDER_REGIONS,
 } from "@workspace/db/schema";
@@ -35,6 +36,7 @@ export {
   MAX_IMAGE_OUTPUT_TOKENS,
   MAX_MIN_CALLS_FOR_STATS,
   MAX_SPEECH_SECONDS_PER_1K_CHARS,
+  MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND,
   PROVIDER_REGIONS,
 };
 
@@ -58,6 +60,11 @@ export const updateCatalogSettingsSchema = z
       .max(MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR),
     freeMaxOutputTokens: z.number().int().min(1).max(MAX_FREE_OUTPUT_TOKENS),
     freeMaxInputTokens: z.number().int().min(1).max(MAX_FREE_OUTPUT_TOKENS),
+    transcriptionMinBytesPerSecond: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND),
   })
   .refine((s) => s.freeDailyRequestsBought >= s.freeDailyRequests, {
     message: "The limit once credit is bought cannot be lower",
@@ -217,6 +224,26 @@ export const setEndpointSpeechFiguresSchema = catalogEndpointSchema.extend({
     .max(MAX_SPEECH_SECONDS_PER_1K_CHARS)
     .nullable(),
 });
+
+/**
+ * For a transcription model the provider prices by tokens (C8): the most audio input and text
+ * output tokens a minute of audio makes. Null clears a figure; without both, the model is refused.
+ */
+export const setEndpointTranscriptionFiguresSchema =
+  catalogEndpointSchema.extend({
+    transcriptionAudioTokensPerMinute: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_IMAGE_OUTPUT_TOKENS)
+      .nullable(),
+    transcriptionOutputTokensPerMinute: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_IMAGE_OUTPUT_TOKENS)
+      .nullable(),
+  });
 
 /** Several models' status at once (from the admin's list). */
 export const setCatalogModelsStatusSchema = z.object({

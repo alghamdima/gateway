@@ -164,6 +164,10 @@ export const getCatalogModel = async (id: string) => {
         speechOutputTokensPer1kChars:
           catalogModelEndpoint.speechOutputTokensPer1kChars,
         speechSecondsPer1kChars: catalogModelEndpoint.speechSecondsPer1kChars,
+        transcriptionAudioTokensPerMinute:
+          catalogModelEndpoint.transcriptionAudioTokensPerMinute,
+        transcriptionOutputTokensPerMinute:
+          catalogModelEndpoint.transcriptionOutputTokensPerMinute,
       })
       .from(catalogModelEndpoint)
       .where(eq(catalogModelEndpoint.modelId, id))
@@ -667,6 +671,56 @@ export const setEndpointSpeechFigures = ({
     const values = { speechOutputTokensPer1kChars, speechSecondsPer1kChars };
     const before = { speechFigures: { [name]: current ?? null } };
     const after = { speechFigures: { [name]: values } };
+    await tx.update(catalogModelEndpoint).set(values).where(pair);
+    await tx.insert(catalogModelChange).values({
+      modelId: endpoint.modelId,
+      before,
+      after,
+      changedBy: staffId,
+    });
+    return { modelId: endpoint.modelId, before, after };
+  });
+
+/**
+ * Sets the most tokens a minute of audio makes, for a transcription model whose provider prices by
+ * tokens (C8): the credits plugin holds that much for the most audio a file can hold, and refuses
+ * the model while either figure is unset. Recorded in the model's history and the audit log.
+ */
+export const setEndpointTranscriptionFigures = ({
+  provider,
+  providerModel,
+  transcriptionAudioTokensPerMinute,
+  transcriptionOutputTokensPerMinute,
+  staffId,
+}: {
+  provider: string;
+  providerModel: string;
+  transcriptionAudioTokensPerMinute: number | null;
+  transcriptionOutputTokensPerMinute: number | null;
+  staffId: string;
+}) =>
+  db.transaction(async (tx) => {
+    const endpoint = await lockEndpoint(tx, provider, providerModel);
+    const pair = and(
+      eq(catalogModelEndpoint.provider, provider),
+      eq(catalogModelEndpoint.providerModel, providerModel),
+    );
+    const [current] = await tx
+      .select({
+        transcriptionAudioTokensPerMinute:
+          catalogModelEndpoint.transcriptionAudioTokensPerMinute,
+        transcriptionOutputTokensPerMinute:
+          catalogModelEndpoint.transcriptionOutputTokensPerMinute,
+      })
+      .from(catalogModelEndpoint)
+      .where(pair);
+    const name = `${provider}/${providerModel}`;
+    const values = {
+      transcriptionAudioTokensPerMinute,
+      transcriptionOutputTokensPerMinute,
+    };
+    const before = { transcriptionFigures: { [name]: current ?? null } };
+    const after = { transcriptionFigures: { [name]: values } };
     await tx.update(catalogModelEndpoint).set(values).where(pair);
     await tx.insert(catalogModelChange).values({
       modelId: endpoint.modelId,

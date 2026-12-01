@@ -274,6 +274,26 @@ func (s *Store) CalculateSpeechCostForUsage(usage *schemas.SpeechUsage, provider
 	return cost.TotalCost
 }
 
+// CalculateTranscriptionCostForUsage prices a transcription from a bare TranscriptionUsage (its
+// seconds and tokens), with the rates and order CalculateCost uses for a transcription answer
+// (Lemru, 2026-12-01): the credits plugin holds the most a request can cost as it will be charged.
+func (s *Store) CalculateTranscriptionCostForUsage(usage *schemas.TranscriptionUsage, provider schemas.ModelProvider, model string, scopes *LookupScopes) float64 {
+	if usage == nil {
+		return 0
+	}
+	var lookupScopes LookupScopes
+	if scopes != nil {
+		lookupScopes = *scopes
+	}
+	var input costInput
+	input.usage, input.audioSeconds, input.audioTokenDetails = extractTranscriptionUsage(usage)
+	cost := s.computeCostFromInput(input, schemas.RoutingInfo{Provider: provider, Model: model}, schemas.TranscriptionRequest, lookupScopes)
+	if cost == nil {
+		return 0
+	}
+	return cost.TotalCost
+}
+
 // CalculateGuardrailCost computes judge cost when no parent response is available.
 //
 // CalculateCost uses this for normal responses. Logging also calls it directly
@@ -1130,7 +1150,6 @@ func responsesUsageToBifrostUsage(u *schemas.ResponsesResponseUsage) *schemas.Bi
 	return usage
 }
 
-// speechUsageToBifrostUsage normalizes speech token usage for shared pricing.
 // speechSeconds is the audio duration a speech answer reports, for a row priced per second of
 // output (Lemru, 2026-12-01: it was dropped, so such output was charged nothing); nil when none.
 func speechSeconds(u *schemas.SpeechUsage) *float64 {
@@ -1141,6 +1160,7 @@ func speechSeconds(u *schemas.SpeechUsage) *float64 {
 	return &seconds
 }
 
+// speechUsageToBifrostUsage normalizes speech token usage for shared pricing.
 func speechUsageToBifrostUsage(u *schemas.SpeechUsage) *schemas.BifrostLLMUsage {
 	return &schemas.BifrostLLMUsage{
 		PromptTokens:     u.InputTokens,

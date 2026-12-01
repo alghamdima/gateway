@@ -31,6 +31,8 @@ const BROKE = "acme-broke";
 const IMAGE = "acme-image";
 /** A speech model, priced per character (C8). */
 const SPEECH = "acme-speech";
+/** A transcription model, priced by the second of audio (C8). */
+const TRANSCRIBE = "acme-transcribe";
 
 /** The headers a provider answers with about the account that called it. */
 const ACCOUNT_HEADERS: Record<string, string> = {
@@ -103,6 +105,7 @@ describe.skipIf(!adminUrl || !binary)(
       await publishCatalogModel(database.url, PROVIDER, BROKE);
       await publishCatalogModel(database.url, PROVIDER, IMAGE);
       await publishCatalogModel(database.url, PROVIDER, SPEECH);
+      await publishCatalogModel(database.url, PROVIDER, TRANSCRIBE);
 
       upstream = createServer((request, response) => {
         let body = "";
@@ -110,6 +113,16 @@ describe.skipIf(!adminUrl || !binary)(
         request.on("end", () => {
           for (const [name, value] of Object.entries(ACCOUNT_HEADERS)) {
             response.setHeader(name, value);
+          }
+          if (request.url?.endsWith("/audio/transcriptions")) {
+            response.setHeader("Content-Type", "application/json");
+            response.end(
+              JSON.stringify({
+                text: "acme heard this",
+                usage: { type: "duration", seconds: 2 },
+              }),
+            );
+            return;
           }
           if (request.url?.endsWith("/audio/speech")) {
             response.setHeader("Content-Type", "audio/mpeg");
@@ -141,6 +154,7 @@ describe.skipIf(!adminUrl || !binary)(
                   { id: BROKE, object: "model" },
                   { id: IMAGE, object: "model" },
                   { id: SPEECH, object: "model" },
+                  { id: TRANSCRIBE, object: "model" },
                 ],
               }),
             );
@@ -356,6 +370,32 @@ describe.skipIf(!adminUrl || !binary)(
           otherRates: { input_cost_per_character: "0.000015" },
         },
       });
+      await definitions.defineProviderModel(PROVIDER, {
+        model: TRANSCRIBE,
+        mode: "audio_transcription",
+        contextLength: 8000,
+        maxInputTokens: 8000,
+        maxOutputTokens: 1000,
+        inputModalities: ["audio"],
+        outputModalities: ["text"],
+      });
+      await prices.createPriceVersion({
+        staffId: "staff",
+        source: "manual",
+        provider: PROVIDER,
+        model: TRANSCRIBE,
+        providerKeyId: null,
+        isRemoved: false,
+        note: "",
+        rates: {
+          inputUsd: null,
+          outputUsd: null,
+          cacheReadUsd: null,
+          cacheWriteUsd: null,
+          cacheWrite1hUsd: null,
+          otherRates: { input_cost_per_second: "0.0001" },
+        },
+      });
       await push.syncModelPrices(getGateway());
     }, 120_000);
 
@@ -447,6 +487,21 @@ describe.skipIf(!adminUrl || !binary)(
       const body = await response.text();
       expect(response.status).toBe(200);
       expect(body).toBe("ID3-acme-audio");
+      expect(leaks(response, body)).toEqual([]);
+    });
+
+    it("a transcription answer carries none either (C8)", async () => {
+      const form = new FormData();
+      form.append("model", `${PROVIDER}/${TRANSCRIBE}`);
+      form.append("file", new Blob([new Uint8Array(4000)]), "clip.mp3");
+      const response = await fetch(`${url}/v1/audio/transcriptions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}` },
+        body: form,
+      });
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(body).toContain("acme heard this");
       expect(leaks(response, body)).toEqual([]);
     });
 

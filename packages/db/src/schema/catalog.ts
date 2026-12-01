@@ -207,11 +207,22 @@ export const catalogSettings = pgTable(
      * request costs the platform.
      */
     freeMaxInputTokens: integer().notNull().default(8192),
+    /**
+     * The fewest bytes a second of audio can take in any format a provider accepts (C8): a file
+     * to transcribe is held for at most its bytes over this many seconds, as no duration its
+     * headers claim can be trusted. 750 is Opus at 6 kbps, the lowest common bitrate; a WAV file
+     * is timed exactly from its own format instead.
+     */
+    transcriptionMinBytesPerSecond: integer().notNull().default(750),
     updatedAt: at().notNull().defaultNow(),
     updatedBy: text(),
   },
   (t) => [
     check("catalog_settings_single_row", sql`${t.id} = 1`),
+    check(
+      "catalog_settings_transcription_min_bytes_per_second_range",
+      sql`${t.transcriptionMinBytesPerSecond} between 1 and ${sql.raw(String(MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND))}`,
+    ),
     check(
       "catalog_settings_min_calls_range",
       sql`${t.minCallsForStats} between 1 and ${sql.raw(String(MAX_MIN_CALLS_FOR_STATS))}`,
@@ -390,6 +401,8 @@ export const catalogModel = pgTable(
  */
 /** Output tokens per generated image: a ceiling against a typo, not a business rule. */
 export const MAX_IMAGE_OUTPUT_TOKENS = 1_000_000;
+/** Bytes per second of audio: a ceiling against a typo (uncompressed 48 kHz stereo is 192,000). */
+export const MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND = 1_000_000;
 /** Seconds of speech per 1,000 characters: a ceiling against a typo (an hour). */
 export const MAX_SPEECH_SECONDS_PER_1K_CHARS = 3_600;
 
@@ -424,6 +437,13 @@ export const catalogModelEndpoint = pgTable(
      */
     speechOutputTokensPer1kChars: integer("speech_output_tokens_per_1k_chars"),
     speechSecondsPer1kChars: integer("speech_seconds_per_1k_chars"),
+    /**
+     * For a transcription model the provider prices by tokens: the most audio input and text
+     * output tokens a minute of audio makes, set by staff from measured transcriptions. Without
+     * them such a model is refused (C8).
+     */
+    transcriptionAudioTokensPerMinute: integer(),
+    transcriptionOutputTokensPerMinute: integer(),
     createdAt: at().notNull().defaultNow(),
     createdBy: text(),
   },
@@ -446,6 +466,11 @@ export const catalogModelEndpoint = pgTable(
       "catalog_model_endpoint_speech_per_1k_chars",
       sql`(${t.speechOutputTokensPer1kChars} is null or ${t.speechOutputTokensPer1kChars} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
         and (${t.speechSecondsPer1kChars} is null or ${t.speechSecondsPer1kChars} between 1 and ${sql.raw(String(MAX_SPEECH_SECONDS_PER_1K_CHARS))})`,
+    ),
+    check(
+      "catalog_model_endpoint_transcription_tokens_per_minute",
+      sql`(${t.transcriptionAudioTokensPerMinute} is null or ${t.transcriptionAudioTokensPerMinute} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
+        and (${t.transcriptionOutputTokensPerMinute} is null or ${t.transcriptionOutputTokensPerMinute} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})`,
     ),
     check(
       "catalog_model_endpoint_names",

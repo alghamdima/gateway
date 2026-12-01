@@ -613,6 +613,22 @@ const mutations = {
           json,
         }),
     }),
+    setTranscriptionFigures: mutationOptions({
+      mutationKey: [
+        KEY,
+        "catalog-models",
+        "endpoints",
+        "transcription-figures",
+      ],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin.catalog.models.endpoints)["transcription-figures"]["$post"]
+        >["json"],
+      ) =>
+        handle(
+          api.admin.catalog.models.endpoints["transcription-figures"].$post,
+        )({ json }),
+    }),
     setStatusBulk: mutationOptions({
       mutationKey: [KEY, "catalog-models", "status-bulk"],
       mutationFn: (

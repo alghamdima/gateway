@@ -53,6 +53,13 @@ const IMAGE_RATES = {
 export const outputUsdOf = (price: ModelPriceVersion) =>
   price.outputUsd ?? price.otherRates[IMAGE_RATES.image_token] ?? null;
 
+/** Whether a model transcribes: audio in, text alone out, priced by the second of audio heard. */
+const isTranscription = (record: PublishedModel, price: ModelPriceVersion) =>
+  record.inputModalities.includes("audio") &&
+  record.outputModalities.length === 1 &&
+  record.outputModalities[0] === "text" &&
+  price.otherRates.input_cost_per_second !== undefined;
+
 /** Whether a model only makes speech: audio out and no text. */
 const isSpeechOnly = (record: PublishedModel) =>
   record.outputModalities.includes("audio") &&
@@ -185,6 +192,9 @@ const listOffered = async (
     // a speech model (audio out, no text) is not a model of this list: OpenRouter lists them
     // apart (/api/v1/audio/speech/models), and their prices are per character or per second
     !isSpeechOnly(record) &&
+    // nor a transcription model (audio in, text out, priced by the second of audio), which
+    // OpenRouter serves apart too, at /api/v1/audio/transcriptions
+    !isTranscription(record, price) &&
     hasPrice(price) &&
     // an image model priced by tokens is served only once staff set the most tokens of one image
     // (plugins/credits/images.go)

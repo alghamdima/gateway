@@ -29,6 +29,21 @@ type offeredModels struct {
 	imageTokens map[string]imageTokenCeilings
 	// speech is the staff-set most output audio per 1,000 characters, by pair (speech.go)
 	speech map[string]speechFigures
+	// transcription is the staff-set most tokens a minute of audio makes, by pair (transcription.go)
+	transcription map[string]transcriptionFigures
+	// transcriptionMinBytesPerSecond is catalog_settings' fewest bytes a second of audio can take
+	transcriptionMinBytesPerSecond int
+}
+
+// transcriptionFigures are the staff-set most audio input and text output tokens a minute of audio
+// makes; 0 where unset.
+type transcriptionFigures struct {
+	audio, output int
+}
+
+// transcriptionFigures is what staff set for the pair's transcription tokens.
+func (o *offeredModels) transcriptionFigures(provider schemas.ModelProvider, model string) transcriptionFigures {
+	return o.transcription[offerKey(string(provider), model)]
 }
 
 // speechFigures are the staff-set most output audio tokens and seconds per 1,000 characters of
@@ -100,7 +115,8 @@ func (o *offeredModels) offers(provider schemas.ModelProvider, model string) boo
 
 const loadOfferedSQL = `
 SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max, e.image_output_tokens_low, e.image_output_tokens_medium,
-       e.speech_output_tokens_per_1k_chars, e.speech_seconds_per_1k_chars
+       e.speech_output_tokens_per_1k_chars, e.speech_seconds_per_1k_chars,
+       e.transcription_audio_tokens_per_minute, e.transcription_output_tokens_per_minute
   FROM catalog_model_endpoint e
   JOIN catalog_model m ON m.id = e.model_id
  WHERE m.status = 'published'`
@@ -115,11 +131,12 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	var pairs, free [][2]string
 	imageTokens := map[string]imageTokenCeilings{}
 	speech := map[string]speechFigures{}
+	transcription := map[string]transcriptionFigures{}
 	for rows.Next() {
 		var provider, model string
 		var isFree bool
-		var other, low, medium, speechTokens, speechSeconds *int32
-		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium, &speechTokens, &speechSeconds); err != nil {
+		var other, low, medium, speechTokens, speechSeconds, audioTokens, outputTokens *int32
+		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium, &speechTokens, &speechSeconds, &audioTokens, &outputTokens); err != nil {
 			return offeredModels{}, fmt.Errorf("credits: scan offered model: %w", err)
 		}
 		pairs = append(pairs, [2]string{provider, model})
@@ -128,6 +145,9 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 		}
 		if speechTokens != nil || speechSeconds != nil {
 			speech[offerKey(provider, model)] = speechFigures{tokens: intOf(speechTokens), seconds: intOf(speechSeconds)}
+		}
+		if audioTokens != nil || outputTokens != nil {
+			transcription[offerKey(provider, model)] = transcriptionFigures{audio: intOf(audioTokens), output: intOf(outputTokens)}
 		}
 		if isFree {
 			free = append(free, [2]string{provider, model})
@@ -139,6 +159,10 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	offered := newOfferedModelsWithFree(pairs, free)
 	offered.imageTokens = imageTokens
 	offered.speech = speech
+	offered.transcription = transcription
+	if err := s.pool.QueryRow(ctx, `SELECT transcription_min_bytes_per_second FROM catalog_settings WHERE id = 1`).Scan(&offered.transcriptionMinBytesPerSecond); err != nil {
+		return offeredModels{}, fmt.Errorf("credits: load the fewest bytes a second of audio can take: %w", err)
+	}
 	return offered, nil
 }
 

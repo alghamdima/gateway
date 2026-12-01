@@ -1,0 +1,3 @@
+ALTER TABLE "catalog_settings" ADD COLUMN "transcription_min_bytes_per_second" integer DEFAULT 750 NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog_settings" ADD CONSTRAINT "catalog_settings_transcription_min_bytes_per_second_range" CHECK ("catalog_settings"."transcription_min_bytes_per_second" between 1 and 1000000);--> statement-breakpoint
+GRANT SELECT ("transcription_min_bytes_per_second") ON "public"."catalog_settings" TO "gateway_ledger";
