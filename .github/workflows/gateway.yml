@@ -24,6 +24,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Lint gates only code changed after the commit named in apps/gateway/.golangci.yml
+  # (new-from-rev), so it needs the history back to that commit. One run per workspace module.
+  lint:
+    name: 🔎 Lint (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - core
+          - framework
+          - transports
+          - plugins/compat
+          - plugins/credits
+          - plugins/governance
+          - plugins/logging
+          - plugins/modelcatalogresolver
+          - plugins/otel
+          - plugins/providerlimits
+          - plugins/routing
+          - plugins/semanticcache
+          - plugins/telemetry
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 🔨 Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/gateway/go.work
+          cache-dependency-path: apps/gateway/**/go.sum
+
+      - name: 🔎 golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: apps/gateway/${{ matrix.module }}
+          args: --config ${{ github.workspace }}/apps/gateway/.golangci.yml ./...
+
   gateway:
     name: 🚪 Gateway
     runs-on: ubuntu-latest

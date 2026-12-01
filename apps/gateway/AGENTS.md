@@ -605,7 +605,7 @@ func RunMyScenarioTest(t *testing.T, client *bifrost.Bifrost, ctx context.Contex
 
 ## Code Style
 
-- **Go**: `gofmt`/`goimports`. No custom linter config.
+- **Go**: `gofmt`/`goimports`; golangci-lint per `.golangci.yml`, run with `scripts/lint.sh [module...]` (its Docker image, the version CI runs). Only code changed after the commit named in `new-from-rev` is reported, and a new issue fails CI. A file split moves old lines and makes them "new": prove the move adds no issue by running the lint on the package with the filter off (`--new-from-rev=`) before and after the split and showing the same issues, or fix the moved issues in a commit of their own first.
 - **JSON tags**: `snake_case` matching provider API conventions.
 - **Error strings**: Lowercase, no trailing punctuation (Go convention).
 - **Provider types**: Prefixed with provider name in PascalCase (`AnthropicChatRequest`, `GeminiEmbeddingResponse`).

@@ -152,7 +152,10 @@ changes, gopls-verified. One file per step, sequential:
 The other 42 files over 2,000 lines are not split: the cost is high and the gain small. They are
 split only if a later change has to restructure one anyway.
 
-- Acceptance per step: no declaration changed, only moved; benchstat `~` for 2.1 and 2.5.
+- Acceptance per step: no declaration changed, only moved; benchstat `~` for 2.1 and 2.5. Lint
+  reports moved lines as new (it works by line): the step shows the move adds no issue by running
+  the lint on the package with the filter off (`--new-from-rev=`) before and after the split and
+  showing the same issues, or fixes the moved issues in a commit of its own first.
 - Verification: the acceptance gate, plus `benchstat bench/baseline.txt new.txt`.
 - Blocked by: Phase A.
 
