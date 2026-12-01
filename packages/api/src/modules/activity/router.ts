@@ -7,6 +7,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { enforceAuth, validate } from "../../middleware";
 import { viewerIn } from "../workspaces/workspaces";
+import { EXPORT_GROUPS, EXPORT_PERIODS, exportActivityCsv } from "./export";
 import { getGeneration, listRecentRequests } from "./generations";
 import { getActivity } from "./queries";
 
@@ -21,6 +22,12 @@ const scopeQuery = {
 
 const activityQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(365).default(30),
+  ...scopeQuery,
+});
+
+const exportQuerySchema = z.object({
+  period: z.enum(EXPORT_PERIODS).default("month"),
+  groupBy: z.enum(EXPORT_GROUPS).default("model"),
   ...scopeQuery,
 });
 
@@ -75,6 +82,33 @@ export const activityRouter = new Hono<{
           scope: c.var.scope,
         }),
       ),
+  )
+  // the export (ACT-10): as OpenRouter's, for the owner and admins only
+  .get(
+    "/:organizationId/export",
+    validate("query", exportQuerySchema),
+    async (c) => {
+      const organizationId = c.req.param("organizationId");
+      const viewer = await viewerIn(organizationId, c.var.user.id);
+      if (!viewer?.isManager) {
+        throw new HttpException(HttpStatusCode.FORBIDDEN, {
+          code: "error.forbidden",
+        });
+      }
+      const { period, groupBy, member, workspace } = c.req.valid("query");
+      const csv = await exportActivityCsv({
+        organizationId,
+        period,
+        groupBy,
+        scope: { createdBy: member, workspaceId: workspace },
+      });
+      const day = new Date().toISOString().slice(0, 10);
+      return c.body(csv, 200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="activity-${period}-by-${groupBy}-${day}.csv"`,
+        "Cache-Control": "no-store",
+      });
+    },
   )
   .get(
     "/:organizationId/requests",

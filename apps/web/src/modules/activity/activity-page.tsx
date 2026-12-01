@@ -34,9 +34,11 @@ import {
   ActivityFilters,
   useActivityFilter,
 } from "~/modules/activity/activity-filters";
+import { ExportActivity } from "~/modules/activity/export-activity";
 import { RecentRequests } from "~/modules/activity/recent-requests";
 import { useTimeZoneName } from "~/modules/common/time-zone";
 import { formatMicroSar, MICRO_SAR } from "~/modules/keys/money";
+import { useCanManageWorkspaces } from "~/modules/workspaces/workspaces-page";
 
 import type { ChartConfig } from "@workspace/ui-web/chart";
 
@@ -58,6 +60,7 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
   const [days, setDays] = useQueryState("days", parseAsInteger.withDefault(30));
   const window = WINDOWS.find((value) => value === days) ?? 30;
   const { workspace, member } = useActivityFilter();
+  const canManage = useCanManageWorkspaces();
   const filter = {
     ...(workspace ? { workspace } : {}),
     ...(member ? { member } : {}),
@@ -181,6 +184,11 @@ export const ActivityPage = ({ organizationId }: ActivityPageProps) => {
           </div>
         </div>
       </div>
+
+      {/* the export, as OpenRouter's: for the owner and admins (the API checks the same) */}
+      {canManage && (
+        <ExportActivity organizationId={organizationId} filter={filter} />
+      )}
 
       {activity.isPending ? (
         <Skeleton className="h-40 w-full" />

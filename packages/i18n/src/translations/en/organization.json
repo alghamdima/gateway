@@ -919,7 +919,26 @@
       "allMembers": "All members"
     },
     "p90": "p90 {{value}}",
-    "requestsAndTokens": "{{requests}} requests · {{tokens}} tokens"
+    "requestsAndTokens": "{{requests}} requests · {{tokens}} tokens",
+    "export": {
+      "title": "Export",
+      "description": "Download what this account spent and used as a CSV, split by step and grouped by model, key or member, under the filters above.",
+      "periodLabel": "Period",
+      "groupLabel": "Group by",
+      "period": {
+        "hour": "Last hour, by minute",
+        "day": "Last day, by hour",
+        "month": "Last month, by day",
+        "year": "Last year, by month"
+      },
+      "group": {
+        "model": "By model",
+        "key": "By API key",
+        "member": "By member"
+      },
+      "cta": "Export CSV",
+      "failed": "The export could not be made. Try again."
+    }
   },
   "workspaces": {
     "title": "Workspaces",
