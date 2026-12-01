@@ -284,13 +284,17 @@ func TestIdleTimeoutReader_ResetOnData(t *testing.T) {
 	t.Parallel()
 	pr, pw := io.Pipe()
 
-	// 200ms timeout, but data arrives every 150ms — should never timeout.
-	wrapped, cleanup := NewIdleTimeoutReader(pr, pr, 200*time.Millisecond, nil)
+	// 400ms timeout, but data arrives every 100ms — should never timeout. The gap is a
+	// quarter of the timeout so a loaded machine's late wake-up still fits, and the
+	// stream as a whole (about 1s) outlasts the timeout more than twice, so it only
+	// survives if each chunk resets the timer.
+	const chunks = 10
+	wrapped, cleanup := NewIdleTimeoutReader(pr, pr, 400*time.Millisecond, nil)
 	defer cleanup()
 
 	go func() {
-		for i := 0; i < 5; i++ {
-			time.Sleep(150 * time.Millisecond)
+		for i := 0; i < chunks; i++ {
+			time.Sleep(100 * time.Millisecond)
 			pw.Write([]byte("ok"))
 		}
 		pw.Close()
@@ -311,8 +315,8 @@ func TestIdleTimeoutReader_ResetOnData(t *testing.T) {
 		}
 	}
 
-	if chunksRead != 5 {
-		t.Fatalf("expected 5 chunks (timer should reset), got %d", chunksRead)
+	if chunksRead != chunks {
+		t.Fatalf("expected %d chunks (timer should reset), got %d", chunks, chunksRead)
 	}
 }
 
@@ -441,10 +445,17 @@ func TestIdleTimeoutReader_ClosedContextReturnsError(t *testing.T) {
 
 func TestIdleTimeoutReader_RecoversReadPanicAfterTimeout(t *testing.T) {
 	t.Parallel()
-	wrapped, cleanup := NewIdleTimeoutReader(panicReader{}, &readCloserSpy{}, 10*time.Millisecond, nil)
+	body := &readCloserSpy{}
+	wrapped, cleanup := NewIdleTimeoutReader(panicReader{}, body, 10*time.Millisecond, nil)
 	defer cleanup()
 
-	time.Sleep(50 * time.Millisecond)
+	// The timer marks the reader fired, then closes the body: wait for the close
+	// (bounded) instead of a fixed sleep that a loaded machine can outrun.
+	for deadline := time.Now().Add(5 * time.Second); body.closeCount() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the idle timer never fired")
+		}
+	}
 
 	_, err := wrapped.Read(make([]byte, 1))
 	if !errors.Is(err, ErrStreamIdleTimeout) {

@@ -828,6 +828,9 @@ func TestContextTransport_PooledStaleConnStillRetried(t *testing.T) {
 	}
 	t.Cleanup(func() { ln.Close() })
 	var accepted atomic.Int32
+	// Closed once the upstream has closed the first socket, so the second request
+	// is sent only after it (a fixed sleep raced the upstream's close).
+	firstClosed := make(chan struct{})
 	go func() {
 		for {
 			conn, err := ln.Accept()
@@ -849,6 +852,8 @@ func TestContextTransport_PooledStaleConnStillRetried(t *testing.T) {
 						// The upstream's keep-alive expires while the client still
 						// holds the socket in its pool.
 						time.Sleep(50 * time.Millisecond)
+						_ = conn.Close()
+						close(firstClosed)
 						return
 					}
 				}
@@ -869,7 +874,11 @@ func TestContextTransport_PooledStaleConnStillRetried(t *testing.T) {
 		fasthttp.ReleaseRequest(req)
 		fasthttp.ReleaseResponse(resp)
 		if i == 1 {
-			time.Sleep(150 * time.Millisecond)
+			select {
+			case <-firstClosed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the upstream never closed the first socket")
+			}
 		}
 	}
 	if got := accepted.Load(); got != 2 {
