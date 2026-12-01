@@ -4923,6 +4923,7 @@ core	github.com/maximhq/bifrost/core/streamusage	TestBPEMergeOrder	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestConfigureGatesFamilies	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestDocumentedHelperContracts	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestEmbeddedVocabulariesMatchManifest	pass
+core	github.com/maximhq/bifrost/core/streamusage	TestEstimateAnswerCountsPromptAndOutput	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestEstimateCountsCustomToolCall	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestEstimateCountsRawResponseFormatSchema	pass
 core	github.com/maximhq/bifrost/core/streamusage	TestEstimateCountsReasoningAndTools	pass
@@ -7575,6 +7576,8 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ANonS
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ARunningStreamKeepsItsHoldAlive	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AStreamIsChargedOnceOnItsFinalChunk	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnAnswerReplacesItsReservedTokensWithWhatItUsed	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnAnswerWithUsageIsNotCountedAgain	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnAnswerWithoutUsageIsChargedForTheTokensCounted	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnUnusableCostIsNotGuessed	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ChargesHalfUpToTheMicroSAR	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ChargesTheRealCostAndReleasesTheHold	pass

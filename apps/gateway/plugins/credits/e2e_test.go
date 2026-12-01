@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -56,6 +57,12 @@ func newMockProvider(t *testing.T) *mockProvider {
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &body)
 		usage := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}`, e2ePromptTokens, e2eCompletionTokens, e2ePromptTokens+e2eCompletionTokens)
+		noUsage := len(body.Messages) > 0 && body.Messages[0].Content == e2eNoUsagePrompt
+		if !body.Stream && noUsage {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"Here is an answer that the provider did not count for us."},"finish_reason":"stop"}]}`)
+			return
+		}
 		if !body.Stream {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprintf(w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":%s}`, usage)
@@ -90,6 +97,15 @@ func newMockProvider(t *testing.T) *mockProvider {
 			}
 			return
 		}
+		if noUsage {
+			// a whole answer, finished, and never a usage chunk
+			for _, word := range []string{"Here is a streamed answer ", "that the provider did not count for us."} {
+				send(fmt.Sprintf(`{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":%q},"finish_reason":null}]}`, word))
+			}
+			send(`{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`)
+			send("[DONE]")
+			return
+		}
 		for _, word := range []string{"hel", "lo"} {
 			send(fmt.Sprintf(`{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":%q},"finish_reason":null}]}`, word))
 		}
@@ -106,6 +122,8 @@ func newMockProvider(t *testing.T) *mockProvider {
 const (
 	e2eStallPrompt = "stall"
 	e2eSlowPrompt  = "slow"
+	// a provider that answers without saying what it used (E2)
+	e2eNoUsagePrompt = "answer without usage"
 )
 
 const (
@@ -362,7 +380,9 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	funded := db.organization(t, usd)
 	broke := db.organization(t, 10)
 	cutOff := db.organization(t, usd)
-	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff})
+	counted := db.organization(t, usd)
+	countedStream := db.organization(t, usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream})
 
 	// gpt-4o-mini in the local pricing file: 0.15 USD per million input tokens, 0.60 per million output
 	providerCost := e2ePromptTokens*0.15e-6 + e2eCompletionTokens*0.60e-6 // 0.00045 USD
@@ -372,6 +392,70 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	const charge = int64(1687)
 	if got, err := toMicroSAR(providerCost, pegRate); err != nil || got != charge {
 		t.Fatalf("expected charge: %d, %v", got, err)
+	}
+
+	for _, tc := range []struct {
+		name         string
+		stream       bool
+		organization string
+	}{{"whole", false, counted}, {"streamed", true, countedStream}} {
+		t.Run("an answer without usage is charged for the tokens the gateway counts (E2), "+tc.name, func(t *testing.T) {
+			body := chatBody(tc.stream)
+			body["messages"] = []map[string]any{{"role": "user", "content": e2eNoUsagePrompt}}
+			status, out := gw.post(t, "/v1/chat/completions", "sk-bf-e2e-"+tc.organization, body)
+			if status != 200 || !strings.Contains(out, "did not count") {
+				t.Fatalf("status %d: %s", status, out)
+			}
+			var charged int64
+			var byGateway bool
+			var prompt, completion int
+			deadline := time.Now().Add(10 * time.Second)
+			for time.Now().Before(deadline) {
+				err := db.admin.QueryRow(context.Background(), `SELECT -amount, coalesce((metadata->>'usage_counted_by_gateway')::bool, false),
+				coalesce((metadata->>'prompt_tokens')::int, 0), coalesce((metadata->>'completion_tokens')::int, 0)
+				FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, tc.organization).Scan(&charged, &byGateway, &prompt, &completion)
+				if err == nil {
+					break
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			if charged <= 0 || !byGateway || prompt <= 0 || completion <= 0 {
+				t.Fatalf("charged %d micro-SAR, counted by the gateway %v, tokens %d + %d", charged, byGateway, prompt, completion)
+			}
+			// the gateway's own log records the same cost, so the daily reconciliation agrees with the ledger
+			var reference string
+			var providerCost float64
+			if err := db.admin.QueryRow(context.Background(), `SELECT reference, (metadata->>'provider_cost_usd')::float8
+				FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, tc.organization).Scan(&reference, &providerCost); err != nil {
+				t.Fatal(err)
+			}
+			var logged float64
+			found := false
+			for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
+				req, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=50", nil)
+				req.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+				r, err := http.DefaultClient.Do(req)
+				if err != nil {
+					continue
+				}
+				var logs struct {
+					Logs []struct {
+						ID   string   `json:"id"`
+						Cost *float64 `json:"cost"`
+					} `json:"logs"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&logs)
+				r.Body.Close()
+				for _, entry := range logs.Logs {
+					if entry.ID == reference && entry.Cost != nil {
+						logged, found = *entry.Cost, true
+					}
+				}
+			}
+			if !found || logged <= 0 || math.Abs(logged-providerCost) > 1e-9 {
+				t.Fatalf("logged cost %v (found %v), ledger's provider cost %v", logged, found, providerCost)
+			}
+		})
 	}
 
 	t.Run("a chat completion is charged once at the provider's cost times the rate, in SAR", func(t *testing.T) {

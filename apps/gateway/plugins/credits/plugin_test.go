@@ -928,3 +928,65 @@ func TestPostLLMHook_AFailedFallbackAttemptIsNeverCharged(t *testing.T) {
 		t.Fatalf("the answering attempt: %+v", settled[1])
 	}
 }
+
+// A provider that answers without reporting usage is not free (E2): the gateway counts the
+// prompt and the answer's text, charges by that count, puts it on the answer, and records that
+// it counted them.
+func TestPostLLMHook_AnAnswerWithoutUsageIsChargedForTheTokensCounted(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		usage *schemas.BifrostLLMUsage
+	}{
+		{"no usage at all", nil},
+		{"usage of zeros", &schemas.BifrostLLMUsage{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ledger := &fakeLedger{balance: 10 * usd}
+			plugin := testPlugin(ledger, testPricer())
+			ctx := testContext(testOrg)
+			plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionRequest, nil))
+
+			text := "Here is a fairly long answer, long enough to be counted as more than a handful of tokens."
+			resp := chatResponse(schemas.ChatCompletionRequest, 0, 0)
+			resp.ChatResponse.Usage = tc.usage
+			resp.ChatResponse.Choices = []schemas.BifrostResponseChoice{{ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{
+				Message: &schemas.ChatMessage{Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: &text}},
+			}}}
+			if _, _, err := plugin.PostLLMHook(ctx, resp, nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(ledger.settled) != 1 {
+				t.Fatalf("settlements: %+v", ledger.settled)
+			}
+			st := ledger.settled[0]
+			if st.Cost <= 0 {
+				t.Fatalf("an answer without usage was charged %d", st.Cost)
+			}
+			if st.Metadata["usage_counted_by_gateway"] != true || st.Metadata["usage_tokenizer"] == "" {
+				t.Fatalf("metadata: %+v", st.Metadata)
+			}
+			// the answer carries what was charged
+			usage := resp.ChatResponse.Usage
+			if usage == nil || usage.PromptTokens <= 0 || usage.CompletionTokens <= 0 || usage.Estimation == nil {
+				t.Fatalf("usage on the answer: %+v", usage)
+			}
+			if st.Metadata["prompt_tokens"] != usage.PromptTokens || st.Metadata["completion_tokens"] != usage.CompletionTokens {
+				t.Fatalf("ledger tokens differ from the answer's: %+v vs %+v", st.Metadata, usage)
+			}
+		})
+	}
+}
+
+// An answer that reports its usage is charged on it, as before: nothing is counted by the gateway.
+func TestPostLLMHook_AnAnswerWithUsageIsNotCountedAgain(t *testing.T) {
+	ledger := &fakeLedger{balance: 10 * usd}
+	plugin := testPlugin(ledger, testPricer())
+	ctx := testContext(testOrg)
+	plugin.PreLLMHook(ctx, chatRequest(schemas.ChatCompletionRequest, nil))
+	if _, _, err := plugin.PostLLMHook(ctx, chatResponse(schemas.ChatCompletionRequest, 1000, 500), nil); err != nil {
+		t.Fatal(err)
+	}
+	if st := ledger.settled[0]; st.Metadata["usage_counted_by_gateway"] != nil || st.Cost != 2000 {
+		t.Fatalf("settlement: %+v", st)
+	}
+}

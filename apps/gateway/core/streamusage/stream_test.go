@@ -925,3 +925,24 @@ func BenchmarkVocabularyLoad(b *testing.B) {
 		})
 	}
 }
+
+// An answer a provider gave without usage is counted from its prompt and its text, marked as
+// counted here, with the prompt and the output both estimated.
+func TestEstimateAnswerCountsPromptAndOutput(t *testing.T) {
+	usage := EstimateAnswer(chatRequest("gpt-4o"), "gpt-4o", chatSnapshot("Hello there, how can I help you today?", true))
+	if usage == nil {
+		t.Fatal("no usage")
+	}
+	if usage.PromptTokens <= 0 || usage.CompletionTokens <= 0 || usage.TotalTokens != usage.PromptTokens+usage.CompletionTokens {
+		t.Fatalf("usage: %+v", usage)
+	}
+	if e := usage.Estimation; e == nil || !e.Prompt || !e.Completion || e.Tokenizer == "" {
+		t.Fatalf("estimation: %+v", usage.Estimation)
+	}
+
+	// with no request, only the output is counted, and the prompt is left to the caller
+	usage = EstimateAnswer(nil, "gpt-4o", chatSnapshot("Hi", true))
+	if usage == nil || usage.PromptTokens != 0 || usage.Estimation.Prompt || usage.CompletionTokens <= 0 {
+		t.Fatalf("output only: %+v", usage)
+	}
+}

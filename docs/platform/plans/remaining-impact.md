@@ -26,7 +26,7 @@ Most effects run through a few mechanisms that several features already rely on.
 
 **E1b. The jobs' schedule into the repo** (found 2026-11-30, done the same day): the systemd timers and the job runner lived only on the staging server. They are now `deploy/systemd`, installed with `install.sh`; `reconciliation/test/schedule.test.ts` checks that every internal job has exactly one timer.
 
-**E2. A provider that reports no usage is charged nothing** (_seen_ in `plugins/credits/plugin.go`: no usage gives a cost of 0). Custom providers (ADR 0021) and new request types (C8) make it likelier. Decide and build what the plugin does then (charge the hold, refuse the provider, or alert staff), with a test, before C8.
+**E2. A provider that reports no usage is charged nothing** (done 2026-11-30: as OpenRouter counts tokens itself, the gateway counts the prompt and the answer's text with the engine's tokenizer for the model, charges by that count, puts it on the answer, and marks the charge `usage_counted_by_gateway` with its tokenizer; the gateway's own log records the same cost, so reconciliation agrees) (_seen_ in `plugins/credits/plugin.go`: no usage gives a cost of 0). Custom providers (ADR 0021) and new request types (C8) make it likelier. Decide and build what the plugin does then (charge the hold, refuse the provider, or alert staff), with a test, before C8.
 
 ## The steps
 

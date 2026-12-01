@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/core/streamusage"
 	"github.com/maximhq/bifrost/framework/modelcatalog"
 )
 
@@ -126,8 +127,12 @@ type hold struct {
 	amount int64
 	// fx is fixed when the hold is taken, so the attempt is charged at the rate its hold was
 	// sized for even if staff change it meanwhile
-	fx      fxRate
-	settled atomic.Bool
+	fx fxRate
+	// request and inputTokens are what an answer without usage is counted from
+	// (countMissingUsage): the request as sent, and its input as the estimate measured it
+	request     *schemas.BifrostRequest
+	inputTokens int
+	settled     atomic.Bool
 	// when the hold's lifetime last started (unix nanoseconds): a stream that is still
 	// running pushes it forward (keepAlive)
 	renewedAt atomic.Int64
@@ -360,6 +365,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		requestType:    req.RequestType,
 		amount:         amount,
 		fx:             fx,
+		request:        req,
+		inputTokens:    inputTokens,
 	}
 	held.renewedAt.Store(time.Now().UnixNano())
 	ctx.SetValue(holdContextKey, held)
@@ -389,6 +396,14 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	requestType, provider, model, _ := bifrost.GetResponseFields(resp, bifrostErr)
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
 	var costUSD float64
+	// an answer without usage is never free: its tokens are counted here (E2)
+	estimated := missingUsage(resp, bifrostErr)
+	if estimated {
+		usage := p.countMissingUsage(ctx, held, model, resp)
+		setUsage(resp, usage)
+		p.logger.Warn("credits: %s/%s answered without usage; attempt %s was charged for %d tokens counted by the gateway",
+			provider, model, held.reservationID, usage.TotalTokens)
+	}
 	switch {
 	case resp != nil:
 		costUSD = p.pricer.CalculateCost(resp, scopes)
@@ -441,6 +456,13 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	}
 	if notCharged {
 		settlement.Metadata["provider_billed_not_charged"] = true
+	}
+	// the provider reported no usage: the tokens were counted by the gateway, with this tokenizer
+	if estimated {
+		settlement.Metadata["usage_counted_by_gateway"] = true
+		if usage := usageOf(resp, bifrostErr); usage != nil && usage.Estimation != nil {
+			settlement.Metadata["usage_tokenizer"] = usage.Estimation.Tokenizer
+		}
 	}
 	// the price it was charged at: the pricing override that priced it, named after the
 	// control plane's price version (ADR 0018); absent when the datasheet priced it alone
@@ -608,4 +630,53 @@ func (p *Plugin) measureInput(body any) (int, requestShape, error) {
 		return 0, requestShape{}, unboundableError{reason: reason}
 	}
 	return (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens, shape, nil
+}
+
+// missingUsage reports whether an attempt answered without saying what it used: a successful
+// answer whose usage is absent or all zero. An answer always reads its prompt, so zero is never
+// what it used. Before E2 (2026-11-30) such an answer cost nothing.
+func missingUsage(resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) bool {
+	if bifrostErr != nil || resp == nil {
+		return false
+	}
+	usage := resp.NormalizedUsage()
+	return usage == nil || usage.TotalTokens <= 0 && usage.PromptTokens <= 0 && usage.CompletionTokens <= 0
+}
+
+// countMissingUsage counts what an answer without usage used, as OpenRouter counts tokens itself:
+// the engine's tokenizer for the model on the prompt and the answer's text (core/streamusage;
+// for a stream, the text accumulated over its chunks). A prompt the tokenizer cannot count (an
+// image part) is taken from the plugin's own measure of the input, which the hold was sized on.
+func (p *Plugin) countMissingUsage(ctx *schemas.BifrostContext, held *hold, model string, resp *schemas.BifrostResponse) *schemas.BifrostLLMUsage {
+	answer := resp
+	if bifrost.IsStreamRequestType(held.requestType) {
+		if accumulated := ctx.GetAccumulatedResponse(); accumulated != nil {
+			answer = accumulated
+		}
+	}
+	usage := streamusage.EstimateAnswer(held.request, model, answer)
+	if usage == nil {
+		usage = &schemas.BifrostLLMUsage{Estimation: &schemas.TokenUsageEstimation{Tokenizer: "bytes"}}
+	}
+	if !usage.Estimation.Prompt {
+		usage.PromptTokens = held.inputTokens
+		usage.Estimation.Prompt = true
+	}
+	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+	return usage
+}
+
+// setUsage puts counted usage on the answer, so the caller, and every hook after this one, read
+// the same numbers that were charged.
+func setUsage(resp *schemas.BifrostResponse, usage *schemas.BifrostLLMUsage) {
+	switch {
+	case resp.ChatResponse != nil:
+		resp.ChatResponse.Usage = usage
+	case resp.TextCompletionResponse != nil:
+		resp.TextCompletionResponse.Usage = usage
+	case resp.ResponsesResponse != nil:
+		resp.ResponsesResponse.Usage = usage.ToResponsesResponseUsage()
+	case resp.EmbeddingResponse != nil:
+		resp.EmbeddingResponse.Usage = usage
+	}
 }

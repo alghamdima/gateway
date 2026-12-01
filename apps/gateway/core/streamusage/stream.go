@@ -29,6 +29,52 @@ func Estimate(ctx *schemas.BifrostContext, request *schemas.BifrostRequest, mode
 	estimate(ctx, ctx.GetAccumulatedResponse(), request, model, failure, idle)
 }
 
+// EstimateAnswer counts the usage of an answer a provider gave without reporting any (Lemru,
+// 2026-11-30): its prompt from the request and its output from the answer's text, with the
+// tokenizer this package picks for the model, as Estimate does for a cancelled stream. The
+// returned usage carries Estimation, so whoever charges or logs it can say it was counted here.
+// A prompt it cannot count (an image part) is left at 0 with Estimation.Prompt false, for the
+// caller to fill from its own measure. Nil when no tokenizer is available.
+func EstimateAnswer(request *schemas.BifrostRequest, model string, answer *schemas.BifrostResponse) *schemas.BifrostLLMUsage {
+	c, err := selectCounter(model)
+	if err != nil {
+		return nil
+	}
+	usage := &schemas.BifrostLLMUsage{}
+	estimation := &schemas.TokenUsageEstimation{Tokenizer: c.name}
+	if request != nil {
+		if n, err := promptCount(c, request); err == nil {
+			usage.PromptTokens, estimation.Prompt = n, true
+		}
+	}
+	output, reasoning := responseText(answer)
+	completion, err := c.count(output)
+	if err != nil {
+		return nil
+	}
+	if len(reasoning) > 0 {
+		// reasoning text is model-agnostic, so it is counted with cl100k_base, as in estimate
+		rc, err := selectCounter("")
+		if err != nil {
+			return nil
+		}
+		rn := 0
+		for _, part := range reasoning {
+			n, err := rc.count(part)
+			if err != nil {
+				return nil
+			}
+			rn += n
+		}
+		completion += rn
+		usage.CompletionTokensDetails = &schemas.ChatCompletionTokensDetails{ReasoningTokens: rn}
+	}
+	usage.CompletionTokens, estimation.Completion = completion, true
+	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+	usage.Estimation = estimation
+	return usage
+}
+
 // estimable reports whether failure is a cancellation, a timeout or a stream idle
 // timeout (idle), the only failures whose usage is estimated.
 func estimable(failure *schemas.BifrostError) (idle, ok bool) {
