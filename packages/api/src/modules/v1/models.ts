@@ -54,14 +54,17 @@ export const outputUsdOf = (price: ModelPriceVersion) =>
   price.outputUsd ?? price.otherRates[IMAGE_RATES.image_token] ?? null;
 
 /** Whether a model transcribes: audio in, text alone out, priced by the second of audio heard. */
-const isTranscription = (record: PublishedModel, price: ModelPriceVersion) =>
+export const isTranscription = (
+  record: PublishedModel,
+  price: ModelPriceVersion,
+) =>
   record.inputModalities.includes("audio") &&
   record.outputModalities.length === 1 &&
   record.outputModalities[0] === "text" &&
   price.otherRates.input_cost_per_second !== undefined;
 
 /** Whether a model only makes speech: audio out and no text. */
-const isSpeechOnly = (record: PublishedModel) =>
+export const isSpeechOnly = (record: PublishedModel) =>
   record.outputModalities.includes("audio") &&
   !record.outputModalities.includes("text");
 
@@ -121,11 +124,11 @@ export interface PublicModel {
   replacement_model: string | null;
 }
 
-type PublishedModel = NonNullable<
+export type PublishedModel = NonNullable<
   ReturnType<Awaited<ReturnType<typeof PublishedLookup>>["get"]>
 >;
 
-const CACHE_MS = 60_000;
+export const CACHE_MS = 60_000;
 let cached: { at: number; catalog: OfferedCatalog } | undefined;
 
 /**

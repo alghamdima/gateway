@@ -1042,6 +1042,13 @@ export const getPublishedByPair = async () => {
       provider: catalogModelEndpoint.provider,
       providerModel: catalogModelEndpoint.providerModel,
       imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
+      speechOutputTokensPer1kChars:
+        catalogModelEndpoint.speechOutputTokensPer1kChars,
+      speechSecondsPer1kChars: catalogModelEndpoint.speechSecondsPer1kChars,
+      transcriptionAudioTokensPerMinute:
+        catalogModelEndpoint.transcriptionAudioTokensPerMinute,
+      transcriptionOutputTokensPerMinute:
+        catalogModelEndpoint.transcriptionOutputTokensPerMinute,
     })
     .from(catalogModelEndpoint)
     .innerJoin(catalogModel, eq(catalogModel.id, catalogModelEndpoint.modelId))

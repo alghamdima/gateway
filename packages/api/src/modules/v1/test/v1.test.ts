@@ -540,6 +540,97 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       }
     });
 
+    it("lists speech and transcription models apart, as OpenRouter does, only those the gateway serves (C8)", async () => {
+      const audio = await import("../audio-models");
+      const add = async (
+        model: string,
+        input: string[],
+        output: string[],
+        rates: Record<string, string>,
+        tokenRates: [string | null, string | null] = [null, null],
+      ) => {
+        await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, other_rates, source, created_by)
+          values ('openai', ${model}, now() - interval '1 minute', ${tokenRates[0]}, ${tokenRates[1]}, ${sql.json(rates)}, 'manual', 'staff')`;
+        await sql`insert into catalog_model (id, name, status, input_modalities, output_modalities)
+          values (${`openai/${model}`}, ${model}, 'published', ${input}, ${output})`;
+        await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values (${`openai/${model}`}, 'openai', ${model})`;
+      };
+      // per character: served as it is
+      await add("tts-c", ["text"], ["audio"], {
+        input_cost_per_character: "0.000015",
+      });
+      // by output audio tokens: served only once staff set a figure
+      await add(
+        "tts-t",
+        ["text"],
+        ["audio"],
+        { output_cost_per_audio_token: "0.000012" },
+        ["0.0000006", null],
+      );
+      // per second of audio heard
+      await add("stt-s", ["audio"], ["text"], {
+        input_cost_per_second: "0.000075",
+      });
+      // by tokens: served only once staff set both figures
+      await add(
+        "stt-t",
+        ["audio"],
+        ["text"],
+        {
+          input_cost_per_second: "0.0001",
+          input_cost_per_audio_token: "0.000006",
+        },
+        ["0.0000025", "0.00001"],
+      );
+      const gateway = gatewayWith(
+        ["tts-c", "tts-t", "stt-s", "stt-t"].map((name) => ({
+          name,
+          provider: "openai",
+        })),
+      );
+      try {
+        audio.clearAudioModelCache();
+        let listed = await audio.listAudioModels(gateway);
+        expect(listed.speech.map((m) => m.id)).toEqual(["openai/tts-c"]);
+        expect(listed.transcription.map((m) => m.id)).toEqual(["openai/stt-s"]);
+        expect(listed.speech[0]).toMatchObject({
+          input_modalities: [{ type: "text" }],
+          output_modalities: [{ type: "speech" }],
+          endpoints: [{ provider_slug: "openai" }],
+          pricing: { input_character: "0.000015" },
+          // at the seeded 3.75
+          pricing_sar: { input_character: "0.00005625" },
+        });
+        expect(listed.transcription[0]).toMatchObject({
+          architecture: {
+            input_modalities: ["audio"],
+            output_modalities: ["text"],
+          },
+          pricing: { input_second: "0.000075" },
+        });
+        await sql`update catalog_model_endpoint set speech_output_tokens_per_1k_chars = 2000 where provider_model = 'tts-t'`;
+        await sql`update catalog_model_endpoint set transcription_audio_tokens_per_minute = 600, transcription_output_tokens_per_minute = 300 where provider_model = 'stt-t'`;
+        audio.clearAudioModelCache();
+        listed = await audio.listAudioModels(gateway);
+        expect(listed.speech.map((m) => m.id).sort()).toEqual([
+          "openai/tts-c",
+          "openai/tts-t",
+        ]);
+        expect(listed.transcription.map((m) => m.id).sort()).toEqual([
+          "openai/stt-s",
+          "openai/stt-t",
+        ]);
+        // and none of them on the general list
+        models.clearModelCache();
+        const general = await models.listPublicModels(gateway);
+        expect(general.data).toEqual([]);
+      } finally {
+        await sql`delete from catalog_model where id in ('openai/tts-c', 'openai/tts-t', 'openai/stt-s', 'openai/stt-t')`;
+        audio.clearAudioModelCache();
+        models.clearModelCache();
+      }
+    });
+
     it("lists only published models, under what staff wrote, the gateway's creation time unless staff set a release day", async () => {
       await price("openai", "gpt-new", "0.000001", "0.000002");
       await record("openai", "gpt-new", "draft");

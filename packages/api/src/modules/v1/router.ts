@@ -10,6 +10,7 @@ import { logger } from "@workspace/shared/logger";
 import { getGeneration } from "../activity/generations";
 import { getModelPage } from "../catalog/model-page";
 import { accessForOrganization } from "../data-policy/policy";
+import { listAudioModels } from "./audio-models";
 import {
   AUTH_MESSAGES,
   authenticateKey,
@@ -21,6 +22,7 @@ import { managementKeysApi } from "./keys";
 import { listPublicModels } from "./models";
 import { describeCredits, describeKey } from "./queries";
 
+import type { SpeechModel } from "./audio-models";
 import type { CallingKey, KeyRefusal } from "./auth";
 
 /**
@@ -82,15 +84,41 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       return keyRefused(caller);
     }
     try {
-      return c.json(
-        await listPublicModels(
-          undefined,
-          undefined,
-          caller
-            ? await accessForOrganization(caller.key.organizationId)
-            : undefined,
-        ),
+      const general = await listPublicModels(
+        undefined,
+        undefined,
+        caller
+          ? await accessForOrganization(caller.key.organizationId)
+          : undefined,
       );
+      // OpenRouter's filter: speech and transcription models are listed only when asked for
+      // (C8); any other value keeps the models whose output includes it
+      const wanted = c.req
+        .query("output_modalities")
+        ?.split(",")
+        .map((m) => m.trim());
+      if (!wanted?.length) {
+        return c.json(general);
+      }
+      const audio = await listAudioModels();
+      const all = wanted.includes("all");
+      return c.json({
+        data: [
+          ...general.data.filter(
+            (model) =>
+              all ||
+              model.architecture.output_modalities.some((m) =>
+                wanted.includes(m),
+              ),
+          ),
+          ...(all || wanted.includes("speech")
+            ? audio.speech.map(asGeneral)
+            : []),
+          ...(all || wanted.includes("transcription")
+            ? audio.transcription
+            : []),
+        ],
+      });
     } catch (error) {
       if (
         error instanceof GatewayError ||
@@ -110,6 +138,31 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
         );
       }
       throw error;
+    }
+  })
+  // the speech models, as OpenRouter's GET /api/v1/audio/speech/models (C8): public
+  .get("/audio/speech/models", async (c) => {
+    try {
+      return c.json({ data: (await listAudioModels()).speech });
+    } catch (error) {
+      return catalogUnavailable(error);
+    }
+  })
+  .get("/audio/speech/models/:author/:slug", async (c) => {
+    const id = `${c.req.param("author")}/${c.req.param("slug")}`;
+    try {
+      const model = (await listAudioModels()).speech.find((m) => m.id === id);
+      if (!model) {
+        return apiError(404, "No speech model with this id is offered.", {
+          limit_source: "service",
+          reason: "model_not_found",
+          remedy_hint:
+            "List the speech models on offer with GET /api/v1/audio/speech/models.",
+        });
+      }
+      return c.json(model);
+    } catch (error) {
+      return catalogUnavailable(error);
     }
   })
   // one model's endpoints, as OpenRouter's GET /api/v1/models/{author}/{slug}/endpoints (API-03):
@@ -208,3 +261,41 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       ? c.json({ data: generation })
       : apiError(404, "Generation not found");
   });
+
+/** A speech model in the general list's shape, for GET /api/v1/models?output_modalities=speech. */
+const asGeneral = (model: SpeechModel) => ({
+  id: model.id,
+  name: model.name,
+  description: model.description,
+  created: model.created,
+  architecture: {
+    modality: "text->audio",
+    input_modalities: ["text"],
+    output_modalities: ["audio"],
+  },
+  pricing: model.pricing,
+  pricing_sar: model.pricing_sar,
+  usd_to_sar_rate: model.usd_to_sar_rate,
+});
+
+/** The catalog could not be read from the gateway: 503, as GET /api/v1/models answers. */
+const catalogUnavailable = (error: unknown) => {
+  if (
+    error instanceof GatewayError ||
+    error instanceof GatewayNotConfiguredError
+  ) {
+    logger.error(error);
+    return apiError(
+      503,
+      "The model catalog is unavailable. Try again shortly.",
+      {
+        limit_source: "service",
+        reason: "catalog_unavailable",
+        remedy_hint:
+          "A temporary problem on our side. Retry after the number of seconds in Retry-After.",
+      },
+      CATALOG_RETRY_AFTER_SECONDS,
+    );
+  }
+  throw error;
+};
