@@ -164,7 +164,11 @@ export const batchObject = async (
         ? provider.expires_at
         : createdAt + WINDOW_MS / 1000,
     request_counts: {
-      total: typeof counts.total === "number" ? counts.total : row.requestCount,
+      // a provider counts nothing while it validates (OpenAI): the requests sent are the total
+      total:
+        typeof counts.total === "number" && counts.total > 0
+          ? counts.total
+          : row.requestCount,
       completed:
         typeof counts.completed === "number"
           ? counts.completed
