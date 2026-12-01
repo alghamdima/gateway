@@ -5394,7 +5394,15 @@ func (bifrost *Bifrost) tryRequest(ctx *schemas.BifrostContext, req *schemas.Bif
 	provider, model, _ := req.GetRequestFields()
 	pq, err := bifrost.getProviderQueue(provider)
 	if err != nil {
-		bifrostErr := newBifrostError(err)
+		// A provider the gateway has no configuration for serves nothing (Lemru, 2026-12-01): the
+		// caller is told the model is not offered, in the error contract, not the engine's words
+		// about its configuration; the cause stays in the log.
+		bifrost.logger.Debug("no provider queue for %s: %v", provider, err)
+		bifrostErr := schemas.NewRefusalError(400, "model_not_offered", "This model is not offered.", schemas.Refusal{
+			LimitSource: schemas.LimitSourceCredits,
+			Reason:      "model_not_offered",
+			RemedyHint:  "Choose a model listed on /api/v1/models.",
+		})
 		bifrostErr.PopulateExtraFields(req.RequestType, provider, model, model)
 		return nil, bifrostErr
 	}

@@ -418,6 +418,7 @@ core	github.com/maximhq/bifrost/core	TestTTFTDeadlineSurvivesSafeguardsUpdate	pa
 core	github.com/maximhq/bifrost/core	TestToolSchemaPatternRewriteAppliesOnlyToMoonshotAndDeepSeek	pass
 core	github.com/maximhq/bifrost/core	TestToolSchemaPolicy_DatasheetRowWins	pass
 core	github.com/maximhq/bifrost/core	TestToolSchemaPolicy_DropsPatternsOnlyWhenTheRowSaysSo	pass
+core	github.com/maximhq/bifrost/core	TestTryRequest_UnconfiguredProviderIsNotOffered	pass
 core	github.com/maximhq/bifrost/core	TestUpdateProvider	pass
 core	github.com/maximhq/bifrost/core	TestUpdateProvider_NoPanicConcurrentAccess	pass
 core	github.com/maximhq/bifrost/core	TestUpdateProvider_ProviderSliceIntegrity	pass

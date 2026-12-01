@@ -9982,3 +9982,30 @@ func TestPreparePassthroughBody(t *testing.T) {
 		t.Errorf("a JSON Body must be left as is, got %q", req.Body)
 	}
 }
+
+// A request for a provider the gateway has no configuration for is told the model is not offered,
+// in the error contract, never the engine's words about its configuration (Lemru, 2026-12-01).
+func TestTryRequest_UnconfiguredProviderIsNotOffered(t *testing.T) {
+	bifrost, err := Init(context.Background(), schemas.BifrostConfig{
+		Account: NewMockAccount(),
+		Logger:  NewDefaultLogger(schemas.LogLevelError),
+	})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	_, bifrostErr := bifrost.tryRequest(ctx, &schemas.BifrostRequest{
+		RequestType: schemas.RerankRequest,
+		RerankRequest: &schemas.BifrostRerankRequest{Provider: schemas.Cohere, Model: "rerank-x", Query: "q",
+			Documents: []schemas.RerankDocument{{Text: "a"}}},
+	})
+	if bifrostErr == nil || bifrostErr.StatusCode == nil || *bifrostErr.StatusCode != 400 {
+		t.Fatalf("error: %+v", bifrostErr)
+	}
+	if bifrostErr.Error == nil || bifrostErr.Error.Message != "This model is not offered." || strings.Contains(bifrostErr.Error.Message, "config") {
+		t.Fatalf("message: %+v", bifrostErr.Error)
+	}
+	if r := bifrostErr.Error.Refusal; r == nil || r.Reason != "model_not_offered" {
+		t.Fatalf("refusal: %+v", r)
+	}
+}
