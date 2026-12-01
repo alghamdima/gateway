@@ -53,6 +53,11 @@ const IMAGE_RATES = {
 export const outputUsdOf = (price: ModelPriceVersion) =>
   price.outputUsd ?? price.otherRates[IMAGE_RATES.image_token] ?? null;
 
+/** Whether a model only makes speech: audio out and no text. */
+const isSpeechOnly = (record: PublishedModel) =>
+  record.outputModalities.includes("audio") &&
+  !record.outputModalities.includes("text");
+
 /**
  * Whether a model that makes images (and no text) is priced by the tokens its answers report: its
  * image token rate, or its text output rate where it has none, as the engine prices an image
@@ -177,6 +182,9 @@ const listOffered = async (
   ) =>
     !!record &&
     !!price &&
+    // a speech model (audio out, no text) is not a model of this list: OpenRouter lists them
+    // apart (/api/v1/audio/speech/models), and their prices are per character or per second
+    !isSpeechOnly(record) &&
     hasPrice(price) &&
     // an image model priced by tokens is served only once staff set the most tokens of one image
     // (plugins/credits/images.go)

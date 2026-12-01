@@ -514,8 +514,18 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
           gatewayWith([{ name: "flux-x", provider: "fireworks" }]),
         );
         expect(flux.data).toEqual([]);
+        // a speech model with token prices is not on this list either (OpenRouter lists speech apart)
+        await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, source, created_by)
+          values ('openai', 'tts-x', now() - interval '1 minute', '0.0000006', '0.00001', 'manual', 'staff')`;
+        await sql`insert into catalog_model (id, name, status, output_modalities) values ('openai/tts-x', 'tts-x', 'published', ${["audio"]})`;
+        await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values ('openai/tts-x', 'openai', 'tts-x')`;
+        models.clearModelCache();
+        const tts = await models.listPublicModels(
+          gatewayWith([{ name: "tts-x", provider: "openai" }]),
+        );
+        expect(tts.data).toEqual([]);
       } finally {
-        await sql`delete from catalog_model where id in ('openai/gpt-image-x', 'fireworks/flux-x')`;
+        await sql`delete from catalog_model where id in ('openai/gpt-image-x', 'fireworks/flux-x', 'openai/tts-x')`;
         models.clearModelCache();
       }
     });

@@ -1452,7 +1452,7 @@
           "label": "Most speech output per 1,000 characters",
           "speechOutputTokensPer1kChars": "Audio tokens",
           "speechSecondsPer1kChars": "Seconds",
-          "help": "For a speech model the provider prices by its output audio: a request holds this much for each 1,000 characters it sends, more at a slower speed. Set the figure for the unit the provider charges (audio tokens or seconds), from measured speech, with some margin. A model priced per character needs neither. With neither set, a model priced by its output is refused.",
+          "help": "For a speech model the provider prices by its output audio: a request holds this much for each 1,000 characters it sends (at least 100), more at a slower speed. Set the figure for the unit the provider charges (audio tokens or seconds), from measured speech. Where the provider reports what it made, the charge is what it reports; where it reports nothing (OpenAI outside a stream), this figure is the price of every request, so set it to the measured figure, not above. A model priced per character needs neither. With neither set, a model priced by its output is refused.",
           "saved": "Speech figures saved."
         }
       },

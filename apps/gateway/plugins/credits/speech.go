@@ -32,14 +32,31 @@ type speechBound struct {
 	outputTokens, seconds int
 }
 
-// billableCharacters is the most characters a provider bills for text: every character once, and
-// a Han character twice (Azure Speech and MiniMax count it so).
-func billableCharacters(text string) int {
+// speechOutputFloorCharacters is the shortest input the output bound is figured on: a provider makes
+// some audio whatever the text (silence, a breath), so a few characters are held as a hundred.
+const speechOutputFloorCharacters = 100
+
+// speechMarkupAllowance is the most characters of markup a provider wraps the text in and bills:
+// Azure's <prosody rate="..."> and </prosody> when a speed is asked (about 32 characters).
+const speechMarkupAllowance = 64
+
+// billableCharacters is the most characters a provider bills for text: every character once, a Han
+// character twice (Azure Speech and MiniMax count it so), the escapes Azure bills in its SSML
+// (& as &amp;, < as &lt;, > as &gt;), and the markup it adds for a speed.
+func billableCharacters(text string, hasSpeed bool) int {
 	count := utf8.RuneCountInString(text)
 	for _, r := range text {
-		if unicode.Is(unicode.Han, r) {
+		switch {
+		case unicode.Is(unicode.Han, r):
 			count++
+		case r == '&':
+			count += 4
+		case r == '<', r == '>':
+			count += 3
 		}
+	}
+	if hasSpeed {
+		count += speechMarkupAllowance
 	}
 	return count
 }
@@ -55,7 +72,8 @@ func (p *Plugin) speechBoundOf(req *schemas.BifrostRequest, offered *offeredMode
 	if err != nil {
 		return speechBound{}, err
 	}
-	b := speechBound{characters: billableCharacters(speech.Input.Input), promptTokens: promptTokens}
+	hasSpeed := speech.Params != nil && speech.Params.Speed != nil
+	b := speechBound{characters: billableCharacters(speech.Input.Input, hasSpeed), promptTokens: promptTokens}
 	slower := 1.0
 	if speech.Params != nil && speech.Params.Speed != nil && *speech.Params.Speed > 0 && *speech.Params.Speed < 1 {
 		slower = 1 / *speech.Params.Speed
@@ -63,7 +81,7 @@ func (p *Plugin) speechBoundOf(req *schemas.BifrostRequest, offered *offeredMode
 	provider, model, _ := req.GetRequestFields()
 	figures := offered.speechFigures(provider, model)
 	perInput := func(perThousand int) int {
-		return int(math.Ceil(float64(b.characters) * float64(perThousand) / 1000 * slower))
+		return int(math.Ceil(float64(max(b.characters, speechOutputFloorCharacters)) * float64(perThousand) / 1000 * slower))
 	}
 	b.outputTokens, b.seconds = perInput(figures.tokens), perInput(figures.seconds)
 	return b, nil

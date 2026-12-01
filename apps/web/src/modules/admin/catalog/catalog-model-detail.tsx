@@ -272,7 +272,10 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
               endpoints={data.endpoints}
               canEdit={canEdit}
               makesImages={data.outputModalities.includes("image")}
-              makesSpeech={data.outputModalities.includes("audio")}
+              makesSpeech={
+                data.outputModalities.includes("audio") &&
+                !data.outputModalities.includes("text")
+              }
             />
           </div>
         </CardContent>

@@ -730,8 +730,12 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 			t.Fatalf("state %+v, want one usage entry of at least %d", s, least)
 		}
 		loggedCostIsCharged(t, gw, db, spokenByTokens)
-		// a parameter the hold cannot price is refused by name, before the provider
+		// a parameter the hold cannot price is refused by name, and the speech stream is not open:
+		// both before the provider
 		before := provider.speech.Load()
+		if status, body := gw.post(t, "/v1/audio/speech", "sk-bf-e2e-"+spokenByTokens, map[string]any{"model": "openai/tts-1", "input": "x", "voice": "alloy", "stream_format": "sse"}); status != 403 || !strings.Contains(body, ErrorTypeUnsupportedRequest) {
+			t.Fatalf("a streamed speech: status %d: %s", status, body)
+		}
 		status, body := gw.post(t, "/v1/audio/speech", "sk-bf-e2e-"+spokenByTokens, map[string]any{"model": "openai/tts-1", "input": "x", "voice": "alloy", "with_timestamps": true})
 		if status != 400 || !strings.Contains(body, "with_timestamps") || provider.speech.Load() != before {
 			t.Fatalf("with_timestamps: status %d: %s", status, body)

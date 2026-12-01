@@ -73,11 +73,12 @@ func TestSpeech_OutputAudioNeedsTheStaffFigure(t *testing.T) {
 	ledger = &fakeLedger{balance: 10 * usd}
 	plugin := speechPlugin(ledger, pricer, speechFigures{tokens: 5000})
 	ctx := testContext(testOrg)
-	// at half speed: 10,000 output tokens x 0.00001 = 0.1 USD, and the input
+	// at half speed, 1,000 characters and the markup a speed adds (64): 1,064 x 5 x 2 = 10,640
+	// output tokens x 0.00001 = 0.1064 USD, and the input
 	if _, sc, _ := plugin.PreLLMHook(ctx, speechRequest(input, &schemas.SpeechParameters{Speed: schemas.Ptr(0.5)})); sc != nil {
 		t.Fatalf("refused: %+v", sc)
 	}
-	if got := ledger.reserved[0]; got < 100_000 || got > 101_000 {
+	if got := ledger.reserved[0]; got < 106_400 || got > 107_500 {
 		t.Fatalf("held %d", got)
 	}
 	if _, _, err := plugin.PostLLMHook(ctx, speechResponse(&schemas.SpeechUsage{InputTokens: 250}), nil); err != nil {
@@ -107,5 +108,21 @@ func TestSpeech_UnknownParametersAreRefused(t *testing.T) {
 func TestSpeech_IsNotCountedAsTextWithoutUsage(t *testing.T) {
 	if countsTextTokens(schemas.SpeechRequest) || countsTextTokens(schemas.ImageGenerationRequest) {
 		t.Fatal("speech or images counted as text tokens")
+	}
+}
+
+// The characters held for cover what any provider bills: Han twice, Azure's escapes, and its
+// markup for a speed.
+func TestSpeech_BillableCharactersCoverEveryProvidersCount(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		hasSpeed bool
+		expected int
+	}{
+		{"hello", false, 5}, {"中文", false, 4}, {"a & b", false, 9}, {"<x>", false, 9}, {"hi", true, 2 + speechMarkupAllowance},
+	} {
+		if got := billableCharacters(tc.text, tc.hasSpeed); got != tc.expected {
+			t.Errorf("%q: %d, want %d", tc.text, got, tc.expected)
+		}
 	}
 }
