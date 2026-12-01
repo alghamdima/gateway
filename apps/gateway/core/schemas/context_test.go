@@ -297,14 +297,14 @@ func TestNewBifrostContext_GoroutineStartsWithCancellableParent(t *testing.T) {
 		t.Errorf("Expected goroutine to be spawned for cancellable parent: baseline=%d, after=%d", baseline, afterCreate)
 	}
 
-	// Verify parent cancellation propagates
+	// Verify parent cancellation propagates. The watcher goroutine closes Done, so wait
+	// for it (bounded) instead of checking once after a fixed sleep.
 	parentCancel()
-	time.Sleep(10 * time.Millisecond)
 
 	select {
 	case <-ctx.Done():
 		// Expected
-	default:
+	case <-time.After(5 * time.Second):
 		t.Error("Context should be cancelled when parent is cancelled")
 	}
 
@@ -345,8 +345,10 @@ func BenchmarkBifrostContextErr(b *testing.B) {
 }
 
 func TestNewBifrostContext_DeadlineExpires(t *testing.T) {
-	// Create context with short deadline
-	deadline := time.Now().Add(50 * time.Millisecond)
+	// Create context with a deadline long enough that the first check below runs before it
+	// even on a loaded machine.
+	const lifetime = 500 * time.Millisecond
+	deadline := time.Now().Add(lifetime)
 	ctx := NewBifrostContext(context.Background(), deadline)
 
 	// Should not be done yet
@@ -357,14 +359,14 @@ func TestNewBifrostContext_DeadlineExpires(t *testing.T) {
 		// Expected
 	}
 
-	// Wait for deadline
-	time.Sleep(100 * time.Millisecond)
-
-	// Should be done now
+	// Should be done once the deadline passes: wait for Done (bounded) instead of
+	// checking once after a fixed sleep, and check it did not close early.
 	select {
 	case <-ctx.Done():
-		// Expected
-	default:
+		if time.Now().Before(deadline) {
+			t.Errorf("Context closed %v before its deadline", time.Until(deadline))
+		}
+	case <-time.After(lifetime + 5*time.Second):
 		t.Error("Context should be done after deadline")
 	}
 
