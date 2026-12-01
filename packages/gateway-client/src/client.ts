@@ -43,6 +43,17 @@ export interface CreatedVirtualKey {
 }
 
 /** The gateway answered with an error status, or could not be reached. */
+/** What an inference route answered a customer's call (`asKey`). */
+export interface GatewayKeyAnswer {
+  status: number;
+  body: unknown;
+  /** The gateway's id of the request: the ledger's reference for what it is charged. */
+  requestId: string;
+}
+
+/** How long an inference call made for a customer may take: a batch's create uploads it whole. */
+const INFERENCE_TIMEOUT_MS = 300_000;
+
 export class GatewayError extends Error {
   constructor(
     message: string,
@@ -621,6 +632,8 @@ const KEY_FIELDS_NAMED_HERE = new Set([
   "status",
   "description",
   "config_hash",
+  // every key the platform adds may run batches (C8): set on each write, not read back as config
+  "use_for_batch_api",
 ]);
 
 /** The gateway answers a text field that may hold a reference as `{ value, type }`. */
@@ -1409,6 +1422,7 @@ export const createGatewayClient = ({
           value: value ?? "",
           models: models ?? ["*"],
           weight: weight ?? 1,
+          use_for_batch_api: true,
         },
       );
       return toProviderKey(key ?? {});
@@ -1437,6 +1451,7 @@ export const createGatewayClient = ({
           ...(models === undefined ? {} : { models }),
           ...(weight === undefined ? {} : { weight }),
           ...(isEnabled === undefined ? {} : { enabled: isEnabled }),
+          use_for_batch_api: true,
         },
       );
       return toProviderKey(key ?? {});
@@ -1584,6 +1599,63 @@ export const createGatewayClient = ({
     },
 
     /** A key that is already gone counts as deleted. */
+    /**
+     * Deletes what a batch keeps at its provider (its files, or the batch itself), with the key
+     * that created it (C8). False when the gateway has no record of the batch.
+     */
+    deleteBatchJob: async (provider: string, batchId: string) => {
+      const deleted = await call<{ deleted: string[] }>(
+        "DELETE",
+        `/api/batch-jobs/${encodeURIComponent(provider)}/${encodeURIComponent(batchId)}`,
+        undefined,
+        { allowNotFound: true },
+      );
+      return deleted !== undefined;
+    },
+
+    /**
+     * Calls an inference route as a customer, with the customer's own key, as the edge would pass
+     * it: the gateway authenticates, holds and binds what it makes to that key. The answer comes
+     * back whatever its status, with the gateway's request id.
+     */
+    asKey: async (
+      authorization: string,
+      method: string,
+      path: string,
+      body?: unknown,
+    ): Promise<GatewayKeyAnswer> => {
+      let response: Response;
+      try {
+        response = await fetchImpl(`${base}${path}`, {
+          method,
+          headers: {
+            ...(body === undefined
+              ? {}
+              : { "Content-Type": "application/json" }),
+            Authorization: authorization,
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(INFERENCE_TIMEOUT_MS),
+        });
+      } catch (error) {
+        throw new GatewayError(
+          `gateway ${method} ${path} failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      const text = await response.text();
+      let json: unknown = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        json = null;
+      }
+      return {
+        status: response.status,
+        body: json,
+        requestId: response.headers.get("x-request-id") ?? "",
+      };
+    },
+
     deleteProviderKey: async (provider: string, keyId: string) => {
       await call(
         "DELETE",

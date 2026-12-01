@@ -22,6 +22,9 @@ import {
   MAX_IMAGE_OUTPUT_TOKENS,
   MAX_SPEECH_SECONDS_PER_1K_CHARS,
   MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND,
+  MAX_BATCH_HOLD_HOURS,
+  MAX_BATCH_REQUESTS,
+  MAX_BATCH_KEEP_DAYS,
   MAX_MIN_CALLS_FOR_STATS,
   PROVIDER_REGIONS,
 } from "@workspace/db/schema";
@@ -37,6 +40,9 @@ export {
   MAX_MIN_CALLS_FOR_STATS,
   MAX_SPEECH_SECONDS_PER_1K_CHARS,
   MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND,
+  MAX_BATCH_HOLD_HOURS,
+  MAX_BATCH_REQUESTS,
+  MAX_BATCH_KEEP_DAYS,
   PROVIDER_REGIONS,
 };
 
@@ -65,6 +71,10 @@ export const updateCatalogSettingsSchema = z
       .int()
       .min(1)
       .max(MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND),
+    /** Batches (C8): a hold outlives the provider's 24-hour window. */
+    batchHoldHours: z.number().int().min(25).max(MAX_BATCH_HOLD_HOURS),
+    batchMaxRequests: z.number().int().min(1).max(MAX_BATCH_REQUESTS),
+    batchKeepDays: z.number().int().min(1).max(MAX_BATCH_KEEP_DAYS),
   })
   .refine((s) => s.freeDailyRequestsBought >= s.freeDailyRequests, {
     message: "The limit once credit is bought cannot be lower",

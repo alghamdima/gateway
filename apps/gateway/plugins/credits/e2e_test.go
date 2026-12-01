@@ -1571,4 +1571,27 @@ func TestEndToEnd_ABatchIsHeldThenChargedWhatItCost(t *testing.T) {
 	if entries != 1 {
 		t.Errorf("%d usage entries, want 1", entries)
 	}
+
+	// deleting the batch deletes its prompts and results at the provider, with the key that made it
+	del, _ := http.NewRequest(http.MethodDelete, gw.url+"/api/batch-jobs/openai/batch_mock_1", nil)
+	del.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+	resp, err = http.DefaultClient.Do(del)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	provider.batchMu.Lock()
+	deleted := slices.Clone(provider.deletedFiles)
+	provider.batchMu.Unlock()
+	if resp.StatusCode != 200 || !slices.Contains(deleted, "file-in-1") || !slices.Contains(deleted, "file-out-1") {
+		t.Errorf("delete: status %d: %s; the provider deleted %v", resp.StatusCode, raw, deleted)
+	}
+	missing, _ := http.NewRequest(http.MethodDelete, gw.url+"/api/batch-jobs/openai/batch_nope", nil)
+	missing.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+	if resp, err := http.DefaultClient.Do(missing); err != nil || resp.StatusCode != 404 {
+		t.Errorf("an unknown batch: %v %v", err, resp)
+	} else {
+		resp.Body.Close()
+	}
 }

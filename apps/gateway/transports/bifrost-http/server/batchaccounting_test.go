@@ -23,7 +23,7 @@ import (
 // arbitrary one — which for a video is not a preference but a correctness matter:
 // OpenAI scopes a video id to its creating key.
 func TestInternalJobContextPinsTheCreatingKey(t *testing.T) {
-	ctx := internalJobContext(context.Background(), "key-abc")
+	ctx := lib.InternalJobContext(context.Background(), "key-abc")
 
 	keyID, ok := ctx.Value(schemas.BifrostContextKeyAPIKeyID).(string)
 	if !ok || keyID != "key-abc" {
@@ -36,7 +36,7 @@ func TestInternalJobContextPinsTheCreatingKey(t *testing.T) {
 // the write must land — if that ever changes, the pin silently stops working and
 // the sweeper goes back to polling with whatever key core picks.
 func TestInternalJobContextReservedWriteIsNotDropped(t *testing.T) {
-	ctx := internalJobContext(context.Background(), "key-reserved")
+	ctx := lib.InternalJobContext(context.Background(), "key-reserved")
 	if _, ok := ctx.Value(schemas.BifrostContextKeyAPIKeyID).(string); !ok {
 		t.Fatal("a reserved-key write on a fresh sweeper context must not be dropped")
 	}
@@ -50,7 +50,7 @@ func TestInternalJobContextReservedWriteIsNotDropped(t *testing.T) {
 // must still poll rather than pin to the empty string and match nothing.
 func TestInternalJobContextWithoutKeyLeavesSelectionOpen(t *testing.T) {
 	for _, selectedKeyID := range []string{"", "   "} {
-		ctx := internalJobContext(context.Background(), selectedKeyID)
+		ctx := lib.InternalJobContext(context.Background(), selectedKeyID)
 		if _, ok := ctx.Value(schemas.BifrostContextKeyAPIKeyID).(string); ok {
 			t.Fatalf("selectedKeyID %q must leave key selection unpinned", selectedKeyID)
 		}
@@ -59,7 +59,7 @@ func TestInternalJobContextWithoutKeyLeavesSelectionOpen(t *testing.T) {
 
 // The sweeper's own invariants must survive the pin.
 func TestInternalJobContextKeepsSweeperInvariants(t *testing.T) {
-	ctx := internalJobContext(context.Background(), "key-abc")
+	ctx := lib.InternalJobContext(context.Background(), "key-abc")
 
 	if skip, ok := ctx.Value(schemas.BifrostContextKeySkipPluginPipeline).(bool); !ok || !skip {
 		t.Fatal("the sweeper must not re-enter the plugin pipeline")
@@ -77,8 +77,8 @@ func TestInternalJobContextKeepsSweeperInvariants(t *testing.T) {
 // unpriceable and by /v1/batches/{id}/results settling inline with the caller's own
 // key. One code path, no retry.
 func TestInternalJobContextIsTheOnlySweeperContext(t *testing.T) {
-	batchCtx := internalJobContext(context.Background(), "key-batch")
-	videoCtx := internalJobContext(context.Background(), "key-video")
+	batchCtx := lib.InternalJobContext(context.Background(), "key-batch")
+	videoCtx := lib.InternalJobContext(context.Background(), "key-video")
 
 	for name, ctx := range map[string]*schemas.BifrostContext{"batch": batchCtx, "video": videoCtx} {
 		if _, ok := ctx.Value(schemas.BifrostContextKeyAPIKeyID).(string); !ok {

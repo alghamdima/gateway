@@ -33,6 +33,13 @@ export interface CatalogSettings {
   freeMaxInputTokens: number;
   /** The fewest bytes a second of audio can take: what a file to transcribe is held for (C8). */
   transcriptionMinBytesPerSecond: number;
+  /**
+   * Batches (C8): how long a batch's hold lasts, in hours; the most requests one batch carries;
+   * and the days its prompts and results are kept at the provider.
+   */
+  batchHoldHours: number;
+  batchMaxRequests: number;
+  batchKeepDays: number;
 }
 
 const SETTINGS_ID = 1;
@@ -48,6 +55,9 @@ const columns = {
   freeMaxInputTokens: catalogSettings.freeMaxInputTokens,
   transcriptionMinBytesPerSecond:
     catalogSettings.transcriptionMinBytesPerSecond,
+  batchHoldHours: catalogSettings.batchHoldHours,
+  batchMaxRequests: catalogSettings.batchMaxRequests,
+  batchKeepDays: catalogSettings.batchKeepDays,
   updatedAt: catalogSettings.updatedAt,
   updatedBy: catalogSettings.updatedBy,
 };
@@ -62,6 +72,9 @@ const valuesOf = ({
   freeMaxOutputTokens,
   freeMaxInputTokens,
   transcriptionMinBytesPerSecond,
+  batchHoldHours,
+  batchMaxRequests,
+  batchKeepDays,
 }: CatalogSettings): CatalogSettings => ({
   minCallsForStats,
   isTrafficPublic,
@@ -72,6 +85,9 @@ const valuesOf = ({
   freeMaxOutputTokens,
   freeMaxInputTokens,
   transcriptionMinBytesPerSecond,
+  batchHoldHours,
+  batchMaxRequests,
+  batchKeepDays,
 });
 
 const missingRow = () =>

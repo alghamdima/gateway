@@ -8,6 +8,7 @@ import {
 import { logger } from "@workspace/shared/logger";
 
 import { getGeneration } from "../activity/generations";
+import { batchesRouter } from "../batches/router";
 import { getModelPage } from "../catalog/model-page";
 import { accessForOrganization } from "../data-policy/policy";
 import { listAudioModels } from "./audio-models";
@@ -244,6 +245,10 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
   })
   // a management key's routes (KEYS-07): registered before the API keys' own, which never see one
   .route("/keys", managementKeysApi)
+  // OpenRouter's Batch API (C8): every route with the caller's key
+  .use("/batches", enforceKey)
+  .use("/batches/*", enforceKey)
+  .route("/batches", batchesRouter)
   .use("/key", enforceKey)
   .use("/credits", enforceKey)
   .use("/generation", enforceKey)

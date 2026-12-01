@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job batch-retention (*:27)
+
+[Timer]
+OnCalendar=*:27
+Persistent=true
+Unit=lemru-job@batch-retention.service
+
+[Install]
+WantedBy=timers.target

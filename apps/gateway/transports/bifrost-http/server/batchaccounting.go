@@ -3,16 +3,14 @@ package server
 import (
 	"context"
 	"fmt"
-	"github.com/maximhq/bifrost/plugins/credits"
 	"net/http"
-	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	cstables "github.com/maximhq/bifrost/framework/configstore/tables"
 	"github.com/maximhq/bifrost/framework/jobaccounting"
+	"github.com/maximhq/bifrost/plugins/credits"
 	"github.com/maximhq/bifrost/plugins/governance"
 	"github.com/maximhq/bifrost/plugins/logging"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/lib"
@@ -34,7 +32,7 @@ func (f *bifrostBatchResultFetcher) RetrieveBatch(ctx context.Context, job *csta
 		Model:    modelPtr(job.Model),
 		BatchID:  job.JobID,
 	}
-	resp, bifrostErr := f.client.BatchRetrieveRequest(internalJobContext(ctx, job.SelectedKeyID), req)
+	resp, bifrostErr := f.client.BatchRetrieveRequest(lib.InternalJobContext(ctx, job.SelectedKeyID), req)
 	if bifrostErr != nil {
 		return nil, jobaccounting.NewProviderCallError(bifrostErr)
 	}
@@ -53,40 +51,11 @@ func (f *bifrostBatchResultFetcher) FetchBatchResults(ctx context.Context, job *
 		Model:    modelPtr(job.Model),
 		BatchID:  job.JobID,
 	}
-	resp, bifrostErr := f.client.BatchResultsRequest(internalJobContext(ctx, job.SelectedKeyID), req)
+	resp, bifrostErr := f.client.BatchResultsRequest(lib.InternalJobContext(ctx, job.SelectedKeyID), req)
 	if bifrostErr != nil {
 		return nil, jobaccounting.NewProviderCallError(bifrostErr)
 	}
 	return resp, nil
-}
-
-// internalJobContext builds the context the sweeper polls a provider job with,
-// pinned to the key that created the job when the row recorded one.
-//
-// The sweeper skips the plugin pipeline, so nothing upstream resolves a key for it
-// and core is otherwise free to pick any key registered for the provider. On OpenAI
-// a video id is scoped to its creating key, so an unpinned poll asks a key that has
-// never heard of the job and is told it does not exist.
-//
-// There is deliberately no unpinned retry when a pinned poll fails, for either kind.
-// It would fire on every transient error — a provider outage, a rate limit — and so
-// double the load on an upstream already in trouble, to rescue only the rare case of
-// a key deleted mid-flight. That case already has two better answers: the job parks
-// as unpriceable, which is visible and re-drivable, and a user hitting
-// /v1/batches/{id}/results settles it inline with their own key.
-//
-// BifrostContextKeyAPIKeyID pins by id through the registered pool rather than
-// injecting a raw secret, and it is only write-blocked while the plugin pipeline
-// holds restricted writes — which is exactly the phase this context never enters.
-func internalJobContext(parent context.Context, selectedKeyID string) *schemas.BifrostContext {
-	ctx := schemas.NewBifrostContext(parent, schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyRequestID, uuid.NewString())
-	ctx.SetValue(schemas.BifrostContextKeySkipPluginPipeline, true)
-	ctx.SetValue(schemas.BifrostContextKeySkipBudgetAndRateLimits, true)
-	if selectedKeyID = strings.TrimSpace(selectedKeyID); selectedKeyID != "" {
-		ctx.SetValue(schemas.BifrostContextKeyAPIKeyID, selectedKeyID)
-	}
-	return ctx
 }
 
 func modelPtr(model string) *string {
@@ -164,7 +133,7 @@ func (f *bifrostVideoRetriever) RetrieveVideo(ctx context.Context, job *cstables
 	if job == nil {
 		return nil, fmt.Errorf("video job is nil")
 	}
-	resp, bifrostErr := f.client.VideoRetrieveRequest(internalJobContext(ctx, job.SelectedKeyID), &schemas.BifrostVideoRetrieveRequest{
+	resp, bifrostErr := f.client.VideoRetrieveRequest(lib.InternalJobContext(ctx, job.SelectedKeyID), &schemas.BifrostVideoRetrieveRequest{
 		Provider: schemas.ModelProvider(job.Provider),
 		ID:       job.JobID,
 	})
@@ -190,7 +159,7 @@ func (f *bifrostInteractionPoller) PollInteraction(ctx context.Context, job *cst
 		return nil, fmt.Errorf("interaction job has no poll path")
 	}
 	params := jobaccounting.InteractionParamsFromJob(job)
-	resp, bifrostErr := f.client.Passthrough(internalJobContext(ctx, job.SelectedKeyID), schemas.ModelProvider(job.Provider), &schemas.BifrostPassthroughRequest{
+	resp, bifrostErr := f.client.Passthrough(lib.InternalJobContext(ctx, job.SelectedKeyID), schemas.ModelProvider(job.Provider), &schemas.BifrostPassthroughRequest{
 		Model:      job.Model,
 		Method:     http.MethodGet,
 		Path:       job.Endpoint,

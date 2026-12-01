@@ -6,6 +6,9 @@ import { useState } from "react";
 import {
   MAX_MIN_CALLS_FOR_STATS,
   MAX_TRANSCRIPTION_MIN_BYTES_PER_SECOND,
+  MAX_BATCH_HOLD_HOURS,
+  MAX_BATCH_REQUESTS,
+  MAX_BATCH_KEEP_DAYS,
 } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
@@ -59,6 +62,9 @@ export const CatalogSettings = () => {
     freeMaxInputTokens: settings.data?.freeMaxInputTokens ?? 8192,
     transcriptionMinBytesPerSecond:
       settings.data?.transcriptionMinBytesPerSecond ?? 750,
+    batchHoldHours: settings.data?.batchHoldHours ?? 48,
+    batchMaxRequests: settings.data?.batchMaxRequests ?? 50_000,
+    batchKeepDays: settings.data?.batchKeepDays ?? 30,
   };
   const save = useMutation({
     ...admin.mutations.catalogSettings.update,
@@ -99,6 +105,16 @@ export const CatalogSettings = () => {
         : null,
       typeof values.transcriptionMinBytesPerSecond === "number"
         ? `${t("admin:catalogSettings.changes.fields.transcriptionMinBytesPerSecond")}: ${values.transcriptionMinBytesPerSecond}`
+        : null,
+      // batches (C8)
+      typeof values.batchHoldHours === "number"
+        ? `${t("admin:catalogSettings.changes.fields.batchHoldHours")}: ${values.batchHoldHours}`
+        : null,
+      typeof values.batchMaxRequests === "number"
+        ? `${t("admin:catalogSettings.changes.fields.batchMaxRequests")}: ${values.batchMaxRequests}`
+        : null,
+      typeof values.batchKeepDays === "number"
+        ? `${t("admin:catalogSettings.changes.fields.batchKeepDays")}: ${values.batchKeepDays}`
         : null,
     ]
       .filter(Boolean)
@@ -209,6 +225,83 @@ export const CatalogSettings = () => {
                     })
                   }
                 />
+              )}
+            </div>
+          ) : (
+            <Skeleton className="h-24 w-full" />
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("admin:catalogSettings.batches.title")}</CardTitle>
+          <CardDescription>
+            {t("admin:catalogSettings.batches.description")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {settings.data ? (
+            <div className="flex flex-col gap-6">
+              <p className="text-muted-foreground text-sm tabular-nums">
+                {t("admin:catalogSettings.batches.summary", {
+                  hours: settings.data.batchHoldHours,
+                  requests: settings.data.batchMaxRequests.toLocaleString(),
+                  days: settings.data.batchKeepDays,
+                })}
+              </p>
+              {canEdit && (
+                <>
+                  <OrganizationLimitForm
+                    id="admin-catalog-batch-hold-form"
+                    value={settings.data.batchHoldHours}
+                    label={t("admin:catalogSettings.batches.holdHours")}
+                    max={MAX_BATCH_HOLD_HOURS}
+                    invalidMessage={t(
+                      "admin:catalogSettings.batches.holdInvalid",
+                    )}
+                    description={t("admin:catalogSettings.batches.holdHelp")}
+                    onSave={(value) =>
+                      save.mutateAsync({
+                        ...current,
+                        batchHoldHours: Math.max(25, value ?? 25),
+                      })
+                    }
+                  />
+                  <OrganizationLimitForm
+                    id="admin-catalog-batch-requests-form"
+                    value={settings.data.batchMaxRequests}
+                    label={t("admin:catalogSettings.batches.maxRequests")}
+                    max={MAX_BATCH_REQUESTS}
+                    invalidMessage={t(
+                      "admin:catalogSettings.batches.maxRequestsInvalid",
+                    )}
+                    description={t(
+                      "admin:catalogSettings.batches.maxRequestsHelp",
+                    )}
+                    onSave={(value) =>
+                      save.mutateAsync({
+                        ...current,
+                        batchMaxRequests: Math.max(1, value ?? 1),
+                      })
+                    }
+                  />
+                  <OrganizationLimitForm
+                    id="admin-catalog-batch-keep-form"
+                    value={settings.data.batchKeepDays}
+                    label={t("admin:catalogSettings.batches.keepDays")}
+                    max={MAX_BATCH_KEEP_DAYS}
+                    invalidMessage={t(
+                      "admin:catalogSettings.batches.keepInvalid",
+                    )}
+                    description={t("admin:catalogSettings.batches.keepHelp")}
+                    onSave={(value) =>
+                      save.mutateAsync({
+                        ...current,
+                        batchKeepDays: Math.max(1, value ?? 1),
+                      })
+                    }
+                  />
+                </>
               )}
             </div>
           ) : (

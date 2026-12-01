@@ -16,6 +16,10 @@ const FREE = {
   freeMaxOutputTokens: 4096,
   freeMaxInputTokens: 8192,
   transcriptionMinBytesPerSecond: 750,
+  // what migration 0087 starts batches with (C8)
+  batchHoldHours: 48,
+  batchMaxRequests: 50_000,
+  batchKeepDays: 30,
 };
 
 describe.skipIf(!adminUrl)("catalog settings (CAT-11)", () => {

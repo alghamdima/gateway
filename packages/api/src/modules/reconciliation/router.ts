@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { timingSafeEqual } from "node:crypto";
 
 import { publicOrigin } from "../../lib/public-origin";
+import { deleteExpiredBatches } from "../batches/batches";
 import { runEndpointStatsJob } from "../catalog/stats-job";
 import { runCreditExpiryJob } from "../credits/expiry";
 import { applyPendingPolicies } from "../data-policy/policy";
@@ -135,6 +136,17 @@ const modelPriceSuggestions = async (c: Context) => {
   return c.json(await runModelPriceSuggestionsJob());
 };
 
+const batchRetention = async (c: Context) => {
+  if (!isAuthorized(c.req.header("authorization"))) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+  return c.json({
+    deleted: await withGateway((gateway) =>
+      deleteExpiredBatches(new Date(), gateway),
+    ),
+  });
+};
+
 const keyLifetime = async (c: Context) => {
   if (!isAuthorized(c.req.header("authorization"))) {
     return c.json({ error: "unauthorized" }, 401);
@@ -197,6 +209,9 @@ const endpointStats = async (c: Context) => {
  * - /endpoint-stats: every five minutes; copies what each endpoint did, hour
  *   by hour, from the gateway's log into the catalog's statistics, replacing
  *   whole hours (CAT-11, CAT-12)
+ * - /batch-retention: hourly; deletes at the provider the prompts and results
+ *   of batches past the period staff keep them for (C8,
+ *   catalog_settings.batch_keep_days), idempotently
  */
 export const internalRouter = new Hono()
   .get("/reconciliation", reconcileYesterday)
@@ -219,6 +234,8 @@ export const internalRouter = new Hono()
   .post("/model-price-suggestions", modelPriceSuggestions)
   .get("/credit-expiry", creditExpiry)
   .post("/credit-expiry", creditExpiry)
+  .get("/batch-retention", batchRetention)
+  .post("/batch-retention", batchRetention)
   .get("/key-lifetime", keyLifetime)
   .post("/key-lifetime", keyLifetime)
   .get("/workspace-teams", workspaceTeams)

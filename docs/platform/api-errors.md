@@ -12,6 +12,10 @@ Every answer on the inference routes is the OpenAI standard, the same on every r
 - Nothing of the engine's or the provider's own: no `extra_fields`, `tool_usage`, a chat completion's `speed` or `inference_geo`, and no `x-bifrost-*` header (the edge removes them).
 - The Responses API keeps nothing at the provider, as OpenRouter's: `previous_response_id`, a stored `conversation`, `store: true` and `background: true` are refused with 400; send the whole conversation in `input`.
 
+## Batches (2026-12-01)
+
+`/api/v1/batches` is OpenRouter's Batch API: `POST` with `{model, endpoint, requests: [{custom_id, body}], completion_window?: "24h", metadata?}` (endpoint one of `/v1/chat/completions`, `/v1/responses`, `/v1/embeddings` for OpenAI-shaped providers, `/v1/messages` for Anthropic's) answers 202 with the batch object; `GET /api/v1/batches` (pages: `limit`, `cursor`), `GET /api/v1/batches/{id}`, `GET /api/v1/batches/{id}/results` (pages of `{id, custom_id, response: {status_code, request_id, body}, error}`; 410 once deleted) and `DELETE /api/v1/batches/{id}` (409 while it runs). The batch runs at the model's batch rate within 24 hours; its cost is held at create and charged once the provider has finished (`usage.cost`, in SAR, on the batch object; each result's body carries the batch's generation id and no cost of its own, since the ledger rounds the batch once). Only the key that made a batch reads it. Its prompts and results stay at the provider until it is deleted or the platform's keep period (30 days by default) ends. A batch is refused with 403 `retention_not_allowed` when the organization's data policy requires zero retention, and with 400 when a request inside it carries what a request sent alone could not (`stream`, `store: true`, a priority tier, an unknown parameter) or the model has no batch price. A file-based batch (`input_file_id`, OpenAI's SDK `batches.create`) is not taken, as on OpenRouter.
+
 ## The envelope
 
 A request the product refuses before any provider is called gets an HTTP error status and this body:

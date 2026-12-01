@@ -1223,7 +1223,10 @@
         "freeBoughtThresholdMicroSar": "Credit for the higher limit",
         "freeMaxOutputTokens": "Most tokens in a free reply",
         "freeMaxInputTokens": "Most input tokens in a free request",
-        "transcriptionMinBytesPerSecond": "Fewest bytes a second of audio"
+        "transcriptionMinBytesPerSecond": "Fewest bytes a second of audio",
+        "batchHoldHours": "Batch hold (hours)",
+        "batchMaxRequests": "Most requests in a batch",
+        "batchKeepDays": "Days batches are kept"
       },
       "public": "shown",
       "hidden": "hidden",
@@ -1247,6 +1250,20 @@
       "label": "Fewest bytes a second of audio can take",
       "invalid": "Enter a whole number from 1 to 1,000,000.",
       "help": "750 is Opus at 6 kbps, the lowest common bitrate. Higher holds less for each file, but a file in a format smaller than this could cost more than it held."
+    },
+    "batches": {
+      "title": "Batches",
+      "description": "A batch runs its requests at the provider's batch price within 24 hours. Its cost is held when it is created and charged when the provider has finished. Its prompts and results stay at the provider until the customer deletes the batch or the days below pass.",
+      "summary": "Held for {{hours}} hours · up to {{requests}} requests · kept {{days}} days",
+      "holdHours": "How long a batch's hold lasts (hours)",
+      "holdInvalid": "Enter a whole number from 25 to 720.",
+      "holdHelp": "Longer than the provider's 24 hours, with time to read the results. A batch is still charged if it settles later.",
+      "maxRequests": "Most requests in one batch",
+      "maxRequestsInvalid": "Enter a whole number from 1 to 1,000,000.",
+      "maxRequestsHelp": "OpenAI takes up to 50,000 requests in a batch.",
+      "keepDays": "Days a batch's prompts and results are kept",
+      "keepInvalid": "Enter a whole number from 1 to 365.",
+      "keepHelp": "OpenRouter keeps them 30 days. They are deleted at the provider once this passes, and never before the batch has finished."
     }
   },
   "siteSettings": {
