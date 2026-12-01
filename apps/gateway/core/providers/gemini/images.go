@@ -810,8 +810,9 @@ func ToGeminiImageGenerationResponse(ctx context.Context, bifrostResp *schemas.B
 				}
 			}
 			if imageData.B64JSON == "" && imageData.URL != "" {
-				// Fetch image from URL with context-aware timeout and size limit
-				downloadedImage, err := downloadImageFromURL(ctx, imageData.URL)
+				// The URL comes from the provider's answer: it is fetched like a caller's URL, through
+				// the SSRF-safe client with its size limit (utils.FetchAndEncodeURL)
+				_, downloadedImage, err := utils.FetchAndEncodeURL(ctx, imageData.URL)
 				if err != nil {
 					return nil, fmt.Errorf("failed to download image from URL: %w", err)
 				}

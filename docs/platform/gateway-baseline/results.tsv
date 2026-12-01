@@ -7701,6 +7701,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_AnA
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_HeldForTheMostAudioChargedForWhatWasHeard	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_RefusesWhatCannotBeBounded	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_WavSecondsCountOnlyTheBytesThere	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_AVideoModelTakesVideoRequestsOnly	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_ChargedOnlyByItsReport	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_IsHeldForWhatRuns	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_RefusesWhatCannotBeHeld	pass

@@ -150,6 +150,11 @@ func (m *mockProvider) serveOmni(w http.ResponseWriter, r *http.Request) {
 		m.omniAsked = map[string]any{}
 		_ = json.Unmarshal(raw, &m.omniAsked)
 		w.Header().Set("Content-Type", "application/json")
+		// a prompt Google makes nothing of: the interaction, and no video in it
+		if strings.Contains(string(raw), "make nothing") {
+			fmt.Fprint(w, `{"id":"v1_omni_none","status":"failed","usage":{"total_input_tokens":3},"steps":[],"object":"interaction"}`)
+			return
+		}
 		fmt.Fprint(w, `{"id":"v1_omni_1","status":"completed","usage":{"total_tokens":17957,"total_input_tokens":11,"total_output_tokens":17376,"total_thought_tokens":570},"steps":[{"type":"thought","signature":"x"},{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","uri":"https://generativelanguage.googleapis.com/v1beta/files/omnifile1:download?alt=media"}]}],"object":"interaction","model":"gemini-omni-1.2-flash"}`)
 	case strings.HasSuffix(r.URL.Path, ":download"):
 		w.Header().Set("Content-Type", "video/mp4")
@@ -1861,5 +1866,40 @@ func TestEndToEnd_AnOmniVideoIsChargedTheTokensGoogleBills(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 200 || string(raw) != "MP4-the-omni-video" {
 		t.Errorf("content: %d %q", resp.StatusCode, raw)
+	}
+
+	// the gateway's log prices the video once, at settlement: the daily reconciliation reads it
+	logsReq, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=50", nil)
+	logsReq.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+	if r, err := http.DefaultClient.Do(logsReq); err == nil {
+		var logs struct {
+			Logs []struct {
+				Object string   `json:"object"`
+				Cost   *float64 `json:"cost"`
+			} `json:"logs"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&logs)
+		r.Body.Close()
+		priced := 0
+		for _, entry := range logs.Logs {
+			if entry.Cost != nil && *entry.Cost > 0 {
+				priced++
+			}
+		}
+		if priced != 1 {
+			t.Errorf("%d priced log rows for one video, want 1: %+v", priced, logs.Logs)
+		}
+	}
+
+	// a reply with no video is an error: nothing held, nothing charged
+	other := db.organization(t, 10*usd)
+	_ = other
+	if status, out := gw.post(t, "/v1/videos", key, map[string]any{"model": "gemini/gemini-omni-1.2-flash", "prompt": "make nothing"}); status < 400 {
+		t.Errorf("a reply with no video: status %d: %s", status, out)
+	}
+	var open int
+	_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_reservation WHERE organization_id = $1 AND settled_at IS NULL`, org).Scan(&open)
+	if open != 0 {
+		t.Errorf("%d holds left open", open)
 	}
 }

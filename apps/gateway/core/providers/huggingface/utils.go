@@ -2,6 +2,7 @@ package huggingface
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -302,35 +303,20 @@ func (provider *HuggingFaceProvider) getValidatedProviderModelID(ctx context.Con
 	return mapping.ProviderModelID, nil
 }
 
-// downloadAudioFromURL downloads audio data from a URL
+// downloadAudioFromURL downloads the audio a speech answer links to. The URL comes from the
+// provider's answer: it is fetched like a caller's URL, through the SSRF-safe client with its size
+// limit (providerUtils.FetchAndEncodeURL), not with the provider's own client, which reaches
+// loopback and has no size limit.
 func (provider *HuggingFaceProvider) downloadAudioFromURL(ctx context.Context, audioURL string) ([]byte, error) {
-	req := fasthttp.AcquireRequest()
-	resp := fasthttp.AcquireResponse()
-	defer fasthttp.ReleaseRequest(req)
-	defer fasthttp.ReleaseResponse(resp)
-
-	req.SetRequestURI(audioURL)
-	req.Header.SetMethod(http.MethodGet)
-
-	_, bifrostErr, wait := providerUtils.MakeRequestWithContext(ctx, provider.client, req, resp)
-	defer wait()
-	if bifrostErr != nil {
-		return nil, fmt.Errorf("failed to download audio: %v", bifrostErr)
+	_, encoded, err := providerUtils.FetchAndEncodeURL(ctx, audioURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed to download audio: %w", err)
 	}
-
-	if resp.StatusCode() != fasthttp.StatusOK {
-		return nil, fmt.Errorf("failed to download audio: status=%d", resp.StatusCode())
-	}
-
-	body, err := providerUtils.CheckAndDecodeBody(resp)
+	audio, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read audio data: %w", err)
 	}
-
-	// Copy the body to avoid use-after-free
-	audioCopy := append([]byte(nil), body...)
-
-	return audioCopy, nil
+	return audio, nil
 }
 
 func getMimeTypeForAudioType(audioType string) string {

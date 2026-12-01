@@ -23,6 +23,7 @@ import (
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/core/streamusage"
+	"github.com/maximhq/bifrost/core/toolsearch"
 	"github.com/maximhq/bifrost/framework/modelcatalog"
 )
 
@@ -328,6 +329,11 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	}
 	if provider, model, _ := req.GetRequestFields(); !offered.offers(provider, model) {
 		return req, refuseNotOffered(), nil
+	}
+	// a model offered for video (staff set its durations and sizes) takes video requests only: its
+	// chat could make video billed at its text rate, outside any bound (video.go)
+	if provider, model, _ := req.GetRequestFields(); req.VideoGenerationRequest == nil && len(offered.videoOptions(provider, model).durations) > 0 {
+		return req, refuseUnbounded("This model is offered for video only: send it to /api/v1/videos."), nil
 	}
 
 	customerID := bifrost.GetStringFromContext(ctx, schemas.BifrostContextKeyGovernanceCustomerID)
@@ -732,6 +738,17 @@ func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTok
 		}
 		// n and best_of generate that many answers, each up to the limit
 		outputTokens *= shape.completions
+	}
+	// The gateway's own tool search (core/injectedtools.go) serves deferred tools for a model
+	// without a search of its own by calling the model up to toolsearch.MaxTurns times in this one
+	// attempt, each turn sent the input and every earlier turn's output, and the attempt is
+	// charged for all of them.
+	if req.RequestType == schemas.ResponsesRequest || req.RequestType == schemas.ResponsesStreamRequest {
+		if toolsearch.Candidate(req.ResponsesRequest) && !toolsearch.NativeSupport(provider, model) {
+			turns := toolsearch.MaxTurns
+			inputTokens = turns*inputTokens + turns*(turns-1)/2*outputTokens
+			outputTokens *= turns
+		}
 	}
 	return inputTokens, outputTokens, nil
 }

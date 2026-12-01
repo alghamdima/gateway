@@ -157,3 +157,16 @@ func TestVideo_TokenMeteredVideoHoldsItsThinking(t *testing.T) {
 		}
 	}
 }
+
+// A model offered for video takes video requests only: its chat could make video at its text rate.
+func TestVideo_AVideoModelTakesVideoRequestsOnly(t *testing.T) {
+	content := "hello"
+	chat := &schemas.BifrostRequest{RequestType: schemas.ChatCompletionRequest, ChatRequest: &schemas.BifrostChatRequest{
+		Provider: schemas.OpenAI, Model: "sora-test", Params: &schemas.ChatParameters{MaxCompletionTokens: schemas.Ptr(10)},
+		Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: &content}}},
+	}}
+	_, sc, _ := videoPlugin(&fakeLedger{balance: 10 * usd}, map[string]float64{"": 0.1}).PreLLMHook(testContext(testOrg), chat)
+	if sc == nil || sc.Error == nil || !strings.Contains(sc.Error.Error.Message, "video only") {
+		t.Fatalf("a chat to a video model: %+v", sc)
+	}
+}

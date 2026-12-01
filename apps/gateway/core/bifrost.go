@@ -4811,6 +4811,12 @@ func (bifrost *Bifrost) shouldTryFallbacks(ctx *schemas.BifrostContext, req *sch
 		return false
 	}
 
+	// A job the primary may already have accepted is not started again elsewhere
+	if jobOutcomeUnknown(req.RequestType, primaryErr) {
+		bifrost.logger.Debug("the primary may have accepted the job, we should not try fallbacks")
+		return false
+	}
+
 	// If no fallbacks configured, return primary error
 	_, _, fallbacks := req.GetRequestFields()
 	if len(fallbacks) == 0 {
@@ -6720,6 +6726,10 @@ func executeRequestWithRetries[T any](
 		// restart the loop from the original request, repeat the tool's side effects and
 		// re-send the finished turns. The error already bills those turns.
 		if executed, _ := ctx.Value(schemas.BifrostContextKeyInjectedToolsExecuted).(bool); executed {
+			break
+		}
+		// A job the provider may already have accepted is not sent again (jobOutcomeUnknown).
+		if jobOutcomeUnknown(requestType, bifrostError) {
 			break
 		}
 

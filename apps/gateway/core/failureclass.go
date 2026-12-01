@@ -410,3 +410,26 @@ func containsAny(lower string, markers []string) bool {
 	}
 	return false
 }
+
+// jobCreatingRequestTypes start work at the provider that runs, and is billed, after the call
+// returns: a job or a stored object.
+var jobCreatingRequestTypes = []schemas.RequestType{
+	schemas.BatchCreateRequest,
+	schemas.VideoGenerationRequest, schemas.VideoEditRequest, schemas.VideoRemixRequest,
+	schemas.FileUploadRequest, schemas.ContainerCreateRequest, schemas.ContainerFileCreateRequest,
+	schemas.CachedContentCreateRequest,
+}
+
+// jobOutcomeUnknown reports a failure after which a job-creating request may already have been
+// accepted: a timeout, ours or the provider's (504). Sending it again, on any key or provider,
+// could start a second job the platform pays for, so it is neither retried nor sent to a fallback.
+// A failure before the provider was reached (a refused connection) or a refusal is not ambiguous.
+func jobOutcomeUnknown(requestType schemas.RequestType, err *schemas.BifrostError) bool {
+	if err == nil || !slices.Contains(jobCreatingRequestTypes, requestType) {
+		return false
+	}
+	if err.StatusCode != nil && *err.StatusCode == 504 {
+		return true
+	}
+	return err.Error != nil && err.Error.Type != nil && *err.Error.Type == schemas.RequestTimedOut
+}

@@ -1,8 +1,10 @@
 package lib
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -251,5 +253,35 @@ func TestSanitizeHidesProviderWordsInFallbackAttempts(t *testing.T) {
 	}
 	if !strings.Contains(err.ExtraFields.FallbackAttempts[0].Message, "Anthropic") {
 		t.Fatal("the original attempts, which the logs keep, were changed")
+	}
+}
+
+// A provider call that timed out wraps net/http's error, which names the request as sent upstream:
+// the caller gets the message, not the provider's address.
+func TestSanitizeBifrostErrorForClientHidesTheUpstreamAddress(t *testing.T) {
+	statusCode := fasthttp.StatusGatewayTimeout
+	err := &schemas.BifrostError{
+		IsBifrostError: true,
+		StatusCode:     &statusCode,
+		Error: &schemas.ErrorField{
+			Message: "provider request timed out",
+			Error: &url.Error{
+				Op:  "Post",
+				URL: "https://bedrock-runtime.me-central-1.amazonaws.com/model/arn:aws:bedrock:me-central-1:123456789012:inference-profile/x/converse",
+				Err: context.DeadlineExceeded,
+			},
+		},
+	}
+
+	sanitized := SanitizeBifrostErrorForClient(err)
+
+	if sanitized.Error.Error != nil {
+		t.Fatalf("expected the upstream request to be hidden, got %v", sanitized.Error.Error)
+	}
+	if sanitized.Error.Message != "provider request timed out" {
+		t.Fatalf("expected the message to be kept, got %q", sanitized.Error.Message)
+	}
+	if err.Error.Error == nil {
+		t.Fatal("the original error, which logging holds, must not change")
 	}
 }

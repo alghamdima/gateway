@@ -744,13 +744,15 @@ func isVideoJobRequestType(requestType schemas.RequestType) bool {
 // later, and most providers' retrieve response reports little beyond a status — so
 // the duration and resolution the price depends on exist nowhere else by then. The
 // request is the only witness, and this is the only moment it is in hand.
-func (p *LoggerPlugin) recordVideoJobLifecycle(entry *logstore.Log, result *schemas.BifrostResponse, requestType schemas.RequestType) {
+// It reports whether a create's job was recorded: its settlement row then bills it (Lemru,
+// 2026-12-01).
+func (p *LoggerPlugin) recordVideoJobLifecycle(entry *logstore.Log, result *schemas.BifrostResponse, requestType schemas.RequestType) bool {
 	if entry == nil || result == nil || p.batchStore == nil {
-		return
+		return false
 	}
 	resp := result.VideoGenerationResponse
 	if resp == nil || resp.ID == "" {
-		return
+		return false
 	}
 
 	ctx, cancel := context.WithTimeout(p.ctx, jobAccountingTimeout)
@@ -763,7 +765,7 @@ func (p *LoggerPlugin) recordVideoJobLifecycle(entry *logstore.Log, result *sche
 	if requestType == schemas.VideoRetrieveRequest {
 		jobID := tables.ProviderJobID(tables.ProviderJobKindVideo, entry.Provider, resp.ID)
 		if existing, err := p.batchStore.GetProviderJob(ctx, jobID); err != nil || existing == nil {
-			return
+			return false
 		}
 	}
 
@@ -823,7 +825,9 @@ func (p *LoggerPlugin) recordVideoJobLifecycle(entry *logstore.Log, result *sche
 
 	if err := p.batchStore.UpsertProviderJob(ctx, job); err != nil {
 		p.logger.Warn("failed to record video job lifecycle for provider=%s video_id=%s: %v", job.Provider, job.JobID, err)
+		return false
 	}
+	return requestType == schemas.VideoGenerationRequest
 }
 
 // videoDimensionsFromEntryParams reads the pricing-relevant request parameters off
@@ -2555,8 +2559,12 @@ func (p *LoggerPlugin) PostLLMHook(ctx *schemas.BifrostContext, result *schemas.
 	if bifrostErr == nil && (requestType == schemas.BatchCreateRequest || requestType == schemas.BatchRetrieveRequest) {
 		p.recordBatchJobLifecycle(entry, result)
 	}
+	// a video create whose job was recorded is billed by that job's settlement row; priced here
+	// too, a create answered made at once (Gemini Omni) would be logged twice, and the daily
+	// reconciliation sums the logged cost (Lemru, 2026-12-01)
+	billedAtSettlement := false
 	if bifrostErr == nil && isVideoJobRequestType(requestType) {
-		p.recordVideoJobLifecycle(entry, result, requestType)
+		billedAtSettlement = p.recordVideoJobLifecycle(entry, result, requestType)
 	}
 
 	// Calculate cost
@@ -2565,7 +2573,7 @@ func (p *LoggerPlugin) PostLLMHook(ctx *schemas.BifrostContext, result *schemas.
 		cacheMetadata = result.GetExtraFields().CacheDebug
 	}
 	entry.CacheDebugParsed = cacheMetadata
-	if p.pricingManager != nil {
+	if p.pricingManager != nil && !billedAtSettlement {
 		pricingScopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(entry.Provider))
 		if breakdown := p.pricingManager.CalculateCostBreakdown(result, pricingScopes); breakdown != nil && breakdown.TotalCost > 0 {
 			cost := breakdown.TotalCost

@@ -2,16 +2,13 @@ package gemini
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unsafe"
 
 	"github.com/bytedance/sonic"
@@ -19,7 +16,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
-	"github.com/valyala/fasthttp"
 )
 
 var defaultGeminiImageURLSchemes = []string{"http", "https"}
@@ -3030,40 +3026,6 @@ func encodeBytesToBase64String(bytes []byte) string {
 	}
 
 	return base64str
-}
-
-// downloadImageFromURL downloads an image from a URL and returns the base64-encoded string
-func downloadImageFromURL(ctx context.Context, imageURL string) (string, error) {
-	client := fasthttp.Client{
-		ReadTimeout: time.Second * 30,
-	}
-	req := fasthttp.AcquireRequest()
-	resp := fasthttp.AcquireResponse()
-	defer fasthttp.ReleaseRequest(req)
-	defer fasthttp.ReleaseResponse(resp)
-
-	req.SetRequestURI(imageURL)
-	req.Header.SetMethod(http.MethodGet)
-
-	_, bifrostErr, wait := providerUtils.MakeRequestWithContext(ctx, &client, req, resp)
-	defer wait()
-	if bifrostErr != nil {
-		return "", fmt.Errorf("failed to download image: %v", bifrostErr)
-	}
-
-	if resp.StatusCode() != fasthttp.StatusOK {
-		return "", fmt.Errorf("failed to download image: status=%d", resp.StatusCode())
-	}
-
-	body, err := providerUtils.CheckAndDecodeBody(resp)
-	if err != nil {
-		return "", fmt.Errorf("failed to read image data: %w", err)
-	}
-
-	// Copy the body to avoid use-after-free
-	imageCopy := append([]byte(nil), body...)
-
-	return encodeBytesToBase64String(imageCopy), nil
 }
 
 // tokenToBytes converts a token string to its UTF-8 byte representation as []int

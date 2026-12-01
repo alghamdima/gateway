@@ -194,10 +194,11 @@ func (provider *GeminiProvider) omniVideoGeneration(ctx *schemas.BifrostContext,
 			}
 		}
 	}
-	status := schemas.VideoStatusCompleted
+	// no video came back: an error, so nothing is held or recorded for a job that does not exist
 	if interaction.Status != "completed" || fileID == "" {
-		status = schemas.VideoStatusFailed
+		return nil, providerUtils.NewBifrostOperationError(fmt.Sprintf("Gemini Omni made no video (status %q).", interaction.Status), nil)
 	}
+	status := schemas.VideoStatusCompleted
 	out := &schemas.BifrostVideoGenerationResponse{
 		ID:        providerUtils.AddVideoIDProviderSuffix(fileID, provider.GetProviderKey()),
 		Object:    "video",
@@ -208,9 +209,6 @@ func (provider *GeminiProvider) omniVideoGeneration(ctx *schemas.BifrostContext,
 	}
 	if seconds != "" {
 		out.Seconds = &seconds
-	}
-	if fileID == "" {
-		out.Error = &schemas.VideoCreateError{Code: "no_video", Message: "Gemini Omni made no video."}
 	}
 	if u := interaction.Usage; u != nil {
 		out.Usage = &schemas.VideoUsage{OutputTokens: u.TotalOutputTokens, InputTokens: u.TotalInputTokens, ReasoningTokens: u.TotalThoughtTokens}

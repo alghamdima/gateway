@@ -1,6 +1,9 @@
 package lib
 
 import (
+	"errors"
+	"net"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +35,9 @@ func SanitizeBifrostErrorForClient(err *schemas.BifrostError) *schemas.BifrostEr
 			errorField.Message = ClientSafeInternalErrorMessage
 			errorField.Error = nil
 			errorField.Param = nil
+		}
+		if carriesUpstreamAddress(err.Error.Error) {
+			errorField.Error = nil
 		}
 		sanitized.Error = &errorField
 	}
@@ -79,6 +85,20 @@ func shouldHideErrorDetails(_ *schemas.BifrostError, field *schemas.ErrorField) 
 	}
 
 	return containsStackTrace(message) || containsSQLDetails(message)
+}
+
+// carriesUpstreamAddress reports a wrapped network error, which is for logs only: net/http writes
+// the request as sent upstream (`Post "https://<provider host>/<path>": context deadline
+// exceeded`, naming the provider's host, region and our account's resource IDs), and a dial or
+// lookup failure names the provider's address.
+func carriesUpstreamAddress(err error) bool {
+	if err == nil {
+		return false
+	}
+	var urlErr *url.Error
+	var opErr *net.OpError
+	var dnsErr *net.DNSError
+	return errors.As(err, &urlErr) || errors.As(err, &opErr) || errors.As(err, &dnsErr)
 }
 
 func containsStackTrace(message string) bool {

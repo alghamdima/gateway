@@ -198,6 +198,9 @@ const listOffered = async (
     // nor a transcription model (audio in, text out, priced by the second of audio), which
     // OpenRouter serves apart too, at /api/v1/audio/transcriptions
     !isTranscription(record, price) &&
+    // nor a model offered for video (staff set its durations and sizes): it takes video requests
+    // only (plugins/credits), and is listed at /api/v1/videos/models
+    !record.videoDurations?.length &&
     hasPrice(price) &&
     // an image model priced by tokens is served only once staff set the most tokens of one image
     // (plugins/credits/images.go)
