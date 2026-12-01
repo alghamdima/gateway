@@ -301,6 +301,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
                 data.outputModalities.length === 1 &&
                 data.outputModalities[0] === "text"
               }
+              makesVideo={data.outputModalities.includes("video")}
             />
           </div>
         </CardContent>
@@ -600,6 +601,7 @@ const ModelEndpoints = ({
   makesImages,
   makesSpeech,
   transcribes,
+  makesVideo,
 }: {
   readonly modelId: string;
   readonly endpoints: readonly {
@@ -613,11 +615,14 @@ const ModelEndpoints = ({
     speechSecondsPer1kChars: number | null;
     transcriptionAudioTokensPerMinute: number | null;
     transcriptionOutputTokensPerMinute: number | null;
+    videoDurations: number[] | null;
+    videoSizes: string[] | null;
   }[];
   readonly canEdit: boolean;
   readonly makesImages: boolean;
   readonly makesSpeech: boolean;
   readonly transcribes: boolean;
+  readonly makesVideo: boolean;
 }) => {
   const { t } = useTranslation(["common", "admin"]);
   const queryClient = useQueryClient();
@@ -684,6 +689,7 @@ const ModelEndpoints = ({
                 makesImages={makesImages}
                 makesSpeech={makesSpeech}
                 transcribes={transcribes}
+                makesVideo={makesVideo}
               />
             </li>
           );

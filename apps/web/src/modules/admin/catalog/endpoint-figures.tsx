@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   MAX_IMAGE_OUTPUT_TOKENS,
   MAX_SPEECH_SECONDS_PER_1K_CHARS,
+  MAX_VIDEO_SECONDS,
 } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
@@ -181,6 +182,7 @@ export const ModelFigures = ({
   makesImages,
   makesSpeech,
   transcribes,
+  makesVideo,
 }: {
   readonly endpoint: Endpoint & {
     imageOutputTokensMax: number | null;
@@ -191,11 +193,14 @@ export const ModelFigures = ({
     speechSecondsPer1kChars: number | null;
     transcriptionAudioTokensPerMinute: number | null;
     transcriptionOutputTokensPerMinute: number | null;
+    videoDurations: number[] | null;
+    videoSizes: string[] | null;
   };
   readonly canEdit: boolean;
   readonly makesImages: boolean;
   readonly makesSpeech: boolean;
   readonly transcribes: boolean;
+  readonly makesVideo: boolean;
 }) => {
   const { t } = useTranslation("admin");
   const pair = {
@@ -280,6 +285,128 @@ export const ModelFigures = ({
           onSave={(values) => transcription.mutateAsync({ ...pair, ...values })}
         />
       )}
+      {makesVideo && <VideoOptions endpoint={endpoint} canEdit={canEdit} />}
     </>
+  );
+};
+
+/** A list typed as "4, 8, 12": its items, trimmed, the empty ones dropped. */
+const itemsOf = (text: string) =>
+  text
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+/**
+ * The durations and sizes a video model's videos are made in, the first of each the default (C8):
+ * a request outside them is refused, and one that names none is sent the defaults.
+ */
+const VideoOptions = ({
+  endpoint,
+  canEdit,
+}: {
+  readonly endpoint: {
+    provider: string;
+    providerModel: string;
+    videoDurations: number[] | null;
+    videoSizes: string[] | null;
+  };
+  readonly canEdit: boolean;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const queryClient = useQueryClient();
+  const [durations, setDurations] = useState(
+    endpoint.videoDurations?.join(", ") ?? "",
+  );
+  const [sizes, setSizes] = useState(endpoint.videoSizes?.join(", ") ?? "");
+  const save = useMutation({
+    ...admin.mutations.catalogModels.setVideoOptions,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "catalog-models"],
+      });
+      toast.add({
+        title: t("admin:catalog.models.detail.videoOptions.saved"),
+        type: "success",
+      });
+    },
+  });
+  const seconds = itemsOf(durations).map(Number);
+  const sizeList = itemsOf(sizes);
+  const isValid =
+    seconds.every(
+      (value) =>
+        Number.isInteger(value) && value >= 1 && value <= MAX_VIDEO_SECONDS,
+    ) &&
+    sizeList.every((size) => /^[1-9]\d{1,4}x[1-9]\d{1,4}$/.test(size)) &&
+    new Set(seconds).size === seconds.length &&
+    new Set(sizeList).size === sizeList.length &&
+    (seconds.length === 0) === (sizeList.length === 0);
+  if (!canEdit) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        {endpoint.videoDurations && endpoint.videoSizes
+          ? t("admin:catalog.models.detail.videoOptions.summary", {
+              durations: endpoint.videoDurations.join(", "),
+              sizes: endpoint.videoSizes.join(", "),
+            })
+          : t("admin:catalog.models.detail.videoOptions.unset")}
+      </p>
+    );
+  }
+  const inputId = `video-${endpoint.provider}-${endpoint.providerModel}`;
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-xs font-medium">
+        {t("admin:catalog.models.detail.videoOptions.label")}
+      </legend>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${inputId}-durations`} className="text-xs">
+            {t("admin:catalog.models.detail.videoOptions.durations")}
+          </Label>
+          <Input
+            id={`${inputId}-durations`}
+            className="h-8"
+            inputMode="numeric"
+            placeholder="4, 8, 12"
+            value={durations}
+            onChange={(event) => setDurations(event.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${inputId}-sizes`} className="text-xs">
+            {t("admin:catalog.models.detail.videoOptions.sizes")}
+          </Label>
+          <Input
+            id={`${inputId}-sizes`}
+            className="h-8"
+            placeholder="720x1280, 1280x720"
+            value={sizes}
+            onChange={(event) => setSizes(event.target.value)}
+          />
+        </div>
+      </div>
+      <div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!isValid || save.isPending}
+          onClick={() =>
+            save.mutate({
+              provider: endpoint.provider,
+              providerModel: endpoint.providerModel,
+              videoDurations: seconds.length > 0 ? seconds : null,
+              videoSizes: sizeList.length > 0 ? sizeList : null,
+            })
+          }
+        >
+          {t("save")}
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        {t("admin:catalog.models.detail.videoOptions.help")}
+      </p>
+    </fieldset>
   );
 };

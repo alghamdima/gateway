@@ -65,6 +65,7 @@ export const CatalogSettings = () => {
     batchHoldHours: settings.data?.batchHoldHours ?? 48,
     batchMaxRequests: settings.data?.batchMaxRequests ?? 50_000,
     batchKeepDays: settings.data?.batchKeepDays ?? 30,
+    videoHoldHours: settings.data?.videoHoldHours ?? 24,
   };
   const save = useMutation({
     ...admin.mutations.catalogSettings.update,
@@ -115,6 +116,9 @@ export const CatalogSettings = () => {
         : null,
       typeof values.batchKeepDays === "number"
         ? `${t("admin:catalogSettings.changes.fields.batchKeepDays")}: ${values.batchKeepDays}`
+        : null,
+      typeof values.videoHoldHours === "number"
+        ? `${t("admin:catalogSettings.changes.fields.videoHoldHours")}: ${values.videoHoldHours}`
         : null,
     ]
       .filter(Boolean)
@@ -298,6 +302,24 @@ export const CatalogSettings = () => {
                       save.mutateAsync({
                         ...current,
                         batchKeepDays: Math.max(1, value ?? 1),
+                      })
+                    }
+                  />
+                  <OrganizationLimitForm
+                    id="admin-catalog-video-hold-form"
+                    value={settings.data.videoHoldHours}
+                    label={t("admin:catalogSettings.batches.videoHoldHours")}
+                    max={MAX_BATCH_HOLD_HOURS}
+                    invalidMessage={t(
+                      "admin:catalogSettings.batches.videoHoldInvalid",
+                    )}
+                    description={t(
+                      "admin:catalogSettings.batches.videoHoldHelp",
+                    )}
+                    onSave={(value) =>
+                      save.mutateAsync({
+                        ...current,
+                        videoHoldHours: Math.max(1, value ?? 1),
                       })
                     }
                   />

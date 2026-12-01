@@ -454,6 +454,8 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       speechSecondsPer1kChars: null,
       transcriptionAudioTokensPerMinute: null,
       transcriptionOutputTokensPerMinute: null,
+      videoDurations: null,
+      videoSizes: null,
     });
     expect(model.changes[0]).toMatchObject({
       after: {

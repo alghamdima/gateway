@@ -11,6 +11,7 @@ import {
   setEndpointImageTokensSchema,
   setEndpointSpeechFiguresSchema,
   setEndpointTranscriptionFiguresSchema,
+  setEndpointVideoOptionsSchema,
   catalogEndpointSchema,
   updateCatalogModelSchema,
   updateCatalogSettingsSchema,
@@ -26,6 +27,7 @@ import {
   setEndpointImageTokens,
   setEndpointSpeechFigures,
   setEndpointTranscriptionFigures,
+  setEndpointVideoOptions,
   updateCatalogModel,
 } from "./models";
 import {
@@ -141,6 +143,19 @@ export const catalogModelsAdminRouter = new Hono<{
           ...c.req.valid("json"),
           staffId: c.var.user.id,
         });
+      c.set("auditChange", { before, after });
+      return c.json(result);
+    },
+  )
+  // the durations and sizes a video model's videos are made in (C8)
+  .post(
+    "/endpoints/video-options",
+    validate("json", setEndpointVideoOptionsSchema),
+    async (c) => {
+      const { before, after, ...result } = await setEndpointVideoOptions({
+        ...c.req.valid("json"),
+        staffId: c.var.user.id,
+      });
       c.set("auditChange", { before, after });
       return c.json(result);
     },

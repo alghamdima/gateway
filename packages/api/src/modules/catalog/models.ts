@@ -169,6 +169,8 @@ export const getCatalogModel = async (id: string) => {
           catalogModelEndpoint.transcriptionAudioTokensPerMinute,
         transcriptionOutputTokensPerMinute:
           catalogModelEndpoint.transcriptionOutputTokensPerMinute,
+        videoDurations: catalogModelEndpoint.videoDurations,
+        videoSizes: catalogModelEndpoint.videoSizes,
       })
       .from(catalogModelEndpoint)
       .where(eq(catalogModelEndpoint.modelId, id))
@@ -737,6 +739,51 @@ export const setEndpointTranscriptionFigures = ({
   });
 
 /**
+ * The durations and sizes a video model's videos are made in, the first of each the default (C8,
+ * docs/platform/plans/videos.md): the credits plugin refuses a request outside them and holds
+ * exactly what runs. Null clears them; without both, the model's videos are refused.
+ */
+export const setEndpointVideoOptions = ({
+  provider,
+  providerModel,
+  videoDurations,
+  videoSizes,
+  staffId,
+}: {
+  provider: string;
+  providerModel: string;
+  videoDurations: number[] | null;
+  videoSizes: string[] | null;
+  staffId: string;
+}) =>
+  db.transaction(async (tx) => {
+    const endpoint = await lockEndpoint(tx, provider, providerModel);
+    const pair = and(
+      eq(catalogModelEndpoint.provider, provider),
+      eq(catalogModelEndpoint.providerModel, providerModel),
+    );
+    const [current] = await tx
+      .select({
+        videoDurations: catalogModelEndpoint.videoDurations,
+        videoSizes: catalogModelEndpoint.videoSizes,
+      })
+      .from(catalogModelEndpoint)
+      .where(pair);
+    const name = `${provider}/${providerModel}`;
+    const values = { videoDurations, videoSizes };
+    const before = { videoOptions: { [name]: current ?? null } };
+    const after = { videoOptions: { [name]: values } };
+    await tx.update(catalogModelEndpoint).set(values).where(pair);
+    await tx.insert(catalogModelChange).values({
+      modelId: endpoint.modelId,
+      before,
+      after,
+      changedBy: staffId,
+    });
+    return { modelId: endpoint.modelId, before, after };
+  });
+
+/**
  * Takes one provider's model off the model it serves, back to a draft of its
  * own (`provider/providerModel`) for staff to describe and publish again.
  */
@@ -1054,6 +1101,8 @@ export const getPublishedByPair = async () => {
         catalogModelEndpoint.transcriptionAudioTokensPerMinute,
       transcriptionOutputTokensPerMinute:
         catalogModelEndpoint.transcriptionOutputTokensPerMinute,
+      videoDurations: catalogModelEndpoint.videoDurations,
+      videoSizes: catalogModelEndpoint.videoSizes,
     })
     .from(catalogModelEndpoint)
     .innerJoin(catalogModel, eq(catalogModel.id, catalogModelEndpoint.modelId))

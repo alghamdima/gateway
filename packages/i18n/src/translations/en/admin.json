@@ -1226,7 +1226,8 @@
         "transcriptionMinBytesPerSecond": "Fewest bytes a second of audio",
         "batchHoldHours": "Batch hold (hours)",
         "batchMaxRequests": "Most requests in a batch",
-        "batchKeepDays": "Days batches are kept"
+        "batchKeepDays": "Days batches are kept",
+        "videoHoldHours": "Video hold (hours)"
       },
       "public": "shown",
       "hidden": "hidden",
@@ -1252,7 +1253,7 @@
       "help": "750 is Opus at 6 kbps, the lowest common bitrate. Higher holds less for each file, but a file in a format smaller than this could cost more than it held."
     },
     "batches": {
-      "title": "Batches",
+      "title": "Batches and videos",
       "description": "A batch runs its requests at the provider's batch price within 24 hours. Its cost is held when it is created and charged when the provider has finished. Its prompts and results stay at the provider until the customer deletes the batch or the days below pass.",
       "summary": "Held for {{hours}} hours · up to {{requests}} requests · kept {{days}} days",
       "holdHours": "How long a batch's hold lasts (hours)",
@@ -1263,7 +1264,10 @@
       "maxRequestsHelp": "OpenAI takes up to 50,000 requests in a batch.",
       "keepDays": "Days a batch's prompts and results are kept",
       "keepInvalid": "Enter a whole number from 1 to 365.",
-      "keepHelp": "OpenRouter keeps them 30 days. They are deleted at the provider once this passes, and never before the batch has finished."
+      "keepHelp": "OpenRouter keeps them 30 days. They are deleted at the provider once this passes, and never before the batch has finished.",
+      "videoHoldHours": "How long a video's hold lasts (hours)",
+      "videoHoldInvalid": "Enter a whole number from 1 to 720.",
+      "videoHoldHelp": "A video is made in minutes and charged once the provider has made it. A video is still charged if it settles later."
     }
   },
   "siteSettings": {
@@ -1481,6 +1485,15 @@
           "speechSecondsPer1kChars": "Seconds",
           "help": "For a speech model the provider prices by its output audio: a request holds this much for each 1,000 characters it sends (at least 100), more at a slower speed. Set the figure for the unit the provider charges (audio tokens or seconds), from measured speech. Where the provider reports what it made, the charge is what it reports; where it reports nothing (OpenAI outside a stream), this figure is the price of every request, so set it to the measured figure, not above. A model priced per character needs neither. With neither set, a model priced by its output is refused.",
           "saved": "Speech figures saved."
+        },
+        "videoOptions": {
+          "label": "Durations and sizes of its videos",
+          "durations": "Durations, in seconds (the first is the default)",
+          "sizes": "Sizes, WIDTHxHEIGHT (the first is the default)",
+          "summary": "Videos of {{durations}} seconds, in {{sizes}}",
+          "unset": "No durations and sizes set: this model's videos are refused.",
+          "saved": "Durations and sizes saved",
+          "help": "Only what the provider documents for this model, and only sizes this model's price covers (a size priced in another row, such as sora-2-pro at 1792x1024, is left out). A request outside them is refused; one that names none gets the first of each. Without both, the model's videos are refused."
         },
         "transcriptionFigures": {
           "label": "Most tokens per minute of audio",

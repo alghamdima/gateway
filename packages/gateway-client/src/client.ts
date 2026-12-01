@@ -1614,6 +1614,27 @@ export const createGatewayClient = ({
     },
 
     /**
+     * Calls an inference route as a customer, with the customer's own key, and hands back the
+     * gateway's answer untouched, to pass on as it streams (a video's bytes; C8).
+     */
+    asKeyRaw: async (
+      authorization: string,
+      path: string,
+    ): Promise<Response> => {
+      try {
+        return await fetchImpl(`${base}${path}`, {
+          method: "GET",
+          headers: { Authorization: authorization },
+          signal: AbortSignal.timeout(INFERENCE_TIMEOUT_MS),
+        });
+      } catch (error) {
+        throw new GatewayError(
+          `gateway GET ${path} failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    },
+
+    /**
      * Calls an inference route as a customer, with the customer's own key, as the edge would pass
      * it: the gateway authenticates, holds and binds what it makes to that key. The answer comes
      * back whatever its status, with the gateway's request id.

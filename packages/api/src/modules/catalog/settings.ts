@@ -40,6 +40,8 @@ export interface CatalogSettings {
   batchHoldHours: number;
   batchMaxRequests: number;
   batchKeepDays: number;
+  /** How long a video's hold lasts, in hours (C8). */
+  videoHoldHours: number;
 }
 
 const SETTINGS_ID = 1;
@@ -58,6 +60,7 @@ const columns = {
   batchHoldHours: catalogSettings.batchHoldHours,
   batchMaxRequests: catalogSettings.batchMaxRequests,
   batchKeepDays: catalogSettings.batchKeepDays,
+  videoHoldHours: catalogSettings.videoHoldHours,
   updatedAt: catalogSettings.updatedAt,
   updatedBy: catalogSettings.updatedBy,
 };
@@ -75,6 +78,7 @@ const valuesOf = ({
   batchHoldHours,
   batchMaxRequests,
   batchKeepDays,
+  videoHoldHours,
 }: CatalogSettings): CatalogSettings => ({
   minCallsForStats,
   isTrafficPublic,
@@ -88,6 +92,7 @@ const valuesOf = ({
   batchHoldHours,
   batchMaxRequests,
   batchKeepDays,
+  videoHoldHours,
 });
 
 const missingRow = () =>

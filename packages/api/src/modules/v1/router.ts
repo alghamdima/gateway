@@ -11,6 +11,7 @@ import { getGeneration } from "../activity/generations";
 import { batchesRouter } from "../batches/router";
 import { getModelPage } from "../catalog/model-page";
 import { accessForOrganization } from "../data-policy/policy";
+import { videosRouter } from "../videos/router";
 import { listAudioModels } from "./audio-models";
 import {
   AUTH_MESSAGES,
@@ -22,6 +23,7 @@ import { apiError } from "./errors";
 import { managementKeysApi } from "./keys";
 import { listPublicModels } from "./models";
 import { describeCredits, describeKey } from "./queries";
+import { listVideoModels } from "./video-models";
 
 import type { SpeechModel } from "./audio-models";
 import type { CallingKey, KeyRefusal } from "./auth";
@@ -142,6 +144,14 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       throw error;
     }
   })
+  // the video models, as OpenRouter's GET /api/v1/videos/models (C8): public
+  .get("/videos/models", async (c) => {
+    try {
+      return c.json({ data: await listVideoModels() });
+    } catch (error) {
+      return catalogUnavailable(error);
+    }
+  })
   // the speech models, as OpenRouter's GET /api/v1/audio/speech/models (C8): public
   .get("/audio/speech/models", async (c) => {
     try {
@@ -249,6 +259,10 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
   .use("/batches", enforceKey)
   .use("/batches/*", enforceKey)
   .route("/batches", batchesRouter)
+  // OpenRouter's Video API (C8): every route with the caller's key (the model list is public)
+  .use("/videos", enforceKey)
+  .use("/videos/*", enforceKey)
+  .route("/videos", videosRouter)
   .use("/key", enforceKey)
   .use("/credits", enforceKey)
   .use("/generation", enforceKey)

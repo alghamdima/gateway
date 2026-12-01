@@ -59,3 +59,37 @@ export const batch = pgTable(
     check("batch_request_count_positive", sql`${t.requestCount} > 0`),
   ],
 );
+
+/**
+ * A video a customer asked for on `/api/v1/videos` (C8, docs/platform/plans/videos.md): the
+ * platform's record of it, beside the gateway's (`batch_jobs` kind video, which polls and prices
+ * it). The video itself stays at the provider, never here, for as long as the provider keeps it.
+ */
+export const video = pgTable(
+  "video",
+  {
+    /** The public id, `video-` and a random part. */
+    id: text().primaryKey(),
+    organizationId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** The key that asked for it: only that key reads it (the gateway binds it so). */
+    apiKeyId: text().references(() => apiKey.id, { onDelete: "set null" }),
+    virtualKeyId: text().notNull(),
+    provider: text().notNull(),
+    /** The gateway's id of the video (`<provider's id>:<provider>`). */
+    providerVideoId: text().notNull(),
+    /** The model as the caller named it. */
+    model: text().notNull(),
+    /** The gateway's id of the create request: the ledger's reference for the video's charge. */
+    requestId: text().notNull(),
+    /** The status last read from the provider, in OpenRouter's words. */
+    status: text().notNull(),
+    createdAt: at().notNull().defaultNow(),
+    updatedAt: at().notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("video_provider_video_idx").on(t.providerVideoId),
+    index("video_virtualKey_created_idx").on(t.virtualKeyId, t.createdAt),
+  ],
+);

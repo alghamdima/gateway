@@ -230,7 +230,7 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
   // one model served by several providers (SPEC C10)
   {
     method: "POST",
-    path: /^\/catalog\/models\/endpoints\/(attach|detach|image-tokens|speech-figures|transcription-figures)$/,
+    path: /^\/catalog\/models\/endpoints\/(attach|detach|image-tokens|speech-figures|transcription-figures|video-options)$/,
     needs: { pricing: ["update"] },
     audit: { action: "catalog.model-endpoint", target: "catalog-model" },
   },

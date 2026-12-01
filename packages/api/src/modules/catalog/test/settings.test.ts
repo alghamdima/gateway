@@ -20,6 +20,8 @@ const FREE = {
   batchHoldHours: 48,
   batchMaxRequests: 50_000,
   batchKeepDays: 30,
+  // what migration 0089 starts videos with
+  videoHoldHours: 24,
 };
 
 describe.skipIf(!adminUrl)("catalog settings (CAT-11)", () => {

@@ -629,6 +629,17 @@ const mutations = {
           api.admin.catalog.models.endpoints["transcription-figures"].$post,
         )({ json }),
     }),
+    setVideoOptions: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "endpoints", "video-options"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin.catalog.models.endpoints)["video-options"]["$post"]
+        >["json"],
+      ) =>
+        handle(api.admin.catalog.models.endpoints["video-options"].$post)({
+          json,
+        }),
+    }),
     setStatusBulk: mutationOptions({
       mutationKey: [KEY, "catalog-models", "status-bulk"],
       mutationFn: (

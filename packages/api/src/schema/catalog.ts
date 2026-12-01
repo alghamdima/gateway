@@ -25,6 +25,7 @@ import {
   MAX_BATCH_HOLD_HOURS,
   MAX_BATCH_REQUESTS,
   MAX_BATCH_KEEP_DAYS,
+  MAX_VIDEO_SECONDS,
   MAX_MIN_CALLS_FOR_STATS,
   PROVIDER_REGIONS,
 } from "@workspace/db/schema";
@@ -43,6 +44,7 @@ export {
   MAX_BATCH_HOLD_HOURS,
   MAX_BATCH_REQUESTS,
   MAX_BATCH_KEEP_DAYS,
+  MAX_VIDEO_SECONDS,
   PROVIDER_REGIONS,
 };
 
@@ -75,6 +77,8 @@ export const updateCatalogSettingsSchema = z
     batchHoldHours: z.number().int().min(25).max(MAX_BATCH_HOLD_HOURS),
     batchMaxRequests: z.number().int().min(1).max(MAX_BATCH_REQUESTS),
     batchKeepDays: z.number().int().min(1).max(MAX_BATCH_KEEP_DAYS),
+    /** Videos (C8): made in minutes; the hold waits for the provider to finish. */
+    videoHoldHours: z.number().int().min(1).max(MAX_BATCH_HOLD_HOURS),
   })
   .refine((s) => s.freeDailyRequestsBought >= s.freeDailyRequests, {
     message: "The limit once credit is bought cannot be lower",
@@ -256,6 +260,36 @@ export const setEndpointTranscriptionFiguresSchema =
       .max(MAX_IMAGE_OUTPUT_TOKENS)
       .nullable(),
   });
+
+/**
+ * For a video model (C8): the durations in seconds and the sizes (`WIDTHxHEIGHT`) its videos may be
+ * made in, the first of each the default, each listed once. Null clears them; without both, the
+ * model's videos are refused.
+ */
+export const setEndpointVideoOptionsSchema = catalogEndpointSchema.extend({
+  videoDurations: z
+    .array(z.number().int().min(1).max(MAX_VIDEO_SECONDS))
+    .min(1)
+    .max(20)
+    .refine(
+      (values) => new Set(values).size === values.length,
+      "List each duration once",
+    )
+    .nullable(),
+  videoSizes: z
+    .array(
+      z
+        .string()
+        .regex(/^[1-9]\d{1,4}x[1-9]\d{1,4}$/, "Write a size as WIDTHxHEIGHT"),
+    )
+    .min(1)
+    .max(20)
+    .refine(
+      (values) => new Set(values).size === values.length,
+      "List each size once",
+    )
+    .nullable(),
+});
 
 /** Several models' status at once (from the admin's list). */
 export const setCatalogModelsStatusSchema = z.object({
