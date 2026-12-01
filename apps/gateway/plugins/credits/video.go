@@ -31,6 +31,12 @@ var videoProviders = map[schemas.ModelProvider]bool{schemas.OpenAI: true}
 // the provider bills, and a request for a silent one is refused until audio is priced apart.
 var videoWithAudio = map[schemas.ModelProvider]bool{schemas.Gemini: true, schemas.Vertex: true}
 
+// pricedWithAudio reports whether a model's video price is the one with audio: Veo's, on the
+// providers that serve it.
+func pricedWithAudio(provider schemas.ModelProvider, model string) bool {
+	return videoWithAudio[provider] && strings.HasPrefix(model, "veo")
+}
+
 // videoBound is what one video request will be made as.
 type videoBound struct {
 	seconds int
@@ -59,7 +65,7 @@ func (p *Plugin) videoBoundOf(req *schemas.BifrostRequest, offered *offeredModel
 	if params.Type != nil && *params.Type != "" || params.UpscaleFactor != nil || params.TargetMegapixels != nil {
 		return videoBound{}, unboundableError{reason: "Upscaling and 3D videos are not available."}
 	}
-	if videoWithAudio[provider] {
+	if pricedWithAudio(provider, model) {
 		if params.Audio != nil && !*params.Audio {
 			return videoBound{}, unboundableError{reason: "Videos without audio from this model are not available yet."}
 		}

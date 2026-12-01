@@ -27,11 +27,10 @@ export const createVideoSchema = z
       .string()
       .regex(/^[1-9]\d{1,4}x[1-9]\d{1,4}$/, "Write a size as WIDTHxHEIGHT")
       .optional(),
+    // a first frame only: no provider offered makes a video toward a last one yet
     frame_images: z
-      .array(
-        imagePart.extend({ frame_type: z.enum(["first_frame", "last_frame"]) }),
-      )
-      .max(2)
+      .array(imagePart.extend({ frame_type: z.literal("first_frame") }))
+      .max(1)
       .optional(),
     input_references: z.array(imagePart).max(1).optional(),
     generate_audio: z.boolean().optional(),
