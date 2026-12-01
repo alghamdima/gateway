@@ -85,7 +85,8 @@ func refuseUnbounded(message string) *schemas.LLMPluginShortCircuit {
 
 // refuseHold explains a hold the ledger refused, with the numbers read after the refusal. A failed
 // read still refuses with the right status and source, only without the numbers.
-func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome ReserveOutcome, amount int64) *schemas.LLMPluginShortCircuit {
+// lower is what lowers the request's cost, in the words of its type: "lower max_tokens" for text.
+func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome ReserveOutcome, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	ctx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
 	defer cancel()
 	shortfall, err := p.ledger.Shortfall(ctx, organizationID, virtualKeyID)
@@ -95,17 +96,17 @@ func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome Reserve
 	}
 	switch outcome {
 	case KeyLimitReached:
-		return keyLimitRefusal(shortfall, known, amount)
+		return keyLimitRefusal(shortfall, known, amount, lower)
 	case WorkspaceBudgetReached:
-		return workspaceBudgetRefusal(shortfall, known, amount)
+		return workspaceBudgetRefusal(shortfall, known, amount, lower)
 	case MemberBudgetReached:
-		return memberBudgetRefusal(shortfall, known, amount)
+		return memberBudgetRefusal(shortfall, known, amount, lower)
 	case KeyStopping:
 		return keyStoppingRefusal()
 	case FreePlanOnly:
 		return freePlanRefusal()
 	}
-	return creditsRefusal(shortfall, known, amount)
+	return creditsRefusal(shortfall, known, amount, lower)
 }
 
 // keyStoppingRefusal is what the gateway answers for a disabled key (governance's key_disabled):
@@ -118,7 +119,7 @@ func keyStoppingRefusal() *schemas.LLMPluginShortCircuit {
 	})
 }
 
-func creditsRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {
+func creditsRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	refusal := schemas.Refusal{
 		LimitSource: schemas.LimitSourceCredits,
 		Reason:      ReasonInsufficientBalance,
@@ -139,8 +140,8 @@ func creditsRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginSho
 			// nothing to spend: the default above
 		case amount > s.Balance:
 			refusal.Reason = ReasonRequestExceedsBalance
-			refusal.RemedyHint = "The most this request can cost is more than your whole balance, so retrying will not help. Add credits, or lower max_tokens."
-			message = "Insufficient credits: the most this request can cost is more than your balance. Add credits, or lower max_tokens."
+			refusal.RemedyHint = "The most this request can cost is more than your whole balance, so retrying will not help. Add credits, or " + lower + "."
+			message = "Insufficient credits: the most this request can cost is more than your balance. Add credits, or " + lower + "."
 		default:
 			// the balance covers it once the requests still running settle
 			refusal.Reason = ReasonBalanceHeldInFlight
@@ -152,13 +153,13 @@ func creditsRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginSho
 	return refuse(402, ErrorTypeInsufficientCredits, message, refusal)
 }
 
-func keyLimitRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {
+func keyLimitRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	refusal := schemas.Refusal{
 		LimitSource: schemas.LimitSourceKeyLimit,
 		Reason:      ReasonKeyLimitReached,
 		RemedyHint:  "Raise this key's spending limit in the dashboard, or wait for it to reset.",
 	}
-	message := "This API key has reached its spending limit. Raise the limit, wait for it to reset, or lower max_tokens."
+	message := "This API key has reached its spending limit. Raise the limit, wait for it to reset, or " + lower + "."
 	if known && s.KeyLimit != nil {
 		limit := *s.KeyLimit
 		details := map[string]any{
@@ -177,36 +178,36 @@ func keyLimitRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginSh
 		refusal.Details = details
 		if amount > limit {
 			refusal.Reason = ReasonRequestExceedsKeyLimit
-			refusal.RemedyHint = "The most this request can cost is more than this key's whole limit, so retrying will not help. Raise the key's limit, or lower max_tokens."
-			message = "The most this request can cost is more than this API key's spending limit. Raise the limit, or lower max_tokens."
+			refusal.RemedyHint = "The most this request can cost is more than this key's whole limit, so retrying will not help. Raise the key's limit, or " + lower + "."
+			message = "The most this request can cost is more than this API key's spending limit. Raise the limit, or " + lower + "."
 		}
 	}
 	return refuse(402, ErrorTypeKeyLimit, message, refusal)
 }
 
-func workspaceBudgetRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {
+func workspaceBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	return budgetRefusal(budgetWording{
 		source:         schemas.LimitSourceWorkspaceBudget,
 		errorType:      ErrorTypeWorkspaceBudget,
 		reached:        ReasonWorkspaceBudgetReached,
 		exceeds:        ReasonRequestExceedsWorkspaceBudget,
 		hint:           "This key's workspace has reached its budget. An admin can raise it in the dashboard, or wait for it to reset.",
-		message:        "This key's workspace has reached its budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.",
-		exceedsHint:    "The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",
-		exceedsMessage: "The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or lower max_tokens.",
+		message:        "This key's workspace has reached its budget. Ask an admin to raise it, wait for it to reset, or " + lower + ".",
+		exceedsHint:    "The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or " + lower + ".",
+		exceedsMessage: "The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or " + lower + ".",
 	}, s.WorkspaceLimit, s.WorkspaceSpent, s.WorkspaceWindow, s.WorkspaceResetsAt, known, amount)
 }
 
-func memberBudgetRefusal(s Shortfall, known bool, amount int64) *schemas.LLMPluginShortCircuit {
+func memberBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	return budgetRefusal(budgetWording{
 		source:         schemas.LimitSourceMemberBudget,
 		errorType:      ErrorTypeMemberBudget,
 		reached:        ReasonMemberBudgetReached,
 		exceeds:        ReasonRequestExceedsMemberBudget,
 		hint:           "The member who made this key has reached their budget. An admin can raise it in the dashboard, or wait for it to reset.",
-		message:        "The member who made this key has reached their budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.",
-		exceedsHint:    "The most this request can cost is more than the member's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",
-		exceedsMessage: "The most this request can cost is more than the budget of the member who made this key. Ask an admin to raise it, or lower max_tokens.",
+		message:        "The member who made this key has reached their budget. Ask an admin to raise it, wait for it to reset, or " + lower + ".",
+		exceedsHint:    "The most this request can cost is more than the member's whole budget, so retrying will not help. An admin can raise the budget, or " + lower + ".",
+		exceedsMessage: "The most this request can cost is more than the budget of the member who made this key. Ask an admin to raise it, or " + lower + ".",
 	}, s.MemberLimit, s.MemberSpent, s.MemberWindow, s.MemberResetsAt, known, amount)
 }
 

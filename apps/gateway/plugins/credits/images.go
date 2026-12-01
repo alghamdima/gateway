@@ -62,6 +62,14 @@ func (p *Plugin) imageBoundOf(req *schemas.BifrostRequest, offered *offeredModel
 		return imageBound{}, fmt.Errorf("image request carries no prompt")
 	}
 	b := imageBound{images: 1}
+	// a request that leaves n out gets one image: some providers make more by default (Imagen's
+	// sampleCount is 4), which the hold would not cover
+	if image.Params == nil {
+		image.Params = &schemas.ImageGenerationParameters{}
+	}
+	if image.Params.N == nil {
+		image.Params.N = schemas.Ptr(1)
+	}
 	if params := image.Params; params != nil {
 		if params.N != nil {
 			if *params.N < 1 || *params.N > maxImagesPerRequest {
@@ -125,15 +133,15 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 		return p.pricer.CalculateImageCostForUsage(&usage, size, quality, provider, model, scopes)
 	}
 
-	// does the row price output by tokens? then the answer's reported tokens are what it costs
 	// a row priced per image charges the same whatever tokens are reported; a row priced by tokens
-	// charges more for more of them
-	tokenPriced := price(schemas.ImageUsage{OutputTokens: 2000}, "1024x1024", "high") >
-		price(schemas.ImageUsage{OutputTokens: 1000}, "1024x1024", "high")
+	// (its image token rate, or its text rate where it has none) charges more for more of them
+	tokenPriced := price(schemas.ImageUsage{OutputTokens: 2000}, "", "") > price(schemas.ImageUsage{OutputTokens: 1000}, "", "")
 	if tokenPriced && b.tokensPerImage == 0 {
 		return 0, true, unboundableError{reason: "Images from this model cannot be priced before they are made yet."}
 	}
 
+	input := schemas.ImageTokenDetails{TextTokens: b.promptTokens}
+	// charged per image or per pixel: the dearest size and quality the request leaves open
 	sizes := imageCandidateSizes
 	if explicitSize(b.size) {
 		sizes = []string{b.size}
@@ -142,31 +150,24 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	if imageNamedQualities[b.quality] {
 		qualities = []string{b.quality}
 	}
-	input := schemas.ImageTokenDetails{TextTokens: b.promptTokens}
-	output := 0
-	if tokenPriced {
-		output = b.images * b.tokensPerImage
-	}
 	var worst float64
 	for _, size := range sizes {
 		for _, quality := range qualities {
-			// charged per image (or per pixel), as an answer without token usage is
-			perImage := schemas.ImageUsage{
+			worst = max(worst, price(schemas.ImageUsage{
 				InputTokens: b.promptTokens, InputTokensDetails: &input,
 				OutputTokensDetails: &schemas.ImageTokenDetails{NImages: b.images},
-			}
-			worst = max(worst, price(perImage, size, quality))
-			if output == 0 {
-				continue
-			}
-			// charged by tokens: every output token as image tokens, and as text, whichever is dearer
-			asImage := perImage
-			asImage.OutputTokens = output
-			asImage.OutputTokensDetails = &schemas.ImageTokenDetails{NImages: b.images, ImageTokens: output}
-			asText := perImage
-			asText.OutputTokens = output
-			asText.OutputTokensDetails = &schemas.ImageTokenDetails{NImages: b.images, TextTokens: output}
-			worst = max(worst, price(asImage, size, quality), price(asText, size, quality))
+			}, size, quality))
+		}
+	}
+	// charged by the tokens reported, whatever the size: the staff-set most of each image, every
+	// one priced as an image token and as text, whichever is dearer
+	if tokenPriced {
+		output := b.images * b.tokensPerImage
+		for _, details := range []schemas.ImageTokenDetails{{NImages: b.images, ImageTokens: output}, {NImages: b.images, TextTokens: output}} {
+			worst = max(worst, price(schemas.ImageUsage{
+				InputTokens: b.promptTokens, InputTokensDetails: &input,
+				OutputTokens: output, OutputTokensDetails: &details,
+			}, "", ""))
 		}
 	}
 	if worst <= 0 {
@@ -177,38 +178,41 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	return amount, tokenPriced, err
 }
 
-// imageUsageMissing reports whether an image answer gave no token usage: an answer priced by
-// tokens is then charged for the staff-set most tokens of each image delivered (countImageUsage).
-func imageUsageMissing(resp *schemas.BifrostResponse) bool {
-	if resp == nil || resp.ImageGenerationResponse == nil {
+// imageOutputUnreported reports whether an image answer delivered images without reporting the
+// output tokens they took (no usage, or only its input): on a row priced only by tokens they would
+// cost nothing, so they are charged for the staff-set most tokens of each (countImageUsage).
+func imageOutputUnreported(resp *schemas.BifrostResponse) bool {
+	if resp == nil || resp.ImageGenerationResponse == nil || len(resp.ImageGenerationResponse.Data) == 0 {
 		return false
 	}
 	u := resp.ImageGenerationResponse.Usage
-	return u == nil || u.InputTokens <= 0 && u.OutputTokens <= 0 && u.TotalTokens <= 0
+	return u == nil || u.OutputTokens <= 0
 }
 
-// countImageUsage puts on an image answer without usage the usage it is charged by: its prompt as
-// measured, and the staff-set most tokens for each image delivered. Only for a row that prices
-// image tokens; a row priced per image charges the images delivered without it.
+// countImageUsage puts on an image answer the output tokens it is charged by: the staff-set most
+// tokens for each image delivered, and its prompt as reported, or as measured when it was not.
 func countImageUsage(resp *schemas.BifrostResponse, held *hold) {
 	images := len(resp.ImageGenerationResponse.Data)
+	input := held.inputTokens
+	if u := resp.ImageGenerationResponse.Usage; u != nil && u.InputTokens > 0 {
+		input = u.InputTokens
+	}
 	resp.ImageGenerationResponse.Usage = &schemas.ImageUsage{
-		InputTokens:         held.inputTokens,
+		InputTokens:         input,
 		OutputTokens:        images * held.imageTokensPerImage,
-		TotalTokens:         held.inputTokens + images*held.imageTokensPerImage,
+		TotalTokens:         input + images*held.imageTokensPerImage,
 		OutputTokensDetails: &schemas.ImageTokenDetails{NImages: images, ImageTokens: images * held.imageTokensPerImage},
 	}
 }
 
-// forImages words a hold refusal for an image request: what lowers its cost is fewer images or a
-// lower quality, not max_tokens.
-func forImages(refused *schemas.LLMPluginShortCircuit) {
-	if refused == nil || refused.Error == nil || refused.Error.Error == nil {
-		return
+// imagesPriceNothing reports whether the images an answer delivered cost nothing by themselves, at
+// their size and quality: a row priced only by tokens, when the tokens are not reported.
+func (p *Plugin) imagesPriceNothing(resp *schemas.BifrostResponse, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) bool {
+	image := resp.ImageGenerationResponse
+	size, quality := "", ""
+	if params := image.ImageGenerationResponseParameters; params != nil {
+		size, quality = params.Size, params.Quality
 	}
-	const text, image = "lower max_tokens", "ask for fewer images or a lower quality"
-	refused.Error.Error.Message = strings.ReplaceAll(refused.Error.Error.Message, text, image)
-	if r := refused.Error.Error.Refusal; r != nil {
-		r.RemedyHint = strings.ReplaceAll(r.RemedyHint, text, image)
-	}
+	usage := schemas.ImageUsage{OutputTokensDetails: &schemas.ImageTokenDetails{NImages: len(image.Data)}}
+	return p.pricer.CalculateImageCostForUsage(&usage, size, quality, provider, model, scopes) == 0
 }

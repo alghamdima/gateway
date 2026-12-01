@@ -193,3 +193,34 @@ func TestImages_ARefusedHoldSpeaksOfImages(t *testing.T) {
 		t.Fatalf("message %q, hint %q", message, hint)
 	}
 }
+
+// A request that leaves n out is sent for one image, as it is held for one: some providers make
+// several by default (Imagen's sampleCount is 4).
+func TestImages_ARequestWithoutNAsksForOneImage(t *testing.T) {
+	ledger := &fakeLedger{balance: 10 * usd}
+	req := imageRequest(nil)
+	if _, sc, _ := imagePlugin(ledger, perImagePricer(), 0).PreLLMHook(testContext(testOrg), req); sc != nil {
+		t.Fatalf("refused: %+v", sc)
+	}
+	if n := req.ImageGenerationRequest.Params.N; n == nil || *n != 1 {
+		t.Fatalf("n sent: %v", n)
+	}
+}
+
+// Images delivered with their prompt reported but not their output tokens, from a model priced
+// only by tokens, are charged for the most tokens of each, not for the prompt alone.
+func TestImages_ImagesWithoutTheirOutputTokensAreNotFree(t *testing.T) {
+	pricer := testPricer()
+	pricer.imageTokenRate = 4e-5
+	ledger := &fakeLedger{balance: 10 * usd}
+	plugin := imagePlugin(ledger, pricer, 5000)
+	ctx := testContext(testOrg)
+	plugin.PreLLMHook(ctx, imageRequest(nil))
+	if _, _, err := plugin.PostLLMHook(ctx, imageResponse(1, "high", &schemas.ImageUsage{InputTokens: 10, TotalTokens: 10}), nil); err != nil {
+		t.Fatal(err)
+	}
+	// 10 x 0.000001 + 5,000 x 0.00004
+	if st := ledger.settled[0]; st.Cost != 200_010 || st.Metadata["usage_counted_by_gateway"] != true {
+		t.Fatalf("settlement: %d %+v", st.Cost, st.Metadata)
+	}
+}

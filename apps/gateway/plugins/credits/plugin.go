@@ -380,11 +380,11 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		return req, refuseLedgerUnavailable("Credits could not be checked. Try again shortly."), nil
 	}
 	if outcome != Reserved {
-		refused := p.refuseHold(organizationID, virtualKeyID, outcome, amount)
+		lower := "lower max_tokens"
 		if isImage {
-			forImages(refused)
+			lower = "ask for fewer images"
 		}
-		return req, refused, nil
+		return req, p.refuseHold(organizationID, virtualKeyID, outcome, amount, lower), nil
 	}
 
 	held := &hold{
@@ -439,10 +439,10 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	switch {
 	case resp != nil:
 		costUSD = p.pricer.CalculateCost(resp, scopes)
-		// an image answer without usage, from a model priced only by tokens, priced nothing: it is
-		// charged for the staff-set most tokens of each image delivered (a row with a per-image rate
-		// charged the images delivered above)
-		if costUSD == 0 && held.imageTokensPerImage > 0 && imageUsageMissing(resp) {
+		// images delivered without their output tokens, from a model priced only by tokens, cost
+		// nothing: they are charged for the staff-set most tokens of each (a row with a per-image
+		// rate charged the images delivered above)
+		if held.imageTokensPerImage > 0 && imageOutputUnreported(resp) && p.imagesPriceNothing(resp, provider, model, scopes) {
 			countImageUsage(resp, held)
 			costUSD = p.pricer.CalculateCost(resp, scopes)
 			imageCounted = true

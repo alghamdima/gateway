@@ -40,7 +40,7 @@ func TestCreditsRefusal_SaysWhetherRetryingCanHelp(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			sc := creditsRefusal(c.shortfall, true, c.amount)
+			sc := creditsRefusal(c.shortfall, true, c.amount, "lower max_tokens")
 			if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeInsufficientCredits {
 				t.Fatalf("refused with %d %s", *sc.Error.StatusCode, *sc.Error.Type)
 			}
@@ -65,7 +65,7 @@ func TestCreditsRefusal_SaysWhetherRetryingCanHelp(t *testing.T) {
 	}
 
 	t.Run("a balance that could not be read still refuses as credits, without numbers", func(t *testing.T) {
-		errorObject, refusal := metadataOf(t, creditsRefusal(Shortfall{}, false, 2_000))
+		errorObject, refusal := metadataOf(t, creditsRefusal(Shortfall{}, false, 2_000, "lower max_tokens"))
 		metadata, _ := errorObject["metadata"].(map[string]any)
 		if refusal.Reason != ReasonInsufficientBalance || metadata["limit_source"] != "credits" {
 			t.Fatalf("refusal %+v", refusal)
@@ -80,7 +80,7 @@ func TestKeyLimitRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	limit := int64(10_000_000)                                // SAR 10
 	resetsAt := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC) // read from key_limit_window_end by Shortfall
 
-	sc := keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: 9_500_000, KeyReset: "daily", KeyResetsAt: &resetsAt}, true, 1_000_000)
+	sc := keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: 9_500_000, KeyReset: "daily", KeyResetsAt: &resetsAt}, true, 1_000_000, "lower max_tokens")
 	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeKeyLimit {
 		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeKeyLimit)
 	}
@@ -100,14 +100,14 @@ func TestKeyLimitRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	}
 
 	t.Run("one request bigger than the whole limit says retrying will not help", func(t *testing.T) {
-		sc := keyLimitRefusal(Shortfall{KeyLimit: &limit}, true, limit+1)
+		sc := keyLimitRefusal(Shortfall{KeyLimit: &limit}, true, limit+1, "lower max_tokens")
 		if reason := sc.Error.Error.Refusal.Reason; reason != ReasonRequestExceedsKeyLimit {
 			t.Fatalf("reason %s", reason)
 		}
 	})
 
 	t.Run("a limit with no reset has no reset time", func(t *testing.T) {
-		errorObject, _ := metadataOf(t, keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: limit}, true, 1))
+		errorObject, _ := metadataOf(t, keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: limit}, true, 1, "lower max_tokens"))
 		metadata, _ := errorObject["metadata"].(map[string]any)
 		if metadata["resets_at"] != nil || metadata["limit_reset"] != nil {
 			t.Fatalf("metadata %v", metadata)
@@ -119,7 +119,7 @@ func TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	limit := int64(50_000_000) // SAR 50
 	resetsAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-	sc := workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: 49_000_000, WorkspaceWindow: "monthly", WorkspaceResetsAt: &resetsAt}, true, 2_000_000)
+	sc := workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: 49_000_000, WorkspaceWindow: "monthly", WorkspaceResetsAt: &resetsAt}, true, 2_000_000, "lower max_tokens")
 	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeWorkspaceBudget {
 		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeWorkspaceBudget)
 	}
@@ -139,14 +139,14 @@ func TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	}
 
 	t.Run("one request bigger than the whole budget says retrying will not help", func(t *testing.T) {
-		sc := workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit}, true, limit+1)
+		sc := workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit}, true, limit+1, "lower max_tokens")
 		if reason := sc.Error.Error.Refusal.Reason; reason != ReasonRequestExceedsWorkspaceBudget {
 			t.Fatalf("reason %s", reason)
 		}
 	})
 
 	t.Run("a lifetime budget never resets", func(t *testing.T) {
-		errorObject, _ := metadataOf(t, workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: limit, WorkspaceWindow: "lifetime"}, true, 1))
+		errorObject, _ := metadataOf(t, workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: limit, WorkspaceWindow: "lifetime"}, true, 1, "lower max_tokens"))
 		metadata, _ := errorObject["metadata"].(map[string]any)
 		if metadata["resets_at"] != nil || metadata["limit_reset"] != "lifetime" {
 			t.Fatalf("metadata %v", metadata)
@@ -158,7 +158,7 @@ func TestMemberBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	limit := int64(20_000_000) // SAR 20
 	resetsAt := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 
-	sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit, MemberSpent: 19_500_000, MemberWindow: "daily", MemberResetsAt: &resetsAt}, true, 1_000_000)
+	sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit, MemberSpent: 19_500_000, MemberWindow: "daily", MemberResetsAt: &resetsAt}, true, 1_000_000, "lower max_tokens")
 	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeMemberBudget {
 		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeMemberBudget)
 	}
@@ -178,14 +178,14 @@ func TestMemberBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	}
 
 	t.Run("one request bigger than the whole budget says retrying will not help", func(t *testing.T) {
-		sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit}, true, limit+1)
+		sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit}, true, limit+1, "lower max_tokens")
 		if reason := sc.Error.Error.Refusal.Reason; reason != ReasonRequestExceedsMemberBudget {
 			t.Fatalf("reason %s", reason)
 		}
 	})
 
 	t.Run("without the numbers it still refuses with the member's source", func(t *testing.T) {
-		sc := memberBudgetRefusal(Shortfall{}, false, 1)
+		sc := memberBudgetRefusal(Shortfall{}, false, 1, "lower max_tokens")
 		if sc.Error.Error.Refusal.LimitSource != "member_budget" || sc.Error.Error.Refusal.Details != nil {
 			t.Fatalf("refusal %+v", sc.Error.Error.Refusal)
 		}

@@ -504,8 +504,18 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
           pricing_sar: { image_token: "0.00015" },
           is_free: false,
         });
+        // priced only by the text output rate, as some providers' image rows are: the same rule
+        await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, other_rates, source, created_by)
+          values ('fireworks', 'flux-x', now() - interval '1 minute', '0', '0.00001', ${sql.json({ output_cost_per_image: "0.01" })}, 'manual', 'staff')`;
+        await sql`insert into catalog_model (id, name, status, output_modalities) values ('fireworks/flux-x', 'flux-x', 'published', ${["image"]})`;
+        await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values ('fireworks/flux-x', 'fireworks', 'flux-x')`;
+        models.clearModelCache();
+        const flux = await models.listPublicModels(
+          gatewayWith([{ name: "flux-x", provider: "fireworks" }]),
+        );
+        expect(flux.data).toEqual([]);
       } finally {
-        await sql`delete from catalog_model where id = 'openai/gpt-image-x'`;
+        await sql`delete from catalog_model where id in ('openai/gpt-image-x', 'fireworks/flux-x')`;
         models.clearModelCache();
       }
     });
