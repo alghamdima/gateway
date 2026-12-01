@@ -29,6 +29,8 @@ const MODEL = "acme-chat";
 const BROKE = "acme-broke";
 /** An image model, priced per image (C8). */
 const IMAGE = "acme-image";
+/** A speech model, priced per character (C8). */
+const SPEECH = "acme-speech";
 
 /** The headers a provider answers with about the account that called it. */
 const ACCOUNT_HEADERS: Record<string, string> = {
@@ -100,6 +102,7 @@ describe.skipIf(!adminUrl || !binary)(
       await publishCatalogModel(database.url, PROVIDER, MODEL);
       await publishCatalogModel(database.url, PROVIDER, BROKE);
       await publishCatalogModel(database.url, PROVIDER, IMAGE);
+      await publishCatalogModel(database.url, PROVIDER, SPEECH);
 
       upstream = createServer((request, response) => {
         let body = "";
@@ -107,6 +110,11 @@ describe.skipIf(!adminUrl || !binary)(
         request.on("end", () => {
           for (const [name, value] of Object.entries(ACCOUNT_HEADERS)) {
             response.setHeader(name, value);
+          }
+          if (request.url?.endsWith("/audio/speech")) {
+            response.setHeader("Content-Type", "audio/mpeg");
+            response.end("ID3-acme-audio");
+            return;
           }
           if (request.url?.endsWith("/images/generations")) {
             response.setHeader("Content-Type", "application/json");
@@ -132,6 +140,7 @@ describe.skipIf(!adminUrl || !binary)(
                   { id: MODEL, object: "model" },
                   { id: BROKE, object: "model" },
                   { id: IMAGE, object: "model" },
+                  { id: SPEECH, object: "model" },
                 ],
               }),
             );
@@ -321,6 +330,32 @@ describe.skipIf(!adminUrl || !binary)(
           otherRates: { output_cost_per_image: "0.04" },
         },
       });
+      await definitions.defineProviderModel(PROVIDER, {
+        model: SPEECH,
+        mode: "audio_speech",
+        contextLength: 8000,
+        maxInputTokens: 8000,
+        maxOutputTokens: 1000,
+        inputModalities: ["text"],
+        outputModalities: ["audio"],
+      });
+      await prices.createPriceVersion({
+        staffId: "staff",
+        source: "manual",
+        provider: PROVIDER,
+        model: SPEECH,
+        providerKeyId: null,
+        isRemoved: false,
+        note: "",
+        rates: {
+          inputUsd: null,
+          outputUsd: null,
+          cacheReadUsd: null,
+          cacheWriteUsd: null,
+          cacheWrite1hUsd: null,
+          otherRates: { input_cost_per_character: "0.000015" },
+        },
+      });
       await push.syncModelPrices(getGateway());
     }, 120_000);
 
@@ -393,6 +428,25 @@ describe.skipIf(!adminUrl || !binary)(
       const body = await response.text();
       expect(response.status).toBe(200);
       expect(body).toContain("b64_json");
+      expect(leaks(response, body)).toEqual([]);
+    });
+
+    it("a speech answer carries none either (C8)", async () => {
+      const response = await fetch(`${url}/v1/audio/speech`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: `${PROVIDER}/${SPEECH}`,
+          input: "hello",
+          voice: "alloy",
+        }),
+      });
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(body).toBe("ID3-acme-audio");
       expect(leaks(response, body)).toEqual([]);
     });
 

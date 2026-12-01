@@ -390,6 +390,8 @@ export const catalogModel = pgTable(
  */
 /** Output tokens per generated image: a ceiling against a typo, not a business rule. */
 export const MAX_IMAGE_OUTPUT_TOKENS = 1_000_000;
+/** Seconds of speech per 1,000 characters: a ceiling against a typo (an hour). */
+export const MAX_SPEECH_SECONDS_PER_1K_CHARS = 3_600;
 
 export const catalogModelEndpoint = pgTable(
   "catalog_model_endpoint",
@@ -414,6 +416,14 @@ export const catalogModelEndpoint = pgTable(
      */
     imageOutputTokensLow: integer(),
     imageOutputTokensMedium: integer(),
+    /**
+     * For a speech model whose provider prices its output audio (by audio tokens, or by seconds):
+     * the most output tokens and seconds 1,000 characters of input can make, set by staff from
+     * measured speech. The credits plugin holds that much, scaled for a slower speed, and refuses
+     * the model's speech while the figure its price needs is not set (C8).
+     */
+    speechOutputTokensPer1kChars: integer("speech_output_tokens_per_1k_chars"),
+    speechSecondsPer1kChars: integer("speech_seconds_per_1k_chars"),
     createdAt: at().notNull().defaultNow(),
     createdBy: text(),
   },
@@ -431,6 +441,11 @@ export const catalogModelEndpoint = pgTable(
       "catalog_model_endpoint_image_output_tokens_by_quality",
       sql`(${t.imageOutputTokensLow} is null or ${t.imageOutputTokensLow} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
         and (${t.imageOutputTokensMedium} is null or ${t.imageOutputTokensMedium} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})`,
+    ),
+    check(
+      "catalog_model_endpoint_speech_per_1k_chars",
+      sql`(${t.speechOutputTokensPer1kChars} is null or ${t.speechOutputTokensPer1kChars} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
+        and (${t.speechSecondsPer1kChars} is null or ${t.speechSecondsPer1kChars} between 1 and ${sql.raw(String(MAX_SPEECH_SECONDS_PER_1K_CHARS))})`,
     ),
     check(
       "catalog_model_endpoint_names",

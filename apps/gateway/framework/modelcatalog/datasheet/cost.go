@@ -255,6 +255,25 @@ func (s *Store) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, qual
 	return cost.TotalCost
 }
 
+// CalculateSpeechCostForUsage prices a speech request from a bare SpeechUsage (its characters,
+// tokens and seconds), with the rates and order CalculateCost uses for a speech answer (Lemru,
+// 2026-12-01): the credits plugin holds the most a request can cost as it will be charged.
+func (s *Store) CalculateSpeechCostForUsage(usage *schemas.SpeechUsage, provider schemas.ModelProvider, model string, scopes *LookupScopes) float64 {
+	if usage == nil {
+		return 0
+	}
+	var lookupScopes LookupScopes
+	if scopes != nil {
+		lookupScopes = *scopes
+	}
+	input := costInput{usage: speechUsageToBifrostUsage(usage), audioTextInputChars: usage.InputChars, audioSeconds: speechSeconds(usage)}
+	cost := s.computeCostFromInput(input, schemas.RoutingInfo{Provider: provider, Model: model}, schemas.SpeechRequest, lookupScopes)
+	if cost == nil {
+		return 0
+	}
+	return cost.TotalCost
+}
+
 // CalculateGuardrailCost computes judge cost when no parent response is available.
 //
 // CalculateCost uses this for normal responses. Logging also calls it directly
@@ -986,10 +1005,12 @@ func extractCostInput(result *schemas.BifrostResponse) costInput {
 	case result.SpeechResponse != nil && result.SpeechResponse.Usage != nil:
 		input.usage = speechUsageToBifrostUsage(result.SpeechResponse.Usage)
 		input.audioTextInputChars = result.SpeechResponse.Usage.InputChars
+		input.audioSeconds = speechSeconds(result.SpeechResponse.Usage)
 
 	case result.SpeechStreamResponse != nil && result.SpeechStreamResponse.Usage != nil:
 		input.usage = speechUsageToBifrostUsage(result.SpeechStreamResponse.Usage)
 		input.audioTextInputChars = result.SpeechStreamResponse.Usage.InputChars
+		input.audioSeconds = speechSeconds(result.SpeechStreamResponse.Usage)
 
 	case result.TranscriptionResponse != nil && result.TranscriptionResponse.Usage != nil:
 		input.usage, input.audioSeconds, input.audioTokenDetails = extractTranscriptionUsage(result.TranscriptionResponse.Usage)
@@ -1110,6 +1131,16 @@ func responsesUsageToBifrostUsage(u *schemas.ResponsesResponseUsage) *schemas.Bi
 }
 
 // speechUsageToBifrostUsage normalizes speech token usage for shared pricing.
+// speechSeconds is the audio duration a speech answer reports, for a row priced per second of
+// output (Lemru, 2026-12-01: it was dropped, so such output was charged nothing); nil when none.
+func speechSeconds(u *schemas.SpeechUsage) *float64 {
+	if u == nil || u.AudioSeconds <= 0 {
+		return nil
+	}
+	seconds := float64(u.AudioSeconds)
+	return &seconds
+}
+
 func speechUsageToBifrostUsage(u *schemas.SpeechUsage) *schemas.BifrostLLMUsage {
 	return &schemas.BifrostLLMUsage{
 		PromptTokens:     u.InputTokens,

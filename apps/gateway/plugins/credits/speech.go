@@ -1,0 +1,131 @@
+package credits
+
+import (
+	"fmt"
+	"math"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/framework/modelcatalog"
+)
+
+// Text to speech (C8, ADR 0009): the hold is the most the request can cost, priced by the engine
+// with the rates the answer is charged at (modelcatalog's CalculateSpeechCostForUsage), for any
+// provider. A row prices speech by the characters of the input, by the input tokens, by the
+// output audio tokens or by the seconds of audio; the hold covers whichever the answer is charged
+// by:
+//   - the input as characters (counted as the providers that count their own count them: a Han
+//     character twice, as Azure and MiniMax bill it) and as the request's measured tokens;
+//   - for a row that prices output audio, the staff-set most output tokens or seconds per 1,000
+//     characters of input (catalog_model_endpoint.speech_*_per_1k_chars), scaled for a slower
+//     speed: without the figure the row needs, the model's speech is refused.
+
+// speechBound is what one speech request can use.
+type speechBound struct {
+	// characters is the input as a provider may bill it
+	characters int
+	// promptTokens is the request measured as the estimate measures text
+	promptTokens int
+	// outputTokens and seconds are the most output audio the input can make; 0 when staff set
+	// no figure
+	outputTokens, seconds int
+}
+
+// billableCharacters is the most characters a provider bills for text: every character once, and
+// a Han character twice (Azure Speech and MiniMax count it so).
+func billableCharacters(text string) int {
+	count := utf8.RuneCountInString(text)
+	for _, r := range text {
+		if unicode.Is(unicode.Han, r) {
+			count++
+		}
+	}
+	return count
+}
+
+// speechBoundOf reads a speech request: its input, as characters and as tokens, and the most audio
+// it can make by the staff's figures, slower speech making more.
+func (p *Plugin) speechBoundOf(req *schemas.BifrostRequest, offered *offeredModels) (speechBound, error) {
+	speech := req.SpeechRequest
+	if speech == nil || speech.Input == nil || speech.Input.Input == "" {
+		return speechBound{}, fmt.Errorf("speech request carries no input")
+	}
+	promptTokens, _, err := p.measureInput(speech)
+	if err != nil {
+		return speechBound{}, err
+	}
+	b := speechBound{characters: billableCharacters(speech.Input.Input), promptTokens: promptTokens}
+	slower := 1.0
+	if speech.Params != nil && speech.Params.Speed != nil && *speech.Params.Speed > 0 && *speech.Params.Speed < 1 {
+		slower = 1 / *speech.Params.Speed
+	}
+	provider, model, _ := req.GetRequestFields()
+	figures := offered.speechFigures(provider, model)
+	perInput := func(perThousand int) int {
+		return int(math.Ceil(float64(b.characters) * float64(perThousand) / 1000 * slower))
+	}
+	b.outputTokens, b.seconds = perInput(figures.tokens), perInput(figures.seconds)
+	return b, nil
+}
+
+// estimateSpeech is the most a speech request can cost, in micro-SAR at rateE6, rounded up, and
+// whether the model's row prices its output audio.
+func (p *Plugin) estimateSpeech(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, rateE6 int64, b speechBound) (int64, bool, error) {
+	provider, model, _ := req.GetRequestFields()
+	if p.pricer.GetPricingEntryForModel(model, provider) == nil {
+		return 0, false, fmt.Errorf("no price for %s/%s", provider, model)
+	}
+	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
+	price := func(usage schemas.SpeechUsage) float64 {
+		return p.pricer.CalculateSpeechCostForUsage(&usage, provider, model, scopes)
+	}
+	// a row that prices output audio charges more for more of it
+	byTokens := price(schemas.SpeechUsage{OutputTokens: 2000}) > price(schemas.SpeechUsage{OutputTokens: 1000})
+	bySeconds := price(schemas.SpeechUsage{AudioSeconds: 20}) > price(schemas.SpeechUsage{AudioSeconds: 10})
+	// a row may price output both ways (gpt-4o-mini-tts: audio tokens, or seconds when no tokens
+	// are reported); a provider reports one of them, so a figure for one priced unit bounds it
+	hasTokens := byTokens && b.outputTokens > 0
+	hasSeconds := bySeconds && b.seconds > 0
+	if (byTokens || bySeconds) && !hasTokens && !hasSeconds {
+		return 0, true, unboundableError{reason: "Speech from this model cannot be priced before it is made yet."}
+	}
+	// the input as the answer may report it, characters or tokens, with the most output it can
+	// make, as tokens or as seconds: whichever the row charges, the dearest
+	var worst float64
+	for _, input := range []schemas.SpeechUsage{{InputChars: b.characters}, {InputTokens: b.promptTokens}} {
+		for _, output := range []schemas.SpeechUsage{{OutputTokens: b.outputTokens}, {AudioSeconds: b.seconds}} {
+			worst = max(worst, price(schemas.SpeechUsage{
+				InputChars: input.InputChars, InputTokens: input.InputTokens,
+				OutputTokens: output.OutputTokens, AudioSeconds: output.AudioSeconds,
+			}))
+		}
+	}
+	if worst <= 0 {
+		// speech is never the platform's to give away
+		return 0, false, fmt.Errorf("no speech price for %s/%s", provider, model)
+	}
+	amount, err := ceilMicroSAR(worst, rateE6)
+	return amount, byTokens || bySeconds, err
+}
+
+// speechOutputUnreported reports whether a speech answer gave no output tokens and no seconds: on a
+// row priced by its output audio it would cost nothing but its input (countSpeechUsage).
+func speechOutputUnreported(resp *schemas.BifrostResponse) bool {
+	if resp == nil || resp.SpeechResponse == nil {
+		return false
+	}
+	u := resp.SpeechResponse.Usage
+	return u == nil || u.OutputTokens <= 0 && u.AudioSeconds <= 0
+}
+
+// countSpeechUsage puts on a speech answer the output it is charged by when it reported none: the
+// most the input could make by the staff's figures, as the hold held.
+func countSpeechUsage(resp *schemas.BifrostResponse, held *hold) {
+	if resp.SpeechResponse.Usage == nil {
+		resp.SpeechResponse.Usage = &schemas.SpeechUsage{}
+	}
+	u := resp.SpeechResponse.Usage
+	u.OutputTokens, u.AudioSeconds = held.speech.outputTokens, held.speech.seconds
+	u.TotalTokens = u.InputTokens + u.OutputTokens
+}

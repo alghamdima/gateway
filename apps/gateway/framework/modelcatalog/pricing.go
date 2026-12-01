@@ -142,6 +142,12 @@ func (mc *ModelCatalog) CalculateImageCostForUsage(usage *schemas.ImageUsage, si
 	return mc.datasheet.CalculateImageCostForUsage(usage, size, quality, provider, model, (*datasheet.LookupScopes)(scopes))
 }
 
+// CalculateSpeechCostForUsage prices a speech request from a bare usage, as CalculateCost prices a
+// speech answer (Lemru, 2026-12-01; the credits plugin's hold).
+func (mc *ModelCatalog) CalculateSpeechCostForUsage(usage *schemas.SpeechUsage, provider schemas.ModelProvider, model string, scopes *PricingLookupScopes) float64 {
+	return mc.datasheet.CalculateSpeechCostForUsage(usage, provider, model, (*datasheet.LookupScopes)(scopes))
+}
+
 // CalculateCostBreakdownForUsage computes the per-category cost breakdown from a
 // bare usage object when no full BifrostResponse is available. TotalCost equals
 // what CalculateCostForUsage returns for the same usage.

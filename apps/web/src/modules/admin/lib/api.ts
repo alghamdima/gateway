@@ -602,6 +602,17 @@ const mutations = {
           json,
         }),
     }),
+    setSpeechFigures: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "endpoints", "speech-figures"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin.catalog.models.endpoints)["speech-figures"]["$post"]
+        >["json"],
+      ) =>
+        handle(api.admin.catalog.models.endpoints["speech-figures"].$post)({
+          json,
+        }),
+    }),
     setStatusBulk: mutationOptions({
       mutationKey: [KEY, "catalog-models", "status-bulk"],
       mutationFn: (

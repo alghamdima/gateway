@@ -161,6 +161,9 @@ export const getCatalogModel = async (id: string) => {
         imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
         imageOutputTokensLow: catalogModelEndpoint.imageOutputTokensLow,
         imageOutputTokensMedium: catalogModelEndpoint.imageOutputTokensMedium,
+        speechOutputTokensPer1kChars:
+          catalogModelEndpoint.speechOutputTokensPer1kChars,
+        speechSecondsPer1kChars: catalogModelEndpoint.speechSecondsPer1kChars,
       })
       .from(catalogModelEndpoint)
       .where(eq(catalogModelEndpoint.modelId, id))
@@ -618,6 +621,52 @@ export const setEndpointImageTokens = ({
     };
     const before = { imageOutputTokens: { [name]: current ?? null } };
     const after = { imageOutputTokens: { [name]: values } };
+    await tx.update(catalogModelEndpoint).set(values).where(pair);
+    await tx.insert(catalogModelChange).values({
+      modelId: endpoint.modelId,
+      before,
+      after,
+      changedBy: staffId,
+    });
+    return { modelId: endpoint.modelId, before, after };
+  });
+
+/**
+ * Sets the most output audio 1,000 characters of input make, for a speech model whose provider
+ * prices its output (C8): the credits plugin holds that much and refuses the model's speech while
+ * neither figure its price needs is set. Recorded in the model's history and the audit log.
+ */
+export const setEndpointSpeechFigures = ({
+  provider,
+  providerModel,
+  speechOutputTokensPer1kChars,
+  speechSecondsPer1kChars,
+  staffId,
+}: {
+  provider: string;
+  providerModel: string;
+  speechOutputTokensPer1kChars: number | null;
+  speechSecondsPer1kChars: number | null;
+  staffId: string;
+}) =>
+  db.transaction(async (tx) => {
+    const endpoint = await lockEndpoint(tx, provider, providerModel);
+    const pair = and(
+      eq(catalogModelEndpoint.provider, provider),
+      eq(catalogModelEndpoint.providerModel, providerModel),
+    );
+    const [current] = await tx
+      .select({
+        speechOutputTokensPer1kChars:
+          catalogModelEndpoint.speechOutputTokensPer1kChars,
+        speechSecondsPer1kChars: catalogModelEndpoint.speechSecondsPer1kChars,
+      })
+      .from(catalogModelEndpoint)
+      .where(pair);
+    const name = `${provider}/${providerModel}`;
+    const values = { speechOutputTokensPer1kChars, speechSecondsPer1kChars };
+    const before = { speechFigures: { [name]: current ?? null } };
+    const after = { speechFigures: { [name]: values } };
     await tx.update(catalogModelEndpoint).set(values).where(pair);
     await tx.insert(catalogModelChange).values({
       modelId: endpoint.modelId,

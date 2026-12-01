@@ -20,6 +20,7 @@ import {
   MAX_FREE_DAILY_REQUESTS,
   MAX_FREE_OUTPUT_TOKENS,
   MAX_IMAGE_OUTPUT_TOKENS,
+  MAX_SPEECH_SECONDS_PER_1K_CHARS,
   MAX_MIN_CALLS_FOR_STATS,
   PROVIDER_REGIONS,
 } from "@workspace/db/schema";
@@ -33,6 +34,7 @@ export {
   MAX_CATALOG_MODEL_NAME_LENGTH,
   MAX_IMAGE_OUTPUT_TOKENS,
   MAX_MIN_CALLS_FOR_STATS,
+  MAX_SPEECH_SECONDS_PER_1K_CHARS,
   PROVIDER_REGIONS,
 };
 
@@ -194,6 +196,26 @@ export const setEndpointImageTokensSchema = catalogEndpointSchema.extend({
   imageOutputTokensLow: imageTokensSchema.default(null),
   /** A request for medium quality, at any size. */
   imageOutputTokensMedium: imageTokensSchema.default(null),
+});
+
+/**
+ * For a speech model whose provider prices its output audio (C8): the most output audio tokens and
+ * seconds 1,000 characters of input make. Null clears a figure; with none the row needs, the
+ * model's speech is refused.
+ */
+export const setEndpointSpeechFiguresSchema = catalogEndpointSchema.extend({
+  speechOutputTokensPer1kChars: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_IMAGE_OUTPUT_TOKENS)
+    .nullable(),
+  speechSecondsPer1kChars: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_SPEECH_SECONDS_PER_1K_CHARS)
+    .nullable(),
 });
 
 /** Several models' status at once (from the admin's list). */

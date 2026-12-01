@@ -27,6 +27,19 @@ type offeredModels struct {
 	free  map[string]struct{}
 	// imageTokens is the staff-set most output tokens of one image, by pair and quality (images.go)
 	imageTokens map[string]imageTokenCeilings
+	// speech is the staff-set most output audio per 1,000 characters, by pair (speech.go)
+	speech map[string]speechFigures
+}
+
+// speechFigures are the staff-set most output audio tokens and seconds per 1,000 characters of
+// input; 0 where unset.
+type speechFigures struct {
+	tokens, seconds int
+}
+
+// speechFigures is what staff set for the pair's speech output.
+func (o *offeredModels) speechFigures(provider schemas.ModelProvider, model string) speechFigures {
+	return o.speech[offerKey(string(provider), model)]
 }
 
 // imageTokenCeilings are the staff-set most output tokens of one image: for a low and for a medium
@@ -86,7 +99,8 @@ func (o *offeredModels) offers(provider schemas.ModelProvider, model string) boo
 }
 
 const loadOfferedSQL = `
-SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max, e.image_output_tokens_low, e.image_output_tokens_medium
+SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max, e.image_output_tokens_low, e.image_output_tokens_medium,
+       e.speech_output_tokens_per_1k_chars, e.speech_seconds_per_1k_chars
   FROM catalog_model_endpoint e
   JOIN catalog_model m ON m.id = e.model_id
  WHERE m.status = 'published'`
@@ -100,16 +114,20 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	defer rows.Close()
 	var pairs, free [][2]string
 	imageTokens := map[string]imageTokenCeilings{}
+	speech := map[string]speechFigures{}
 	for rows.Next() {
 		var provider, model string
 		var isFree bool
-		var other, low, medium *int32
-		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium); err != nil {
+		var other, low, medium, speechTokens, speechSeconds *int32
+		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium, &speechTokens, &speechSeconds); err != nil {
 			return offeredModels{}, fmt.Errorf("credits: scan offered model: %w", err)
 		}
 		pairs = append(pairs, [2]string{provider, model})
 		if other != nil {
 			imageTokens[offerKey(provider, model)] = imageTokenCeilings{low: intOf(low), medium: intOf(medium), other: int(*other)}
+		}
+		if speechTokens != nil || speechSeconds != nil {
+			speech[offerKey(provider, model)] = speechFigures{tokens: intOf(speechTokens), seconds: intOf(speechSeconds)}
 		}
 		if isFree {
 			free = append(free, [2]string{provider, model})
@@ -120,6 +138,7 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	}
 	offered := newOfferedModelsWithFree(pairs, free)
 	offered.imageTokens = imageTokens
+	offered.speech = speech
 	return offered, nil
 }
 

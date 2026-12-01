@@ -39,6 +39,7 @@ export const PUSHED_REQUEST_TYPES = [
   "responses",
   "embedding",
   "image_generation",
+  "speech",
 ] as const;
 
 export const overrideName = (versionId: number) =>

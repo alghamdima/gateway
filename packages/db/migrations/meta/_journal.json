@@ -582,6 +582,13 @@
       "when": 1796114165345,
       "tag": "0082_endpoint_image_tokens_by_quality",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796116021231,
+      "tag": "0083_endpoint_speech_figures",
+      "breakpoints": true
     }
   ]
 }

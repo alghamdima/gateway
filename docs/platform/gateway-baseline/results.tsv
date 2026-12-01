@@ -6560,6 +6560,7 @@ framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalcul
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ServerSideFallback_OverridesKeyOnServingModel	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ServerSideFallback_PricesServingModel	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ServerSideFallback_UnknownServingModelFallsThrough	pass
+framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_SpeechSecondsAndCharacters	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_StreamRequestTypeNormalized	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_TextModelMissStaysUnpriced	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_TogetherAliasUsesTogetherAIPricingWithCache	pass
@@ -7547,6 +7548,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconf
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImagePromptsAndImagesAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_PromptsAndCompletionsAreNotStored	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_SpeechTextAndAudioAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TheGatewayChargesTheLedger	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestExtend_KeepsAnOpenHoldFromTheReaper	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets	pass
@@ -7662,6 +7664,10 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_StoresTheT
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_TheResponseDoesNotWaitForTheLedger	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_ZeroCostReleasesTheHoldAndWritesNothing	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestShortfall_ReadsTheBalanceAndTheKeysWindow	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_IsNotCountedAsTextWithoutUsage	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_OutputAudioNeedsTheStaffFigure	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_PerCharacterIsHeldAndChargedByCharacters	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_UnknownParametersAreRefused	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroSAR	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroSAR_IsNearestAndMonotonic	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroUSD_IsTheProviderCost	pass

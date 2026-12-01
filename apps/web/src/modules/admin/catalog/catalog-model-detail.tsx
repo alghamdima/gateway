@@ -11,6 +11,7 @@ import {
   MAX_CATALOG_MODEL_DESCRIPTION_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
   MAX_IMAGE_OUTPUT_TOKENS,
+  MAX_SPEECH_SECONDS_PER_1K_CHARS,
 } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
@@ -188,6 +189,22 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
         );
       }
     }
+    // the most output audio per 1,000 characters (C8)
+    const speechAfter = after.speechFigures;
+    if (speechAfter && typeof speechAfter === "object") {
+      for (const [endpoint, value] of Object.entries(speechAfter)) {
+        const figures =
+          value && typeof value === "object"
+            ? SPEECH_FIELDS.map((field) => {
+                const n = (value as Record<string, unknown>)[field];
+                return typeof n === "number" ? n.toLocaleString() : "—";
+              }).join(" / ")
+            : "—";
+        parts.push(
+          `${t("admin:catalog.models.detail.history.speechFigures", { endpoint })}: ${figures}`,
+        );
+      }
+    }
     const from = statusOf(before.status);
     const to = statusOf(after.status);
     if (from && to && from !== to) {
@@ -255,6 +272,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
               endpoints={data.endpoints}
               canEdit={canEdit}
               makesImages={data.outputModalities.includes("image")}
+              makesSpeech={data.outputModalities.includes("audio")}
             />
           </div>
         </CardContent>
@@ -552,6 +570,7 @@ const ModelEndpoints = ({
   endpoints,
   canEdit,
   makesImages,
+  makesSpeech,
 }: {
   readonly modelId: string;
   readonly endpoints: readonly {
@@ -560,9 +579,12 @@ const ModelEndpoints = ({
     imageOutputTokensMax: number | null;
     imageOutputTokensLow: number | null;
     imageOutputTokensMedium: number | null;
+    speechOutputTokensPer1kChars: number | null;
+    speechSecondsPer1kChars: number | null;
   }[];
   readonly canEdit: boolean;
   readonly makesImages: boolean;
+  readonly makesSpeech: boolean;
 }) => {
   const { t } = useTranslation(["common", "admin"]);
   const queryClient = useQueryClient();
@@ -625,6 +647,9 @@ const ModelEndpoints = ({
               </div>
               {makesImages && (
                 <EndpointImageTokens endpoint={endpoint} canEdit={canEdit} />
+              )}
+              {makesSpeech && (
+                <EndpointSpeechFigures endpoint={endpoint} canEdit={canEdit} />
               )}
             </li>
           );
@@ -800,6 +825,135 @@ const EndpointImageTokens = ({
       </div>
       <p className="text-muted-foreground text-xs">
         {t("admin:catalog.models.detail.imageTokens.help")}
+      </p>
+    </fieldset>
+  );
+};
+
+/** The two figures staff set for speech, in the order the form shows them. */
+const SPEECH_FIELDS = [
+  "speechOutputTokensPer1kChars",
+  "speechSecondsPer1kChars",
+] as const;
+type SpeechField = (typeof SPEECH_FIELDS)[number];
+const SPEECH_MAX: Record<SpeechField, number> = {
+  speechOutputTokensPer1kChars: MAX_IMAGE_OUTPUT_TOKENS,
+  speechSecondsPer1kChars: MAX_SPEECH_SECONDS_PER_1K_CHARS,
+};
+
+/**
+ * The most output audio 1,000 characters of input make (C8), for a speech model whose provider
+ * prices its output: as audio tokens, or as seconds. A model priced per character needs neither.
+ */
+const EndpointSpeechFigures = ({
+  endpoint,
+  canEdit,
+}: {
+  readonly endpoint: {
+    provider: string;
+    providerModel: string;
+  } & Record<SpeechField, number | null>;
+  readonly canEdit: boolean;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const queryClient = useQueryClient();
+  const [values, setValues] = useState<Record<SpeechField, string>>(
+    () =>
+      Object.fromEntries(
+        SPEECH_FIELDS.map((field) => [
+          field,
+          endpoint[field]?.toString() ?? "",
+        ]),
+      ) as Record<SpeechField, string>,
+  );
+  const save = useMutation({
+    ...admin.mutations.catalogModels.setSpeechFigures,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "catalog-models"],
+      });
+      toast.add({
+        title: t("admin:catalog.models.detail.speechFigures.saved"),
+        type: "success",
+      });
+    },
+  });
+  const parsed = (field: SpeechField) =>
+    values[field].trim() === "" ? null : Number(values[field]);
+  const isValid = SPEECH_FIELDS.every((field) => {
+    const value = parsed(field);
+    return (
+      value === null ||
+      (Number.isInteger(value) && value >= 1 && value <= SPEECH_MAX[field])
+    );
+  });
+  const isChanged = SPEECH_FIELDS.some(
+    (field) => parsed(field) !== endpoint[field],
+  );
+
+  if (!canEdit) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        {SPEECH_FIELDS.map(
+          (field) =>
+            `${t(`admin:catalog.models.detail.speechFigures.${field}`)}: ${endpoint[field]?.toLocaleString() ?? "—"}`,
+        ).join(" · ")}
+      </p>
+    );
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-xs font-medium">
+        {t("admin:catalog.models.detail.speechFigures.label")}
+      </legend>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {SPEECH_FIELDS.map((field) => {
+          const inputId = `${field}-${endpoint.provider}-${endpoint.providerModel}`;
+          return (
+            <div key={field} className="flex flex-col gap-1">
+              <Label htmlFor={inputId} className="text-xs">
+                {t(`admin:catalog.models.detail.speechFigures.${field}`)}
+              </Label>
+              <Input
+                id={inputId}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={SPEECH_MAX[field]}
+                className="h-8"
+                value={values[field]}
+                onChange={(event) =>
+                  setValues((current) => ({
+                    ...current,
+                    [field]: event.target.value,
+                  }))
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!isValid || !isChanged || save.isPending}
+          onClick={() =>
+            save.mutate({
+              provider: endpoint.provider,
+              providerModel: endpoint.providerModel,
+              speechOutputTokensPer1kChars: parsed(
+                "speechOutputTokensPer1kChars",
+              ),
+              speechSecondsPer1kChars: parsed("speechSecondsPer1kChars"),
+            })
+          }
+        >
+          {t("common:save")}
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        {t("admin:catalog.models.detail.speechFigures.help")}
       </p>
     </fieldset>
   );

@@ -449,6 +449,8 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
       imageOutputTokensMax: 20000,
       imageOutputTokensLow: 2500,
       imageOutputTokensMedium: 5000,
+      speechOutputTokensPer1kChars: null,
+      speechSecondsPer1kChars: null,
     });
     expect(model.changes[0]).toMatchObject({
       after: {
@@ -482,6 +484,30 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
               imageOutputTokensMax: null,
               imageOutputTokensLow: null,
               imageOutputTokensMedium: null,
+            },
+          },
+        },
+      },
+    });
+
+    // the most output audio per 1,000 characters, for speech priced by its output (C8)
+    const speechPath = "/api/admin/catalog/models/endpoints/speech-figures";
+    const figures = jsonPost({
+      provider: "openai",
+      providerModel: "gpt-a",
+      speechOutputTokensPer1kChars: 2000,
+      speechSecondsPer1kChars: null,
+    });
+    expect((await as("support").request(speechPath, figures)).status).toBe(403);
+    expect((await as("finance").request(speechPath, figures)).status).toBe(200);
+    expect(audited.at(-1)).toMatchObject({
+      action: "catalog.model-endpoint",
+      details: {
+        after: {
+          speechFigures: {
+            "openai/gpt-a": {
+              speechOutputTokensPer1kChars: 2000,
+              speechSecondsPer1kChars: null,
             },
           },
         },

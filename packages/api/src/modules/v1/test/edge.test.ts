@@ -10,7 +10,7 @@ vi.mock("@workspace/auth/server", () => ({ auth: { api: {} } }));
 
 /**
  * The inference routes customers call: the request types the credits plugin charges today (chat, text
- * completions, responses, embeddings, image generation; `classify` in apps/gateway/plugins/credits/plugin.go).
+ * completions, responses, embeddings, image generation, speech; `classify` in apps/gateway/plugins/credits/plugin.go).
  */
 const INFERENCE_PATHS = [
   "/api/v1/chat/completions",
@@ -18,6 +18,7 @@ const INFERENCE_PATHS = [
   "/api/v1/responses",
   "/api/v1/embeddings",
   "/api/v1/images/generations",
+  "/api/v1/audio/speech",
 ];
 
 const caddyfile = readFileSync(

@@ -1428,7 +1428,8 @@
             "replacementModelId": "Replacement model"
           },
           "endpoints": "Providers",
-          "imageTokens": "Most tokens per image, low / medium / other ({{endpoint}})"
+          "imageTokens": "Most tokens per image, low / medium / other ({{endpoint}})",
+          "speechFigures": "Most speech output per 1,000 characters, tokens / seconds ({{endpoint}})"
         },
         "endpoints": {
           "choose": "Another provider's model…",
@@ -1446,6 +1447,13 @@
           "imageOutputTokensLow": "Low quality",
           "imageOutputTokensMedium": "Medium quality",
           "imageOutputTokensMax": "Any other quality"
+        },
+        "speechFigures": {
+          "label": "Most speech output per 1,000 characters",
+          "speechOutputTokensPer1kChars": "Audio tokens",
+          "speechSecondsPer1kChars": "Seconds",
+          "help": "For a speech model the provider prices by its output audio: a request holds this much for each 1,000 characters it sends, more at a slower speed. Set the figure for the unit the provider charges (audio tokens or seconds), from measured speech, with some margin. A model priced per character needs neither. With neither set, a model priced by its output is refused.",
+          "saved": "Speech figures saved."
         }
       },
       "bulk": {

@@ -9,6 +9,7 @@ import {
   setCatalogModelsStatusSchema,
   attachCatalogEndpointSchema,
   setEndpointImageTokensSchema,
+  setEndpointSpeechFiguresSchema,
   catalogEndpointSchema,
   updateCatalogModelSchema,
   updateCatalogSettingsSchema,
@@ -22,6 +23,7 @@ import {
   attachCatalogEndpoint,
   detachCatalogEndpoint,
   setEndpointImageTokens,
+  setEndpointSpeechFigures,
   updateCatalogModel,
 } from "./models";
 import {
@@ -107,6 +109,19 @@ export const catalogModelsAdminRouter = new Hono<{
     validate("json", setEndpointImageTokensSchema),
     async (c) => {
       const { before, after, ...result } = await setEndpointImageTokens({
+        ...c.req.valid("json"),
+        staffId: c.var.user.id,
+      });
+      c.set("auditChange", { before, after });
+      return c.json(result);
+    },
+  )
+  // the most output audio per 1,000 characters, for a speech model priced by its output (C8)
+  .post(
+    "/endpoints/speech-figures",
+    validate("json", setEndpointSpeechFiguresSchema),
+    async (c) => {
+      const { before, after, ...result } = await setEndpointSpeechFigures({
         ...c.req.valid("json"),
         staffId: c.var.user.id,
       });

@@ -34,12 +34,20 @@ type mockProvider struct {
 	server *httptest.Server
 	chats  atomic.Int64
 	images atomic.Int64
+	speech atomic.Int64
 	others atomic.Int64
 }
 
 func newMockProvider(t *testing.T) *mockProvider {
 	m := &mockProvider{}
 	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/audio/speech") {
+			// OpenAI's speech answer: the audio itself, and no usage
+			m.speech.Add(1)
+			w.Header().Set("Content-Type", "audio/mpeg")
+			_, _ = w.Write([]byte("ID3-the-generated-audio"))
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/images/generations") {
 			// gpt-image's answer: inline images, and its usage in tokens unless asked for none (E2, C8)
 			m.images.Add(1)
@@ -65,7 +73,7 @@ func newMockProvider(t *testing.T) *mockProvider {
 				m.others.Add(1)
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"},{"id":"gpt-image-1","object":"model","owned_by":"openai"},{"id":"gpt-image-2","object":"model","owned_by":"openai"},{"id":"gpt-image-2.5-flare","object":"model","owned_by":"openai"}]}`)
+			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"},{"id":"gpt-image-1","object":"model","owned_by":"openai"},{"id":"gpt-image-2","object":"model","owned_by":"openai"},{"id":"gpt-image-2.5-flare","object":"model","owned_by":"openai"},{"id":"tts-1","object":"model","owned_by":"openai"},{"id":"gpt-4o-mini-tts","object":"model","owned_by":"openai"}]}`)
 			return
 		}
 		m.chats.Add(1)
@@ -148,6 +156,8 @@ const (
 	e2eImageInputTokens  = 12
 	// the staff-set most tokens of one gpt-image-1 image in the test catalog
 	e2eImageTokensMax = 6240
+	// the staff-set most audio tokens 1,000 characters of input make, for gpt-4o-mini-tts
+	e2eSpeechTokensPer1k = 2000
 	// a provider that answers without saying what it used (E2)
 	e2eNoUsagePrompt = "answer without usage"
 )
@@ -411,13 +421,20 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	imaged := db.organization(t, 10*usd)
 	imagedNoUsage := db.organization(t, usd)
 	imagedByTokens := db.organization(t, usd)
+	spoken := db.organization(t, usd)
+	spokenByTokens := db.organization(t, usd)
+	db.publish(t, "openai", "tts-1")
+	db.publish(t, "openai", "gpt-4o-mini-tts")
+	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET speech_output_tokens_per_1k_chars = $1 WHERE provider_model = 'gpt-4o-mini-tts'`, e2eSpeechTokensPer1k); err != nil {
+		t.Fatal(err)
+	}
 	db.publish(t, "openai", "gpt-image-1")
 	db.publish(t, "openai", "gpt-image-2")
 	db.publish(t, "openai", "gpt-image-2.5-flare")
 	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = $1 WHERE provider_model IN ('gpt-image-1', 'gpt-image-2.5-flare')`, e2eImageTokensMax); err != nil {
 		t.Fatal(err)
 	}
-	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens})
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens, spoken, spokenByTokens})
 
 	// gpt-4o-mini in the local pricing file: 0.15 USD per million input tokens, 0.60 per million output
 	providerCost := e2ePromptTokens*0.15e-6 + e2eCompletionTokens*0.60e-6 // 0.00045 USD
@@ -610,11 +627,11 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		// a model the key may use reaches the plugin, which refuses the switched-off type in the
 		// error contract (SPEC API-08), with no Retry-After: switching it on is not a matter of time
 		before := provider.others.Load()
-		status, body, headers := gw.postWithHeaders(t, "/v1/audio/speech", "sk-bf-e2e-"+funded, map[string]any{"model": "openai/gpt-4o-mini", "input": "hello", "voice": "alloy"})
+		status, body, headers := gw.postWithHeaders(t, "/v1/rerank", "sk-bf-e2e-"+funded, map[string]any{"model": "openai/gpt-4o-mini", "query": "hello", "documents": []string{"a", "b"}})
 		if status != 403 || !strings.Contains(body, ErrorTypeUnsupportedRequest) {
 			t.Fatalf("status %d: %s", status, body)
 		}
-		if refusal := checkRefusal(t, status, body, "request_type", ReasonRequestTypeNotEnabled); refusal.Error.Metadata["request_type"] != "speech" {
+		if refusal := checkRefusal(t, status, body, "request_type", ReasonRequestTypeNotEnabled); refusal.Error.Metadata["request_type"] != "rerank" {
 			t.Fatalf("metadata %v", refusal.Error.Metadata)
 		}
 		if headers.Get("Retry-After") != "" {
@@ -676,6 +693,49 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		}
 		// the usage counted is put on the answer before the log is written, so the log agrees
 		loggedCostIsCharged(t, gw, db, imagedByTokens)
+	})
+
+	t.Run("speech is charged by its characters, and audio comes back (C8)", func(t *testing.T) {
+		input := "Hello, this is a test of the speech route."
+		status, body := gw.post(t, "/v1/audio/speech", "sk-bf-e2e-"+spoken, map[string]any{"model": "openai/tts-1", "input": input, "voice": "alloy"})
+		if status != 200 || body != "ID3-the-generated-audio" {
+			t.Fatalf("status %d: %q", status, body)
+		}
+		// tts-1 in the local pricing file: 15 USD per million characters
+		charge, err := toMicroSAR(float64(len(input))*1.5e-5, pegRate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := settled(t, db, spoken); s.UsageEntries != 1 || usd-s.Balance != charge || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		var characters int
+		var byGateway bool
+		if err := db.admin.QueryRow(context.Background(), `SELECT (metadata->>'input_characters')::int, coalesce((metadata->>'usage_counted_by_gateway')::bool, false) FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, spoken).Scan(&characters, &byGateway); err != nil || characters != len(input) || byGateway {
+			t.Fatalf("metadata: %d characters, counted by the gateway %v, %v", characters, byGateway, err)
+		}
+		loggedCostIsCharged(t, gw, db, spoken)
+	})
+
+	t.Run("speech priced by its output audio, answered without usage, is charged the most its input can make (C8)", func(t *testing.T) {
+		input := strings.Repeat("a", 500)
+		status, _ := gw.post(t, "/v1/audio/speech", "sk-bf-e2e-"+spokenByTokens, map[string]any{"model": "openai/gpt-4o-mini-tts", "input": input, "voice": "alloy"})
+		if status != 200 {
+			t.Fatalf("status %d", status)
+		}
+		// 500 characters x 2,000 tokens per 1,000 = 1,000 audio tokens at 12 USD per million
+		least, _ := toMicroSAR(1000*1.2e-5, pegRate)
+		s := settled(t, db, spokenByTokens)
+		if s.UsageEntries != 1 || usd-s.Balance < least || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of at least %d", s, least)
+		}
+		loggedCostIsCharged(t, gw, db, spokenByTokens)
+		// a parameter the hold cannot price is refused by name, before the provider
+		before := provider.speech.Load()
+		status, body := gw.post(t, "/v1/audio/speech", "sk-bf-e2e-"+spokenByTokens, map[string]any{"model": "openai/tts-1", "input": "x", "voice": "alloy", "with_timestamps": true})
+		if status != 400 || !strings.Contains(body, "with_timestamps") || provider.speech.Load() != before {
+			t.Fatalf("with_timestamps: status %d: %s", status, body)
+		}
 	})
 
 	t.Run("images of a model priced by tokens with no staff-set ceiling are refused and the provider is never called (C8)", func(t *testing.T) {

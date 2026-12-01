@@ -70,6 +70,8 @@ func extraParamsOf(req *schemas.BifrostRequest) map[string]any {
 		return req.EmbeddingRequest.Params.ExtraParams
 	case req.ImageGenerationRequest != nil && req.ImageGenerationRequest.Params != nil:
 		return req.ImageGenerationRequest.Params.ExtraParams
+	case req.SpeechRequest != nil && req.SpeechRequest.Params != nil:
+		return req.SpeechRequest.Params.ExtraParams
 	}
 	return nil
 }

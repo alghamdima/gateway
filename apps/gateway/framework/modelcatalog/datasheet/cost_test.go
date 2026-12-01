@@ -8357,3 +8357,26 @@ func TestCalculateCost_ImageOutputTokensWithoutBreakdown(t *testing.T) {
 		assert.InDelta(t, expected, s.CalculateCost(resp, nil), 1e-12, model)
 	}
 }
+
+// A speech answer from a row priced per second of audio is charged for the seconds it reports,
+// and one priced per character for its characters.
+func TestCalculateCost_SpeechSecondsAndCharacters(t *testing.T) {
+	s := testStoreWithPricing(map[string]configstoreTables.TableModelPricing{
+		makeKeyNormalized("sound-x", "elevenlabs", "audio_speech"): {
+			Model: "sound-x", Provider: "elevenlabs", Mode: "audio_speech", OutputCostPerSecond: bifrost.Ptr(0.002),
+		},
+		makeKeyNormalized("tts-1", "openai", "audio_speech"): {
+			Model: "tts-1", Provider: "openai", Mode: "audio_speech", InputCostPerCharacter: bifrost.Ptr(1.5e-05),
+		},
+	})
+	speech := func(provider schemas.ModelProvider, model string, usage *schemas.SpeechUsage) *schemas.BifrostResponse {
+		return &schemas.BifrostResponse{SpeechResponse: &schemas.BifrostSpeechResponse{Usage: usage, ExtraFields: schemas.BifrostResponseExtraFields{
+			RequestType: schemas.SpeechRequest, RoutingInfo: routingInfoFor(provider, model),
+		}}}
+	}
+	assert.InDelta(t, 12*0.002, s.CalculateCost(speech("elevenlabs", "sound-x", &schemas.SpeechUsage{AudioSeconds: 12}), nil), 1e-12)
+	assert.InDelta(t, 100*1.5e-05, s.CalculateCost(speech("openai", "tts-1", &schemas.SpeechUsage{InputChars: 100}), nil), 1e-12)
+	// the bare-usage price the hold uses is the same
+	assert.InDelta(t, 12*0.002, s.CalculateSpeechCostForUsage(&schemas.SpeechUsage{AudioSeconds: 12}, "elevenlabs", "sound-x", nil), 1e-12)
+	assert.InDelta(t, 100*1.5e-05, s.CalculateSpeechCostForUsage(&schemas.SpeechUsage{InputChars: 100}, "openai", "tts-1", nil), 1e-12)
+}

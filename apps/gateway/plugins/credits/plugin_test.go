@@ -27,6 +27,24 @@ type fakePricer struct {
 	// of one output image token, 0 when images are not priced by tokens (images_test.go)
 	perImage       map[string]float64
 	imageTokenRate float64
+	// perCharacter, audioTokenRate and perSecond price speech (speech_test.go)
+	perCharacter, audioTokenRate, perSecond float64
+}
+
+// CalculateSpeechCostForUsage prices as the engine does: input by characters where the row prices
+// them, else by tokens; output by audio tokens where reported, else by seconds.
+func (f *fakePricer) CalculateSpeechCostForUsage(u *schemas.SpeechUsage, _ schemas.ModelProvider, _ string, _ *modelcatalog.PricingLookupScopes) float64 {
+	cost := float64(u.InputTokens) * f.inputRate
+	if u.InputChars > 0 && f.perCharacter > 0 {
+		cost = float64(u.InputChars) * f.perCharacter
+	}
+	switch {
+	case u.OutputTokens > 0:
+		cost += float64(u.OutputTokens) * f.audioTokenRate
+	case u.AudioSeconds > 0:
+		cost += float64(u.AudioSeconds) * f.perSecond
+	}
+	return cost
 }
 
 // CalculateImageCostForUsage prices as the engine does: by tokens where the row prices them and
@@ -66,6 +84,9 @@ func (f *fakePricer) CalculateCost(r *schemas.BifrostResponse, s *modelcatalog.P
 	}
 	if r.ChatResponse != nil && r.ChatResponse.Usage != nil {
 		return f.CalculateCostForUsage(r.ChatResponse.Usage, "", "", "", s)
+	}
+	if speech := r.SpeechResponse; speech != nil && speech.Usage != nil {
+		return f.CalculateSpeechCostForUsage(speech.Usage, "", "", s)
 	}
 	if image := r.ImageGenerationResponse; image != nil {
 		usage := schemas.ImageUsage{}
@@ -398,8 +419,8 @@ func TestPreLLMHook_Refuses(t *testing.T) {
 			chatRequest(schemas.ChatCompletionRequest, nil), 503, ErrorTypeLedgerUnavailable, 1, "service", ReasonLedgerUnavailable},
 		{"a request type it cannot bound: video generation", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
 			&schemas.BifrostRequest{RequestType: schemas.VideoGenerationRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
-		{"a request type it cannot bound: speech", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
-			&schemas.BifrostRequest{RequestType: schemas.SpeechRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
+		{"a request type it cannot bound: transcription", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
+			&schemas.BifrostRequest{RequestType: schemas.TranscriptionRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 		{"a request type it has never heard of", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
 			&schemas.BifrostRequest{RequestType: schemas.RequestType("something_new")}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 	}

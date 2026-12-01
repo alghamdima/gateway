@@ -88,6 +88,9 @@ type pricer interface {
 	// CalculateImageCostForUsage prices an image generation from a bare usage, size and quality, as
 	// CalculateCost prices the image answer (images.go)
 	CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
+	// CalculateSpeechCostForUsage prices a speech request from a bare usage, as CalculateCost
+	// prices the speech answer (speech.go)
+	CalculateSpeechCostForUsage(usage *schemas.SpeechUsage, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
 	// PricingOverrideName names the pricing override that priced the attempt: the control
 	// plane names each one after the version of its price table (docs/platform/adr/0018-model-price-table.md)
 	PricingOverrideName(model string, requestType schemas.RequestType, scopes *modelcatalog.PricingLookupScopes) string
@@ -138,7 +141,10 @@ type hold struct {
 	// imageTokensPerImage is set for an image model priced by tokens: the staff-set most tokens of
 	// one image, which an image answer without usage is charged for (images.go)
 	imageTokensPerImage int
-	settled             atomic.Bool
+	// speech is set for a speech model that prices its output audio: the most the input could make,
+	// which an answer reporting no output is charged for (speech.go)
+	speech  *speechBound
+	settled atomic.Bool
 	// when the hold's lifetime last started (unix nanoseconds): a stream that is still
 	// running pushes it forward (keepAlive)
 	renewedAt atomic.Int64
@@ -258,7 +264,7 @@ func classify(requestType schemas.RequestType) requestClass {
 	case schemas.ChatCompletionRequest, schemas.ChatCompletionStreamRequest,
 		schemas.ResponsesRequest, schemas.ResponsesStreamRequest,
 		schemas.TextCompletionRequest, schemas.TextCompletionStreamRequest,
-		schemas.EmbeddingRequest, schemas.ImageGenerationRequest:
+		schemas.EmbeddingRequest, schemas.ImageGenerationRequest, schemas.SpeechRequest:
 		return classBillable
 	default:
 		return classUnsupported
@@ -318,12 +324,17 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	// whose size cannot be told reserves none, and is refused by the estimate below anyway
 	var inputTokens, outputTokens int
 	var boundErr error
+	// images and speech are bounded by their own units (images.go, speech.go); the rest by tokens
 	var image imageBound
-	isImage := req.ImageGenerationRequest != nil
-	if isImage {
+	var speech speechBound
+	switch {
+	case req.ImageGenerationRequest != nil:
 		image, boundErr = p.imageBoundOf(req, offered)
 		inputTokens, outputTokens = image.promptTokens, image.outputTokens()
-	} else {
+	case req.SpeechRequest != nil:
+		speech, boundErr = p.speechBoundOf(req, offered)
+		inputTokens, outputTokens = speech.promptTokens, speech.outputTokens
+	default:
 		inputTokens, outputTokens, boundErr = p.tokenBound(req)
 	}
 	reserve := int64(0)
@@ -345,12 +356,14 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		return req, refuseUnbounded(string(reason)), nil
 	}
 	var amount int64
-	var imageTokenPriced bool
+	var imageTokenPriced, speechOutputPriced bool
 	switch {
-	case isImage && boundErr != nil:
+	case (req.ImageGenerationRequest != nil || req.SpeechRequest != nil) && boundErr != nil:
 		err = boundErr
-	case isImage:
+	case req.ImageGenerationRequest != nil:
 		amount, imageTokenPriced, err = p.estimateImage(ctx, req, fx.effectiveE6, image)
+	case req.SpeechRequest != nil:
+		amount, speechOutputPriced, err = p.estimateSpeech(ctx, req, fx.effectiveE6, speech)
 	default:
 		amount, err = p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
 	}
@@ -381,8 +394,11 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	}
 	if outcome != Reserved {
 		lower := "lower max_tokens"
-		if isImage {
+		switch {
+		case req.ImageGenerationRequest != nil:
 			lower = "ask for fewer images"
+		case req.SpeechRequest != nil:
+			lower = "send shorter text"
 		}
 		return req, p.refuseHold(organizationID, virtualKeyID, outcome, amount, lower), nil
 	}
@@ -398,6 +414,9 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	}
 	if imageTokenPriced {
 		held.imageTokensPerImage = image.tokensPerImage
+	}
+	if speechOutputPriced {
+		held.speech = &speech
 	}
 	held.renewedAt.Store(time.Now().UnixNano())
 	ctx.SetValue(holdContextKey, held)
@@ -428,8 +447,8 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
 	var costUSD float64
 	// an answer without usage is never free: its tokens are counted here (E2)
-	estimated := held.requestType != schemas.ImageGenerationRequest && missingUsage(resp, bifrostErr)
-	imageCounted := false
+	estimated := countsTextTokens(held.requestType) && missingUsage(resp, bifrostErr)
+	unitsCounted := false
 	if estimated {
 		usage := p.countMissingUsage(ctx, held, model, resp)
 		setUsage(resp, usage)
@@ -445,8 +464,17 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 		if held.imageTokensPerImage > 0 && imageOutputUnreported(resp) && p.imagesPriceNothing(resp, provider, model, scopes) {
 			countImageUsage(resp, held)
 			costUSD = p.pricer.CalculateCost(resp, scopes)
-			imageCounted = true
+			unitsCounted = true
 			p.logger.Warn("credits: %s/%s answered images without usage; attempt %s was charged for the most tokens of each image",
+				provider, model, held.reservationID)
+		}
+		// speech that reported no output, from a model that prices it, is charged for the most its
+		// input could make
+		if held.speech != nil && speechOutputUnreported(resp) {
+			countSpeechUsage(resp, held)
+			costUSD = p.pricer.CalculateCost(resp, scopes)
+			unitsCounted = true
+			p.logger.Warn("credits: %s/%s answered speech without its output; attempt %s was charged for the most its input could make",
 				provider, model, held.reservationID)
 		}
 	case bifrostErr != nil && bifrostErr.ExtraFields.BilledUsage != nil:
@@ -506,9 +534,18 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 			settlement.Metadata["usage_tokenizer"] = usage.Estimation.Tokenizer
 		}
 	}
-	if imageCounted {
+	if unitsCounted {
 		settlement.Metadata["usage_counted_by_gateway"] = true
-		settlement.Metadata["usage_tokenizer"] = "image_output_tokens_max"
+		settlement.Metadata["usage_tokenizer"] = "staff_ceiling"
+	}
+	// what a speech request read and made
+	if resp != nil && resp.SpeechResponse != nil && resp.SpeechResponse.Usage != nil {
+		if u := resp.SpeechResponse.Usage; u.InputChars > 0 {
+			settlement.Metadata["input_characters"] = u.InputChars
+		}
+		if u := resp.SpeechResponse.Usage; u.AudioSeconds > 0 {
+			settlement.Metadata["audio_seconds"] = u.AudioSeconds
+		}
 	}
 	// what an image request made: how many, at what size and quality
 	if resp != nil && resp.ImageGenerationResponse != nil {
@@ -688,6 +725,20 @@ func (p *Plugin) measureInput(body any) (int, requestShape, error) {
 		return 0, requestShape{}, unboundableError{reason: reason}
 	}
 	return (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens, shape, nil
+}
+
+// countsTextTokens reports whether a request type's answer is charged by text tokens, which the
+// gateway can count when a provider reports none (E2). Images, speech and the rest are charged by
+// their own units.
+func countsTextTokens(requestType schemas.RequestType) bool {
+	switch requestType {
+	case schemas.ChatCompletionRequest, schemas.ChatCompletionStreamRequest,
+		schemas.ResponsesRequest, schemas.ResponsesStreamRequest,
+		schemas.TextCompletionRequest, schemas.TextCompletionStreamRequest,
+		schemas.EmbeddingRequest:
+		return true
+	}
+	return false
 }
 
 // missingUsage reports whether an attempt answered without saying what it used: a successful

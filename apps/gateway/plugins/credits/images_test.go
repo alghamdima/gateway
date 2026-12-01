@@ -153,7 +153,7 @@ func TestImages_AnAnswerWithoutUsageIsNeverFree(t *testing.T) {
 	}
 	st := ledger.settled[0]
 	// one image delivered of two asked for: 5,000 x 0.00004 = 0.2 USD, and the prompt
-	if st.Cost < 200_000 || st.Cost > 201_000 || st.Metadata["usage_counted_by_gateway"] != true || st.Metadata["usage_tokenizer"] != "image_output_tokens_max" {
+	if st.Cost < 200_000 || st.Cost > 201_000 || st.Metadata["usage_counted_by_gateway"] != true || st.Metadata["usage_tokenizer"] != "staff_ceiling" {
 		t.Fatalf("settlement: %d %+v", st.Cost, st.Metadata)
 	}
 	if u := resp.ImageGenerationResponse.Usage; u == nil || u.OutputTokens != 5000 {
