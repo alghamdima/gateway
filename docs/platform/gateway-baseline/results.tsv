@@ -7551,6 +7551,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconf
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImagePromptsAndImagesAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_PromptsAndCompletionsAreNotStored	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_RerankQueryAndDocumentsAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_SpeechTextAndAudioAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TheGatewayChargesTheLedger	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TranscriptionAudioAndTextAreNotStored	skip

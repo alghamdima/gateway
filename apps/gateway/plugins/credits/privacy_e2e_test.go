@@ -292,3 +292,60 @@ func TestEndToEnd_TranscriptionAudioAndTextAreNotStored(t *testing.T) {
 		}
 	}
 }
+
+// A rerank's query and documents are not stored either (C8).
+func TestEndToEnd_RerankQueryAndDocumentsAreNotStored(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "cohere", "rerank-english-v3.0")
+	provider := newMockProvider(t)
+	org := db.organization(t, usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})
+
+	const query, document = "the-customer-query-must-not-be-stored", "the-customer-document-must-not-be-stored"
+	body, _ := json.Marshal(map[string]any{"model": "cohere/rerank-english-v3.0", "query": query, "documents": []string{document, "another"}})
+	req, _ := http.NewRequest(http.MethodPost, gw.url+"/v1/rerank", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer sk-bf-e2e-"+org)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-bf-disable-content-logging", "false")
+	req.Header.Set("x-bf-store-raw-request-response", "true")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(answer), "relevance_score") {
+		t.Fatalf("rerank: %d %s", resp.StatusCode, answer)
+	}
+	settled(t, db, org)
+
+	var page string
+	found := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
+		logsReq, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=10", nil)
+		logsReq.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+		r, err := http.DefaultClient.Do(logsReq)
+		if err != nil {
+			continue
+		}
+		raw, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		page = string(raw)
+		var logs struct {
+			Logs []map[string]any `json:"logs"`
+		}
+		found = json.Unmarshal(raw, &logs) == nil && len(logs.Logs) > 0
+	}
+	if !found {
+		t.Fatalf("no log entry appeared: %s", page)
+	}
+	for _, stored := range []string{query, document, "rerank_input", "rerank_output", `"raw_request":"{`, `"raw_response":"{`} {
+		if strings.Contains(page, stored) {
+			t.Errorf("the log API returned %q: %s", stored, page)
+		}
+	}
+}

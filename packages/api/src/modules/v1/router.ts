@@ -84,13 +84,10 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       return keyRefused(caller);
     }
     try {
-      const general = await listPublicModels(
-        undefined,
-        undefined,
-        caller
-          ? await accessForOrganization(caller.key.organizationId)
-          : undefined,
-      );
+      const access = caller
+        ? await accessForOrganization(caller.key.organizationId)
+        : undefined;
+      const general = await listPublicModels(undefined, undefined, access);
       // OpenRouter's filter: speech and transcription models are listed only when asked for
       // (C8); any other value keeps the models whose output includes it
       const wanted = c.req
@@ -100,7 +97,8 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       if (!wanted?.length) {
         return c.json(general);
       }
-      const audio = await listAudioModels();
+      // the speech and transcription models under the same data policy as the rest
+      const audio = await listAudioModels(undefined, undefined, access);
       const all = wanted.includes("all");
       return c.json({
         data: [

@@ -14,6 +14,7 @@ import type { PublishedModel } from "./models";
 import type {
   GatewayClient,
   GatewayModel,
+  VirtualKeyAccess,
 } from "@workspace/gateway-client/server";
 
 /**
@@ -174,16 +175,27 @@ const newestFirst = (
   b: { created: number | null; id: string },
 ) => (b.created ?? -1) - (a.created ?? -1) || a.id.localeCompare(b.id);
 
-/** The speech and transcription models the gateway serves, each once, newest first. */
+/**
+ * The speech and transcription models the gateway serves, each once, newest first. With an access
+ * that names provider keys (an organization's data policy, ADR 0015), only those its keys serve,
+ * as the general list does; only the full list is cached.
+ */
 export const listAudioModels = async (
   gateway: GatewayClient = getGateway(),
   now = Date.now(),
+  access: VirtualKeyAccess = { allowAll: true },
 ): Promise<AudioCatalog> => {
-  if (cached && now - cached.at < CACHE_MS) {
+  if (access.allowAll && cached && now - cached.at < CACHE_MS) {
     return cached.catalog;
   }
-  const [listed, settings, prices, published, providers] = await Promise.all([
-    gateway.listModels(),
+  const allowedKeys = access.allowAll
+    ? undefined
+    : new Set(access.providers.flatMap((provider) => provider.keyIds));
+  if (allowedKeys?.size === 0) {
+    return { speech: [], transcription: [] };
+  }
+  const [served, settings, prices, published, providers] = await Promise.all([
+    gateway.listModels(allowedKeys ? [...allowedKeys] : undefined),
     getPricingSettings(),
     currentProviderPrices(),
     getPublishedByPair(),
@@ -191,6 +203,11 @@ export const listAudioModels = async (
       .select({ id: catalogProvider.id, name: catalogProvider.displayName })
       .from(catalogProvider),
   ]);
+  const listed = allowedKeys
+    ? served.filter((model) =>
+        model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId)),
+      )
+    : served;
   const nameOf = new Map(providers.map((p) => [p.id, p.name]));
   const rateE6 = settings.effectiveUsdToSarRateE6;
   const speech = new Map<string, SpeechModel>();
@@ -255,6 +272,8 @@ export const listAudioModels = async (
     speech: [...speech.values()].sort(newestFirst),
     transcription: [...transcription.values()].sort(newestFirst),
   };
-  cached = { at: now, catalog };
+  if (access.allowAll) {
+    cached = { at: now, catalog };
+  }
   return catalog;
 };

@@ -753,6 +753,25 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         expect(data.map((model) => model.id)).toEqual(["humain/allam-34b"]);
       });
 
+      it("lists speech and transcription models under the same policy (C8)", async () => {
+        const audio = await import("../audio-models");
+        const seen: (string[] | undefined)[] = [];
+        audio.clearAudioModelCache();
+        const listed = await audio.listAudioModels(recording(seen), undefined, {
+          allowAll: false,
+          providers: [{ provider: "humain", keyIds: ["k_riyadh"] }],
+        });
+        // the gateway is asked about the policy's keys only, and nothing outside them is listed
+        expect(seen).toEqual([["k_riyadh"]]);
+        expect([...listed.speech, ...listed.transcription]).toEqual([]);
+        expect(
+          await audio.listAudioModels(recording([]), undefined, {
+            allowAll: false,
+            providers: [],
+          }),
+        ).toEqual({ speech: [], transcription: [] });
+      });
+
       it("lists nothing, without asking the gateway, when the policy allows no endpoint", async () => {
         const seen: (string[] | undefined)[] = [];
         const { data } = await models.listPublicModels(

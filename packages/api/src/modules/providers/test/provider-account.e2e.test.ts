@@ -33,6 +33,9 @@ const IMAGE = "acme-image";
 const SPEECH = "acme-speech";
 /** A transcription model, priced by the second of audio (C8). */
 const TRANSCRIBE = "acme-transcribe";
+/** A provider of Cohere's kind, for rerank (C8), and its model. */
+const RANK_PROVIDER = "acmerank";
+const RANK = "acme-rerank";
 
 /** The headers a provider answers with about the account that called it. */
 const ACCOUNT_HEADERS: Record<string, string> = {
@@ -106,6 +109,7 @@ describe.skipIf(!adminUrl || !binary)(
       await publishCatalogModel(database.url, PROVIDER, IMAGE);
       await publishCatalogModel(database.url, PROVIDER, SPEECH);
       await publishCatalogModel(database.url, PROVIDER, TRANSCRIBE);
+      await publishCatalogModel(database.url, RANK_PROVIDER, RANK);
 
       upstream = createServer((request, response) => {
         let body = "";
@@ -113,6 +117,48 @@ describe.skipIf(!adminUrl || !binary)(
         request.on("end", () => {
           for (const [name, value] of Object.entries(ACCOUNT_HEADERS)) {
             response.setHeader(name, value);
+          }
+          // Cohere's kind: its model list and its rerank
+          if (request.headers.authorization?.includes("sk-mock-rank")) {
+            response.setHeader("Content-Type", "application/json");
+            response.end(
+              request.url?.endsWith("/v2/rerank")
+                ? JSON.stringify({
+                    id: "rr-1",
+                    results: [{ index: 0, relevance_score: 0.9 }],
+                    meta: { billed_units: { search_units: 1 } },
+                  })
+                : JSON.stringify({
+                    models: [{ name: RANK, endpoints: ["rerank"] }],
+                  }),
+            );
+            return;
+          }
+          // the Responses API, which the Anthropic Messages route converts to (C8)
+          if (request.url?.endsWith("/responses")) {
+            response.setHeader("Content-Type", "application/json");
+            response.end(
+              JSON.stringify({
+                id: "resp-1",
+                object: "response",
+                created_at: 1,
+                status: "completed",
+                model: MODEL,
+                output: [
+                  {
+                    type: "message",
+                    id: "msg-1",
+                    role: "assistant",
+                    status: "completed",
+                    content: [
+                      { type: "output_text", text: "hello", annotations: [] },
+                    ],
+                  },
+                ],
+                usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            );
+            return;
           }
           if (request.url?.endsWith("/audio/transcriptions")) {
             response.setHeader("Content-Type", "application/json");
@@ -224,6 +270,22 @@ describe.skipIf(!adminUrl || !binary)(
                 max_retries: 0,
               },
               custom_provider_config: { base_provider_type: "openai" },
+            },
+            [RANK_PROVIDER]: {
+              keys: [
+                {
+                  name: "acme-rank-key",
+                  value: "sk-mock-rank",
+                  models: ["*"],
+                  weight: 1,
+                },
+              ],
+              network_config: {
+                base_url: `http://127.0.0.1:${upstreamPort}`,
+                allow_private_network: true,
+                max_retries: 0,
+              },
+              custom_provider_config: { base_provider_type: "cohere" },
             },
           },
           plugins: [
@@ -396,6 +458,32 @@ describe.skipIf(!adminUrl || !binary)(
           otherRates: { input_cost_per_second: "0.0001" },
         },
       });
+      await definitions.defineProviderModel(RANK_PROVIDER, {
+        model: RANK,
+        mode: "rerank",
+        contextLength: 4096,
+        maxInputTokens: 4096,
+        maxOutputTokens: 4096,
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+      });
+      await prices.createPriceVersion({
+        staffId: "staff",
+        source: "manual",
+        provider: RANK_PROVIDER,
+        model: RANK,
+        providerKeyId: null,
+        isRemoved: false,
+        note: "",
+        rates: {
+          inputUsd: null,
+          outputUsd: null,
+          cacheReadUsd: null,
+          cacheWriteUsd: null,
+          cacheWrite1hUsd: null,
+          otherRates: { input_cost_per_query: "0.002" },
+        },
+      });
       await push.syncModelPrices(getGateway());
     }, 120_000);
 
@@ -502,6 +590,45 @@ describe.skipIf(!adminUrl || !binary)(
       const body = await response.text();
       expect(response.status).toBe(200);
       expect(body).toContain("acme heard this");
+      expect(leaks(response, body)).toEqual([]);
+    });
+
+    it("an Anthropic Messages answer carries none either (C8)", async () => {
+      const response = await fetch(`${url}/anthropic/v1/messages`, {
+        method: "POST",
+        headers: {
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: `${PROVIDER}/${MODEL}`,
+          max_tokens: 16,
+          messages: [{ role: "user", content: "hi" }],
+        }),
+      });
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(body).toContain("hello");
+      expect(leaks(response, body)).toEqual([]);
+    });
+
+    it("a rerank answer carries none either (C8)", async () => {
+      const response = await fetch(`${url}/v1/rerank`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: `${RANK_PROVIDER}/${RANK}`,
+          query: "which?",
+          documents: ["a", "b"],
+        }),
+      });
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(body).toContain("relevance_score");
       expect(leaks(response, body)).toEqual([]);
     });
 
