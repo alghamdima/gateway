@@ -3400,7 +3400,11 @@ func TestStreamingPostHookSpans_SiblingsWithRealDuration(t *testing.T) {
 		p.RunPostLLMHooks(ctx, &schemas.BifrostResponse{}, nil, len(p.llmPlugins))
 	}
 	hooksDone := time.Now()
-	time.Sleep(50 * time.Millisecond) // a slow client send of the final chunk, before finalizing
+	// A slow client send of the final chunk, before finalizing. It is long next to the
+	// summed hook time, so the bound below can allow a loaded machine's oversleep in the
+	// hooks and still fail a span that stretched over this gap.
+	const clientGap = 500 * time.Millisecond
+	time.Sleep(clientGap)
 	p.FinalizeStreamingPostHookSpans(ctx)
 
 	slowID, slowSpan := tracer.byName("plugin.slow.posthook")
@@ -3413,7 +3417,7 @@ func TestStreamingPostHookSpans_SiblingsWithRealDuration(t *testing.T) {
 		t.Errorf("posthook parents = slow:%q fast:%q, want both under the LLM span", slowSpan.parent, fastSpan.parent)
 	}
 	got := slowSpan.end.Sub(slowSpan.start)
-	if want := chunks * slow.delay; got < want || got > want+15*time.Millisecond {
+	if want := chunks * slow.delay; got < want || got > want+clientGap/2 {
 		t.Errorf("slow posthook span lasts %v, want about %v (its summed hook time)", got, want)
 	}
 	if output.parent != slowID {

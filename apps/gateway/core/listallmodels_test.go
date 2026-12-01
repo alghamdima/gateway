@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,18 +14,22 @@ import (
 
 // openAIStyleModelsHandler serves a minimal OpenAI-format GET /v1/models
 // response listing the given model IDs.
+// The body is built once, not per request: string concatenation per model was quadratic,
+// so a large catalog spent seconds of CPU on every page and raced the page deadline.
 func openAIStyleModelsHandler(ids ...string) http.HandlerFunc {
+	var b strings.Builder
+	b.WriteString(`{"object":"list","data":[`)
+	for i, id := range ids {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(`{"id":"` + id + `","object":"model","created":1700000000,"owned_by":"test"}`)
+	}
+	b.WriteString(`]}`)
+	body := []byte(b.String())
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		body := `{"object":"list","data":[`
-		for i, id := range ids {
-			if i > 0 {
-				body += ","
-			}
-			body += `{"id":"` + id + `","object":"model","created":1700000000,"owned_by":"test"}`
-		}
-		body += `]}`
-		_, _ = w.Write([]byte(body))
+		_, _ = w.Write(body)
 	}
 }
 
@@ -151,17 +156,26 @@ func TestListAllModelsUnreachableProviderDoesNotBlockAggregate(t *testing.T) {
 // per-provider poll deadline (issue #8759: the deadline covered the whole page
 // walk, so a later page timed out and the aggregate silently kept only the
 // first 1,000 models while the provider-scoped listing returned all of them).
+//
+// The ratios carry the claim without racing the clock: each page waits pageLatency, far
+// inside the per-page deadline (about 6.7x, so a loaded machine still fits a page), while
+// the ten pages together wait at least 1.5s, longer than that deadline whatever the load,
+// since a sleep never ends early.
 func TestListAllModelsIncludesEveryPageOfASlowLargeProvider(t *testing.T) {
-	const totalModels = 2*schemas.DefaultPageSize + 500
+	const (
+		totalModels  = 9*schemas.DefaultPageSize + 500
+		pageLatency  = 150 * time.Millisecond
+		pageDeadline = time.Second
+	)
 	ids := make([]string, totalModels)
 	for i := range ids {
 		ids[i] = fmt.Sprintf("model-%05d", i)
 	}
 	listing := openAIStyleModelsHandler(ids...)
 	// Each page re-fetches the upstream catalog; every fetch alone fits the
-	// deadline below, but two of them back to back do not.
+	// deadline below, but the whole walk does not.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(pageLatency)
 		listing(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -172,17 +186,22 @@ func TestListAllModelsIncludesEveryPageOfASlowLargeProvider(t *testing.T) {
 	tuneProviderForTest(t, account, schemas.OpenAI)
 
 	oldTimeout := listAllModelsProviderTimeout
-	listAllModelsProviderTimeout = 500 * time.Millisecond
+	listAllModelsProviderTimeout = pageDeadline
 	t.Cleanup(func() { listAllModelsProviderTimeout = oldTimeout })
 
 	client := newListModelsTestClient(t, account, nil)
 
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 	defer ctx.Cancel()
 
+	start := time.Now()
 	resp, bfErr := client.ListAllModels(ctx, &schemas.BifrostListModelsRequest{})
+	elapsed := time.Since(start)
 	if bfErr != nil {
 		t.Fatalf("ListAllModels returned error: %s", bfErr.GetErrorString())
+	}
+	if elapsed <= pageDeadline {
+		t.Fatalf("the page walk took %v, not longer than the %v per-page deadline; the test no longer proves the deadline is per page", elapsed, pageDeadline)
 	}
 	if resp.NextPageToken != "" {
 		t.Fatalf("unpaged aggregate returned next_page_token %q; want every row in one response", resp.NextPageToken)

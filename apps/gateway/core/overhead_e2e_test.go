@@ -283,7 +283,9 @@ func TestOverheadStampedOnRootSpan(t *testing.T) {
 // Two requests sharing one process-global context (the nil-ctx SDK path) must not
 // inherit each other's totals.
 func TestOverheadResetBetweenRequests(t *testing.T) {
-	const providerDelay = 120 * time.Millisecond
+	// A leaked counter doubles by the second request, so the bound is two delays; a long
+	// delay gives a loaded machine that much slack per request.
+	const providerDelay = 300 * time.Millisecond
 	client, _, _ := newBifrostWithMockProvider(t, providerDelay)
 
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -559,8 +561,12 @@ func TestQueueWaitIsPaidOncePerAttemptAcrossRetries(t *testing.T) {
 
 // A fallback re-enters the queue, so it carries its own queue wait and its own upstream, and the
 // primary's provider time is not repeated in it.
+//
+// The two delays are equal and long: each attempt's upstream is bounded by the request-wide sum,
+// so each has its own full delay of slack for a loaded machine (unequal delays left the shorter
+// one 40ms), while an upstream that took in the other attempt's time still reaches the sum.
 func TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream(t *testing.T) {
-	const primaryDelay, fallbackDelay = 90 * time.Millisecond, 40 * time.Millisecond
+	const primaryDelay, fallbackDelay = 400 * time.Millisecond, 400 * time.Millisecond
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(primaryDelay)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -603,8 +609,8 @@ func TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream(t *testing.T) {
 	if len(windows) != 2 {
 		t.Fatalf("recorded %d attempt windows, want 2 (primary, fallback)", len(windows))
 	}
-	if got := windows[0].Upstream(); got < primaryDelay || got > primaryDelay+fallbackDelay {
-		t.Errorf("primary upstream = %v, want ~%v", got, primaryDelay)
+	if got := windows[0].Upstream(); got < primaryDelay || got >= primaryDelay+fallbackDelay {
+		t.Errorf("primary upstream = %v, want ~%v and not the request-wide %v", got, primaryDelay, primaryDelay+fallbackDelay)
 	}
 	if got := windows[1].Upstream(); got < fallbackDelay || got >= primaryDelay+fallbackDelay {
 		t.Errorf("fallback upstream = %v, want ~%v and not the request-wide %v", got, fallbackDelay, primaryDelay+fallbackDelay)
