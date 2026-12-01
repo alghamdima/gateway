@@ -87,7 +87,7 @@ type pricer interface {
 	CalculateCostForUsage(usage *schemas.BifrostLLMUsage, provider schemas.ModelProvider, model string, requestType schemas.RequestType, scopes *modelcatalog.PricingLookupScopes) float64
 	// CalculateImageCostForUsage prices an image generation from a bare usage, size and quality, as
 	// CalculateCost prices the image answer (images.go)
-	CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
+	CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, requestType schemas.RequestType, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
 	// CalculateSpeechCostForUsage prices a speech request from a bare usage, as CalculateCost
 	// prices the speech answer (speech.go)
 	CalculateSpeechCostForUsage(usage *schemas.SpeechUsage, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
@@ -271,7 +271,7 @@ func classify(requestType schemas.RequestType) requestClass {
 		schemas.ResponsesRequest, schemas.ResponsesStreamRequest,
 		schemas.TextCompletionRequest, schemas.TextCompletionStreamRequest,
 		schemas.EmbeddingRequest, schemas.ImageGenerationRequest, schemas.SpeechRequest,
-		schemas.TranscriptionRequest, schemas.RerankRequest:
+		schemas.TranscriptionRequest, schemas.RerankRequest, schemas.ImageEditRequest:
 		return classBillable
 	default:
 		return classUnsupported
@@ -337,7 +337,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	var transcription transcriptionBound
 	var rerank rerankBound
 	switch {
-	case req.ImageGenerationRequest != nil:
+	case req.ImageGenerationRequest != nil || req.ImageEditRequest != nil:
 		image, boundErr = p.imageBoundOf(req, offered)
 		inputTokens, outputTokens = image.promptTokens, image.outputTokens()
 	case req.SpeechRequest != nil:
@@ -373,9 +373,9 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	var amount int64
 	var imageTokenPriced, speechOutputPriced bool
 	switch {
-	case (req.ImageGenerationRequest != nil || req.SpeechRequest != nil || req.TranscriptionRequest != nil || req.RerankRequest != nil) && boundErr != nil:
+	case (req.ImageGenerationRequest != nil || req.ImageEditRequest != nil || req.SpeechRequest != nil || req.TranscriptionRequest != nil || req.RerankRequest != nil) && boundErr != nil:
 		err = boundErr
-	case req.ImageGenerationRequest != nil:
+	case req.ImageGenerationRequest != nil || req.ImageEditRequest != nil:
 		amount, imageTokenPriced, err = p.estimateImage(ctx, req, fx.effectiveE6, image)
 	case req.SpeechRequest != nil:
 		amount, speechOutputPriced, err = p.estimateSpeech(ctx, req, fx.effectiveE6, speech)
@@ -414,7 +414,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	if outcome != Reserved {
 		lower := "lower max_tokens"
 		switch {
-		case req.ImageGenerationRequest != nil:
+		case req.ImageGenerationRequest != nil || req.ImageEditRequest != nil:
 			lower = "ask for fewer images"
 		case req.SpeechRequest != nil:
 			lower = "send shorter text"

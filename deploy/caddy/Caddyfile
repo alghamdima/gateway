@@ -19,7 +19,7 @@
 	# OpenRouter's Anthropic Messages path, /api/v1/messages, is the engine's Anthropic route
 	@messages path /api/v1/messages
 	rewrite @messages /api/anthropic/v1/messages
-	@inference path /api/v1/chat/completions /api/v1/completions /api/v1/responses /api/v1/embeddings /api/v1/images/generations /api/v1/audio/speech /api/v1/audio/transcriptions /api/v1/rerank /api/anthropic/v1/messages
+	@inference path /api/v1/chat/completions /api/v1/completions /api/v1/responses /api/v1/embeddings /api/v1/images/generations /api/v1/images/edits /api/v1/audio/speech /api/v1/audio/transcriptions /api/v1/rerank /api/anthropic/v1/messages
 	handle @inference {
 		uri strip_prefix /api
 		# the gateway's own wire headers are not for clients to set (SPEC API-09)

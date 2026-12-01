@@ -7549,6 +7549,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_TheS
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCreditsRefusal_SaysWhetherRetryingCanHelp	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImageEditsAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImagePromptsAndImagesAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_PromptsAndCompletionsAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_RerankQueryAndDocumentsAreNotStored	skip
@@ -7569,8 +7570,11 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ARefusedHo
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ARequestTheHoldCannotBoundIsRefused	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ARequestWithoutNAsksForOneImage	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_AnAnswerWithoutUsageIsNeverFree	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_AnEditIsHeldForItsReferenceImages	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ImagesWithoutTheirOutputTokensAreNotFree	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_OtherImageTypesStayRefused	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ReferenceImagesOnAGenerationAreRefused	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ReferenceImagesPricedByTokensNeedTheStaffFigure	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_TheHoldIsTheImagesAskedForAtTheQualityAskedFor	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_TheMostTokensFollowTheQualityAsked	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_AMisconfiguredPluginLoadsAndRefuses	pass
@@ -10107,6 +10111,8 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestSt
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestStreamingResponseSendsDoneOnCleanStream	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestStreamingResponseSkipsDoneAfterErrorChunk	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestStreamingResponseTeardownPanicIsRecovered	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestTakeImageReferences	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestTakeImageReferences_RefusesWhatTheGatewayWouldFetchOrCannotRead	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestTeamBudgetFrequencyChangePreservesUsageWhenRequested	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestTeam_DecodesEncodedTeamID	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestTeam_MalformedEncodingReturns400	pass

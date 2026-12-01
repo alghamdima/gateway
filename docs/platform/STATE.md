@@ -54,6 +54,7 @@ The mobile app and the browser extension of the template were removed on 2026-11
 
 - Credits ledger with reserve and settle, key spending limits, low-balance handling, reconciliation against the gateway's log.
 - Keys, credits, activity and data-policy pages for the customer; public model catalog at `/models`.
+- C8 image edits (2026-12-01): `input_references` on `POST /api/v1/images` (OpenRouter) and `POST /api/v1/images/edits` (OpenAI), sent to the provider's edit route, held for the reference images too (a staff figure per reference image for token-priced models).
 - C8 rerank (2026-12-01): `POST /api/v1/rerank`, for every provider, held for the most searches and tokens the documents make, charged what is reported or counted.
 - Anthropic Messages (2026-12-01): `POST /api/v1/messages`, as OpenRouter, any model. A Responses stream now records its tokens and counts them in the rate limit (it recorded none and was taken for an answer without usage).
 - C8 audio model lists (2026-12-01): `GET /api/v1/audio/speech/models` and `/api/v1/models?output_modalities=speech|transcription|all`, as OpenRouter, listing only what the gateway serves, with our prices.

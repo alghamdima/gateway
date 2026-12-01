@@ -161,6 +161,7 @@ export const getCatalogModel = async (id: string) => {
         imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
         imageOutputTokensLow: catalogModelEndpoint.imageOutputTokensLow,
         imageOutputTokensMedium: catalogModelEndpoint.imageOutputTokensMedium,
+        imageInputTokensMax: catalogModelEndpoint.imageInputTokensMax,
         speechOutputTokensPer1kChars:
           catalogModelEndpoint.speechOutputTokensPer1kChars,
         speechSecondsPer1kChars: catalogModelEndpoint.speechSecondsPer1kChars,
@@ -594,6 +595,7 @@ export const setEndpointImageTokens = ({
   imageOutputTokensMax,
   imageOutputTokensLow,
   imageOutputTokensMedium,
+  imageInputTokensMax,
   staffId,
 }: {
   provider: string;
@@ -601,6 +603,7 @@ export const setEndpointImageTokens = ({
   imageOutputTokensMax: number | null;
   imageOutputTokensLow: number | null;
   imageOutputTokensMedium: number | null;
+  imageInputTokensMax: number | null;
   staffId: string;
 }) =>
   db.transaction(async (tx) => {
@@ -614,6 +617,7 @@ export const setEndpointImageTokens = ({
         imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
         imageOutputTokensLow: catalogModelEndpoint.imageOutputTokensLow,
         imageOutputTokensMedium: catalogModelEndpoint.imageOutputTokensMedium,
+        imageInputTokensMax: catalogModelEndpoint.imageInputTokensMax,
       })
       .from(catalogModelEndpoint)
       .where(pair);
@@ -622,6 +626,7 @@ export const setEndpointImageTokens = ({
       imageOutputTokensMax,
       imageOutputTokensLow,
       imageOutputTokensMedium,
+      imageInputTokensMax,
     };
     const before = { imageOutputTokens: { [name]: current ?? null } };
     const after = { imageOutputTokens: { [name]: values } };

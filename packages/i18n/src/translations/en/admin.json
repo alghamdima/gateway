@@ -1436,7 +1436,7 @@
             "replacementModelId": "Replacement model"
           },
           "endpoints": "Providers",
-          "imageTokens": "Most tokens per image, low / medium / other ({{endpoint}})",
+          "imageTokens": "Most tokens per image, low / medium / other / reference ({{endpoint}})",
           "speechFigures": "Most speech output per 1,000 characters, tokens / seconds ({{endpoint}})",
           "transcriptionFigures": "Most tokens per minute of audio, audio / text ({{endpoint}})"
         },
@@ -1450,12 +1450,13 @@
         },
         "imageTokens": {
           "label": "Most tokens one image can be",
-          "help": "For a model the provider prices by tokens: a request for images holds this many for each image, at the quality it asks for, so set each to the most an image of that quality can be at the largest size. \"Any other quality\" covers high, max and a request that names none, and is what low and medium fall back to when empty. Leave it empty and the model's images are refused. A model priced per image is held at its own price and ignores these.",
+          "help": "For a model the provider prices by tokens: a request for images holds this many for each image, at the quality it asks for, so set each to the most an image of that quality can be at the largest size. \"Any other quality\" covers high, max and a request that names none, and is what low and medium fall back to when empty. Leave it empty and the model's images are refused. A model priced per image is held at its own price and ignores these. \"One reference image\" is for edits of a model that prices input images by tokens: each reference image is held for this many; without it, such a model's edits are refused.",
           "saved": "Most tokens per image saved.",
           "unset": "Most tokens per image: not set. Images from this model are refused if the provider prices them by tokens.",
           "imageOutputTokensLow": "Low quality",
           "imageOutputTokensMedium": "Medium quality",
-          "imageOutputTokensMax": "Any other quality"
+          "imageOutputTokensMax": "Any other quality",
+          "imageInputTokensMax": "One reference image (edits)"
         },
         "speechFigures": {
           "label": "Most speech output per 1,000 characters",

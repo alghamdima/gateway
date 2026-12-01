@@ -8322,7 +8322,7 @@ func TestCalculateImageCostForUsage_MatchesCalculateCost(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			usage := tc.usage
-			got := s.CalculateImageCostForUsage(&usage, tc.size, tc.quality, "openai", "gpt-image-1", nil)
+			got := s.CalculateImageCostForUsage(&usage, tc.size, tc.quality, schemas.ImageGenerationRequest, "openai", "gpt-image-1", nil)
 			assert.InDelta(t, tc.expected, got, 1e-12)
 			resp := makeImageResponse("openai", "gpt-image-1", tc.usage.DeepCopy())
 			resp.ImageGenerationResponse.ImageGenerationResponseParameters = &schemas.ImageGenerationResponseParameters{Size: tc.size, Quality: tc.quality}
@@ -8331,7 +8331,7 @@ func TestCalculateImageCostForUsage_MatchesCalculateCost(t *testing.T) {
 	}
 	// the caller's usage is not changed
 	usage := &schemas.ImageUsage{}
-	s.CalculateImageCostForUsage(usage, "1024x1024", "high", "openai", "gpt-image-1", nil)
+	s.CalculateImageCostForUsage(usage, "1024x1024", "high", schemas.ImageGenerationRequest, "openai", "gpt-image-1", nil)
 	assert.Nil(t, usage.OutputTokensDetails)
 }
 

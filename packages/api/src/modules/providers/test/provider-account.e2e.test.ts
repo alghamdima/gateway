@@ -107,6 +107,13 @@ describe.skipIf(!adminUrl || !binary)(
       await publishCatalogModel(database.url, PROVIDER, MODEL);
       await publishCatalogModel(database.url, PROVIDER, BROKE);
       await publishCatalogModel(database.url, PROVIDER, IMAGE);
+      // its input is priced by tokens: an edit's reference images need the staff's figure (C8),
+      // set before the gateway starts, which reads it with the published models
+      const early = (await import("postgres")).default(database.url, {
+        max: 1,
+      });
+      await early`update catalog_model_endpoint set image_input_tokens_max = 2500 where provider_model = ${IMAGE}`;
+      await early.end();
       await publishCatalogModel(database.url, PROVIDER, SPEECH);
       await publishCatalogModel(database.url, PROVIDER, TRANSCRIBE);
       await publishCatalogModel(database.url, RANK_PROVIDER, RANK);
@@ -173,6 +180,21 @@ describe.skipIf(!adminUrl || !binary)(
           if (request.url?.endsWith("/audio/speech")) {
             response.setHeader("Content-Type", "audio/mpeg");
             response.end("ID3-acme-audio");
+            return;
+          }
+          if (request.url?.endsWith("/images/edits")) {
+            response.setHeader("Content-Type", "application/json");
+            response.end(
+              JSON.stringify({
+                created: 1,
+                data: [{ b64_json: "ZWRpdGVk" }],
+                usage: {
+                  input_tokens: 5,
+                  output_tokens: 100,
+                  total_tokens: 105,
+                },
+              }),
+            );
             return;
           }
           if (request.url?.endsWith("/images/generations")) {
@@ -550,6 +572,25 @@ describe.skipIf(!adminUrl || !binary)(
           prompt: "a cat",
         }),
       });
+
+    it("an image edit answer carries none either (C8)", async () => {
+      const response = await fetch(`${url}/v1/images/generations`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: `${PROVIDER}/${IMAGE}`,
+          prompt: "make it blue",
+          input_references: [{ url: "data:image/png;base64,aGVsbG8=" }],
+        }),
+      });
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(body).toContain("ZWRpdGVk");
+      expect(leaks(response, body)).toEqual([]);
+    });
 
     it("an image answer carries none either (C8)", async () => {
       const response = await sendImage(IMAGE);

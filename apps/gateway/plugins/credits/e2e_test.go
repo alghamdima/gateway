@@ -38,6 +38,7 @@ type mockProvider struct {
 	speech         atomic.Int64
 	transcriptions atomic.Int64
 	reranks        atomic.Int64
+	edits          atomic.Int64
 	others         atomic.Int64
 }
 
@@ -58,6 +59,19 @@ func newMockProvider(t *testing.T) *mockProvider {
 				return
 			}
 			fmt.Fprint(w, `{"models":[{"name":"rerank-english-v3.0","endpoints":["rerank"]}]}`)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/images/edits") {
+			// OpenAI's edit answer: the edited image, its reference image counted in the usage
+			m.edits.Add(1)
+			_ = r.ParseMultipartForm(64 << 20)
+			if r.MultipartForm == nil || len(r.MultipartForm.File["image[]"])+len(r.MultipartForm.File["image"]) == 0 {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, `{"error":{"message":"no image","type":"invalid_request_error"}}`)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"created":1,"data":[{"b64_json":"ZWRpdGVk"}],"usage":{"input_tokens":1033,"input_tokens_details":{"image_tokens":1024,"text_tokens":9},"output_tokens":196,"output_tokens_details":{"image_tokens":196},"total_tokens":1229}}`)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/audio/transcriptions") {
@@ -349,7 +363,12 @@ func (g *e2eGateway) postFile(t *testing.T, path, key string, fields map[string]
 	for name, value := range fields {
 		_ = writer.WriteField(name, value)
 	}
-	part, _ := writer.CreateFormFile("file", "clip.mp3")
+	// OpenAI's edit route takes the image as "image", its transcription route the audio as "file"
+	field, name := "file", "clip.mp3"
+	if strings.HasSuffix(path, "/images/edits") {
+		field, name = "image", "picture.png"
+	}
+	part, _ := writer.CreateFormFile(field, name)
 	_, _ = part.Write(file)
 	_ = writer.Close()
 	req, _ := http.NewRequest(http.MethodPost, g.url+path, &body)
@@ -487,6 +506,8 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	heardNoUsage := db.organization(t, usd)
 	ranked := db.organization(t, usd)
 	rankedNoUsage := db.organization(t, usd)
+	edited := db.organization(t, usd)
+	editedByRoute := db.organization(t, usd)
 	db.publish(t, "cohere", "rerank-english-v3.0")
 	db.publish(t, "openai", "gpt-transcribe")
 	db.publish(t, "openai", "tts-1")
@@ -497,10 +518,10 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	db.publish(t, "openai", "gpt-image-1")
 	db.publish(t, "openai", "gpt-image-2")
 	db.publish(t, "openai", "gpt-image-2.5-flare")
-	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = $1 WHERE provider_model IN ('gpt-image-1', 'gpt-image-2.5-flare')`, e2eImageTokensMax); err != nil {
+	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = $1, image_input_tokens_max = 2500 WHERE provider_model IN ('gpt-image-1', 'gpt-image-2.5-flare')`, e2eImageTokensMax); err != nil {
 		t.Fatal(err)
 	}
-	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens, spoken, spokenByTokens, heard, heardNoUsage, ranked, rankedNoUsage})
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens, spoken, spokenByTokens, heard, heardNoUsage, ranked, rankedNoUsage, edited, editedByRoute})
 
 	// gpt-4o-mini in the local pricing file: 0.15 USD per million input tokens, 0.60 per million output
 	providerCost := e2ePromptTokens*0.15e-6 + e2eCompletionTokens*0.60e-6 // 0.00045 USD
@@ -885,6 +906,46 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
 		}
 		loggedCostIsCharged(t, gw, db, rankedNoUsage)
+	})
+
+	t.Run("an image edit, OpenRouter's way, is sent to the provider's edit route and charged its reference images too (C8)", func(t *testing.T) {
+		const reference = "data:image/png;base64,aGVsbG8="
+		status, body := gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+edited, map[string]any{
+			"model": "openai/gpt-image-2.5-flare", "prompt": "make it blue", "quality": "low",
+			"input_references": []map[string]any{{"url": reference}},
+		})
+		if status != 200 || !strings.Contains(body, "ZWRpdGVk") {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		// gpt-image-2.5-flare in the local pricing file: 5 USD per million text tokens, 8 per million
+		// input image tokens, 30 per million output image tokens
+		charge, _ := toMicroSAR(9*5e-6+1024*8e-6+196*3e-5, pegRate)
+		if s := settled(t, db, edited); s.UsageEntries != 1 || usd-s.Balance < charge-1 || usd-s.Balance > charge+1 || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		loggedCostIsCharged(t, gw, db, edited)
+		// a URL the gateway would have to fetch is refused, before the provider
+		before := provider.edits.Load()
+		if status, body := gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+edited, map[string]any{
+			"model": "openai/gpt-image-2.5-flare", "prompt": "x", "input_references": []map[string]any{{"url": "https://example.com/a.png"}},
+		}); status != 400 || !strings.Contains(body, "URLs are not accepted") {
+			t.Fatalf("a URL reference: status %d: %s", status, body)
+		}
+		if provider.edits.Load() != before {
+			t.Fatal("the provider was called for a refused edit")
+		}
+	})
+
+	t.Run("an image edit through OpenAI's edit route is charged the same way (C8)", func(t *testing.T) {
+		status, body := gw.postFile(t, "/v1/images/edits", "sk-bf-e2e-"+editedByRoute, map[string]string{"model": "openai/gpt-image-2.5-flare", "prompt": "make it blue", "quality": "low"}, []byte("a png"))
+		if status != 200 || !strings.Contains(body, "ZWRpdGVk") {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		charge, _ := toMicroSAR(9*5e-6+1024*8e-6+196*3e-5, pegRate)
+		if s := settled(t, db, editedByRoute); s.UsageEntries != 1 || usd-s.Balance < charge-1 || usd-s.Balance > charge+1 || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		loggedCostIsCharged(t, gw, db, editedByRoute)
 	})
 
 	t.Run("images of a model priced by tokens with no staff-set ceiling are refused and the provider is never called (C8)", func(t *testing.T) {

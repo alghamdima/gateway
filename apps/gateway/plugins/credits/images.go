@@ -40,13 +40,18 @@ var imageNamedQualities = map[string]bool{"low": true, "medium": true, "high": t
 
 // imageBound is what one image request can use.
 type imageBound struct {
-	images int
-	// promptTokens is the request measured as the estimate measures text
+	// requestType is a generation or an edit: an edit is priced by its own row where it has one
+	requestType schemas.RequestType
+	images      int
+	// promptTokens is the prompt alone, measured as the estimate measures text: an edit's image
+	// bytes are not tokens
 	promptTokens int
-	// tokensPerImage is the staff-set most output tokens of one image at the quality asked; 0 when
-	// not set
-	tokensPerImage int
-	size, quality  string
+	// inputImages are an edit's reference images
+	inputImages int
+	// tokensPerImage is the staff-set most output tokens of one image at the quality asked, and
+	// inputTokensPerImage the most input tokens of one reference image; 0 when not set
+	tokensPerImage, inputTokensPerImage int
+	size, quality                       string
 }
 
 // outputTokens is what the rate limit reserves for the images.
@@ -54,60 +59,84 @@ func (b imageBound) outputTokens() int {
 	return b.images * b.tokensPerImage
 }
 
-// imageBoundOf reads an image request: how many images, at what size and quality, and the
-// measured prompt. A request the estimate cannot hold for is refused here, as text requests are
-// in shapeOf.
+// imageAsk is what the hold reads of an image request, a generation's or an edit's.
+type imageAsk struct {
+	prompt                              string
+	n                                   **int
+	responseFormat, size, quality, kind *string
+	partialImages                       *int
+	inputImages                         int
+	pendingReferences                   bool
+}
+
+// askOf reads a generation or an edit request, with an empty parameter set made where there is
+// none, so n can be set.
+func askOf(req *schemas.BifrostRequest) (imageAsk, error) {
+	switch {
+	case req.ImageGenerationRequest != nil && req.ImageGenerationRequest.Input != nil:
+		g := req.ImageGenerationRequest
+		if g.Params == nil {
+			g.Params = &schemas.ImageGenerationParameters{}
+		}
+		p := g.Params
+		return imageAsk{prompt: g.Input.Prompt, n: &p.N, responseFormat: p.ResponseFormat, size: p.Size, quality: p.Quality,
+			kind: p.Type, partialImages: p.PartialImages, pendingReferences: len(p.InputImages) > 0}, nil
+	case req.ImageEditRequest != nil && req.ImageEditRequest.Input != nil:
+		e := req.ImageEditRequest
+		if e.Params == nil {
+			e.Params = &schemas.ImageEditParameters{}
+		}
+		p := e.Params
+		return imageAsk{prompt: e.Input.Prompt, n: &p.N, responseFormat: p.ResponseFormat, size: p.Size, quality: p.Quality,
+			kind: p.Type, partialImages: p.PartialImages, inputImages: len(e.Input.Images)}, nil
+	}
+	return imageAsk{}, fmt.Errorf("image request carries no prompt")
+}
+
+// imageBoundOf reads an image request, a generation or an edit: how many images, at what size and
+// quality, its reference images, and the measured prompt. A request the estimate cannot hold for
+// is refused here, as text requests are in shapeOf.
 func (p *Plugin) imageBoundOf(req *schemas.BifrostRequest, offered *offeredModels) (imageBound, error) {
-	image := req.ImageGenerationRequest
-	if image == nil || image.Input == nil {
-		return imageBound{}, fmt.Errorf("image request carries no prompt")
-	}
-	b := imageBound{images: 1}
-	// a request that leaves n out gets one image: some providers make more by default (Imagen's
-	// sampleCount is 4), which the hold would not cover
-	if image.Params == nil {
-		image.Params = &schemas.ImageGenerationParameters{}
-	}
-	if image.Params.N == nil {
-		image.Params.N = schemas.Ptr(1)
-	}
-	if params := image.Params; params != nil {
-		if params.N != nil {
-			if *params.N < 1 || *params.N > maxImagesPerRequest {
-				return imageBound{}, unboundableError{reason: refusal(fmt.Sprintf("n must be between 1 and %d.", maxImagesPerRequest))}
-			}
-			b.images = *params.N
-		}
-		// a returned URL is the provider's own storage; images come back inline, as OpenRouter's do
-		// when it cannot store them
-		if params.ResponseFormat != nil && *params.ResponseFormat != "" && *params.ResponseFormat != "b64_json" {
-			return imageBound{}, unboundableError{reason: "Images are returned as base64 (b64_json); response_format url is not available."}
-		}
-		if params.PartialImages != nil && *params.PartialImages > 0 {
-			return imageBound{}, unboundableError{reason: "Partial images are not available."}
-		}
-		// an operation selector runs another priced operation than generation
-		if params.Type != nil && *params.Type != "" {
-			return imageBound{}, unboundableError{reason: "Image operations other than generation are not available."}
-		}
-		if params.Size != nil {
-			b.size = strings.ToLower(*params.Size)
-		}
-		if params.Quality != nil {
-			b.quality = strings.ToLower(*params.Quality)
-		}
-		// reference images make it image-to-image, priced and bounded as an edit: not open yet
-		if len(params.InputImages) > 0 {
-			return imageBound{}, unboundableError{reason: "Reference images (input_images) are not available yet."}
-		}
-	}
-	promptTokens, _, err := p.measureInput(image)
+	ask, err := askOf(req)
 	if err != nil {
 		return imageBound{}, err
 	}
-	b.promptTokens = promptTokens
+	b := imageBound{requestType: req.RequestType, images: 1, inputImages: ask.inputImages}
+	// a request that leaves n out gets one image: some providers make more by default (Imagen's
+	// sampleCount is 4), which the hold would not cover
+	if *ask.n == nil {
+		*ask.n = schemas.Ptr(1)
+	}
+	if n := **ask.n; n < 1 || n > maxImagesPerRequest {
+		return imageBound{}, unboundableError{reason: refusal(fmt.Sprintf("n must be between 1 and %d.", maxImagesPerRequest))}
+	}
+	b.images = **ask.n
+	// a returned URL is the provider's own storage; images come back inline, as OpenRouter's do when
+	// it cannot store them
+	if ask.responseFormat != nil && *ask.responseFormat != "" && *ask.responseFormat != "b64_json" {
+		return imageBound{}, unboundableError{reason: "Images are returned as base64 (b64_json); response_format url is not available."}
+	}
+	if ask.partialImages != nil && *ask.partialImages > 0 {
+		return imageBound{}, unboundableError{reason: "Partial images are not available."}
+	}
+	// an operation selector runs another priced operation (upscale, background removal...)
+	if ask.kind != nil && *ask.kind != "" {
+		return imageBound{}, unboundableError{reason: "Image operations other than generation and editing are not available."}
+	}
+	// reference images reach here on a generation only past the image route, which makes them an edit
+	if ask.pendingReferences {
+		return imageBound{}, unboundableError{reason: "Send reference images to /api/v1/images as input_references."}
+	}
+	if ask.size != nil {
+		b.size = strings.ToLower(*ask.size)
+	}
+	if ask.quality != nil {
+		b.quality = strings.ToLower(*ask.quality)
+	}
+	b.promptTokens = (len(ask.prompt)+p.inputBytesPerToken-1)/p.inputBytesPerToken + 16
 	provider, model, _ := req.GetRequestFields()
 	b.tokensPerImage = offered.imageTokensPerImage(provider, model, b.quality)
+	b.inputTokensPerImage = offered.imageInputTokensPerImage(provider, model)
 	return b, nil
 }
 
@@ -131,7 +160,7 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	}
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
 	price := func(usage schemas.ImageUsage, size, quality string) float64 {
-		return p.pricer.CalculateImageCostForUsage(&usage, size, quality, provider, model, scopes)
+		return p.pricer.CalculateImageCostForUsage(&usage, size, quality, b.requestType, provider, model, scopes)
 	}
 
 	// a row priced per image charges the same whatever tokens are reported; a row priced by tokens
@@ -140,8 +169,16 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	if tokenPriced && b.tokensPerImage == 0 {
 		return 0, true, unboundableError{reason: "Images from this model cannot be priced before they are made yet."}
 	}
+	// an edit's reference images, where the row prices input image tokens, need the staff's figure
+	inputTokenPriced := b.inputImages > 0 &&
+		price(schemas.ImageUsage{InputTokensDetails: &schemas.ImageTokenDetails{ImageTokens: 2000}}, "", "") >
+			price(schemas.ImageUsage{InputTokensDetails: &schemas.ImageTokenDetails{ImageTokens: 1000}}, "", "")
+	if inputTokenPriced && b.inputTokensPerImage == 0 {
+		return 0, tokenPriced, unboundableError{reason: "Reference images for this model cannot be priced before they are sent yet."}
+	}
 
-	input := schemas.ImageTokenDetails{TextTokens: b.promptTokens}
+	input := schemas.ImageTokenDetails{TextTokens: b.promptTokens, ImageTokens: b.inputImages * b.inputTokensPerImage}
+	inputTokens := b.promptTokens + input.ImageTokens
 	// charged per image or per pixel: the dearest size and quality the request leaves open
 	sizes := imageCandidateSizes
 	if explicitSize(b.size) {
@@ -155,7 +192,7 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	for _, size := range sizes {
 		for _, quality := range qualities {
 			worst = max(worst, price(schemas.ImageUsage{
-				InputTokens: b.promptTokens, InputTokensDetails: &input,
+				InputTokens: inputTokens, InputTokensDetails: &input, NumInputImages: b.inputImages,
 				OutputTokensDetails: &schemas.ImageTokenDetails{NImages: b.images},
 			}, size, quality))
 		}
@@ -166,7 +203,7 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 		output := b.images * b.tokensPerImage
 		for _, details := range []schemas.ImageTokenDetails{{NImages: b.images, ImageTokens: output}, {NImages: b.images, TextTokens: output}} {
 			worst = max(worst, price(schemas.ImageUsage{
-				InputTokens: b.promptTokens, InputTokensDetails: &input,
+				InputTokens: inputTokens, InputTokensDetails: &input, NumInputImages: b.inputImages,
 				OutputTokens: output, OutputTokensDetails: &details,
 			}, "", ""))
 		}
@@ -215,5 +252,5 @@ func (p *Plugin) imagesPriceNothing(resp *schemas.BifrostResponse, provider sche
 		size, quality = params.Size, params.Quality
 	}
 	usage := schemas.ImageUsage{OutputTokensDetails: &schemas.ImageTokenDetails{NImages: len(image.Data)}}
-	return p.pricer.CalculateImageCostForUsage(&usage, size, quality, provider, model, scopes) == 0
+	return p.pricer.CalculateImageCostForUsage(&usage, size, quality, image.ExtraFields.RequestType, provider, model, scopes) == 0
 }

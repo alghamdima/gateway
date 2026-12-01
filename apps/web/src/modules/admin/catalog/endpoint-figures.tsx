@@ -95,9 +95,11 @@ export const EndpointFigures = <K extends string>({
       <legend className="mb-2 text-xs font-medium">{texts.label}</legend>
       <div
         className={
-          fields.length > 2
-            ? "grid grid-cols-1 gap-2 sm:grid-cols-3"
-            : "grid grid-cols-1 gap-2 sm:grid-cols-2"
+          fields.length > 3
+            ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
+            : fields.length > 2
+              ? "grid grid-cols-1 gap-2 sm:grid-cols-3"
+              : "grid grid-cols-1 gap-2 sm:grid-cols-2"
         }
       >
         {fields.map(({ key, max }) => {
@@ -157,6 +159,7 @@ export const IMAGE_TOKEN_FIELDS = [
   { key: "imageOutputTokensLow", max: MAX_IMAGE_OUTPUT_TOKENS },
   { key: "imageOutputTokensMedium", max: MAX_IMAGE_OUTPUT_TOKENS },
   { key: "imageOutputTokensMax", max: MAX_IMAGE_OUTPUT_TOKENS },
+  { key: "imageInputTokensMax", max: MAX_IMAGE_OUTPUT_TOKENS },
 ] as const;
 
 /** The most speech output per 1,000 characters, as audio tokens and as seconds. */
@@ -183,6 +186,7 @@ export const ModelFigures = ({
     imageOutputTokensMax: number | null;
     imageOutputTokensLow: number | null;
     imageOutputTokensMedium: number | null;
+    imageInputTokensMax: number | null;
     speechOutputTokensPer1kChars: number | null;
     speechSecondsPer1kChars: number | null;
     transcriptionAudioTokensPerMinute: number | null;
@@ -224,6 +228,9 @@ export const ModelFigures = ({
               ),
               imageOutputTokensMax: t(
                 "catalog.models.detail.imageTokens.imageOutputTokensMax",
+              ),
+              imageInputTokensMax: t(
+                "catalog.models.detail.imageTokens.imageInputTokensMax",
               ),
             },
           }}

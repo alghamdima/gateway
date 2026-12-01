@@ -61,6 +61,13 @@ func (o *offeredModels) speechFigures(provider schemas.ModelProvider, model stri
 // quality request, and for any other; 0 where unset.
 type imageTokenCeilings struct {
 	low, medium, other int
+	// input is the most input tokens of one reference image an edit sends
+	input int
+}
+
+// imageInputTokensPerImage is the staff-set most input tokens of one reference image; 0 when unset.
+func (o *offeredModels) imageInputTokensPerImage(provider schemas.ModelProvider, model string) int {
+	return o.imageTokens[offerKey(string(provider), model)].input
 }
 
 // imageTokensPerImage is the staff-set most output tokens of one image the pair makes at quality:
@@ -115,6 +122,7 @@ func (o *offeredModels) offers(provider schemas.ModelProvider, model string) boo
 
 const loadOfferedSQL = `
 SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max, e.image_output_tokens_low, e.image_output_tokens_medium,
+       e.image_input_tokens_max,
        e.speech_output_tokens_per_1k_chars, e.speech_seconds_per_1k_chars,
        e.transcription_audio_tokens_per_minute, e.transcription_output_tokens_per_minute
   FROM catalog_model_endpoint e
@@ -135,13 +143,13 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	for rows.Next() {
 		var provider, model string
 		var isFree bool
-		var other, low, medium, speechTokens, speechSeconds, audioTokens, outputTokens *int32
-		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium, &speechTokens, &speechSeconds, &audioTokens, &outputTokens); err != nil {
+		var other, low, medium, inputTokens, speechTokens, speechSeconds, audioTokens, outputTokens *int32
+		if err := rows.Scan(&provider, &model, &isFree, &other, &low, &medium, &inputTokens, &speechTokens, &speechSeconds, &audioTokens, &outputTokens); err != nil {
 			return offeredModels{}, fmt.Errorf("credits: scan offered model: %w", err)
 		}
 		pairs = append(pairs, [2]string{provider, model})
-		if other != nil {
-			imageTokens[offerKey(provider, model)] = imageTokenCeilings{low: intOf(low), medium: intOf(medium), other: int(*other)}
+		if other != nil || inputTokens != nil {
+			imageTokens[offerKey(provider, model)] = imageTokenCeilings{low: intOf(low), medium: intOf(medium), other: intOf(other), input: intOf(inputTokens)}
 		}
 		if speechTokens != nil || speechSeconds != nil {
 			speech[offerKey(provider, model)] = speechFigures{tokens: intOf(speechTokens), seconds: intOf(speechSeconds)}

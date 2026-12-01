@@ -608,6 +608,7 @@ const ModelEndpoints = ({
     imageOutputTokensMax: number | null;
     imageOutputTokensLow: number | null;
     imageOutputTokensMedium: number | null;
+    imageInputTokensMax: number | null;
     speechOutputTokensPer1kChars: number | null;
     speechSecondsPer1kChars: number | null;
     transcriptionAudioTokensPerMinute: number | null;

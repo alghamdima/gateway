@@ -27,6 +27,8 @@ type fakePricer struct {
 	// of one output image token, 0 when images are not priced by tokens (images_test.go)
 	perImage       map[string]float64
 	imageTokenRate float64
+	// imageInputTokenRate and perInputImage price an edit's reference images (images_test.go)
+	imageInputTokenRate, perInputImage float64
 	// perCharacter, audioTokenRate and perSecond price speech (speech_test.go)
 	perCharacter, audioTokenRate, perSecond float64
 	// audioInputPerSecond and audioInputTokenRate price transcriptions (transcription_test.go)
@@ -66,8 +68,16 @@ func (f *fakePricer) CalculateSpeechCostForUsage(u *schemas.SpeechUsage, _ schem
 
 // CalculateImageCostForUsage prices as the engine does: by tokens where the row prices them and
 // the usage has them, else per image at the quality's rate.
-func (f *fakePricer) CalculateImageCostForUsage(u *schemas.ImageUsage, _, quality string, _ schemas.ModelProvider, _ string, _ *modelcatalog.PricingLookupScopes) float64 {
+func (f *fakePricer) CalculateImageCostForUsage(u *schemas.ImageUsage, _, quality string, _ schemas.RequestType, _ schemas.ModelProvider, _ string, _ *modelcatalog.PricingLookupScopes) float64 {
+	// as the engine: the token breakdown where there is one, else the input tokens as text; reference
+	// images by their tokens where the row prices them, else per image
 	input := float64(u.InputTokens) * f.inputRate
+	if d := u.InputTokensDetails; d != nil {
+		input = float64(d.TextTokens)*f.inputRate + float64(d.ImageTokens)*f.imageInputTokenRate
+	}
+	if f.imageInputTokenRate == 0 && f.perInputImage > 0 {
+		input += float64(u.NumInputImages) * f.perInputImage
+	}
 	if f.imageTokenRate > 0 && u.OutputTokens > 0 {
 		return input + float64(u.OutputTokens)*f.imageTokenRate
 	}
@@ -123,7 +133,7 @@ func (f *fakePricer) CalculateCost(r *schemas.BifrostResponse, s *modelcatalog.P
 		if image.ImageGenerationResponseParameters != nil {
 			quality = image.Quality
 		}
-		return f.CalculateImageCostForUsage(&usage, "", quality, "", "", s)
+		return f.CalculateImageCostForUsage(&usage, "", quality, r.ImageGenerationResponse.ExtraFields.RequestType, "", "", s)
 	}
 	return 0
 }

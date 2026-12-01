@@ -430,6 +430,12 @@ export const catalogModelEndpoint = pgTable(
     imageOutputTokensLow: integer(),
     imageOutputTokensMedium: integer(),
     /**
+     * The most input tokens one reference image of an edit can be, for a model the provider
+     * prices input images by tokens: the credits plugin holds that many for each reference image,
+     * and refuses the model's edits while it is not set (C8).
+     */
+    imageInputTokensMax: integer(),
+    /**
      * For a speech model whose provider prices its output audio (by audio tokens, or by seconds):
      * the most output tokens and seconds 1,000 characters of input can make, set by staff from
      * measured speech. The credits plugin holds that much, scaled for a slower speed, and refuses
@@ -459,7 +465,8 @@ export const catalogModelEndpoint = pgTable(
     ),
     check(
       "catalog_model_endpoint_image_output_tokens_by_quality",
-      sql`(${t.imageOutputTokensLow} is null or ${t.imageOutputTokensLow} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
+      sql`(${t.imageInputTokensMax} is null or ${t.imageInputTokensMax} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
+        and (${t.imageOutputTokensLow} is null or ${t.imageOutputTokensLow} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})
         and (${t.imageOutputTokensMedium} is null or ${t.imageOutputTokensMedium} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))})`,
     ),
     check(

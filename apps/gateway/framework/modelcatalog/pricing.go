@@ -138,8 +138,8 @@ func (mc *ModelCatalog) CalculateCostForUsage(usage *schemas.BifrostLLMUsage, pr
 
 // CalculateImageCostForUsage prices an image generation from a bare usage, size and quality, as
 // CalculateCost prices an image answer (Lemru, 2026-12-01; the credits plugin's hold).
-func (mc *ModelCatalog) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, provider schemas.ModelProvider, model string, scopes *PricingLookupScopes) float64 {
-	return mc.datasheet.CalculateImageCostForUsage(usage, size, quality, provider, model, (*datasheet.LookupScopes)(scopes))
+func (mc *ModelCatalog) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, requestType schemas.RequestType, provider schemas.ModelProvider, model string, scopes *PricingLookupScopes) float64 {
+	return mc.datasheet.CalculateImageCostForUsage(usage, size, quality, requestType, provider, model, (*datasheet.LookupScopes)(scopes))
 }
 
 // CalculateSpeechCostForUsage prices a speech request from a bare usage, as CalculateCost prices a

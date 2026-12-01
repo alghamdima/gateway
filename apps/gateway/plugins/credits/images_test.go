@@ -86,7 +86,6 @@ func TestImages_ARequestTheHoldCannotBoundIsRefused(t *testing.T) {
 		{"partial images", &schemas.ImageGenerationParameters{PartialImages: schemas.Ptr(2)}},
 		{"another operation", &schemas.ImageGenerationParameters{Type: schemas.Ptr("vectorize")}},
 		{"extra provider parameters", &schemas.ImageGenerationParameters{ExtraParams: map[string]any{"steps": 50}}},
-		{"reference images", &schemas.ImageGenerationParameters{InputImages: []string{"data:image/png;base64,aGVsbG8="}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ledger := &fakeLedger{balance: 10 * usd}
@@ -173,9 +172,9 @@ func TestImages_AnAnswerWithoutUsageIsNeverFree(t *testing.T) {
 	}
 }
 
-// The image stream and the other image operations stay refused until they are opened.
+// The image streams and variations stay refused until they are opened.
 func TestImages_OtherImageTypesStayRefused(t *testing.T) {
-	for _, requestType := range []schemas.RequestType{schemas.ImageGenerationStreamRequest, schemas.ImageEditRequest, schemas.ImageVariationRequest} {
+	for _, requestType := range []schemas.RequestType{schemas.ImageGenerationStreamRequest, schemas.ImageEditStreamRequest, schemas.ImageVariationRequest} {
 		if classify(requestType) != classUnsupported {
 			t.Errorf("%s is served", requestType)
 		}
@@ -241,5 +240,62 @@ func TestImages_TheMostTokensFollowTheQualityAsked(t *testing.T) {
 		if got := offered.imageTokensPerImage("openai", tc.model, tc.quality); got != tc.expected {
 			t.Errorf("%s at %q: %d, want %d", tc.model, tc.quality, got, tc.expected)
 		}
+	}
+}
+
+func editRequest(images int, params *schemas.ImageEditParameters) *schemas.BifrostRequest {
+	inputs := make([]schemas.ImageInput, images)
+	for i := range inputs {
+		inputs[i] = schemas.ImageInput{Image: []byte("a fairly large image, as bytes that are not tokens")}
+	}
+	return &schemas.BifrostRequest{RequestType: schemas.ImageEditRequest, ImageEditRequest: &schemas.BifrostImageEditRequest{
+		Provider: schemas.OpenAI, Model: imageModel[1], Input: &schemas.ImageEditInput{Images: inputs, Prompt: "make it blue"}, Params: params,
+	}}
+}
+
+// An edit is held for its images and its reference images; the reference images' bytes are not
+// counted as prompt tokens.
+func TestImages_AnEditIsHeldForItsReferenceImages(t *testing.T) {
+	pricer := perImagePricer()
+	pricer.perInputImage = 0.01
+	ledger := &fakeLedger{balance: 10 * usd}
+	if _, sc, _ := imagePlugin(ledger, pricer, 0).PreLLMHook(testContext(testOrg), editRequest(3, &schemas.ImageEditParameters{Quality: schemas.Ptr("low")})); sc != nil {
+		t.Fatalf("refused: %+v", sc)
+	}
+	// one low image at 0.01 and three reference images at 0.01, and the prompt
+	if got := ledger.reserved[0]; got < 40_000 || got > 40_200 {
+		t.Fatalf("held %d", got)
+	}
+}
+
+// Reference images priced by tokens need the staff's figure for one of them.
+func TestImages_ReferenceImagesPricedByTokensNeedTheStaffFigure(t *testing.T) {
+	pricer := perImagePricer()
+	pricer.imageInputTokenRate = 1e-5
+	ledger := &fakeLedger{balance: 10 * usd}
+	_, sc, _ := imagePlugin(ledger, pricer, 0).PreLLMHook(testContext(testOrg), editRequest(2, nil))
+	if status, kind := refusalOf(t, sc); status != 400 || kind != ErrorTypeUnsupportedRequest {
+		t.Fatalf("refusal %d %s", status, kind)
+	}
+
+	plugin := imagePlugin(ledger, pricer, 0)
+	offered := plugin.offered.Load()
+	offered.imageTokens = map[string]imageTokenCeilings{offerKey(imageModel[0], imageModel[1]): {input: 1000}}
+	if _, sc, _ := plugin.PreLLMHook(testContext(testOrg), editRequest(2, nil)); sc != nil {
+		t.Fatalf("refused with the figure: %+v", sc)
+	}
+	// the dearest quality (0.2) and two reference images of 1,000 tokens at 0.00001
+	if got := ledger.reserved[0]; got < 220_000 || got > 220_300 {
+		t.Fatalf("held %d", got)
+	}
+}
+
+// Reference images on a generation are made an edit by the image route; reaching the plugin as a
+// generation, they would be dropped by a provider that reads them only on its edit route.
+func TestImages_ReferenceImagesOnAGenerationAreRefused(t *testing.T) {
+	ledger := &fakeLedger{balance: 10 * usd}
+	_, sc, _ := imagePlugin(ledger, perImagePricer(), 0).PreLLMHook(testContext(testOrg), imageRequest(&schemas.ImageGenerationParameters{InputImages: []string{"data:image/png;base64,aGVsbG8="}}))
+	if status, kind := refusalOf(t, sc); status != 400 || kind != ErrorTypeUnsupportedRequest || !strings.Contains(sc.Error.Error.Message, "input_references") {
+		t.Fatalf("refusal %d %s %s", status, kind, sc.Error.Error.Message)
 	}
 }

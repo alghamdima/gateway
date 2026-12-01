@@ -239,7 +239,7 @@ func (s *Store) CalculateCostBreakdownForUsage(usage *schemas.BifrostLLMUsage, p
 // quality, with the rates and the order of precedence CalculateCost uses for an image answer
 // (Lemru, 2026-12-01): the credits plugin holds the most a request can cost before the call,
 // so the hold is priced exactly as the charge will be. The usage is copied, not changed.
-func (s *Store) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, provider schemas.ModelProvider, model string, scopes *LookupScopes) float64 {
+func (s *Store) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, requestType schemas.RequestType, provider schemas.ModelProvider, model string, scopes *LookupScopes) float64 {
 	if usage == nil {
 		return 0
 	}
@@ -248,7 +248,7 @@ func (s *Store) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, qual
 		lookupScopes = *scopes
 	}
 	input := costInput{imageUsage: usage.DeepCopy(), imageSize: size, imageQuality: quality}
-	cost := s.computeCostFromInput(input, schemas.RoutingInfo{Provider: provider, Model: model}, schemas.ImageGenerationRequest, lookupScopes)
+	cost := s.computeCostFromInput(input, schemas.RoutingInfo{Provider: provider, Model: model}, requestType, lookupScopes)
 	if cost == nil {
 		return 0
 	}

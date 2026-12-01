@@ -2759,11 +2759,40 @@ func (h *CompletionHandler) imageGeneration(ctx *fasthttp.RequestCtx) {
 		SendError(ctx, fasthttp.StatusBadRequest, "Failed to convert context")
 		return
 	}
+	// Reference images make it an edit, sent to the provider's edit route (imagereferences.go)
+	references, markup, err := takeImageReferences(bifrostReq.Params)
+	if err != nil {
+		cancel()
+		SendError(ctx, fasthttp.StatusBadRequest, err.Error())
+		return
+	}
 	// Extra provider parameters go to the provider only when the request has some (Lemru,
 	// 2026-12-01): the credits plugin refuses a request whose extras it cannot price, and refuses
 	// every request that says it passes extras through, so a plain request must not say it does.
 	if len(bifrostReq.Params.ExtraParams) > 0 {
 		bifrostCtx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+	}
+	if references != nil {
+		if req.BifrostParams.Stream != nil && *req.BifrostParams.Stream {
+			cancel()
+			SendError(ctx, fasthttp.StatusBadRequest, "image references cannot be streamed")
+			return
+		}
+		defer cancel()
+		resp, bifrostErr := h.client.ImageEditRequest(bifrostCtx, asImageEdit(bifrostReq, references, markup))
+		if bifrostErr != nil {
+			forwardProviderHeadersFromContext(ctx, bifrostCtx)
+			SendBifrostError(ctx, bifrostErr)
+			return
+		}
+		if resp != nil {
+			lib.ApplyBifrostResponseHeaders(ctx, bifrostCtx, resp.ExtraFields)
+		}
+		if streamLargeResponseIfActive(ctx, bifrostCtx) {
+			return
+		}
+		SendJSON(ctx, resp)
+		return
 	}
 
 	// Handle streaming image generation
@@ -3039,7 +3068,11 @@ func (h *CompletionHandler) imageEdit(ctx *fasthttp.RequestCtx) {
 		SendError(ctx, fasthttp.StatusBadRequest, "Failed to convert context")
 		return
 	}
-	bifrostCtx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+	// as for generation: extras are said to pass through only when the request has some (Lemru,
+	// 2026-12-01)
+	if bifrostReq.Params != nil && len(bifrostReq.Params.ExtraParams) > 0 {
+		bifrostCtx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+	}
 
 	// Handle streaming image edit
 	if req.Stream != nil && *req.Stream {

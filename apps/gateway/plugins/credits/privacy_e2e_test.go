@@ -349,3 +349,66 @@ func TestEndToEnd_RerankQueryAndDocumentsAreNotStored(t *testing.T) {
 		}
 	}
 }
+
+// An edit's prompt, reference image and the image made are not stored either (C8).
+func TestEndToEnd_ImageEditsAreNotStored(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-image-2.5-flare")
+	if _, err := db.admin.Exec(t.Context(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = 6240, image_input_tokens_max = 2500 WHERE provider_model = 'gpt-image-2.5-flare'`); err != nil {
+		t.Fatal(err)
+	}
+	provider := newMockProvider(t)
+	org := db.organization(t, 10*usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})
+
+	const secret = "the-customer-edit-prompt-must-not-be-stored"
+	// "the-customer-reference" in base64
+	const reference = "dGhlLWN1c3RvbWVyLXJlZmVyZW5jZQ=="
+	body, _ := json.Marshal(map[string]any{"model": "openai/gpt-image-2.5-flare", "prompt": secret,
+		"input_references": []map[string]any{{"url": "data:image/png;base64," + reference}}})
+	req, _ := http.NewRequest(http.MethodPost, gw.url+"/v1/images/generations", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer sk-bf-e2e-"+org)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-bf-disable-content-logging", "false")
+	req.Header.Set("x-bf-store-raw-request-response", "true")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(answer), "ZWRpdGVk") {
+		t.Fatalf("edit: %d %s", resp.StatusCode, answer)
+	}
+	settled(t, db, org)
+
+	var page string
+	found := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
+		logsReq, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=10", nil)
+		logsReq.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+		r, err := http.DefaultClient.Do(logsReq)
+		if err != nil {
+			continue
+		}
+		raw, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		page = string(raw)
+		var logs struct {
+			Logs []map[string]any `json:"logs"`
+		}
+		found = json.Unmarshal(raw, &logs) == nil && len(logs.Logs) > 0
+	}
+	if !found {
+		t.Fatalf("no log entry appeared: %s", page)
+	}
+	for _, stored := range []string{secret, reference, "the-customer-reference", "ZWRpdGVk", "image_edit_input", "image_generation_output", `"raw_request":"{`, `"raw_response":"{`} {
+		if strings.Contains(page, stored) {
+			t.Errorf("the log API returned %q: %s", stored, page)
+		}
+	}
+}

@@ -18,6 +18,7 @@ const INFERENCE_PATHS = [
   "/api/v1/responses",
   "/api/v1/embeddings",
   "/api/v1/images/generations",
+  "/api/v1/images/edits",
   "/api/v1/audio/speech",
   "/api/v1/audio/transcriptions",
   "/api/v1/rerank",

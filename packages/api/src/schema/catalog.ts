@@ -203,6 +203,8 @@ export const setEndpointImageTokensSchema = catalogEndpointSchema.extend({
   imageOutputTokensLow: imageTokensSchema.default(null),
   /** A request for medium quality, at any size. */
   imageOutputTokensMedium: imageTokensSchema.default(null),
+  /** One reference image of an edit, for a model priced by input image tokens. */
+  imageInputTokensMax: imageTokensSchema.default(null),
 });
 
 /**
