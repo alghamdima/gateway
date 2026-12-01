@@ -203,4 +203,31 @@ describe.skipIf(!adminUrl)("alerts for staff", () => {
     await Promise.all([run([key(10)]), run([key(10)]), run([key(10)])]);
     expect(sent).toHaveLength(1);
   });
+
+  it("tells about a provider and model answering without usage, which the gateway counted", async () => {
+    await sql`delete from staff_alert_state`;
+    await sql`update notification_defaults set staff_alert_emails = array['ops@example.com']`;
+    await sql`insert into organization (id, name, slug, created_at) values ('org_uc', 'uc', 'uc', now()) on conflict do nothing`;
+    const charge = async (id: string, counted: boolean, minutesAgo: number) => {
+      const metadata = counted
+        ? { provider: "acme", model: "m-1", usage_counted_by_gateway: true }
+        : { provider: "acme", model: "m-1" };
+      await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, metadata, created_at,
+                                                 cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+        values (${id}, 'org_uc', -100, 'usage', ${id}, ${sql.json(metadata)}, now() - make_interval(mins => ${minutesAgo}),
+                27, 3750000, 0, 3750000)`;
+    };
+    await charge("uc_1", true, 5);
+    await charge("uc_2", true, 10);
+    await charge("uc_3", false, 5); // reported its own usage: not told
+    await charge("uc_4", true, 120); // outside the gateway's window
+    const result = await run([key(4000)]);
+    expect(result).toMatchObject({ active: 1, fresh: 1, emailed: 1 });
+    expect(sent[0]?.variables.lines).toEqual([
+      "acme, m-1: 2 answers in the last hour came without usage; the gateway counted their tokens and charged by its count",
+    ]);
+    // still happening: not told again
+    sent.length = 0;
+    expect(await run([key(4000)])).toMatchObject({ fresh: 0, emailed: 0 });
+  });
 });

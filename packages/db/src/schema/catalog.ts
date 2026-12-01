@@ -388,6 +388,9 @@ export const catalogModel = pgTable(
  * docs/platform/plans/model-page.md). A pair serves one catalog model, which
  * is what lets the credits plugin decide per request whether it is on offer.
  */
+/** Output tokens per generated image: a ceiling against a typo, not a business rule. */
+export const MAX_IMAGE_OUTPUT_TOKENS = 1_000_000;
+
 export const catalogModelEndpoint = pgTable(
   "catalog_model_endpoint",
   {
@@ -399,6 +402,12 @@ export const catalogModelEndpoint = pgTable(
     provider: text().notNull(),
     /** The model as that provider names it in the gateway. */
     providerModel: text().notNull(),
+    /**
+     * The most output tokens one generated image can be, set by staff for an image model the
+     * provider prices by tokens (OpenAI's gpt-image-2, for one): the credits plugin holds for that
+     * many per image, and refuses the model's images while it is not set (ADR 0009, C8).
+     */
+    imageOutputTokensMax: integer(),
     createdAt: at().notNull().defaultNow(),
     createdBy: text(),
   },
@@ -407,6 +416,10 @@ export const catalogModelEndpoint = pgTable(
     unique("catalog_model_endpoint_pair_unique").on(
       t.provider,
       t.providerModel,
+    ),
+    check(
+      "catalog_model_endpoint_image_output_tokens_max_range",
+      sql`${t.imageOutputTokensMax} is null or ${t.imageOutputTokensMax} between 1 and ${sql.raw(String(MAX_IMAGE_OUTPUT_TOKENS))}`,
     ),
     check(
       "catalog_model_endpoint_names",

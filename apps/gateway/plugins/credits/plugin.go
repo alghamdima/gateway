@@ -85,6 +85,9 @@ type pricer interface {
 	GetMaxOutputTokens(model string, provider schemas.ModelProvider) int
 	CalculateCost(result *schemas.BifrostResponse, scopes *modelcatalog.PricingLookupScopes) float64
 	CalculateCostForUsage(usage *schemas.BifrostLLMUsage, provider schemas.ModelProvider, model string, requestType schemas.RequestType, scopes *modelcatalog.PricingLookupScopes) float64
+	// CalculateImageCostForUsage prices an image generation from a bare usage, size and quality, as
+	// CalculateCost prices the image answer (images.go)
+	CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, provider schemas.ModelProvider, model string, scopes *modelcatalog.PricingLookupScopes) float64
 	// PricingOverrideName names the pricing override that priced the attempt: the control
 	// plane names each one after the version of its price table (docs/platform/adr/0018-model-price-table.md)
 	PricingOverrideName(model string, requestType schemas.RequestType, scopes *modelcatalog.PricingLookupScopes) string
@@ -132,7 +135,10 @@ type hold struct {
 	// (countMissingUsage): the request as sent, and its input as the estimate measured it
 	request     *schemas.BifrostRequest
 	inputTokens int
-	settled     atomic.Bool
+	// imageTokensPerImage is set for an image model priced by tokens: the staff-set most tokens of
+	// one image, which an image answer without usage is charged for (images.go)
+	imageTokensPerImage int
+	settled             atomic.Bool
 	// when the hold's lifetime last started (unix nanoseconds): a stream that is still
 	// running pushes it forward (keepAlive)
 	renewedAt atomic.Int64
@@ -252,7 +258,7 @@ func classify(requestType schemas.RequestType) requestClass {
 	case schemas.ChatCompletionRequest, schemas.ChatCompletionStreamRequest,
 		schemas.ResponsesRequest, schemas.ResponsesStreamRequest,
 		schemas.TextCompletionRequest, schemas.TextCompletionStreamRequest,
-		schemas.EmbeddingRequest:
+		schemas.EmbeddingRequest, schemas.ImageGenerationRequest:
 		return classBillable
 	default:
 		return classUnsupported
@@ -310,7 +316,16 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 
 	// the most tokens this request can use, reserved in the token limit as it is counted; a request
 	// whose size cannot be told reserves none, and is refused by the estimate below anyway
-	inputTokens, outputTokens, boundErr := p.tokenBound(req)
+	var inputTokens, outputTokens int
+	var boundErr error
+	var image imageBound
+	isImage := req.ImageGenerationRequest != nil
+	if isImage {
+		image, boundErr = p.imageBoundOf(req, offered)
+		inputTokens, outputTokens = image.promptTokens, image.outputTokens()
+	} else {
+		inputTokens, outputTokens, boundErr = p.tokenBound(req)
+	}
 	reserve := int64(0)
 	if boundErr == nil {
 		reserve = int64(inputTokens + outputTokens)
@@ -329,7 +344,16 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	if reason := unboundable(ctx, req); reason != "" {
 		return req, refuseUnbounded(string(reason)), nil
 	}
-	amount, err := p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
+	var amount int64
+	var imageTokenPriced bool
+	switch {
+	case isImage && boundErr != nil:
+		err = boundErr
+	case isImage:
+		amount, imageTokenPriced, err = p.estimateImage(ctx, req, fx.effectiveE6, image)
+	default:
+		amount, err = p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
+	}
 	var cannotBound unboundableError
 	if errors.As(err, &cannotBound) {
 		return req, refuseUnbounded(string(cannotBound.reason)), nil
@@ -356,7 +380,11 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		return req, refuseLedgerUnavailable("Credits could not be checked. Try again shortly."), nil
 	}
 	if outcome != Reserved {
-		return req, p.refuseHold(organizationID, virtualKeyID, outcome, amount), nil
+		refused := p.refuseHold(organizationID, virtualKeyID, outcome, amount)
+		if isImage {
+			forImages(refused)
+		}
+		return req, refused, nil
 	}
 
 	held := &hold{
@@ -367,6 +395,9 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		fx:             fx,
 		request:        req,
 		inputTokens:    inputTokens,
+	}
+	if imageTokenPriced {
+		held.imageTokensPerImage = image.tokensPerImage
 	}
 	held.renewedAt.Store(time.Now().UnixNano())
 	ctx.SetValue(holdContextKey, held)
@@ -397,7 +428,8 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
 	var costUSD float64
 	// an answer without usage is never free: its tokens are counted here (E2)
-	estimated := missingUsage(resp, bifrostErr)
+	estimated := held.requestType != schemas.ImageGenerationRequest && missingUsage(resp, bifrostErr)
+	imageCounted := false
 	if estimated {
 		usage := p.countMissingUsage(ctx, held, model, resp)
 		setUsage(resp, usage)
@@ -407,6 +439,16 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	switch {
 	case resp != nil:
 		costUSD = p.pricer.CalculateCost(resp, scopes)
+		// an image answer without usage, from a model priced only by tokens, priced nothing: it is
+		// charged for the staff-set most tokens of each image delivered (a row with a per-image rate
+		// charged the images delivered above)
+		if costUSD == 0 && held.imageTokensPerImage > 0 && imageUsageMissing(resp) {
+			countImageUsage(resp, held)
+			costUSD = p.pricer.CalculateCost(resp, scopes)
+			imageCounted = true
+			p.logger.Warn("credits: %s/%s answered images without usage; attempt %s was charged for the most tokens of each image",
+				provider, model, held.reservationID)
+		}
 	case bifrostErr != nil && bifrostErr.ExtraFields.BilledUsage != nil:
 		// the provider billed for tokens before the attempt failed; for a stream
 		// that was cancelled or timed out, the gateway counts the prompt and the
@@ -462,6 +504,22 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 		settlement.Metadata["usage_counted_by_gateway"] = true
 		if usage := usageOf(resp, bifrostErr); usage != nil && usage.Estimation != nil {
 			settlement.Metadata["usage_tokenizer"] = usage.Estimation.Tokenizer
+		}
+	}
+	if imageCounted {
+		settlement.Metadata["usage_counted_by_gateway"] = true
+		settlement.Metadata["usage_tokenizer"] = "image_output_tokens_max"
+	}
+	// what an image request made: how many, at what size and quality
+	if resp != nil && resp.ImageGenerationResponse != nil {
+		settlement.Metadata["images"] = len(resp.ImageGenerationResponse.Data)
+		if params := resp.ImageGenerationResponse.ImageGenerationResponseParameters; params != nil {
+			if params.Size != "" {
+				settlement.Metadata["image_size"] = params.Size
+			}
+			if params.Quality != "" {
+				settlement.Metadata["image_quality"] = params.Quality
+			}
 		}
 	}
 	// the price it was charged at: the pricing override that priced it, named after the

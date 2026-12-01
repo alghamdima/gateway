@@ -561,6 +561,20 @@
       "when": 1796073092025,
       "tag": "0079_staff_alert_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796101524119,
+      "tag": "0080_usage_counted_by_gateway_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796101757197,
+      "tag": "0081_endpoint_image_output_tokens_max",
+      "breakpoints": true
     }
   ]
 }

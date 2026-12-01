@@ -10,6 +10,7 @@ import {
   CATALOG_PRICE_UNITS,
   MAX_CATALOG_MODEL_DESCRIPTION_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
+  MAX_IMAGE_OUTPUT_TOKENS,
 } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
@@ -171,6 +172,19 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
         `${t("admin:catalog.models.detail.history.endpoints")}: ${endpointsBefore.join(", ") || "—"} → ${endpointsAfter.join(", ") || "—"}`,
       );
     }
+    // the most tokens of one image an endpoint makes (C8)
+    const tokensBefore = before.imageOutputTokensMax;
+    const tokensAfter = after.imageOutputTokensMax;
+    if (tokensBefore && tokensAfter && typeof tokensAfter === "object") {
+      for (const [endpoint, value] of Object.entries(tokensAfter)) {
+        const old: unknown = (tokensBefore as Record<string, unknown>)[
+          endpoint
+        ];
+        parts.push(
+          `${t("admin:catalog.models.detail.history.imageTokens", { endpoint })}: ${typeof old === "number" ? old.toLocaleString() : "—"} → ${typeof value === "number" ? value.toLocaleString() : "—"}`,
+        );
+      }
+    }
     const from = statusOf(before.status);
     const to = statusOf(after.status);
     if (from && to && from !== to) {
@@ -237,6 +251,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
               modelId={data.id}
               endpoints={data.endpoints}
               canEdit={canEdit}
+              makesImages={data.outputModalities.includes("image")}
             />
           </div>
         </CardContent>
@@ -533,10 +548,16 @@ const ModelEndpoints = ({
   modelId,
   endpoints,
   canEdit,
+  makesImages,
 }: {
   readonly modelId: string;
-  readonly endpoints: readonly { provider: string; providerModel: string }[];
+  readonly endpoints: readonly {
+    provider: string;
+    providerModel: string;
+    imageOutputTokensMax: number | null;
+  }[];
   readonly canEdit: boolean;
+  readonly makesImages: boolean;
 }) => {
   const { t } = useTranslation(["common", "admin"]);
   const queryClient = useQueryClient();
@@ -583,17 +604,22 @@ const ModelEndpoints = ({
         {endpoints.map((endpoint) => {
           const id = `${endpoint.provider}/${endpoint.providerModel}`;
           return (
-            <li key={id} className="flex items-center gap-2">
-              <span className="font-mono text-xs">{id}</span>
-              {canEdit && endpoints.length > 1 && id !== modelId && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={detach.isPending}
-                  onClick={() => detach.mutate(endpoint)}
-                >
-                  {t("admin:catalog.models.detail.endpoints.detach")}
-                </Button>
+            <li key={id} className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs">{id}</span>
+                {canEdit && endpoints.length > 1 && id !== modelId && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={detach.isPending}
+                    onClick={() => detach.mutate(endpoint)}
+                  >
+                    {t("admin:catalog.models.detail.endpoints.detach")}
+                  </Button>
+                )}
+              </div>
+              {makesImages && (
+                <EndpointImageTokens endpoint={endpoint} canEdit={canEdit} />
               )}
             </li>
           );
@@ -640,6 +666,97 @@ const ModelEndpoints = ({
           {t("admin:catalog.models.detail.endpoints.help")}
         </p>
       )}
+    </div>
+  );
+};
+
+/**
+ * The most output tokens one image an endpoint makes can be (C8): what a request for images is
+ * held for when the provider prices them by tokens. Unset, the model's images are refused.
+ */
+const EndpointImageTokens = ({
+  endpoint,
+  canEdit,
+}: {
+  readonly endpoint: {
+    provider: string;
+    providerModel: string;
+    imageOutputTokensMax: number | null;
+  };
+  readonly canEdit: boolean;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState(
+    endpoint.imageOutputTokensMax?.toString() ?? "",
+  );
+  const save = useMutation({
+    ...admin.mutations.catalogModels.setImageTokens,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "catalog-models"],
+      });
+      toast.add({
+        title: t("admin:catalog.models.detail.imageTokens.saved"),
+        type: "success",
+      });
+    },
+  });
+  const inputId = `image-tokens-${endpoint.provider}-${endpoint.providerModel}`;
+  const parsed = value.trim() === "" ? null : Number(value);
+  const isValid =
+    parsed === null ||
+    (Number.isInteger(parsed) &&
+      parsed >= 1 &&
+      parsed <= MAX_IMAGE_OUTPUT_TOKENS);
+  const isChanged = parsed !== endpoint.imageOutputTokensMax;
+
+  if (!canEdit) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        {endpoint.imageOutputTokensMax
+          ? t("admin:catalog.models.detail.imageTokens.value", {
+              count: endpoint.imageOutputTokensMax,
+            })
+          : t("admin:catalog.models.detail.imageTokens.unset")}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={inputId} className="text-xs">
+        {t("admin:catalog.models.detail.imageTokens.label")}
+      </Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id={inputId}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MAX_IMAGE_OUTPUT_TOKENS}
+          className="h-8 w-36"
+          value={value}
+          aria-invalid={!isValid}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!isValid || !isChanged || save.isPending}
+          onClick={() =>
+            save.mutate({
+              provider: endpoint.provider,
+              providerModel: endpoint.providerModel,
+              imageOutputTokensMax: parsed,
+            })
+          }
+        >
+          {t("common:save")}
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        {t("admin:catalog.models.detail.imageTokens.help")}
+      </p>
     </div>
   );
 };

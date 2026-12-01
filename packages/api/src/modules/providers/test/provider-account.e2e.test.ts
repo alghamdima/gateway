@@ -27,6 +27,8 @@ const PROVIDER = "acme";
 const MODEL = "acme-chat";
 /** A model whose provider says the platform's account has no credit left. */
 const BROKE = "acme-broke";
+/** An image model, priced per image (C8). */
+const IMAGE = "acme-image";
 
 /** The headers a provider answers with about the account that called it. */
 const ACCOUNT_HEADERS: Record<string, string> = {
@@ -97,6 +99,7 @@ describe.skipIf(!adminUrl || !binary)(
       await liftPlanRateLimits(database.url);
       await publishCatalogModel(database.url, PROVIDER, MODEL);
       await publishCatalogModel(database.url, PROVIDER, BROKE);
+      await publishCatalogModel(database.url, PROVIDER, IMAGE);
 
       upstream = createServer((request, response) => {
         let body = "";
@@ -104,6 +107,21 @@ describe.skipIf(!adminUrl || !binary)(
         request.on("end", () => {
           for (const [name, value] of Object.entries(ACCOUNT_HEADERS)) {
             response.setHeader(name, value);
+          }
+          if (request.url?.endsWith("/images/generations")) {
+            response.setHeader("Content-Type", "application/json");
+            response.end(
+              JSON.stringify({
+                created: 1,
+                data: [{ b64_json: "aGVsbG8=" }],
+                usage: {
+                  input_tokens: 5,
+                  output_tokens: 100,
+                  total_tokens: 105,
+                },
+              }),
+            );
+            return;
           }
           if (!request.url?.endsWith("/chat/completions")) {
             response.setHeader("Content-Type", "application/json");
@@ -113,6 +131,7 @@ describe.skipIf(!adminUrl || !binary)(
                 data: [
                   { id: MODEL, object: "model" },
                   { id: BROKE, object: "model" },
+                  { id: IMAGE, object: "model" },
                 ],
               }),
             );
@@ -276,6 +295,32 @@ describe.skipIf(!adminUrl || !binary)(
           },
         } as Parameters<typeof prices.createPriceVersion>[0]);
       }
+      await definitions.defineProviderModel(PROVIDER, {
+        model: IMAGE,
+        mode: "image_generation",
+        contextLength: 8000,
+        maxInputTokens: 8000,
+        maxOutputTokens: 1000,
+        inputModalities: ["text"],
+        outputModalities: ["image"],
+      });
+      await prices.createPriceVersion({
+        staffId: "staff",
+        source: "manual",
+        provider: PROVIDER,
+        model: IMAGE,
+        providerKeyId: null,
+        isRemoved: false,
+        note: "",
+        rates: {
+          inputUsd: "0.000001",
+          outputUsd: null,
+          cacheReadUsd: null,
+          cacheWriteUsd: null,
+          cacheWrite1hUsd: null,
+          otherRates: { output_cost_per_image: "0.04" },
+        },
+      });
       await push.syncModelPrices(getGateway());
     }, 120_000);
 
@@ -328,6 +373,27 @@ describe.skipIf(!adminUrl || !binary)(
       expect(response.headers.get("x-request-id")).toBe(
         response.headers.get("x-bifrost-request-id"),
       );
+    });
+
+    const sendImage = (model: string) =>
+      fetch(`${url}/v1/images/generations`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: `${PROVIDER}/${model}`,
+          prompt: "a cat",
+        }),
+      });
+
+    it("an image answer carries none either (C8)", async () => {
+      const response = await sendImage(IMAGE);
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(body).toContain("b64_json");
+      expect(leaks(response, body)).toEqual([]);
     });
 
     it("a streamed answer carries none either", async () => {

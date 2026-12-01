@@ -12,7 +12,7 @@ import { db } from "@workspace/db/server";
 
 import { toVersion } from "../model-prices/prices";
 import { providerLogoUrl } from "../providers";
-import { listPublicModels } from "../v1/models";
+import { listPublicModels, outputUsdOf } from "../v1/models";
 import { topAppsForModel } from "./apps";
 import { quantile } from "./quantile";
 
@@ -354,7 +354,7 @@ export const getModelPage = async (
           rate,
         ),
         outputSarPerMillion: perMillionSar(
-          rateOf(listed?.outputUsd ?? null),
+          rateOf(listed ? outputUsdOf(listed) : null),
           rate,
         ),
         cacheReadSarPerMillion: perMillionSar(
@@ -366,9 +366,9 @@ export const getModelPage = async (
             ? null
             : Number(listed.inputUsd) * 1_000_000,
         outputUsdPerMillion:
-          listed?.outputUsd === null || listed?.outputUsd === undefined
-            ? null
-            : Number(listed.outputUsd) * 1_000_000,
+          listed && outputUsdOf(listed) !== null
+            ? Number(outputUsdOf(listed)) * 1_000_000
+            : null,
       },
       summary: figuresOf(entry.summary, context),
       days: days.map((day) => {

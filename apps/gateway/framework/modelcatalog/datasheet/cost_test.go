@@ -8298,3 +8298,62 @@ func TestCalculateCostBreakdownForUsage_ImageGenTool(t *testing.T) {
 	require.NotNil(t, cost)
 	assert.InDelta(t, 10*2e-6+2*1e-5+100*2e-6+5000*8e-6, cost.TotalCost, 1e-12)
 }
+
+// CalculateImageCostForUsage prices a bare image usage exactly as CalculateCost prices the image
+// answer that carries it: per image by size and quality, and by tokens where the row prices them.
+func TestCalculateImageCostForUsage_MatchesCalculateCost(t *testing.T) {
+	s := testStoreWithPricing(map[string]configstoreTables.TableModelPricing{
+		makeKeyNormalized("gpt-image-1", "openai", "image_generation"): {
+			Model: "gpt-image-1", Provider: "openai", Mode: "image_generation",
+			InputCostPerToken:                                 bifrost.Ptr(5e-06),
+			OutputCostPerImageToken:                           bifrost.Ptr(4e-05),
+			OutputCostPerImageAbove1024x1024PixelsHighQuality: bifrost.Ptr(0.167),
+			OutputCostPerImageAbove1536x1024PixelsHighQuality: bifrost.Ptr(0.25),
+		},
+	})
+	for _, tc := range []struct {
+		name          string
+		usage         schemas.ImageUsage
+		size, quality string
+		expected      float64
+	}{
+		{"per image by size and quality", schemas.ImageUsage{OutputTokensDetails: &schemas.ImageTokenDetails{NImages: 2}}, "1536x1024", "high", 0.5},
+		{"by tokens", schemas.ImageUsage{InputTokens: 100, OutputTokens: 1000}, "1024x1024", "high", 100*5e-06 + 1000*4e-05},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			usage := tc.usage
+			got := s.CalculateImageCostForUsage(&usage, tc.size, tc.quality, "openai", "gpt-image-1", nil)
+			assert.InDelta(t, tc.expected, got, 1e-12)
+			resp := makeImageResponse("openai", "gpt-image-1", tc.usage.DeepCopy())
+			resp.ImageGenerationResponse.ImageGenerationResponseParameters = &schemas.ImageGenerationResponseParameters{Size: tc.size, Quality: tc.quality}
+			assert.InDelta(t, s.CalculateCost(resp, nil), got, 1e-12)
+		})
+	}
+	// the caller's usage is not changed
+	usage := &schemas.ImageUsage{}
+	s.CalculateImageCostForUsage(usage, "1024x1024", "high", "openai", "gpt-image-1", nil)
+	assert.Nil(t, usage.OutputTokensDetails)
+}
+
+// An answer that reports output tokens without a breakdown, once its image count is filled in from
+// its data (populateOutputImageCount), is charged the per-image rate where the row has one, and by
+// its tokens where the row is priced only by tokens: before, that output cost nothing.
+func TestCalculateCost_ImageOutputTokensWithoutBreakdown(t *testing.T) {
+	s := testStoreWithPricing(map[string]configstoreTables.TableModelPricing{
+		makeKeyNormalized("gpt-image-1", "openai", "image_generation"): {
+			Model: "gpt-image-1", Provider: "openai", Mode: "image_generation",
+			InputCostPerToken: bifrost.Ptr(5e-06), OutputCostPerImageToken: bifrost.Ptr(4e-05),
+			OutputCostPerImageAbove1024x1024PixelsHighQuality: bifrost.Ptr(0.167),
+		},
+		makeKeyNormalized("gpt-image-2", "openai", "image_generation"): {
+			Model: "gpt-image-2", Provider: "openai", Mode: "image_generation",
+			InputCostPerToken: bifrost.Ptr(5e-06), OutputCostPerImageToken: bifrost.Ptr(3e-05),
+		},
+	})
+	for model, expected := range map[string]float64{"gpt-image-1": 12*5e-06 + 2*0.167, "gpt-image-2": 12*5e-06 + 8320*3e-05} {
+		resp := makeImageResponse("openai", model, &schemas.ImageUsage{InputTokens: 12, OutputTokens: 8320, TotalTokens: 8332})
+		resp.ImageGenerationResponse.Data = []schemas.ImageData{{B64JSON: "a"}, {B64JSON: "b"}}
+		resp.ImageGenerationResponse.ImageGenerationResponseParameters = &schemas.ImageGenerationResponseParameters{Size: "1024x1024", Quality: "high"}
+		assert.InDelta(t, expected, s.CalculateCost(resp, nil), 1e-12, model)
+	}
+}

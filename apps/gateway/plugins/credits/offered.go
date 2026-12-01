@@ -25,6 +25,13 @@ type offerSource interface {
 type offeredModels struct {
 	pairs map[string]struct{}
 	free  map[string]struct{}
+	// imageTokens is the staff-set most output tokens of one image, by pair (images.go)
+	imageTokens map[string]int
+}
+
+// imageTokensPerImage is the staff-set most output tokens of one image the pair makes; 0 when unset.
+func (o *offeredModels) imageTokensPerImage(provider schemas.ModelProvider, model string) int {
+	return o.imageTokens[offerKey(string(provider), model)]
 }
 
 func offerKey(provider, model string) string {
@@ -61,7 +68,7 @@ func (o *offeredModels) offers(provider schemas.ModelProvider, model string) boo
 }
 
 const loadOfferedSQL = `
-SELECT e.provider, e.provider_model, m.is_free
+SELECT e.provider, e.provider_model, m.is_free, e.image_output_tokens_max
   FROM catalog_model_endpoint e
   JOIN catalog_model m ON m.id = e.model_id
  WHERE m.status = 'published'`
@@ -74,13 +81,18 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	}
 	defer rows.Close()
 	var pairs, free [][2]string
+	imageTokens := map[string]int{}
 	for rows.Next() {
 		var provider, model string
 		var isFree bool
-		if err := rows.Scan(&provider, &model, &isFree); err != nil {
+		var tokensPerImage *int32
+		if err := rows.Scan(&provider, &model, &isFree, &tokensPerImage); err != nil {
 			return offeredModels{}, fmt.Errorf("credits: scan offered model: %w", err)
 		}
 		pairs = append(pairs, [2]string{provider, model})
+		if tokensPerImage != nil {
+			imageTokens[offerKey(provider, model)] = int(*tokensPerImage)
+		}
 		if isFree {
 			free = append(free, [2]string{provider, model})
 		}
@@ -88,7 +100,9 @@ func (s *Store) LoadOffered(ctx context.Context) (offeredModels, error) {
 	if err := rows.Err(); err != nil {
 		return offeredModels{}, fmt.Errorf("credits: read offered models: %w", err)
 	}
-	return newOfferedModelsWithFree(pairs, free), nil
+	offered := newOfferedModelsWithFree(pairs, free)
+	offered.imageTokens = imageTokens
+	return offered, nil
 }
 
 // refreshOffered loads the published pairs and publishes them. On failure the last set loaded

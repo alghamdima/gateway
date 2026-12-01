@@ -158,6 +158,7 @@ export const getCatalogModel = async (id: string) => {
       .select({
         provider: catalogModelEndpoint.provider,
         providerModel: catalogModelEndpoint.providerModel,
+        imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
       })
       .from(catalogModelEndpoint)
       .where(eq(catalogModelEndpoint.modelId, id))
@@ -571,6 +572,58 @@ export const attachCatalogEndpoint = ({
         [endpoint.modelId]: await endpointsOf(tx, endpoint.modelId),
       },
     };
+  });
+
+/**
+ * Sets the most output tokens one image an endpoint makes can be (C8), or clears it: the credits
+ * plugin holds that many per image for a model the provider prices by tokens, and refuses its
+ * images while it is not set. Recorded in the model's history and the audit log.
+ */
+export const setEndpointImageTokens = ({
+  provider,
+  providerModel,
+  imageOutputTokensMax,
+  staffId,
+}: {
+  provider: string;
+  providerModel: string;
+  imageOutputTokensMax: number | null;
+  staffId: string;
+}) =>
+  db.transaction(async (tx) => {
+    const endpoint = await lockEndpoint(tx, provider, providerModel);
+    const [current] = await tx
+      .select({
+        imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
+      })
+      .from(catalogModelEndpoint)
+      .where(
+        and(
+          eq(catalogModelEndpoint.provider, provider),
+          eq(catalogModelEndpoint.providerModel, providerModel),
+        ),
+      );
+    const name = `${provider}/${providerModel}`;
+    const before = {
+      imageOutputTokensMax: { [name]: current?.imageOutputTokensMax ?? null },
+    };
+    const after = { imageOutputTokensMax: { [name]: imageOutputTokensMax } };
+    await tx
+      .update(catalogModelEndpoint)
+      .set({ imageOutputTokensMax })
+      .where(
+        and(
+          eq(catalogModelEndpoint.provider, provider),
+          eq(catalogModelEndpoint.providerModel, providerModel),
+        ),
+      );
+    await tx.insert(catalogModelChange).values({
+      modelId: endpoint.modelId,
+      before,
+      after,
+      changedBy: staffId,
+    });
+    return { modelId: endpoint.modelId, before, after };
   });
 
 /**

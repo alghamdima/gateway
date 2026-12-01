@@ -97,3 +97,70 @@ func TestEndToEnd_PromptsAndCompletionsAreNotStored(t *testing.T) {
 		t.Errorf("the gateway did not start with 90 days of log retention")
 	}
 }
+
+// An image request's prompt and the images made are not stored either (C8), and the caller gets
+// none of the platform's account with the provider in the headers.
+func TestEndToEnd_ImagePromptsAndImagesAreNotStored(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-image-1")
+	if _, err := db.admin.Exec(t.Context(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = $1 WHERE provider_model = 'gpt-image-1'`, e2eImageTokensMax); err != nil {
+		t.Fatal(err)
+	}
+	provider := newMockProvider(t)
+	org := db.organization(t, 10*usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})
+
+	const secret = "the-customer-image-prompt-must-not-be-stored"
+	body, _ := json.Marshal(map[string]any{"model": "openai/gpt-image-1", "prompt": secret})
+	req, _ := http.NewRequest(http.MethodPost, gw.url+"/v1/images/generations", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer sk-bf-e2e-"+org)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-bf-disable-content-logging", "false")
+	req.Header.Set("x-bf-store-raw-request-response", "true")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(answer), "b64_json") {
+		t.Fatalf("image: %d %s", resp.StatusCode, answer)
+	}
+	for name := range resp.Header {
+		if lower := strings.ToLower(name); strings.HasPrefix(lower, "openai-") || strings.HasPrefix(lower, "x-ratelimit") {
+			t.Errorf("the provider's account header %s reached the caller", name)
+		}
+	}
+	settled(t, db, org)
+
+	var page string
+	found := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !found; time.Sleep(200 * time.Millisecond) {
+		logsReq, _ := http.NewRequest(http.MethodGet, gw.url+"/api/logs?limit=10", nil)
+		logsReq.SetBasicAuth(e2eAdminUser, e2eAdminPassword)
+		r, err := http.DefaultClient.Do(logsReq)
+		if err != nil {
+			continue
+		}
+		raw, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		page = string(raw)
+		var logs struct {
+			Logs []map[string]any `json:"logs"`
+		}
+		found = json.Unmarshal(raw, &logs) == nil && len(logs.Logs) > 0
+	}
+	if !found {
+		t.Fatalf("no log entry appeared: %s", page)
+	}
+	// the mock's image is "aGVsbG8="
+	for _, stored := range []string{secret, "aGVsbG8=", "image_generation_input", "image_generation_output", `"raw_request":"{`, `"raw_response":"{`} {
+		if strings.Contains(page, stored) {
+			t.Errorf("the log API returned %q: %s", stored, page)
+		}
+	}
+}

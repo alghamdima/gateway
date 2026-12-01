@@ -19,6 +19,7 @@ import {
   MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR,
   MAX_FREE_DAILY_REQUESTS,
   MAX_FREE_OUTPUT_TOKENS,
+  MAX_IMAGE_OUTPUT_TOKENS,
   MAX_MIN_CALLS_FOR_STATS,
   PROVIDER_REGIONS,
 } from "@workspace/db/schema";
@@ -30,6 +31,7 @@ export {
   CATALOG_PRICE_UNITS,
   MAX_CATALOG_MODEL_DESCRIPTION_LENGTH,
   MAX_CATALOG_MODEL_NAME_LENGTH,
+  MAX_IMAGE_OUTPUT_TOKENS,
   MAX_MIN_CALLS_FOR_STATS,
   PROVIDER_REGIONS,
 };
@@ -173,6 +175,19 @@ export const catalogEndpointSchema = z.object({
 });
 export const attachCatalogEndpointSchema = catalogEndpointSchema.extend({
   modelId: catalogModelIdSchema,
+});
+
+/**
+ * The most output tokens one image an endpoint makes can be (C8): what the credits plugin holds for
+ * an image model the provider prices by tokens. Null clears it, and the model's images are refused.
+ */
+export const setEndpointImageTokensSchema = catalogEndpointSchema.extend({
+  imageOutputTokensMax: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_IMAGE_OUTPUT_TOKENS)
+    .nullable(),
 });
 
 /** Several models' status at once (from the admin's list). */

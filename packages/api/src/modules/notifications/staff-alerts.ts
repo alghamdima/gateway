@@ -1,4 +1,4 @@
-import { inArray, lt } from "@workspace/db";
+import { inArray, lt, sql } from "@workspace/db";
 import { staffAlertState } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { EmailTemplate } from "@workspace/email";
@@ -69,6 +69,24 @@ const conditionsNow = async (percent: number, gateway?: GatewayClient) => {
         });
       }
     }
+  }
+  // a provider answering without saying what it used: the gateway counted the tokens and
+  // charged by its count (E2); staff should know which provider and model, to ask or to stop it
+  const uncounted = await db.execute<{
+    provider: string;
+    model: string;
+    answers: string;
+  }>(sql`
+    SELECT coalesce(metadata->>'provider', '') AS provider, coalesce(metadata->>'model', '') AS model, count(*) AS answers
+      FROM credit_ledger_entry
+     WHERE kind = 'usage' AND created_at >= now() - make_interval(mins => ${windowMinutes})
+       AND metadata @> '{"usage_counted_by_gateway": true}'
+     GROUP BY 1, 2`);
+  for (const row of uncounted) {
+    conditions.push({
+      key: `usage:${row.provider}:${row.model}`,
+      line: `${row.provider}, ${row.model}: ${number(Number(row.answers))} answers in the last hour came without usage; the gateway counted their tokens and charged by its count`,
+    });
   }
   return { conditions, windowMinutes };
 };

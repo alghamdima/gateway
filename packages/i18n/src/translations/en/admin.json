@@ -1427,7 +1427,8 @@
             "retiresOn": "Retirement date",
             "replacementModelId": "Replacement model"
           },
-          "endpoints": "Providers"
+          "endpoints": "Providers",
+          "imageTokens": "Most tokens per image ({{endpoint}})"
         },
         "endpoints": {
           "choose": "Another provider's model…",
@@ -1436,6 +1437,14 @@
           "attached": "Provider attached.",
           "detached": "Provider detached: it is a draft of its own again.",
           "help": "Attach the same model as another provider serves it, so the model and provider pages show both. Its price there must be set. A request names its provider (provider/model) until routing between providers ships. A record left with no provider goes if it was a draft, and is hidden otherwise."
+        },
+        "imageTokens": {
+          "label": "Most tokens one image can be",
+          "help": "For a model the provider prices by tokens: a request for images holds this many for each image, so set it to the most the provider's largest, highest-quality image can be (OpenAI publishes these). Leave it empty and the model's images are refused. A model priced per image is held at its own price and ignores it.",
+          "saved": "Most tokens per image saved.",
+          "unset": "Most tokens per image: not set. Images from this model are refused if the provider prices them by tokens.",
+          "value_one": "Most tokens per image: {{count}}",
+          "value_other": "Most tokens per image: {{count}}"
         }
       },
       "bulk": {

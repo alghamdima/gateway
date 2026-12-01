@@ -10,13 +10,14 @@ vi.mock("@workspace/auth/server", () => ({ auth: { api: {} } }));
 
 /**
  * The inference routes customers call: the request types the credits plugin charges today (chat, text
- * completions, responses, embeddings; `classify` in apps/gateway/plugins/credits/plugin.go).
+ * completions, responses, embeddings, image generation; `classify` in apps/gateway/plugins/credits/plugin.go).
  */
 const INFERENCE_PATHS = [
   "/api/v1/chat/completions",
   "/api/v1/completions",
   "/api/v1/responses",
   "/api/v1/embeddings",
+  "/api/v1/images/generations",
 ];
 
 const caddyfile = readFileSync(
@@ -49,6 +50,16 @@ describe("the edge", () => {
     expect(matchers).toHaveLength(1);
     const paths = matchers[0]?.[1]?.trim().split(/\s+/) ?? [];
     expect([...paths].sort()).toEqual([...INFERENCE_PATHS].sort());
+  });
+
+  it("takes OpenRouter's image path to the gateway's image route, and nothing else is rewritten", () => {
+    const rewrites = [
+      ...caddyfile.matchAll(/^\s*rewrite\s+(\S+)\s+(\S+)\s*$/gm),
+    ];
+    expect(rewrites.map((match) => [match[1], match[2]])).toEqual([
+      ["@images", "/api/v1/images/generations"],
+    ]);
+    expect(caddyfile).toMatch(/^\s*@images\s+path\s+\/api\/v1\/images\s*$/m);
   });
 
   it("reaches the gateway from nowhere else, and everything else goes to the web app", () => {

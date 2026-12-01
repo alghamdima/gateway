@@ -472,6 +472,37 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       }
     });
 
+    it("lists an image model at its image prices, as OpenRouter's image fields (C8)", async () => {
+      await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, other_rates, source, created_by)
+        values ('openai', 'gpt-image-x', now() - interval '1 minute', '0.000005', null,
+                ${sql.json({ output_cost_per_image_token: "0.00004", output_cost_per_image_above_1024_and_1024_pixels_high_quality: "0.167" })},
+                'manual', 'staff')`;
+      await sql`insert into catalog_model (id, name, status, output_modalities) values ('openai/gpt-image-x', 'gpt-image-x', 'published', ${["image"]})`;
+      await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values ('openai/gpt-image-x', 'openai', 'gpt-image-x')`;
+      models.clearModelCache();
+      try {
+        const { data } = await models.listPublicModels(
+          gatewayWith([{ name: "gpt-image-x", provider: "openai" }]),
+        );
+        expect(data).toHaveLength(1);
+        expect(data[0]).toMatchObject({
+          id: "openai/gpt-image-x",
+          architecture: { output_modalities: ["image"] },
+          pricing: {
+            prompt: "0.000005",
+            // its output tokens are image tokens: the completion price is theirs
+            completion: "0.00004",
+            image_token: "0.00004",
+          },
+          pricing_sar: { image_token: "0.00015" },
+          is_free: false,
+        });
+      } finally {
+        await sql`delete from catalog_model where id = 'openai/gpt-image-x'`;
+        models.clearModelCache();
+      }
+    });
+
     it("lists only published models, under what staff wrote, the gateway's creation time unless staff set a release day", async () => {
       await price("openai", "gpt-new", "0.000001", "0.000002");
       await record("openai", "gpt-new", "draft");

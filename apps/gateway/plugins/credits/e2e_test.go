@@ -33,18 +33,39 @@ const (
 type mockProvider struct {
 	server *httptest.Server
 	chats  atomic.Int64
+	images atomic.Int64
 	others atomic.Int64
 }
 
 func newMockProvider(t *testing.T) *mockProvider {
 	m := &mockProvider{}
 	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/images/generations") {
+			// gpt-image's answer: inline images, and its usage in tokens unless asked for none (E2, C8)
+			m.images.Add(1)
+			var body struct {
+				Prompt string `json:"prompt"`
+				N      int    `json:"n"`
+			}
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &body)
+			images := max(body.N, 1)
+			data := strings.TrimSuffix(strings.Repeat(`{"b64_json":"aGVsbG8="},`, images), ",")
+			usage := fmt.Sprintf(`,"usage":{"input_tokens":%d,"output_tokens":%d,"total_tokens":%d,"input_tokens_details":{"text_tokens":%d,"image_tokens":0}}`,
+				e2eImageInputTokens, images*e2eImageOutputTokens, e2eImageInputTokens+images*e2eImageOutputTokens, e2eImageInputTokens)
+			if body.Prompt == e2eNoUsagePrompt {
+				usage = ""
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"created":1,"data":[%s],"quality":"high","size":"1024x1024","output_format":"png"%s}`, data, usage)
+			return
+		}
 		if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
 			if r.Method != http.MethodGet {
 				m.others.Add(1)
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"}]}`)
+			fmt.Fprint(w, `{"object":"list","data":[{"id":"gpt-4o-mini","object":"model","owned_by":"openai"},{"id":"gpt-image-1","object":"model","owned_by":"openai"},{"id":"gpt-image-2","object":"model","owned_by":"openai"},{"id":"gpt-image-2.5-flare","object":"model","owned_by":"openai"}]}`)
 			return
 		}
 		m.chats.Add(1)
@@ -122,6 +143,11 @@ func newMockProvider(t *testing.T) *mockProvider {
 const (
 	e2eStallPrompt = "stall"
 	e2eSlowPrompt  = "slow"
+	// what the mock's gpt-image answer reports for each image, and for the prompt
+	e2eImageOutputTokens = 4160
+	e2eImageInputTokens  = 12
+	// the staff-set most tokens of one gpt-image-1 image in the test catalog
+	e2eImageTokensMax = 6240
 	// a provider that answers without saying what it used (E2)
 	e2eNoUsagePrompt = "answer without usage"
 )
@@ -382,7 +408,16 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 	cutOff := db.organization(t, usd)
 	counted := db.organization(t, usd)
 	countedStream := db.organization(t, usd)
-	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream})
+	imaged := db.organization(t, 10*usd)
+	imagedNoUsage := db.organization(t, usd)
+	imagedByTokens := db.organization(t, usd)
+	db.publish(t, "openai", "gpt-image-1")
+	db.publish(t, "openai", "gpt-image-2")
+	db.publish(t, "openai", "gpt-image-2.5-flare")
+	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_model_endpoint SET image_output_tokens_max = $1 WHERE provider_model IN ('gpt-image-1', 'gpt-image-2.5-flare')`, e2eImageTokensMax); err != nil {
+		t.Fatal(err)
+	}
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{funded, broke, cutOff, counted, countedStream, imaged, imagedNoUsage, imagedByTokens})
 
 	// gpt-4o-mini in the local pricing file: 0.15 USD per million input tokens, 0.60 per million output
 	providerCost := e2ePromptTokens*0.15e-6 + e2eCompletionTokens*0.60e-6 // 0.00045 USD
@@ -602,21 +637,15 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		}
 	})
 
-	t.Run("an image request is refused and the provider is never called", func(t *testing.T) {
-		// governance may refuse it first (the model is not in the catalog) or the plugin does;
-		// what matters is that it is refused, nothing is called and nothing is charged
-		before := provider.others.Load()
-		status, body := gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+funded, map[string]any{"model": "openai/gpt-image-1", "prompt": "a cat"})
-		if status != 403 {
-			t.Fatalf("status %d: %s", status, body)
-		}
+	t.Run("a request type still switched off is refused and the provider is never called", func(t *testing.T) {
 		// a model the key may use reaches the plugin, which refuses the switched-off type in the
 		// error contract (SPEC API-08), with no Retry-After: switching it on is not a matter of time
-		status, body, headers := gw.postWithHeaders(t, "/v1/images/generations", "sk-bf-e2e-"+funded, map[string]any{"model": "openai/gpt-4o-mini", "prompt": "a cat"})
+		before := provider.others.Load()
+		status, body, headers := gw.postWithHeaders(t, "/v1/audio/speech", "sk-bf-e2e-"+funded, map[string]any{"model": "openai/gpt-4o-mini", "input": "hello", "voice": "alloy"})
 		if status != 403 || !strings.Contains(body, ErrorTypeUnsupportedRequest) {
 			t.Fatalf("status %d: %s", status, body)
 		}
-		if refusal := checkRefusal(t, status, body, "request_type", ReasonRequestTypeNotEnabled); refusal.Error.Metadata["request_type"] != "image_generation" {
+		if refusal := checkRefusal(t, status, body, "request_type", ReasonRequestTypeNotEnabled); refusal.Error.Metadata["request_type"] != "speech" {
 			t.Fatalf("metadata %v", refusal.Error.Metadata)
 		}
 		if headers.Get("Retry-After") != "" {
@@ -627,6 +656,68 @@ func TestEndToEnd_TheGatewayChargesTheLedger(t *testing.T) {
 		}
 		if s := db.consistent(t, funded); s.UsageEntries != 2 || s.Held != 0 {
 			t.Fatalf("state %+v", s)
+		}
+	})
+
+	t.Run("images are charged once, at the model's price for their size and quality, in SAR (C8)", func(t *testing.T) {
+		status, body := gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imaged, map[string]any{"model": "openai/gpt-image-1", "prompt": "a cat on a roof", "n": 2, "quality": "high"})
+		if status != 200 || !strings.Contains(body, "b64_json") {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		// gpt-image-1 in the local pricing file: 5 USD per million input tokens, and 0.167 USD for a
+		// high-quality 1024x1024 image, which the answer reports as output tokens alone
+		charge, err := toMicroSAR(e2eImageInputTokens*5e-6+2*0.167, pegRate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := settled(t, db, imaged); s.UsageEntries != 1 || s.Balance != 10*usd-charge || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, charge)
+		}
+		var images int
+		var quality string
+		if err := db.admin.QueryRow(context.Background(), `SELECT (metadata->>'images')::int, metadata->>'image_quality' FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, imaged).Scan(&images, &quality); err != nil || images != 2 || quality != "high" {
+			t.Fatalf("metadata: %d %q %v", images, quality, err)
+		}
+	})
+
+	t.Run("an image answer without usage is never free (C8)", func(t *testing.T) {
+		// a row with a per-image price: the images delivered at it, nothing counted by the gateway
+		status, body := gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imagedNoUsage, map[string]any{"model": "openai/gpt-image-1", "prompt": e2eNoUsagePrompt})
+		if status != 200 {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		perImage, _ := toMicroSAR(0.167, pegRate)
+		if s := settled(t, db, imagedNoUsage); s.UsageEntries != 1 || usd-s.Balance != perImage || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of %d", s, perImage)
+		}
+		// a row priced only by tokens: the staff-set most tokens of each image, counted by the gateway
+		status, body = gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imagedByTokens, map[string]any{"model": "openai/gpt-image-2.5-flare", "prompt": e2eNoUsagePrompt})
+		if status != 200 {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		least, _ := toMicroSAR(e2eImageTokensMax*3e-5, pegRate)
+		if s := settled(t, db, imagedByTokens); s.UsageEntries != 1 || usd-s.Balance < least || s.Held != 0 {
+			t.Fatalf("state %+v, want one usage entry of at least %d", s, least)
+		}
+		var byGateway bool
+		if err := db.admin.QueryRow(context.Background(), `SELECT coalesce((metadata->>'usage_counted_by_gateway')::bool, false) FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage'`, imagedByTokens).Scan(&byGateway); err != nil || !byGateway {
+			t.Fatalf("counted by the gateway: %v %v", byGateway, err)
+		}
+	})
+
+	t.Run("images of a model priced by tokens with no staff-set ceiling are refused and the provider is never called (C8)", func(t *testing.T) {
+		before := provider.images.Load()
+		status, body := gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imaged, map[string]any{"model": "openai/gpt-image-2", "prompt": "a cat"})
+		if status != 400 {
+			t.Fatalf("status %d: %s", status, body)
+		}
+		checkRefusal(t, status, body, "credits", ReasonCostCannotBeBounded)
+		status, body = gw.post(t, "/v1/images/generations", "sk-bf-e2e-"+imaged, map[string]any{"model": "openai/gpt-image-1", "prompt": "a cat", "response_format": "url"})
+		if status != 400 {
+			t.Fatalf("a URL answer: status %d: %s", status, body)
+		}
+		if provider.images.Load() != before {
+			t.Fatal("the provider was called for a refused image request")
 		}
 	})
 

@@ -189,6 +189,12 @@ export const creditLedgerEntry = pgTable(
     index("credit_ledger_entry_usage_member_createdAt_idx")
       .on(t.organizationId, t.memberUserId, t.createdAt)
       .where(sql`${t.kind} = 'usage' and ${t.memberUserId} is not null`),
+    // the staff alert's read of answers a provider gave without usage (E2): few rows, so a small index
+    index("credit_ledger_entry_usage_counted_by_gateway_createdAt_idx")
+      .on(t.createdAt)
+      .where(
+        sql`${t.kind} = 'usage' and ${t.metadata} @> '{"usage_counted_by_gateway": true}'`,
+      ),
     check("credit_ledger_entry_amount_not_zero", sql`${t.amount} <> 0`),
     check(
       "credit_ledger_entry_cost_micro_usd_not_negative",

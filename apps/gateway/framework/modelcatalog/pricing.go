@@ -136,6 +136,12 @@ func (mc *ModelCatalog) CalculateCostForUsage(usage *schemas.BifrostLLMUsage, pr
 	return mc.datasheet.CalculateCostForUsage(usage, provider, model, requestType, (*datasheet.LookupScopes)(scopes))
 }
 
+// CalculateImageCostForUsage prices an image generation from a bare usage, size and quality, as
+// CalculateCost prices an image answer (Lemru, 2026-12-01; the credits plugin's hold).
+func (mc *ModelCatalog) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, provider schemas.ModelProvider, model string, scopes *PricingLookupScopes) float64 {
+	return mc.datasheet.CalculateImageCostForUsage(usage, size, quality, provider, model, (*datasheet.LookupScopes)(scopes))
+}
+
 // CalculateCostBreakdownForUsage computes the per-category cost breakdown from a
 // bare usage object when no full BifrostResponse is available. TotalCost equals
 // what CalculateCostForUsage returns for the same usage.

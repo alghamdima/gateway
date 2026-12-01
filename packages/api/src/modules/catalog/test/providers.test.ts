@@ -408,5 +408,44 @@ describe.skipIf(!adminUrl)("the provider pages", () => {
         },
       },
     });
+
+    // the most tokens of one image (C8): staff who set prices set it, and it is audited
+    const imageTokens = (imageOutputTokensMax: number | null) =>
+      jsonPost({
+        provider: "openai",
+        providerModel: "gpt-a",
+        imageOutputTokensMax,
+      });
+    const path = "/api/admin/catalog/models/endpoints/image-tokens";
+    expect((await as("support").request(path, imageTokens(6240))).status).toBe(
+      403,
+    );
+    expect((await as("finance").request(path, imageTokens(0))).status).toBe(
+      422,
+    );
+    expect((await as("finance").request(path, imageTokens(6240))).status).toBe(
+      200,
+    );
+    const { getCatalogModel } = await import("../models");
+    const model = await getCatalogModel("openai/gpt-a");
+    expect(model.endpoints).toContainEqual({
+      provider: "openai",
+      providerModel: "gpt-a",
+      imageOutputTokensMax: 6240,
+    });
+    expect(model.changes[0]).toMatchObject({
+      before: { imageOutputTokensMax: { "openai/gpt-a": null } },
+      after: { imageOutputTokensMax: { "openai/gpt-a": 6240 } },
+    });
+    expect((await as("finance").request(path, imageTokens(null))).status).toBe(
+      200,
+    );
+    expect(audited.at(-1)).toMatchObject({
+      action: "catalog.model-endpoint",
+      details: {
+        before: { imageOutputTokensMax: { "openai/gpt-a": 6240 } },
+        after: { imageOutputTokensMax: { "openai/gpt-a": null } },
+      },
+    });
   });
 });

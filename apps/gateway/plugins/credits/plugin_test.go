@@ -23,6 +23,28 @@ type fakePricer struct {
 	cost *float64
 	// override is the name of the pricing override that priced the attempt; "" for none
 	override string
+	// perImage is the USD of one image by quality ("" for any other); imageTokenRate the USD
+	// of one output image token, 0 when images are not priced by tokens (images_test.go)
+	perImage       map[string]float64
+	imageTokenRate float64
+}
+
+// CalculateImageCostForUsage prices as the engine does: by tokens where the row prices them and
+// the usage has them, else per image at the quality's rate.
+func (f *fakePricer) CalculateImageCostForUsage(u *schemas.ImageUsage, _, quality string, _ schemas.ModelProvider, _ string, _ *modelcatalog.PricingLookupScopes) float64 {
+	input := float64(u.InputTokens) * f.inputRate
+	if f.imageTokenRate > 0 && u.OutputTokens > 0 {
+		return input + float64(u.OutputTokens)*f.imageTokenRate
+	}
+	images := 1
+	if u.OutputTokensDetails != nil && u.OutputTokensDetails.NImages > 0 {
+		images = u.OutputTokensDetails.NImages
+	}
+	rate, ok := f.perImage[quality]
+	if !ok {
+		rate = f.perImage[""]
+	}
+	return input + float64(images)*rate
 }
 
 func (f *fakePricer) GetPricingEntryForModel(string, schemas.ModelProvider) *modelcatalog.PricingEntry {
@@ -44,6 +66,20 @@ func (f *fakePricer) CalculateCost(r *schemas.BifrostResponse, s *modelcatalog.P
 	}
 	if r.ChatResponse != nil && r.ChatResponse.Usage != nil {
 		return f.CalculateCostForUsage(r.ChatResponse.Usage, "", "", "", s)
+	}
+	if image := r.ImageGenerationResponse; image != nil {
+		usage := schemas.ImageUsage{}
+		if image.Usage != nil {
+			usage = *image.Usage.DeepCopy()
+		}
+		if usage.OutputTokensDetails == nil {
+			usage.OutputTokensDetails = &schemas.ImageTokenDetails{NImages: len(image.Data)}
+		}
+		quality := ""
+		if image.ImageGenerationResponseParameters != nil {
+			quality = image.Quality
+		}
+		return f.CalculateImageCostForUsage(&usage, "", quality, "", "", s)
 	}
 	return 0
 }
@@ -360,8 +396,8 @@ func TestPreLLMHook_Refuses(t *testing.T) {
 			chatRequest(schemas.ChatCompletionRequest, nil), 400, ErrorTypeUnpriced, 0, "credits", ReasonModelNotPriced},
 		{"a ledger that cannot be reached", &fakeLedger{balance: 10 * usd, reserveErr: errors.New("connection refused")}, testPricer(), testOrg,
 			chatRequest(schemas.ChatCompletionRequest, nil), 503, ErrorTypeLedgerUnavailable, 1, "service", ReasonLedgerUnavailable},
-		{"a request type it cannot bound: image generation", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
-			&schemas.BifrostRequest{RequestType: schemas.ImageGenerationRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
+		{"a request type it cannot bound: video generation", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
+			&schemas.BifrostRequest{RequestType: schemas.VideoGenerationRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 		{"a request type it cannot bound: speech", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,
 			&schemas.BifrostRequest{RequestType: schemas.SpeechRequest}, 403, ErrorTypeUnsupportedRequest, 0, "request_type", ReasonRequestTypeNotEnabled},
 		{"a request type it has never heard of", &fakeLedger{balance: 10 * usd}, testPricer(), testOrg,

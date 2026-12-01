@@ -8,6 +8,7 @@ import {
   setCatalogModelStatusSchema,
   setCatalogModelsStatusSchema,
   attachCatalogEndpointSchema,
+  setEndpointImageTokensSchema,
   catalogEndpointSchema,
   updateCatalogModelSchema,
   updateCatalogSettingsSchema,
@@ -20,6 +21,7 @@ import {
   setCatalogModelsStatus,
   attachCatalogEndpoint,
   detachCatalogEndpoint,
+  setEndpointImageTokens,
   updateCatalogModel,
 } from "./models";
 import {
@@ -92,6 +94,19 @@ export const catalogModelsAdminRouter = new Hono<{
     validate("json", catalogEndpointSchema),
     async (c) => {
       const { before, after, ...result } = await detachCatalogEndpoint({
+        ...c.req.valid("json"),
+        staffId: c.var.user.id,
+      });
+      c.set("auditChange", { before, after });
+      return c.json(result);
+    },
+  )
+  // the most tokens of one image, for an image model priced by tokens (C8)
+  .post(
+    "/endpoints/image-tokens",
+    validate("json", setEndpointImageTokensSchema),
+    async (c) => {
+      const { before, after, ...result } = await setEndpointImageTokens({
         ...c.req.valid("json"),
         staffId: c.var.user.id,
       });

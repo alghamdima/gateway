@@ -591,6 +591,17 @@ const mutations = {
         >["json"],
       ) => handle(api.admin.catalog.models.endpoints.detach.$post)({ json }),
     }),
+    setImageTokens: mutationOptions({
+      mutationKey: [KEY, "catalog-models", "endpoints", "image-tokens"],
+      mutationFn: (
+        json: InferRequestType<
+          (typeof api.admin.catalog.models.endpoints)["image-tokens"]["$post"]
+        >["json"],
+      ) =>
+        handle(api.admin.catalog.models.endpoints["image-tokens"].$post)({
+          json,
+        }),
+    }),
     setStatusBulk: mutationOptions({
       mutationKey: [KEY, "catalog-models", "status-bulk"],
       mutationFn: (

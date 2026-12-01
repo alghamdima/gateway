@@ -31,7 +31,35 @@ export interface PublicPricing {
   completion: string;
   input_cache_read?: string;
   input_cache_write?: string;
+  /** An input image, as OpenRouter's `image`. */
+  image?: string;
+  /** An output image at the model's flat rate, as OpenRouter's `image_output` (C8). */
+  image_output?: string;
+  /** An output image token, as OpenRouter's `image_token`: what models priced by tokens charge. */
+  image_token?: string;
 }
+
+/** The image rates shown, by the gateway's name for each (C8). */
+const IMAGE_RATES = {
+  image: "input_cost_per_image",
+  image_output: "output_cost_per_image",
+  image_token: "output_cost_per_image_token",
+} as const;
+
+/**
+ * What one output token costs: the text rate, or for an image model priced by tokens the output
+ * image token rate, since the tokens its answers report are image tokens (C8). Null when neither.
+ */
+export const outputUsdOf = (price: ModelPriceVersion) =>
+  price.outputUsd ?? price.otherRates[IMAGE_RATES.image_token] ?? null;
+
+/** An image model is priced when any output image rate is set: per image, size, quality, pixel or token. */
+const imageOutputRates = (price: ModelPriceVersion) =>
+  Object.entries(price.otherRates).filter(
+    ([name]) =>
+      name.startsWith("output_cost_per_image") ||
+      name === "output_cost_per_pixel",
+  );
 
 export interface PublicModel {
   id: string;
@@ -221,16 +249,18 @@ export const clearModelCache = () => {
 const newestFirst = (a: PublicModel, b: PublicModel) =>
   (b.created ?? -1) - (a.created ?? -1) || a.id.localeCompare(b.id);
 
-// a model without prompt and completion prices is not offered: the catalog
-// shows text models, and the credits plugin refuses what it cannot price
+// a model without prompt and completion prices, or an image model without an output image price,
+// is not offered: the credits plugin refuses what it cannot price
 const hasPrice = (price: ModelPriceVersion) =>
-  price.inputUsd !== null && price.outputUsd !== null;
+  (price.inputUsd !== null && price.outputUsd !== null) ||
+  imageOutputRates(price).length > 0;
 
-// nothing to pay: prompt, completion and cache read all 0
+// nothing to pay: prompt, completion, cache read and every output image rate all 0
 const isZeroPrice = (price: ModelPriceVersion) =>
   Number(price.inputUsd) === 0 &&
   Number(price.outputUsd) === 0 &&
-  (price.cacheReadUsd === null || Number(price.cacheReadUsd) === 0);
+  (price.cacheReadUsd === null || Number(price.cacheReadUsd) === 0) &&
+  imageOutputRates(price).every(([, rate]) => Number(rate) === 0);
 
 const toPublicModel = (
   model: GatewayModel,
@@ -240,13 +270,19 @@ const toPublicModel = (
 ): PublicModel => {
   const pricing = (toPrice: (usd: string) => string): PublicPricing => ({
     prompt: price.inputUsd === null ? "0" : toPrice(price.inputUsd),
-    completion: price.outputUsd === null ? "0" : toPrice(price.outputUsd),
+    completion: toPrice(outputUsdOf(price) ?? "0"),
     ...(price.cacheReadUsd === null
       ? {}
       : { input_cache_read: toPrice(price.cacheReadUsd) }),
     ...(price.cacheWriteUsd === null
       ? {}
       : { input_cache_write: toPrice(price.cacheWriteUsd) }),
+    ...Object.fromEntries(
+      Object.entries(IMAGE_RATES).flatMap(([field, rate]) => {
+        const usd = price.otherRates[rate];
+        return usd === undefined ? [] : [[field, toPrice(usd)]];
+      }),
+    ),
   });
   const contextLength = model.context_length ?? model.max_input_tokens ?? null;
 

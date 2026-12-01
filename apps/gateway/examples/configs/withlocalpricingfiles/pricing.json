@@ -137,5 +137,42 @@
     "output_vector_size": 1536,
     "provider": "openai",
     "base_model": "text-embedding-3-small"
+  },
+  "gpt-image-1": {
+    "cache_read_input_image_token_cost": 2.5e-06,
+    "cache_read_input_token_cost": 1.25e-06,
+    "input_cost_per_image_token": 1e-05,
+    "input_cost_per_token": 5e-06,
+    "mode": "image_generation",
+    "output_cost_per_image_above_1024_and_1024_pixels_high_quality": 0.167,
+    "output_cost_per_image_above_1024_and_1024_pixels_low_quality": 0.011,
+    "output_cost_per_image_above_1024_and_1024_pixels_medium_quality": 0.042,
+    "output_cost_per_image_above_1024_and_1536_pixels_high_quality": 0.25,
+    "output_cost_per_image_above_1024_and_1536_pixels_low_quality": 0.016,
+    "output_cost_per_image_above_1024_and_1536_pixels_medium_quality": 0.063,
+    "output_cost_per_image_above_1536_and_1024_pixels_high_quality": 0.25,
+    "output_cost_per_image_above_1536_and_1024_pixels_low_quality": 0.016,
+    "output_cost_per_image_above_1536_and_1024_pixels_medium_quality": 0.063,
+    "output_cost_per_image_token": 4e-05,
+    "provider": "openai"
+  },
+  "gpt-image-2": {
+    "cache_read_input_image_token_cost": 2e-06,
+    "cache_read_input_token_cost": 1.25e-06,
+    "input_cost_per_image_token": 8e-06,
+    "input_cost_per_token": 5e-06,
+    "mode": "image_generation",
+    "output_cost_per_image_token": 3e-05,
+    "provider": "openai"
+  },
+  "gpt-image-2.5-flare": {
+    "cache_read_input_image_token_cost": 2e-06,
+    "cache_read_input_token_cost": 1.25e-06,
+    "input_cost_per_image_token": 8e-06,
+    "input_cost_per_token": 5e-06,
+    "mode": "image_generation",
+    "output_cost_per_image_token": 3e-05,
+    "output_cost_per_token": 3e-05,
+    "provider": "openai"
   }
 }

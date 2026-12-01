@@ -3,6 +3,8 @@ package credits
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -46,7 +48,12 @@ func unboundable(ctx *schemas.BifrostContext, req *schemas.BifrostRequest) refus
 		return "Extra provider parameters are not available."
 	}
 	if extra := extraParamsOf(req); len(extra) > 0 {
-		return "Extra provider parameters are not available."
+		names := make([]string, 0, len(extra))
+		for name := range extra {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		return refusal(fmt.Sprintf("Extra provider parameters are not available: %s.", strings.Join(names, ", ")))
 	}
 	return ""
 }
@@ -61,6 +68,8 @@ func extraParamsOf(req *schemas.BifrostRequest) map[string]any {
 		return req.TextCompletionRequest.Params.ExtraParams
 	case req.EmbeddingRequest != nil && req.EmbeddingRequest.Params != nil:
 		return req.EmbeddingRequest.Params.ExtraParams
+	case req.ImageGenerationRequest != nil && req.ImageGenerationRequest.Params != nil:
+		return req.ImageGenerationRequest.Params.ExtraParams
 	}
 	return nil
 }

@@ -6521,6 +6521,7 @@ framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalcul
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ImageGeneration_WithInputImages	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ImageModelOverChatUsesImageRow	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ImageModelOverResponsesUsesImageRow	pass
+framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ImageOutputTokensWithoutBreakdown	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_ImageProviderComputedCostPassthrough	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_InteractionsPollPricedAtServedAgent	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_LiveDoesNotFallBackToTokenPricing	pass
@@ -6574,6 +6575,7 @@ framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalcul
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateCost_WebSocketResponsesFallsBackToChatPricing	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateGuardrailCostPreservesUsageDetails	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateGuardrailCostUsesJudgeProviderWithoutCallerSelectedKey	pass
+framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateImageCostForUsage_MatchesCalculateCost	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateImageGenToolCost	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_BillsEveryClip	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog/datasheet	TestCalculateVideoCostDetails_IgnoreProviderCost	pass
@@ -7543,6 +7545,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_TheS
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCreditsRefusal_SaysWhetherRetryingCanHelp	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ImagePromptsAndImagesAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_PromptsAndCompletionsAreNotStored	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_TheGatewayChargesTheLedger	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestExtend_KeepsAnOpenHoldFromTheReaper	skip
@@ -7554,6 +7557,12 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_AgainstTheR
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_ChargeTheOrganizationBehindTheGatewayCustomer	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_EveryProviderIsChargedItsCostAtTheRate	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_HoldAndChargeAreConvertedAtTheEffectiveRate	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_AModelPricedByTokensNeedsTheMostTokensOfAnImage	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ARefusedHoldSpeaksOfImages	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_ARequestTheHoldCannotBoundIsRefused	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_AnAnswerWithoutUsageIsNeverFree	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_OtherImageTypesStayRefused	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestImages_TheHoldIsTheImagesAskedForAtTheQualityAskedFor	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_AMisconfiguredPluginLoadsAndRefuses	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestInit_LoadsTheRateBeforeServing	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestKeyLimitRefusal_GivesTheNumbersAndTheReset	pass

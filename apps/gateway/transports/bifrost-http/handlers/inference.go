@@ -2749,7 +2749,12 @@ func (h *CompletionHandler) imageGeneration(ctx *fasthttp.RequestCtx) {
 		SendError(ctx, fasthttp.StatusBadRequest, "Failed to convert context")
 		return
 	}
-	bifrostCtx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+	// Extra provider parameters go to the provider only when the request has some (Lemru,
+	// 2026-12-01): the credits plugin refuses a request whose extras it cannot price, and refuses
+	// every request that says it passes extras through, so a plain request must not say it does.
+	if len(bifrostReq.Params.ExtraParams) > 0 {
+		bifrostCtx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+	}
 
 	// Handle streaming image generation
 	if req.BifrostParams.Stream != nil && *req.BifrostParams.Stream {

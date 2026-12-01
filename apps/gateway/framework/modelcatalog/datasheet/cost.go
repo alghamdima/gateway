@@ -235,6 +235,26 @@ func (s *Store) CalculateCostBreakdownForUsage(usage *schemas.BifrostLLMUsage, p
 	return cost.Add(s.calculateServerToolCost(usage, routingInfo, lookupScopes))
 }
 
+// CalculateImageCostForUsage prices an image generation from a bare ImageUsage, its size and its
+// quality, with the rates and the order of precedence CalculateCost uses for an image answer
+// (Lemru, 2026-12-01): the credits plugin holds the most a request can cost before the call,
+// so the hold is priced exactly as the charge will be. The usage is copied, not changed.
+func (s *Store) CalculateImageCostForUsage(usage *schemas.ImageUsage, size, quality string, provider schemas.ModelProvider, model string, scopes *LookupScopes) float64 {
+	if usage == nil {
+		return 0
+	}
+	var lookupScopes LookupScopes
+	if scopes != nil {
+		lookupScopes = *scopes
+	}
+	input := costInput{imageUsage: usage.DeepCopy(), imageSize: size, imageQuality: quality}
+	cost := s.computeCostFromInput(input, schemas.RoutingInfo{Provider: provider, Model: model}, schemas.ImageGenerationRequest, lookupScopes)
+	if cost == nil {
+		return 0
+	}
+	return cost.TotalCost
+}
+
 // CalculateGuardrailCost computes judge cost when no parent response is available.
 //
 // CalculateCost uses this for normal responses. Logging also calls it directly
@@ -1891,6 +1911,18 @@ func computeImageOutputCost(pricing *configstoreTables.TableModelPricing, imageU
 	}
 	if perImageRate != nil {
 		return reasoningCost + float64(numOutputImages)**perImageRate
+	}
+
+	// No per-image rate, and details that carry only the image count: the output tokens are image
+	// tokens (Lemru, 2026-12-01). populateOutputImageCount fills NImages from the answer's data, so
+	// an answer reporting output_tokens alone, as gpt-image models do, reaches here; on a row priced
+	// only by tokens (gpt-image-2) its output was charged nothing.
+	if outputImageTokens == 0 && outputTextTokens == 0 && imageUsage.OutputTokens > 0 {
+		tokens := imageUsage.OutputTokens
+		if reasoningCost > 0 {
+			tokens -= min(reasoningTokens, tokens)
+		}
+		return reasoningCost + float64(tokens)*tieredImageOutputRate(pricing, totalTokens, tier)
 	}
 
 	return reasoningCost
