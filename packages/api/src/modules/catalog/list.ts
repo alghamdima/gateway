@@ -78,15 +78,66 @@ const addCounts = (into: number[], from: readonly number[]) => {
   }
 };
 
+/**
+ * The speech, transcription and video models on offer (C8), which the general list leaves out:
+ * each with its kind, its own rates and, for a video model, the durations and sizes it is made in.
+ */
+export const listMediaModels = async (
+  gateway?: GatewayClient,
+  now?: number,
+) => {
+  const [audio, videos] = await Promise.all([
+    listAudioModels(gateway, now),
+    listVideoModels(gateway, now),
+  ]);
+  return [
+    ...audio.speech.map((model) => ({
+      model,
+      kind: "speech" as const,
+      rates: audioRates(model.pricing, model.pricing_sar),
+    })),
+    ...audio.transcription.map((model) => ({
+      model,
+      kind: "transcription" as const,
+      rates: audioRates(model.pricing, model.pricing_sar),
+    })),
+    ...videos.map((model) => ({
+      model: { ...model, description: model.description ?? "", created: null },
+      kind: "video" as const,
+      // a second of video at each resolution on offer (pricing_skus: duration_seconds_720p)
+      rates: Object.entries(model.pricing_skus).map(
+        ([sku, usd]): MediaFigures["rates"][number] => ({
+          rate: "video_second",
+          variant: sku.replace(/^duration_seconds_?/, "") || null,
+          usd: Number(usd),
+          sar: Number(model.pricing_skus_sar[sku]),
+        }),
+      ),
+    })),
+  ].map(({ model, kind, rates }) => ({
+    id: model.id,
+    name: model.name,
+    description: model.description,
+    created: model.created,
+    usdToSarRate: model.usd_to_sar_rate,
+    inputModalities: [kind === "transcription" ? "audio" : "text"],
+    outputModalities: [
+      kind === "speech" ? "audio" : kind === "video" ? "video" : "text",
+    ],
+    media: { kind, rates } as MediaFigures,
+    durations: "supported_durations" in model ? model.supported_durations : [],
+    sizes: "supported_sizes" in model ? model.supported_sizes : [],
+  }));
+};
+
 /** Every offered model, as the catalog list shows it. `gateway` and `now` are for tests. */
 export const listCatalog = async ({
   gateway,
   now = new Date(),
 }: { gateway?: GatewayClient; now?: Date } = {}) => {
-  const [{ models, keysById }, audio, videos] = await Promise.all([
+  const [{ models, keysById }, mediaModels] = await Promise.all([
     listOfferedWithKeys(gateway, now.getTime()),
-    listAudioModels(gateway, now.getTime()),
-    listVideoModels(gateway, now.getTime()),
+    listMediaModels(gateway, now.getTime()),
   ]);
   const ids = models.map((model) => model.id);
   const [records, endpoints, terms, [settings], [state]] = await Promise.all([
@@ -246,37 +297,8 @@ export const listCatalog = async ({
           }),
         };
       }),
-      // the speech, transcription and video models (C8), which the general list leaves out: each
-      // under its own tab, with its own rates
-      ...[
-        ...audio.speech.map((model) => ({
-          model,
-          kind: "speech" as const,
-          rates: audioRates(model.pricing, model.pricing_sar),
-        })),
-        ...audio.transcription.map((model) => ({
-          model,
-          kind: "transcription" as const,
-          rates: audioRates(model.pricing, model.pricing_sar),
-        })),
-        ...videos.map((model) => ({
-          model: {
-            ...model,
-            description: model.description ?? "",
-            created: null,
-          },
-          kind: "video" as const,
-          // a second of video at each resolution on offer (pricing_skus: duration_seconds_720p)
-          rates: Object.entries(model.pricing_skus).map(
-            ([sku, usd]): MediaFigures["rates"][number] => ({
-              rate: "video_second",
-              variant: sku.replace(/^duration_seconds_?/, "") || null,
-              usd: Number(usd),
-              sar: Number(model.pricing_skus_sar[sku]),
-            }),
-          ),
-        })),
-      ].map(({ model, kind, rates }) => {
+      // the speech, transcription and video models, each under its own tab, with its own rates
+      ...mediaModels.map((model) => {
         const author = model.id.slice(0, model.id.indexOf("/"));
         return {
           id: model.id,
@@ -284,10 +306,8 @@ export const listCatalog = async ({
           description: model.description,
           author,
           providers: [author],
-          inputModalities: [kind === "transcription" ? "audio" : "text"],
-          outputModalities: [
-            kind === "speech" ? "audio" : kind === "video" ? "video" : "text",
-          ],
+          inputModalities: model.inputModalities,
+          outputModalities: model.outputModalities,
           contextLength: null,
           created: model.created,
           releasedOn: null,
@@ -303,7 +323,7 @@ export const listCatalog = async ({
           throughput: null,
           weeklyTokens: null,
           isFree: false,
-          media: { kind, rates } as MediaFigures | null,
+          media: model.media as MediaFigures | null,
           endpoints: [],
         };
       }),

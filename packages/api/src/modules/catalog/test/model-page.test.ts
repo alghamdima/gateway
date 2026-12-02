@@ -415,4 +415,73 @@ describe.skipIf(!adminUrl)("the model page", () => {
     await sql`update catalog_settings set is_free_models_enabled = true`;
     models.clearModelCache();
   });
+
+  // last: its listing stays in the audio and video caches
+  it("serves a speech, transcription or video model's page with its own rates, a video's options, and no token price", async () => {
+    await sql`insert into catalog_model (id, name, status, description, input_modalities, output_modalities, retires_on) values
+      ('openai/tts-page', 'TTS Page', 'published', 'Speaks.', ${["text"]}, ${["audio"]}, '2027-01-06'),
+      ('gemini/omni-page', 'Omni Page', 'published', '', ${["text"]}, ${["video"]}, null)`;
+    await sql`insert into catalog_model_endpoint (model_id, provider, provider_model, video_durations, video_sizes) values
+      ('openai/tts-page', 'openai', 'tts-page', null, null),
+      ('gemini/omni-page', 'gemini', 'omni-page', ${[4, 8]}, ${["1280x720"]})`;
+    await sql`insert into model_price (provider, model, effective_from, created_at, other_rates, source, created_by) values
+      ('openai', 'tts-page', ${new Date(now.getTime() - DAY_MS)}, ${new Date(now.getTime() - DAY_MS)}, ${sql.json({ input_cost_per_character: "0.000015" })}, 'manual', 'staff'),
+      ('gemini', 'omni-page', ${new Date(now.getTime() - DAY_MS)}, ${new Date(now.getTime() - DAY_MS)}, ${sql.json({ output_cost_per_video_per_second_720p: "0.1" })}, 'manual', 'staff')`;
+    const listing = {
+      ...gateway,
+      listModels: async (keyIds?: string[]): Promise<GatewayModel[]> => [
+        ...(await gateway.listModels(keyIds)),
+        { name: "tts-page", provider: "openai", created: 5 } as GatewayModel,
+        { name: "omni-page", provider: "gemini" } as GatewayModel,
+      ],
+    } as GatewayClient;
+    // past the caches of the lists read above
+    const later = new Date(now.getTime() + 120_000);
+
+    const speech = await page.getModelPage("openai/tts-page", {
+      now: later,
+      gateway: listing,
+    });
+    const rate = Number(speech?.model.usd_to_sar_rate);
+    expect(speech?.model).toMatchObject({
+      id: "openai/tts-page",
+      name: "TTS Page",
+      description: "Speaks.",
+      created: 5,
+      context_length: null,
+      architecture: {
+        input_modalities: ["text"],
+        output_modalities: ["audio"],
+      },
+      expiration_date: "2027-01-06",
+    });
+    expect(speech?.media).toMatchObject({
+      kind: "speech",
+      rates: [{ rate: "input_character", variant: null, usd: 15 }],
+      durations: [],
+      sizes: [],
+    });
+    expect(speech?.media?.rates[0]?.sar).toBeCloseTo(15 * rate, 6);
+    expect(speech?.providers.map((p) => p.id)).toEqual(["openai"]);
+
+    const video = await page.getModelPage("gemini/omni-page", {
+      now: later,
+      gateway: listing,
+    });
+    expect(video?.media).toMatchObject({
+      kind: "video",
+      rates: [{ rate: "video_second", variant: "720p", usd: 0.1 }],
+      durations: [4, 8],
+      sizes: ["1280x720"],
+    });
+    // a model of the general list has no rates of its own
+    expect(
+      (
+        await page.getModelPage("openai/gpt-page", {
+          now: later,
+          gateway: listing,
+        })
+      )?.media,
+    ).toBeNull();
+  });
 });

@@ -54,7 +54,7 @@ const keyOf = (endpoint: Endpoint, index: number) => `e${index}`;
 export const ModelPage = async ({ data }: { readonly data: ModelPageData }) => {
   const { t, i18n } = await getTranslation({ ns: "marketing" });
   const locale = i18n.language;
-  const { model } = data;
+  const { model, media } = data;
   const sar = (value: number | null) =>
     value === null ? "—" : formatValue(value, "sar", locale);
   const usd = (value: number | null) =>
@@ -89,12 +89,17 @@ export const ModelPage = async ({ data }: { readonly data: ModelPageData }) => {
       : "—";
 
   const providerOf = new Map(data.providers.map((p) => [p.id, p]));
+  // a speech, transcription or video model has no token prices and no token figures to chart
   const sections = [
-    { id: "providers", label: t("models.page.providers.title") },
-    { id: "pricing", label: t("models.page.pricing.title") },
-    { id: "performance", label: t("models.page.performance.title") },
-    { id: "uptime", label: t("models.page.uptime.title") },
-    ...(data.activity
+    ...(media
+      ? []
+      : [
+          { id: "providers", label: t("models.page.providers.title") },
+          { id: "pricing", label: t("models.page.pricing.title") },
+          { id: "performance", label: t("models.page.performance.title") },
+          { id: "uptime", label: t("models.page.uptime.title") },
+        ]),
+    ...(data.activity && !media
       ? [{ id: "activity", label: t("models.page.activity.title") }]
       : []),
     ...(data.apps.length
@@ -130,11 +135,38 @@ export const ModelPage = async ({ data }: { readonly data: ModelPageData }) => {
   );
 
   const apiUrl = `${appConfig.url}/api/v1`;
-  const snippets = [
-    {
-      id: "python",
-      label: "Python",
-      code: `from openai import OpenAI
+  const curl = (path: string, lines: string[]) => ({
+    id: "curl",
+    label: "cURL",
+    code: [
+      `curl ${apiUrl}${path}`,
+      '  -H "Authorization: Bearer $LEMRU_API_KEY"',
+      ...lines,
+    ].join(" \\\n"),
+  });
+  /** The first request of a speech, transcription or video model, each at its own route. */
+  const mediaSnippets = {
+    speech: curl("/audio/speech", [
+      '  -H "Content-Type: application/json"',
+      `  -d '{ "model": "${model.id}", "input": "Hello", "voice": "<VOICE>" }'`,
+      "  --output speech.mp3",
+    ]),
+    transcription: curl("/audio/transcriptions", [
+      `  -F model="${model.id}"`,
+      '  -F file="@audio.mp3"',
+    ]),
+    video: curl("/videos", [
+      '  -H "Content-Type: application/json"',
+      `  -d '{ "model": "${model.id}", "prompt": "A falcon over the desert at sunrise" }'`,
+    ]),
+  };
+  const snippets = media
+    ? [mediaSnippets[media.kind]]
+    : [
+        {
+          id: "python",
+          label: "Python",
+          code: `from openai import OpenAI
 
 client = OpenAI(
     base_url="${apiUrl}",
@@ -151,11 +183,11 @@ completion = client.chat.completions.create(
     messages=[{"role": "user", "content": "Hello"}],
 )
 print(completion.choices[0].message.content)`,
-    },
-    {
-      id: "typescript",
-      label: "TypeScript",
-      code: `import OpenAI from "openai";
+        },
+        {
+          id: "typescript",
+          label: "TypeScript",
+          code: `import OpenAI from "openai";
 
 const client = new OpenAI({
   baseURL: "${apiUrl}",
@@ -172,11 +204,11 @@ const completion = await client.chat.completions.create({
   messages: [{ role: "user", content: "Hello" }],
 });
 console.log(completion.choices[0].message.content);`,
-    },
-    {
-      id: "curl",
-      label: "cURL",
-      code: `curl ${apiUrl}/chat/completions \\
+        },
+        {
+          id: "curl",
+          label: "cURL",
+          code: `curl ${apiUrl}/chat/completions \\
   -H "Authorization: Bearer $LEMRU_API_KEY" \\
   -H "Content-Type: application/json" \\
   -H "HTTP-Referer: <YOUR_SITE_URL>" \\
@@ -185,8 +217,8 @@ console.log(completion.choices[0].message.content);`,
     "model": "${model.id}",
     "messages": [{ "role": "user", "content": "Hello" }]
   }'`,
-    },
-  ];
+        },
+      ];
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-10 px-4 py-10">
@@ -251,188 +283,257 @@ console.log(completion.choices[0].message.content);`,
               {model.architecture.output_modalities.join(", ") || "—"}
             </dd>
           </div>
-          <div className="bg-card rounded-xl border p-4">
-            <dt className="text-muted-foreground text-sm">
-              {t("models.page.price")}
-            </dt>
-            <dd className="mt-1 font-medium tabular-nums">
-              {sar(inputSar)} / {sar(outputSar)}{" "}
-              <span className="text-muted-foreground text-sm font-normal">
-                {t("models.page.perMillion")}
-              </span>
-              {usd(inputUsd) && usd(outputUsd) && (
-                <span className="text-muted-foreground block text-xs font-normal">
-                  ({usd(inputUsd)} / {usd(outputUsd)})
-                </span>
+          {media ? (
+            <>
+              <div className="bg-card rounded-xl border p-4">
+                <dt className="text-muted-foreground text-sm">
+                  {t("models.page.rates")}
+                </dt>
+                {media.rates.map((r) => (
+                  <dd
+                    key={`${r.rate}:${r.variant}`}
+                    className="mt-1 font-medium tabular-nums"
+                  >
+                    {t(`models.list.price.${r.rate}`, { price: sar(r.sar) })}
+                    {r.variant && ` (${r.variant})`}
+                    <span className="text-muted-foreground block text-xs font-normal">
+                      ({usd(r.usd)})
+                    </span>
+                  </dd>
+                ))}
+              </div>
+              <div className="bg-card rounded-xl border p-4">
+                <dt className="text-muted-foreground text-sm">
+                  {t("models.page.providers.provider")}
+                </dt>
+                {data.providers.map((p) => (
+                  <dd key={p.id} className="mt-1 font-medium">
+                    <TurboLink
+                      href={pathsConfig.marketing.providers.provider(p.id)}
+                      className="flex items-center gap-2 underline-offset-4 hover:underline"
+                    >
+                      <ProviderLogo url={p.logoUrl} size={20} name={p.name} />
+                      {p.name}
+                    </TurboLink>
+                  </dd>
+                ))}
+              </div>
+              {media.durations.length > 0 && (
+                <div className="bg-card rounded-xl border p-4">
+                  <dt className="text-muted-foreground text-sm">
+                    {t("models.page.durations")}
+                  </dt>
+                  <dd className="mt-1 font-medium tabular-nums">
+                    {media.durations.join(", ")}
+                  </dd>
+                </div>
               )}
-            </dd>
-          </div>
-          <div className="bg-card rounded-xl border p-4">
-            <dt className="text-muted-foreground text-sm">
-              {t("models.page.context")}
-            </dt>
-            <dd className="mt-1 font-medium tabular-nums">
-              {count(model.context_length)}
-            </dd>
-          </div>
-          <div className="bg-card rounded-xl border p-4">
-            <dt className="text-muted-foreground text-sm">
-              {t("models.page.released")}
-            </dt>
-            <dd className="mt-1 font-medium">{released}</dd>
-          </div>
+              {media.sizes.length > 0 && (
+                <div className="bg-card rounded-xl border p-4">
+                  <dt className="text-muted-foreground text-sm">
+                    {t("models.page.sizes")}
+                  </dt>
+                  <dd dir="ltr" className="mt-1 font-medium tabular-nums">
+                    {media.sizes.join(", ")}
+                  </dd>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="bg-card rounded-xl border p-4">
+                <dt className="text-muted-foreground text-sm">
+                  {t("models.page.price")}
+                </dt>
+                <dd className="mt-1 font-medium tabular-nums">
+                  {sar(inputSar)} / {sar(outputSar)}{" "}
+                  <span className="text-muted-foreground text-sm font-normal">
+                    {t("models.page.perMillion")}
+                  </span>
+                  {usd(inputUsd) && usd(outputUsd) && (
+                    <span className="text-muted-foreground block text-xs font-normal">
+                      ({usd(inputUsd)} / {usd(outputUsd)})
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div className="bg-card rounded-xl border p-4">
+                <dt className="text-muted-foreground text-sm">
+                  {t("models.page.context")}
+                </dt>
+                <dd className="mt-1 font-medium tabular-nums">
+                  {count(model.context_length)}
+                </dd>
+              </div>
+            </>
+          )}
+          {(!media || released !== "—") && (
+            <div className="bg-card rounded-xl border p-4">
+              <dt className="text-muted-foreground text-sm">
+                {t("models.page.released")}
+              </dt>
+              <dd className="mt-1 font-medium">{released}</dd>
+            </div>
+          )}
         </dl>
       </div>
 
-      <SectionNav name={model.name} sections={sections} />
+      {sections.length > 1 && (
+        <SectionNav name={model.name} sections={sections} />
+      )}
 
-      {/* providers */}
-      <section className="space-y-4">
-        {sectionTitle(
-          "providers",
-          t("models.page.providers.title"),
-          t("models.page.providers.description"),
-        )}
-        <ul className="bg-card divide-y rounded-xl border">
-          {data.endpoints.map((endpoint, index) => (
-            <li key={keyOf(endpoint, index)} className="space-y-3 p-4">
-              <div className="flex items-center gap-2 font-medium">
-                <TurboLink
-                  href={pathsConfig.marketing.providers.provider(
-                    endpoint.provider,
-                  )}
-                  className="flex items-center gap-2 underline-offset-4 hover:underline"
-                >
-                  <ProviderLogo
-                    url={providerOf.get(endpoint.provider)?.logoUrl ?? null}
-                    size={20}
-                    name={
-                      providerOf.get(endpoint.provider)?.name ??
-                      endpoint.provider
-                    }
-                  />
-                  {providerOf.get(endpoint.provider)?.name ?? endpoint.provider}
-                </TurboLink>
-                {endpoint.serviceTier && (
-                  <Badge variant="outline">{endpoint.serviceTier}</Badge>
-                )}
-              </div>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
-                {[
-                  [
-                    t("models.page.providers.input"),
-                    sar(endpoint.pricing.inputSarPerMillion),
-                  ],
-                  [
-                    t("models.page.providers.output"),
-                    sar(endpoint.pricing.outputSarPerMillion),
-                  ],
-                  [
-                    t("models.page.providers.cacheRead"),
-                    sar(endpoint.pricing.cacheReadSarPerMillion),
-                  ],
-                  [
-                    t("models.page.providers.latency"),
-                    figure(endpoint.summary.latencyMs, "ms"),
-                  ],
-                  [
-                    t("models.page.providers.throughput"),
-                    figure(endpoint.summary.throughput, "tps"),
-                  ],
-                  [
-                    t("models.page.providers.uptime"),
-                    figure(endpoint.summary.uptime, "percent"),
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="tabular-nums">{value}</dd>
+      {!media && (
+        <>
+          {/* providers */}
+          <section className="space-y-4">
+            {sectionTitle(
+              "providers",
+              t("models.page.providers.title"),
+              t("models.page.providers.description"),
+            )}
+            <ul className="bg-card divide-y rounded-xl border">
+              {data.endpoints.map((endpoint, index) => (
+                <li key={keyOf(endpoint, index)} className="space-y-3 p-4">
+                  <div className="flex items-center gap-2 font-medium">
+                    <TurboLink
+                      href={pathsConfig.marketing.providers.provider(
+                        endpoint.provider,
+                      )}
+                      className="flex items-center gap-2 underline-offset-4 hover:underline"
+                    >
+                      <ProviderLogo
+                        url={providerOf.get(endpoint.provider)?.logoUrl ?? null}
+                        size={20}
+                        name={
+                          providerOf.get(endpoint.provider)?.name ??
+                          endpoint.provider
+                        }
+                      />
+                      {providerOf.get(endpoint.provider)?.name ??
+                        endpoint.provider}
+                    </TurboLink>
+                    {endpoint.serviceTier && (
+                      <Badge variant="outline">{endpoint.serviceTier}</Badge>
+                    )}
                   </div>
-                ))}
-              </dl>
-            </li>
-          ))}
-        </ul>
-        <p className="text-muted-foreground text-xs">
-          {t("models.page.providers.note", { count: data.minCalls })}
-        </p>
-      </section>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
+                    {[
+                      [
+                        t("models.page.providers.input"),
+                        sar(endpoint.pricing.inputSarPerMillion),
+                      ],
+                      [
+                        t("models.page.providers.output"),
+                        sar(endpoint.pricing.outputSarPerMillion),
+                      ],
+                      [
+                        t("models.page.providers.cacheRead"),
+                        sar(endpoint.pricing.cacheReadSarPerMillion),
+                      ],
+                      [
+                        t("models.page.providers.latency"),
+                        figure(endpoint.summary.latencyMs, "ms"),
+                      ],
+                      [
+                        t("models.page.providers.throughput"),
+                        figure(endpoint.summary.throughput, "tps"),
+                      ],
+                      [
+                        t("models.page.providers.uptime"),
+                        figure(endpoint.summary.uptime, "percent"),
+                      ],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <dt className="text-muted-foreground">{label}</dt>
+                        <dd className="tabular-nums">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground text-xs">
+              {t("models.page.providers.note", { count: data.minCalls })}
+            </p>
+          </section>
 
-      {/* pricing */}
-      <section className="space-y-4">
-        {sectionTitle(
-          "pricing",
-          t("models.page.pricing.title"),
-          t("models.page.pricing.description"),
-        )}
-        <PricingSection days={data.days} endpoints={pricingEndpoints} />
-      </section>
+          {/* pricing */}
+          <section className="space-y-4">
+            {sectionTitle(
+              "pricing",
+              t("models.page.pricing.title"),
+              t("models.page.pricing.description"),
+            )}
+            <PricingSection days={data.days} endpoints={pricingEndpoints} />
+          </section>
 
-      {/* performance */}
-      <section className="space-y-4">
-        {sectionTitle(
-          "performance",
-          t("models.page.performance.title"),
-          t("models.page.performance.description"),
-        )}
-        <div className="grid gap-4 md:grid-cols-2">
-          <SeriesChart
-            title={t("models.page.performance.throughput")}
-            days={data.days}
-            series={series((day) => day.throughput)}
-            format="tps"
-          />
-          <SeriesChart
-            title={t("models.page.performance.latency")}
-            days={data.days}
-            series={series((day) => day.latencyMs)}
-            format="ms"
-          />
-          <SeriesChart
-            title={t("models.page.performance.endToEnd")}
-            days={data.days}
-            series={series((day) => day.endToEndMs)}
-            format="ms"
-          />
-          <SeriesChart
-            title={t("models.page.performance.cacheHitRate")}
-            days={data.days}
-            series={series((day) => day.cacheHitRate)}
-            format="percent"
-          />
-          <SeriesChart
-            title={t("models.page.performance.toolCallErrors")}
-            days={data.days}
-            series={series((day) => day.toolCallErrorRate)}
-            format="percent"
-          />
-          <SeriesChart
-            title={t("models.page.performance.structuredOutputErrors")}
-            days={data.days}
-            series={series((day) => day.structuredOutputErrorRate)}
-            format="percent"
-          />
-        </div>
-      </section>
+          {/* performance */}
+          <section className="space-y-4">
+            {sectionTitle(
+              "performance",
+              t("models.page.performance.title"),
+              t("models.page.performance.description"),
+            )}
+            <div className="grid gap-4 md:grid-cols-2">
+              <SeriesChart
+                title={t("models.page.performance.throughput")}
+                days={data.days}
+                series={series((day) => day.throughput)}
+                format="tps"
+              />
+              <SeriesChart
+                title={t("models.page.performance.latency")}
+                days={data.days}
+                series={series((day) => day.latencyMs)}
+                format="ms"
+              />
+              <SeriesChart
+                title={t("models.page.performance.endToEnd")}
+                days={data.days}
+                series={series((day) => day.endToEndMs)}
+                format="ms"
+              />
+              <SeriesChart
+                title={t("models.page.performance.cacheHitRate")}
+                days={data.days}
+                series={series((day) => day.cacheHitRate)}
+                format="percent"
+              />
+              <SeriesChart
+                title={t("models.page.performance.toolCallErrors")}
+                days={data.days}
+                series={series((day) => day.toolCallErrorRate)}
+                format="percent"
+              />
+              <SeriesChart
+                title={t("models.page.performance.structuredOutputErrors")}
+                days={data.days}
+                series={series((day) => day.structuredOutputErrorRate)}
+                format="percent"
+              />
+            </div>
+          </section>
 
-      {/* uptime */}
-      <section className="space-y-4">
-        {sectionTitle(
-          "uptime",
-          t("models.page.uptime.title"),
-          t("models.page.uptime.description"),
-        )}
-        <SeriesChart
-          title={t("models.page.uptime.chart")}
-          days={data.days}
-          series={series((day) => day.uptime)}
-          format="percent"
-          defaultRange={3}
-        />
-      </section>
+          {/* uptime */}
+          <section className="space-y-4">
+            {sectionTitle(
+              "uptime",
+              t("models.page.uptime.title"),
+              t("models.page.uptime.description"),
+            )}
+            <SeriesChart
+              title={t("models.page.uptime.chart")}
+              days={data.days}
+              series={series((day) => day.uptime)}
+              format="percent"
+              defaultRange={3}
+            />
+          </section>
+        </>
+      )}
 
       {/* activity, only when staff make traffic public */}
-      {data.activity && (
+      {data.activity && !media && (
         <section className="space-y-4">
           {sectionTitle(
             "activity",
@@ -534,9 +635,11 @@ console.log(completion.choices[0].message.content);`,
               {t("models.page.api.step2Description", { id: model.id })}
             </p>
             <CodeTabs snippets={snippets} />
-            <p className="text-muted-foreground text-sm">
-              {t("models.page.api.appHeaders")}
-            </p>
+            {!media && (
+              <p className="text-muted-foreground text-sm">
+                {t("models.page.api.appHeaders")}
+              </p>
+            )}
           </li>
         </ol>
       </section>

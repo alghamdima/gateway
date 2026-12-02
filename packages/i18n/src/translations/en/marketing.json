@@ -99,6 +99,9 @@
       "perMillion": "per 1M tokens",
       "context": "Context",
       "released": "Released",
+      "rates": "Price",
+      "durations": "Durations (seconds)",
+      "sizes": "Sizes",
       "providers": {
         "title": "Providers",
         "description": "Each provider that serves this model, with its price per 1M tokens and how it performed over the last 3 days.",

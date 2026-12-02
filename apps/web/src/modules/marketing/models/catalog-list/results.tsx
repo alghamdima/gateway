@@ -314,19 +314,12 @@ export const CatalogResults = ({
                   <span className="max-sm:hidden">
                     <ProviderLogo url={null} name={m.author} size={20} />
                   </span>
-                  {m.media ? (
-                    // a speech, transcription or video model has no page of its own yet
-                    <span className="font-semibold [overflow-wrap:anywhere]">
-                      {m.name}
-                    </span>
-                  ) : (
-                    <TurboLink
-                      href={pathsConfig.marketing.models.model(m.id)}
-                      className="font-semibold [overflow-wrap:anywhere] hover:underline"
-                    >
-                      {m.name}
-                    </TurboLink>
-                  )}
+                  <TurboLink
+                    href={pathsConfig.marketing.models.model(m.id)}
+                    className="font-semibold [overflow-wrap:anywhere] hover:underline"
+                  >
+                    {m.name}
+                  </TurboLink>
                   {m.isFree && (
                     <Badge variant="secondary">{t("models.free")}</Badge>
                   )}
@@ -385,17 +378,12 @@ export const CatalogResults = ({
                 <TableRow key={m.id}>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      {m.media ? (
-                        // a speech, transcription or video model has no page of its own yet
-                        <span className="font-medium">{m.name}</span>
-                      ) : (
-                        <TurboLink
-                          href={pathsConfig.marketing.models.model(m.id)}
-                          className="font-medium hover:underline"
-                        >
-                          {m.name}
-                        </TurboLink>
-                      )}
+                      <TurboLink
+                        href={pathsConfig.marketing.models.model(m.id)}
+                        className="font-medium hover:underline"
+                      >
+                        {m.name}
+                      </TurboLink>
                       {m.isFree && (
                         <Badge variant="secondary">{t("models.free")}</Badge>
                       )}

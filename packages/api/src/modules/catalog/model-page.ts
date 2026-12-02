@@ -14,6 +14,7 @@ import { toVersion } from "../model-prices/prices";
 import { providerLogoUrl } from "../providers";
 import { listPublicModels, outputUsdOf } from "../v1/models";
 import { topAppsForModel } from "./apps";
+import { listMediaModels } from "./list";
 import { quantile } from "./quantile";
 
 import type { PublicModel } from "../v1/models";
@@ -183,9 +184,36 @@ export const getModelPage = async (
   { now = new Date(), gateway }: { now?: Date; gateway?: GatewayClient } = {},
 ) => {
   const { data } = await listPublicModels(gateway, now.getTime());
-  const offered: PublicModel | undefined = data.find(
-    (model) => model.id === id,
-  );
+  // a speech, transcription or video model is not on the general list: it has rates of its own
+  const media = data.some((model) => model.id === id)
+    ? undefined
+    : (await listMediaModels(gateway, now.getTime())).find(
+        (model) => model.id === id,
+      );
+  // in the general shape, so the page reads one: no context, no token prices (its rates are apart)
+  const offered: PublicModel | undefined = media
+    ? {
+        id,
+        name: media.name,
+        description: media.description,
+        created: media.created,
+        context_length: null,
+        architecture: {
+          modality: null,
+          input_modalities: media.inputModalities,
+          output_modalities: media.outputModalities,
+          tokenizer: null,
+        },
+        pricing: { prompt: "0", completion: "0" },
+        pricing_sar: { prompt: "0", completion: "0" },
+        usd_to_sar_rate: media.usdToSarRate,
+        top_provider: { context_length: null, max_completion_tokens: null },
+        is_free: false,
+        // set from its record below
+        expiration_date: null,
+        replacement_model: null,
+      }
+    : data.find((model) => model.id === id);
   if (!offered) {
     return undefined;
   }
@@ -196,6 +224,8 @@ export const getModelPage = async (
       .select({
         releasedOn: catalogModel.releasedOn,
         priceUnit: catalogModel.priceUnit,
+        retiresOn: catalogModel.retiresOn,
+        replacementModelId: catalogModel.replacementModelId,
       })
       .from(catalogModel)
       .where(eq(catalogModel.id, id)),
@@ -433,7 +463,17 @@ export const getModelPage = async (
   const profileOf = new Map(profiles.map((p) => [p.id, p]));
 
   return {
-    model: offered,
+    model: media
+      ? {
+          ...offered,
+          expiration_date: record?.retiresOn ?? null,
+          replacement_model: record?.replacementModelId ?? null,
+        }
+      : offered,
+    /** A speech, transcription or video model's kind and rates, and a video model's options. */
+    media: media
+      ? { ...media.media, durations: media.durations, sizes: media.sizes }
+      : null,
     providers: providerIds.map((id) => ({
       id,
       name: profileOf.get(id)?.name ?? id,
