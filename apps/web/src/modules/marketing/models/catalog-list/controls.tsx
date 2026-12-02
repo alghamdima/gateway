@@ -1,24 +1,12 @@
 "use client";
 
-import {
-  parseAsBoolean,
-  parseAsInteger,
-  parseAsString,
-  parseAsStringLiteral,
-  useQueryStates,
-} from "nuqs";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import {
-  CATALOG_INPUT_MODALITIES,
-  CATALOG_SORTS,
-  PROVIDER_REGIONS,
-} from "@workspace/api/schema";
+import { CATALOG_SORTS } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
-import { Checkbox } from "@workspace/ui-web/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,35 +26,18 @@ import {
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 
+import {
+  CatalogFilters,
+  useCatalogFilterCount,
+  useCatalogQuery,
+} from "./filters";
 import { useCatalogView } from "./results";
 
 import type { CatalogListData } from "./types";
 import type { CatalogListTab } from "@workspace/api/schema";
 import type { Icon } from "@workspace/ui-web/icons";
 
-/** The catalog's URL state (CAT-01): a filtered list can be shared, and the server answers it. */
-const parsers = {
-  q: parseAsString,
-  output: parseAsString,
-  sort: parseAsStringLiteral(CATALOG_SORTS),
-  input: parseAsStringLiteral(CATALOG_INPUT_MODALITIES),
-  provider: parseAsString,
-  author: parseAsString,
-  minContext: parseAsInteger,
-  maxPrice: parseAsInteger,
-  region: parseAsStringLiteral(PROVIDER_REGIONS),
-  zeroRetention: parseAsBoolean,
-  noTraining: parseAsBoolean,
-  free: parseAsBoolean,
-  pinned: parseAsBoolean,
-};
-
-export const useCatalogQuery = () =>
-  useQueryStates(parsers, { shallow: false });
-
 const ALL = "all";
-const CONTEXTS = [8_000, 32_000, 128_000, 1_000_000] as const;
-const PRICES = [1, 5, 20, 100] as const;
 
 const TAB_ICONS: Record<CatalogListTab, Icon> = {
   text: Icons.Type,
@@ -88,15 +59,16 @@ const TAB_IDLE =
 
 /**
  * The toolbar and the type tabs with their counts, laid out as OpenRouter's
- * models page (owner, 2026-12-02), and the filters (CAT-01, CAT-02, CAT-03,
- * CAT-05, CAT-06).
+ * models page (owner, 2026-12-02), and below `lg` the pill that opens the
+ * filters as a sheet (CAT-01, CAT-03, CAT-06). On desktop the filters are the
+ * page's sidebar.
  */
 export const CatalogControls = ({
   data,
 }: {
   readonly data: CatalogListData;
 }) => {
-  const { t, i18n } = useTranslation("marketing");
+  const { t } = useTranslation("marketing");
   const [query, setQuery] = useCatalogQuery();
   const [search, setSearch] = useState(query.q ?? "");
   const [isOpen, setIsOpen] = useState(false);
@@ -110,111 +82,11 @@ export const CatalogControls = ({
     return () => clearTimeout(timer);
   }, [search, query.q, setQuery]);
 
-  const compact = (value: number) =>
-    new Intl.NumberFormat(i18n.language, { notation: "compact" }).format(value);
-  const sar = (value: number) =>
-    new Intl.NumberFormat(i18n.language, {
-      style: "currency",
-      currency: "SAR",
-      maximumFractionDigits: 0,
-    }).format(value);
   const sorts = CATALOG_SORTS.map((sort) => ({
     value: sort,
     label: t(`models.list.sort.${sort}`),
   }));
-  const filterCount = [
-    query.input,
-    query.provider,
-    query.author,
-    query.minContext,
-    query.maxPrice,
-    query.region,
-    query.zeroRetention,
-    query.noTraining,
-    query.free,
-  ].filter((value) => value !== null && value !== false).length;
-
-  const choose = (
-    key: "input" | "provider" | "author" | "region",
-    label: string,
-    options: readonly { value: string; label: string }[],
-  ) => {
-    const items = [
-      { value: ALL, label: t("models.list.filters.any") },
-      ...options,
-    ];
-    return (
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium">{label}</span>
-        <Select
-          items={items}
-          value={query[key] ?? ALL}
-          onValueChange={(value) =>
-            void setQuery({ [key]: value === ALL ? null : value })
-          }
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </label>
-    );
-  };
-  const atLeast = (
-    key: "minContext" | "maxPrice",
-    label: string,
-    values: readonly number[],
-    show: (value: number) => string,
-  ) => {
-    const items = [
-      { value: ALL, label: t("models.list.filters.any") },
-      ...values.map((value) => ({ value: String(value), label: show(value) })),
-    ];
-    return (
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium">{label}</span>
-        <Select
-          items={items}
-          value={query[key] === null ? ALL : String(query[key])}
-          onValueChange={(value) =>
-            void setQuery({ [key]: value === ALL ? null : Number(value) })
-          }
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </label>
-    );
-  };
-  const toggle = (
-    key: "zeroRetention" | "noTraining" | "free",
-    label: string,
-  ) => (
-    <label className="flex items-center gap-2 text-sm">
-      <Checkbox
-        checked={query[key] === true}
-        onCheckedChange={(checked) =>
-          void setQuery({ [key]: checked ? true : null })
-        }
-      />
-      {label}
-    </label>
-  );
+  const filterCount = useCatalogFilterCount();
 
   const variants = [{ value: ALL, label: t("models.list.allVariants") }];
   const tabs = data.outputs.map(({ output }) => output);
@@ -263,20 +135,6 @@ export const CatalogControls = ({
       </>
     );
   };
-  const filtersButton = (className: string) => (
-    <Button
-      variant="outline"
-      className={className}
-      aria-expanded={isOpen}
-      onClick={() => setIsOpen((open) => !open)}
-    >
-      <Icons.Filter className="size-4" />
-      <span className="max-sm:hidden">{t("models.list.filters.title")}</span>
-      <span className="sm:hidden">{t("models.list.filter")}</span>
-      {filterCount > 0 && <Badge variant="secondary">{filterCount}</Badge>}
-    </Button>
-  );
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -381,89 +239,21 @@ export const CatalogControls = ({
             <span className="max-sm:sr-only">{t("models.list.pinned")}</span>
           </TurboLink>
         )}
-        {filtersButton("order-5 max-sm:hidden")}
       </div>
-      {/* on a phone the filters open from a pill above the bottom bar */}
-      {filtersButton(
-        "bg-background fixed end-4 bottom-20 z-40 rounded-full shadow-md sm:hidden",
-      )}
-
+      {/* below the desktop sidebar's width the filters open from a pill, above the phone's bottom bar */}
+      <Button
+        variant="outline"
+        className="bg-background fixed end-4 bottom-20 z-40 rounded-full shadow-md sm:bottom-6 lg:hidden"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((open) => !open)}
+      >
+        <Icons.Filter className="size-4" />
+        {t("models.list.filter")}
+        {filterCount > 0 && <Badge variant="secondary">{filterCount}</Badge>}
+      </Button>
       {isOpen && (
-        <div className="bg-card grid gap-4 border p-4 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-50 max-sm:max-h-[80dvh] max-sm:overflow-y-auto max-sm:rounded-t-xl max-sm:shadow-lg sm:grid-cols-2 sm:rounded-xl lg:grid-cols-3">
-          <div className="flex items-center justify-between sm:hidden">
-            <span className="font-medium">
-              {t("models.list.filters.title")}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("models.list.filters.close")}
-              onClick={() => setIsOpen(false)}
-            >
-              <Icons.X className="size-4" />
-            </Button>
-          </div>
-          {choose(
-            "input",
-            t("models.list.filters.input"),
-            CATALOG_INPUT_MODALITIES.map((m) => ({
-              value: m,
-              label: t(`models.list.modality.${m}`),
-            })),
-          )}
-          {choose(
-            "provider",
-            t("models.list.filters.provider"),
-            data.providers.map((p) => ({ value: p, label: p })),
-          )}
-          {choose(
-            "author",
-            t("models.list.filters.author"),
-            data.authors.map((a) => ({ value: a, label: a })),
-          )}
-          {atLeast(
-            "minContext",
-            t("models.list.filters.minContext"),
-            CONTEXTS,
-            (v) => t("models.list.filters.atLeast", { value: compact(v) }),
-          )}
-          {atLeast("maxPrice", t("models.list.filters.maxPrice"), PRICES, (v) =>
-            t("models.list.filters.atMost", { value: sar(v) }),
-          )}
-          {choose(
-            "region",
-            t("models.list.filters.region"),
-            PROVIDER_REGIONS.map((r) => ({
-              value: r,
-              label: t(`models.list.region.${r}`),
-            })),
-          )}
-          <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
-            {toggle("zeroRetention", t("models.list.filters.zeroRetention"))}
-            {toggle("noTraining", t("models.list.filters.noTraining"))}
-            {toggle("free", t("models.list.filters.free"))}
-          </div>
-          {filterCount > 0 && (
-            <Button
-              variant="ghost"
-              className="justify-self-start"
-              onClick={() =>
-                void setQuery({
-                  input: null,
-                  provider: null,
-                  author: null,
-                  minContext: null,
-                  maxPrice: null,
-                  region: null,
-                  zeroRetention: null,
-                  noTraining: null,
-                  free: null,
-                })
-              }
-            >
-              {t("models.list.filters.clear")}
-            </Button>
-          )}
+        <div className="bg-card fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-xl border p-4 shadow-lg lg:hidden">
+          <CatalogFilters data={data} onClose={() => setIsOpen(false)} />
         </div>
       )}
 
