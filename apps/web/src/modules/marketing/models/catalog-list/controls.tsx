@@ -385,7 +385,7 @@ export const CatalogControls = ({
       </div>
       {/* on a phone the filters open from a pill above the bottom bar */}
       {filtersButton(
-        "bg-background fixed end-4 bottom-20 z-40 rounded-full shadow-md sm:hidden",
+        "bg-background fixed end-4 bottom-4 z-40 rounded-full shadow-md sm:hidden",
       )}
 
       {isOpen && (

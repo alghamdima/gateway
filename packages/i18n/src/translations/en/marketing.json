@@ -255,8 +255,6 @@
         "video_second": "{{price}}/second",
         "withVariant": "{{price}} ({{variant}})"
       },
-      "compare": "Compare",
-      "discover": "Discover Models",
       "variantsLabel": "Variants",
       "allVariants": "All variants",
       "pinned": "Pinned",
