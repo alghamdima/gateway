@@ -25,7 +25,8 @@ export const isPlainDecimal = (value: string) => PLAIN.test(value.trim());
 /** value × 10^places for a plain decimal, as a canonical decimal string. */
 export const shiftDecimal = (value: string, places: number): string => {
   const [whole = "0", fraction = ""] = value.trim().split(".");
-  const digits = (whole + fraction).replace(/^0+(?=\d)/, "");
+  // the zeros stay: they hold each digit's place until the point is set
+  const digits = whole + fraction;
   const point = whole.length + places;
   const padded =
     point <= 0 ? "0".repeat(1 - point) + digits : digits.padEnd(point, "0");
