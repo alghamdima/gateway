@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 
+import { logger } from "@workspace/shared/logger";
+
 import { validate } from "../../middleware";
 import {
   changeCatalogAppSchema,
@@ -77,7 +79,13 @@ export const catalogModelsAdminRouter = new Hono<{
     const model = await getCatalogModel(c.req.valid("query").id);
     return c.json({
       ...model,
-      missing: await whatModelNeeds(model, model.endpoints),
+      // the gateway is asked what it serves: when it cannot answer, the record still opens
+      missing: await whatModelNeeds(model, model.endpoints).catch(
+        (error: unknown) => {
+          logger.error(error, "catalog: what the model needs is not known");
+          return [];
+        },
+      ),
     });
   })
   .patch("/", validate("json", updateCatalogModelSchema), async (c) => {
