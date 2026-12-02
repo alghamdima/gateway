@@ -52,7 +52,7 @@ const TAB_ICONS: Record<CatalogListTab, Icon> = {
 };
 
 const TAB =
-  "-mb-px flex h-10 shrink-0 items-center gap-1 border-b-2 px-1.5 text-sm sm:gap-1.5 sm:px-3";
+  "-mb-px flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 border-b-2 px-1.5 text-sm sm:gap-1.5 sm:px-3";
 const TAB_ACTIVE = "border-primary text-foreground font-medium";
 const TAB_IDLE =
   "text-muted-foreground hover:text-foreground border-transparent";

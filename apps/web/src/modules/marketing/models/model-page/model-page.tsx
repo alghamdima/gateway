@@ -31,7 +31,7 @@ const perMillion = (perToken: string | undefined) =>
 /** A section's heading, the anchor the section menu scrolls to, and its explanation. */
 const sectionTitle = (id: string, title: string, description: string) => (
   <header className="space-y-1">
-    <h2 id={id} className="scroll-mt-20 text-xl font-semibold tracking-tight">
+    <h2 id={id} className="scroll-mt-32 text-xl font-semibold tracking-tight">
       {title}
     </h2>
     <p className="text-muted-foreground text-sm text-pretty">{description}</p>
@@ -357,14 +357,17 @@ console.log(completion.choices[0].message.content);`,
                   )}
                 </dd>
               </div>
-              <div className="bg-card rounded-xl border p-4">
-                <dt className="text-muted-foreground text-sm">
-                  {t("models.page.context")}
-                </dt>
-                <dd className="mt-1 font-medium tabular-nums">
-                  {count(model.context_length)}
-                </dd>
-              </div>
+              {/* an image model has no context length */}
+              {model.context_length !== null && (
+                <div className="bg-card rounded-xl border p-4">
+                  <dt className="text-muted-foreground text-sm">
+                    {t("models.page.context")}
+                  </dt>
+                  <dd className="mt-1 font-medium tabular-nums">
+                    {count(model.context_length)}
+                  </dd>
+                </div>
+              )}
             </>
           )}
           {(!media || released !== "—") && (

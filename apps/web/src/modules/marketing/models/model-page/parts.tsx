@@ -48,8 +48,8 @@ export const CopyButton = ({
 };
 
 /**
- * The bar that stays on top while reading: the model's name, and a menu of
- * the page's sections that scrolls to the one chosen, as OpenRouter's.
+ * The bar that stays under the site's header while reading: the model's name, and
+ * a menu of the page's sections that scrolls to the one chosen, as OpenRouter's.
  */
 export const SectionNav = ({
   name,
@@ -61,7 +61,7 @@ export const SectionNav = ({
   const { t } = useTranslation("marketing");
   const items = sections.map((s) => ({ value: s.id, label: s.label }));
   return (
-    <div className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-0 z-20 -mx-4 flex items-center gap-3 border-b px-4 py-2 backdrop-blur">
+    <div className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-[calc(var(--banner-height,0px)+4rem)] z-20 -mx-4 flex items-center gap-3 border-b px-4 py-2 backdrop-blur">
       <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
       <Select
         items={items}
