@@ -17,7 +17,7 @@ Open to the internet: SSH (22, from anywhere, as the owner chose), HTTP (80) and
 
 Keep `next start -H localhost`, never `-H 127.0.0.1`: Next turns any `127.x` host into `localhost` in the proxy's URL (`next/dist/server/web/next-url.js`) but not in its own origin (`router-utils/resolve-routes.js`, `initUrl`). The i18n proxy's rewrite then looks external, Next fetches it as a new request, the proxy runs again on `/en/...` and redirects back: every page answers 307 to itself.
 
-Toolchain on the host: Docker 29.10 with Compose v5.8, Node 24.22.3 (from nodejs.org, checksum verified, in `/usr/local`), and pnpm 12.4.1. Go is not installed: the gateway image builds Go inside `golang:1.27.4`.
+Toolchain on the host: Docker 29.10 with Compose v5.8, Node 24.22.3 (from nodejs.org, checksum verified, in `/usr/local`), and pnpm 12.4.1. This server is the development environment too (owner, 2026-12-02), so it also carries Go 1.27.4 (`/usr/local/go`, from go.dev), gcc and jq, for the engine's tests with SQLite and `-race`, `scripts/test.sh` and `scripts/lint.sh`; the gateway image still builds Go inside `golang:1.27.4`. A production server carries no build tools.
 
 ## Configuration and secrets
 
