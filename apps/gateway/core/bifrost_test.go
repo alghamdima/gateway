@@ -10013,3 +10013,32 @@ func TestTryRequest_UnconfiguredProviderIsNotOffered(t *testing.T) {
 		t.Fatalf("refusal: %+v", r)
 	}
 }
+
+// A stream whose first event is an error the provider billed has been charged by the plugins,
+// which closed the attempt: retrying inside it would serve a stream no plugin charges. Without
+// billed usage the same error is retried.
+func TestExecuteRequestWithRetries_BilledStreamErrorIsNotRetried(t *testing.T) {
+	for _, billed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("billed=%v", billed), func(t *testing.T) {
+			attempts := 0
+			handler := func(_ schemas.Key) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError) {
+				attempts++
+				status := http.StatusServiceUnavailable
+				failed := &schemas.BifrostError{StatusCode: &status, Error: &schemas.ErrorField{Message: "overloaded"}}
+				if billed {
+					failed.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 10, TotalTokens: 10}
+				}
+				out := make(chan *schemas.BifrostStreamChunk, 1)
+				out <- &schemas.BifrostStreamChunk{BifrostError: failed}
+				close(out)
+				return out, nil
+			}
+			ctx := newDeferredStreamContext(newDeferredStreamTracer())
+			_, _ = executeRequestWithRetries(ctx, createTestConfig(1, time.Millisecond, time.Millisecond), handler, nil,
+				schemas.ChatCompletionStreamRequest, schemas.OpenAI, "test-model", nil, NewDefaultLogger(schemas.LogLevelError))
+			if want := map[bool]int{true: 1, false: 2}[billed]; attempts != want {
+				t.Errorf("attempts = %d, want %d", attempts, want)
+			}
+		})
+	}
+}
