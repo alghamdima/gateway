@@ -147,6 +147,17 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
     retiresOn: retiresOn || null,
     replacementModelId: retiresOn ? replacementModelId.trim() || null : null,
   };
+  const record = {
+    id,
+    name,
+    description,
+    inputModalities,
+    outputModalities,
+    releasedOn: releasedOn || null,
+    priceUnit,
+    isFree,
+    ...retirement,
+  };
   const isValid =
     name.trim().length > 0 &&
     inputModalities.length > 0 &&
@@ -346,6 +357,14 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
                 setDraft({ ...draft, name: event.target.value })
               }
             />
+            <FollowsProvider
+              isByStaff={data.nameByStaff}
+              canEdit={canEdit}
+              disabled={isBusy}
+              onHandBack={() =>
+                save.mutate({ ...record, nameFromProvider: true })
+              }
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="catalog-model-description">
@@ -359,6 +378,14 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
               maxLength={MAX_CATALOG_MODEL_DESCRIPTION_LENGTH}
               onChange={(event) =>
                 setDraft({ ...draft, description: event.target.value })
+              }
+            />
+            <FollowsProvider
+              isByStaff={data.descriptionByStaff}
+              canEdit={canEdit}
+              disabled={isBusy}
+              onHandBack={() =>
+                save.mutate({ ...record, descriptionFromProvider: true })
               }
             />
           </div>
@@ -436,18 +463,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
                     inputModalities: undefined,
                     outputModalities: undefined,
                   });
-                  save.mutate({
-                    id,
-                    name,
-                    description,
-                    inputModalities,
-                    outputModalities,
-                    releasedOn: releasedOn || null,
-                    priceUnit,
-                    isFree,
-                    ...retirement,
-                    modalitiesFromProvider: true,
-                  });
+                  save.mutate({ ...record, modalitiesFromProvider: true });
                 }}
               >
                 {t("admin:catalog.models.detail.record.followProvider")}
@@ -560,19 +576,7 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
             <Button
               className="self-start"
               disabled={isBusy || !isValid}
-              onClick={() =>
-                save.mutate({
-                  id,
-                  name,
-                  description,
-                  inputModalities,
-                  outputModalities,
-                  releasedOn: releasedOn || null,
-                  priceUnit,
-                  isFree,
-                  ...retirement,
-                })
-              }
+              onClick={() => save.mutate(record)}
             >
               {t("admin:catalog.models.detail.save")}
             </Button>
@@ -604,6 +608,41 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
           </ul>
         </CardContent>
       </Card>
+    </div>
+  );
+};
+
+/**
+ * Whether a name or description follows its provider or is staff's, and the
+ * way back: handed back, the provider's text is written again from now on.
+ */
+const FollowsProvider = ({
+  isByStaff,
+  canEdit,
+  disabled,
+  onHandBack,
+}: {
+  readonly isByStaff: boolean;
+  readonly canEdit: boolean;
+  readonly disabled: boolean;
+  readonly onHandBack: () => void;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
+  return (
+    <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
+      {isByStaff
+        ? t("admin:catalog.models.detail.record.byStaff")
+        : t("admin:catalog.models.detail.record.fromProvider")}
+      {canEdit && isByStaff && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={onHandBack}
+        >
+          {t("admin:catalog.models.detail.record.useProvider")}
+        </Button>
+      )}
     </div>
   );
 };
