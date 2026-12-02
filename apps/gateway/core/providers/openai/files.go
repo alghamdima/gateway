@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bytedance/sonic"
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -115,6 +116,47 @@ func (r *OpenAIFileResponse) ToBifrostFileRetrieveResponse(providerName schemas.
 }
 
 // ConvertRequestsToJSONL converts batch request items to JSONL format.
+// normalizeBatchChatItems rewrites each chat completion item of a batch the way the chat route
+// sends a chat: read as OpenAI's chat request, made the engine's, and written back as OpenAI's
+// request for the item's model and provider (ToOpenAIChatRequest), so a parameter the model takes
+// under another name (max_tokens as max_completion_tokens) or not at all is sent as it would be
+// on its own (Lemru, 2026-12-01).
+func normalizeBatchChatItems(ctx *schemas.BifrostContext, provider schemas.ModelProvider, requests []schemas.BatchRequestItem) error {
+	for i := range requests {
+		item := &requests[i]
+		if item.URL != string(schemas.BatchEndpointChatCompletions) || item.Body == nil {
+			continue
+		}
+		raw, err := sonic.Marshal(item.Body)
+		if err != nil {
+			return fmt.Errorf("batch request %q: %w", item.CustomID, err)
+		}
+		var body OpenAIChatRequest
+		if err := sonic.Unmarshal(raw, &body); err != nil {
+			return fmt.Errorf("batch request %q: %w", item.CustomID, err)
+		}
+		chat := body.ToBifrostChatRequest(ctx)
+		if chat == nil {
+			return fmt.Errorf("batch request %q: no chat request", item.CustomID)
+		}
+		chat.Provider, chat.Model = provider, body.Model
+		out := ToOpenAIChatRequest(ctx, chat)
+		if out == nil {
+			return fmt.Errorf("batch request %q: no chat request", item.CustomID)
+		}
+		encoded, err := sonic.Marshal(out)
+		if err != nil {
+			return fmt.Errorf("batch request %q: %w", item.CustomID, err)
+		}
+		normalized := map[string]any{}
+		if err := sonic.Unmarshal(encoded, &normalized); err != nil {
+			return fmt.Errorf("batch request %q: %w", item.CustomID, err)
+		}
+		item.Body = normalized
+	}
+	return nil
+}
+
 func ConvertRequestsToJSONL(requests []schemas.BatchRequestItem) ([]byte, error) {
 	var buf bytes.Buffer
 	for i, req := range requests {

@@ -6894,6 +6894,12 @@ func (provider *OpenAIProvider) BatchCreate(ctx *schemas.BifrostContext, key sch
 
 	// If no file_id provided but inline requests are available, upload them first
 	if inputFileID == "" && len(request.Requests) > 0 {
+		// each chat request in the shape a chat sent on its own takes for its model (Lemru,
+		// 2026-12-01): max_tokens becomes max_completion_tokens where the model takes only that,
+		// as the chat route sends it; sent raw, a live batch's requests all failed on it
+		if err := normalizeBatchChatItems(ctx, provider.GetProviderKey(), request.Requests); err != nil {
+			return nil, providerUtils.NewBifrostOperationError("failed to convert batch requests", err)
+		}
 		// Convert inline requests to JSONL format
 		jsonlData, err := ConvertRequestsToJSONL(request.Requests)
 		if err != nil {

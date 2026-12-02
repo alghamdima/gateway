@@ -1598,6 +1598,10 @@ func TestEndToEnd_ABatchIsHeldThenChargedWhatItCost(t *testing.T) {
 	provider.batchMu.Lock()
 	sent := string(provider.batchInput)
 	provider.batchMu.Unlock()
+	// each request as a chat sent alone is sent: max_tokens as max_completion_tokens
+	if strings.Count(sent, `"max_completion_tokens":600`) != 2 || strings.Contains(sent, `"max_tokens"`) {
+		t.Errorf("the provider was sent max_tokens: %s", sent)
+	}
 	if strings.Count(sent, `"model":"gpt-4o-mini"`) != 2 || strings.Contains(sent, "openai/") {
 		t.Errorf("the provider was sent: %s", sent)
 	}
