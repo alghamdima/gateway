@@ -88,7 +88,12 @@ func (f *fakePricer) CalculateImageCostForUsage(u *schemas.ImageUsage, _, qualit
 		input += float64(u.NumInputImages) * f.perInputImage
 	}
 	if f.imageTokenRate > 0 && u.OutputTokens > 0 {
-		return input + float64(u.OutputTokens)*f.imageTokenRate
+		// as the engine: the text and thinking tokens among them at the text rate
+		text := 0
+		if d := u.OutputTokensDetails; d != nil && d.ImageTokens+d.TextTokens > 0 {
+			text = u.OutputTokens - d.ImageTokens
+		}
+		return input + float64(u.OutputTokens-text)*f.imageTokenRate + float64(text)*f.outputRate
 	}
 	images := 1
 	if u.OutputTokensDetails != nil && u.OutputTokensDetails.NImages > 0 {

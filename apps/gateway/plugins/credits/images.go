@@ -201,10 +201,14 @@ func (p *Plugin) estimateImage(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	// one priced as an image token and as text, whichever is dearer
 	if tokenPriced {
 		output := b.images * b.tokensPerImage
-		for _, details := range []schemas.ImageTokenDetails{{NImages: b.images, ImageTokens: output}, {NImages: b.images, TextTokens: output}} {
+		// A model that also writes text or thinks beside its images (Gemini's image models) is
+		// charged for those tokens too, at its text rate (measured at Google 2026-12-02: up to 1,080
+		// thinking tokens an image, which no figure per image bounds): the most it can put out.
+		text := p.pricer.GetMaxOutputTokens(model, provider)
+		for _, details := range []schemas.ImageTokenDetails{{NImages: b.images, ImageTokens: output, TextTokens: text}, {NImages: b.images, TextTokens: output + text}} {
 			worst = max(worst, price(schemas.ImageUsage{
 				InputTokens: inputTokens, InputTokensDetails: &input, NumInputImages: b.inputImages,
-				OutputTokens: output, OutputTokensDetails: &details,
+				OutputTokens: output + text, OutputTokensDetails: &details,
 			}, "", ""))
 		}
 	}

@@ -120,9 +120,20 @@ func TestImages_AModelPricedByTokensNeedsTheMostTokensOfAnImage(t *testing.T) {
 	if sc != nil {
 		t.Fatalf("refused: %+v", sc)
 	}
-	// 2 x 6,000 tokens x 0.00004 = 0.48 USD, above the 0.4 two images cost per image
-	if got := ledger.reserved[0]; got < 480_000 || got > 481_000 {
+	// 2 x 6,000 tokens x 0.00004 = 0.48 USD, above the 0.4 two images cost per image, and the
+	// most text the model can write beside them (testPricer: 1,000 tokens x 0.000002 = 0.002 USD)
+	if got := ledger.reserved[0]; got < 482_000 || got > 483_000 {
 		t.Fatalf("held %d", got)
+	}
+	// a model whose most output the price list does not know (OpenAI's image models) holds its images only
+	silent := perImagePricer()
+	silent.imageTokenRate, silent.maxOutput = 4e-5, 0
+	imagesOnly := &fakeLedger{balance: 10 * usd}
+	if _, sc, _ := imagePlugin(imagesOnly, silent, 6000).PreLLMHook(testContext(testOrg), imageRequest(&schemas.ImageGenerationParameters{N: schemas.Ptr(2)})); sc != nil {
+		t.Fatalf("refused: %+v", sc)
+	}
+	if got := imagesOnly.reserved[0]; got < 480_000 || got > 481_000 {
+		t.Fatalf("held %d without a known most output", got)
 	}
 
 	// the provider reports its tokens: charged by them
