@@ -1,6 +1,5 @@
 import { and, eq, gte, inArray } from "@workspace/db";
 import {
-  CATALOG_OUTPUT_MODALITIES,
   catalogModel,
   catalogModelEndpoint,
   catalogPin,
@@ -11,12 +10,13 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import { CATALOG_LIST_TABS } from "../../schema";
 import { listAudioModels } from "../v1/audio-models";
 import { listOfferedWithKeys } from "../v1/models";
+import { listVideoModels } from "../v1/video-models";
 import { quantile } from "./quantile";
 
 import type { AudioPricing } from "../v1/audio-models";
-import type { CatalogOutputModality } from "@workspace/db/schema";
 import type { GatewayClient } from "@workspace/gateway-client/server";
 
 /**
@@ -33,16 +33,6 @@ const SUMMARY_DAYS = 3;
 const VOLUME_DAYS = 7;
 
 /**
- * The output types the list shows today: text, and audio, whose tab lists the speech and the
- * transcription models (the credits plugin charges both). The others are listed as coming until
- * each is shown here.
- */
-export const ENABLED_OUTPUTS: readonly CatalogOutputModality[] = [
-  "text",
-  "audio",
-];
-
-/**
  * What one unit of an audio rate is shown by: tokens and characters by the million, audio by the
  * minute (the price list counts it by the second).
  */
@@ -56,18 +46,28 @@ const AUDIO_RATE_SCALE: Record<keyof AudioPricing, number> = {
   completion: 1_000_000,
 };
 
-export interface AudioFigures {
-  kind: "speech" | "transcription";
-  rates: ReturnType<typeof audioRates>;
+/** Set on a speech, transcription or video model: its kind and its own rates, each in its unit. */
+export interface MediaFigures {
+  kind: "speech" | "transcription" | "video";
+  rates: {
+    rate: keyof AudioPricing | "video_second";
+    /** What the rate is for where a model has several: a video's resolution. */
+    variant: string | null;
+    usd: number;
+    sar: number;
+  }[];
 }
 
 /** A speech or transcription model's rates, each in its own unit, in SAR and USD. */
 const audioRates = (usd: AudioPricing, sar: AudioPricing) =>
-  (Object.keys(usd) as (keyof AudioPricing)[]).map((rate) => ({
-    rate,
-    usd: Number(usd[rate]) * AUDIO_RATE_SCALE[rate],
-    sar: Number(sar[rate]) * AUDIO_RATE_SCALE[rate],
-  }));
+  (Object.keys(usd) as (keyof AudioPricing)[]).map(
+    (rate): MediaFigures["rates"][number] => ({
+      rate,
+      variant: null,
+      usd: Number(usd[rate]) * AUDIO_RATE_SCALE[rate],
+      sar: Number(sar[rate]) * AUDIO_RATE_SCALE[rate],
+    }),
+  );
 
 const perMillion = (perToken: string | undefined) =>
   perToken === undefined ? null : Number(perToken) * 1_000_000;
@@ -83,9 +83,10 @@ export const listCatalog = async ({
   gateway,
   now = new Date(),
 }: { gateway?: GatewayClient; now?: Date } = {}) => {
-  const [{ models, keysById }, audio] = await Promise.all([
+  const [{ models, keysById }, audio, videos] = await Promise.all([
     listOfferedWithKeys(gateway, now.getTime()),
     listAudioModels(gateway, now.getTime()),
+    listVideoModels(gateway, now.getTime()),
   ]);
   const ids = models.map((model) => model.id);
   const [records, endpoints, terms, [settings], [state]] = await Promise.all([
@@ -196,10 +197,8 @@ export const listCatalog = async ({
   }
 
   return {
-    outputs: CATALOG_OUTPUT_MODALITIES.map((output) => ({
-      output,
-      isEnabled: ENABLED_OUTPUTS.includes(output),
-    })),
+    // every tab shows, as OpenRouter's, one with no model yet at a count of 0
+    outputs: CATALOG_LIST_TABS.map((output) => ({ output, isEnabled: true })),
     isTrafficPublic,
     models: [
       ...models.map((model) => {
@@ -231,8 +230,7 @@ export const listCatalog = async ({
           weeklyTokens: isTrafficPublic ? (f?.tokens ?? 0) : null,
           /** Offered free (SPEC C3, CAT-14). */
           isFree: model.is_free,
-          /** Set on a speech or transcription model: its kind and its own rates. */
-          audio: null as AudioFigures | null,
+          media: null as MediaFigures | null,
           // the data terms of the keys that serve it (ADR 0015), never the keys themselves
           endpoints: (keysById.get(model.id) ?? []).flatMap((keyId) => {
             const t = termsOf.get(keyId);
@@ -248,15 +246,37 @@ export const listCatalog = async ({
           }),
         };
       }),
-      // the speech and the transcription models (C8), which the general list leaves out: under the
-      // audio tab, each with its own rates
+      // the speech, transcription and video models (C8), which the general list leaves out: each
+      // under its own tab, with its own rates
       ...[
-        ...audio.speech.map((model) => ({ model, kind: "speech" as const })),
+        ...audio.speech.map((model) => ({
+          model,
+          kind: "speech" as const,
+          rates: audioRates(model.pricing, model.pricing_sar),
+        })),
         ...audio.transcription.map((model) => ({
           model,
           kind: "transcription" as const,
+          rates: audioRates(model.pricing, model.pricing_sar),
         })),
-      ].map(({ model, kind }) => {
+        ...videos.map((model) => ({
+          model: {
+            ...model,
+            description: model.description ?? "",
+            created: null,
+          },
+          kind: "video" as const,
+          // a second of video at each resolution on offer (pricing_skus: duration_seconds_720p)
+          rates: Object.entries(model.pricing_skus).map(
+            ([sku, usd]): MediaFigures["rates"][number] => ({
+              rate: "video_second",
+              variant: sku.replace(/^duration_seconds_?/, "") || null,
+              usd: Number(usd),
+              sar: Number(model.pricing_skus_sar[sku]),
+            }),
+          ),
+        })),
+      ].map(({ model, kind, rates }) => {
         const author = model.id.slice(0, model.id.indexOf("/"));
         return {
           id: model.id,
@@ -264,8 +284,10 @@ export const listCatalog = async ({
           description: model.description,
           author,
           providers: [author],
-          inputModalities: [kind === "speech" ? "text" : "audio"],
-          outputModalities: [kind === "speech" ? "audio" : "text"],
+          inputModalities: [kind === "transcription" ? "audio" : "text"],
+          outputModalities: [
+            kind === "speech" ? "audio" : kind === "video" ? "video" : "text",
+          ],
           contextLength: null,
           created: model.created,
           releasedOn: null,
@@ -281,10 +303,7 @@ export const listCatalog = async ({
           throughput: null,
           weeklyTokens: null,
           isFree: false,
-          audio: {
-            kind,
-            rates: audioRates(model.pricing, model.pricing_sar),
-          } as AudioFigures | null,
+          media: { kind, rates } as MediaFigures | null,
           endpoints: [],
         };
       }),

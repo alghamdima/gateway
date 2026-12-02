@@ -305,13 +305,22 @@ describe.skipIf(!adminUrl)("the model page", () => {
     models.clearModelCache();
     const { listCatalog } = await import("../list");
     const list = await listCatalog({ gateway, now });
-    expect(list.outputs).toContainEqual({ output: "text", isEnabled: true });
-    expect(list.outputs).toContainEqual({ output: "image", isEnabled: false });
-    // the audio tab is open: the speech and transcription models are listed under it
-    expect(list.outputs).toContainEqual({ output: "audio", isEnabled: true });
+    // OpenRouter's tabs, in its order, every one shown
+    expect(list.outputs.map((o) => o.output)).toEqual([
+      "text",
+      "image",
+      "video",
+      "speech",
+      "decisions",
+      "embeddings",
+      "rerank",
+      "transcription",
+      "audio",
+    ]);
+    expect(list.outputs.every((o) => o.isEnabled)).toBe(true);
     expect(list.isTrafficPublic).toBe(false);
     const [model] = list.models;
-    expect(model?.audio).toBeNull();
+    expect(model?.media).toBeNull();
     const rate = Number(
       (await models.listPublicModels(gateway, now.getTime())).data[0]
         ?.usd_to_sar_rate,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { catalogQuerySchema } from "../../../schema";
+import { CATALOG_LIST_TABS, catalogQuerySchema } from "../../../schema";
 import { queryCatalog } from "../query";
 
 import type { CatalogList } from "../list";
@@ -34,7 +34,7 @@ const model = (id: string, fields: Partial<Model> = {}): Model => ({
   weeklyTokens: null,
   endpoints: [],
   isFree: false,
-  audio: null,
+  media: null,
   ...fields,
 });
 
@@ -48,13 +48,7 @@ const priced = (inputSar: number) => ({
 });
 
 const list: CatalogList = {
-  outputs: [
-    { output: "text", isEnabled: true },
-    { output: "image", isEnabled: false },
-    { output: "audio", isEnabled: false },
-    { output: "video", isEnabled: false },
-    { output: "embeddings", isEnabled: false },
-  ],
+  outputs: CATALOG_LIST_TABS.map((output) => ({ output, isEnabled: true })),
   isTrafficPublic: false,
   models: [
     model("openai/gpt-big", {
@@ -210,31 +204,50 @@ describe("the catalog list's query", () => {
     expect(run({ output: "image" })).toEqual(["acme/painter"]);
   });
 
-  it("puts speech and transcription models under the audio tab only", () => {
-    const withAudio: CatalogList = {
+  it("puts a speech, transcription or video model under its own tab only, as OpenRouter's tabs", () => {
+    const withMedia: CatalogList = {
       ...list,
       models: [
         ...list.models,
         model("openai/tts", {
           outputModalities: ["audio"],
-          audio: { kind: "speech", rates: [] },
+          media: { kind: "speech", rates: [] },
         }),
-        // its output is text, but it is an audio model: not under the text tab
+        // its output is text, but it is not a text model
         model("openai/stt", {
           inputModalities: ["audio"],
-          audio: { kind: "transcription", rates: [] },
+          media: { kind: "transcription", rates: [] },
+        }),
+        model("gemini/omni", {
+          outputModalities: ["video"],
+          media: { kind: "video", rates: [] },
         }),
       ],
     };
     const ids = (output: string) =>
-      queryCatalog(withAudio, catalogQuerySchema.parse({ output }))
-        .models.map((m) => m.id)
-        .sort();
+      queryCatalog(withMedia, catalogQuerySchema.parse({ output })).models.map(
+        (m) => m.id,
+      );
     expect(
-      queryCatalog(withAudio, catalogQuerySchema.parse({})).counts,
-    ).toMatchObject({ all: 6, byOutput: { text: 3, audio: 2 } });
-    expect(ids("audio")).toEqual(["openai/stt", "openai/tts"]);
+      queryCatalog(withMedia, catalogQuerySchema.parse({})).counts,
+    ).toMatchObject({
+      all: 7,
+      // a tab with no model yet still counts, at 0
+      byOutput: {
+        text: 3,
+        speech: 1,
+        transcription: 1,
+        video: 1,
+        audio: 0,
+        decisions: 0,
+        rerank: 0,
+      },
+    });
+    expect(ids("speech")).toEqual(["openai/tts"]);
+    expect(ids("transcription")).toEqual(["openai/stt"]);
+    expect(ids("video")).toEqual(["gemini/omni"]);
     expect(ids("text")).not.toContain("openai/stt");
+    expect(ids("audio")).toEqual([]);
   });
 
   it("refuses a sort, a type or a region it does not know", () => {

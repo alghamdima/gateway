@@ -1,6 +1,4 @@
-import { CATALOG_OUTPUT_MODALITIES } from "@workspace/db/schema";
-
-import type { CatalogQuery, CatalogSort } from "../../schema";
+import type { CatalogListTab, CatalogQuery, CatalogSort } from "../../schema";
 import type { CatalogList } from "./list";
 
 /**
@@ -42,12 +40,12 @@ const matches = (
   );
 };
 
-/** The tab a model is under: a speech or transcription model under audio only, any other by its output. */
-const isUnder = (
-  model: Model,
-  output: (typeof CATALOG_OUTPUT_MODALITIES)[number],
-) =>
-  model.audio ? output === "audio" : model.outputModalities.includes(output);
+/**
+ * The tab a model is under: a speech, transcription or video model under its own kind only, any
+ * other by what it puts out. No model is a decisions or a rerank model yet.
+ */
+const isUnder = (model: Model, tab: CatalogListTab) =>
+  model.media ? tab === model.media.kind : model.outputModalities.includes(tab);
 
 /** A sort's key, or null for a model with no value: those always come last. */
 const keyFor = (model: Model, sort: CatalogSort): number | null => {
@@ -88,7 +86,7 @@ export const queryCatalog = (
         output,
         filtered.filter((m) => isUnder(m, output)).length,
       ]),
-    ) as Record<(typeof CATALOG_OUTPUT_MODALITIES)[number], number>,
+    ) as Record<CatalogListTab, number>,
   };
   const sort = query.sort ?? "newest";
   const shown = filtered

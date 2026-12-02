@@ -322,10 +322,28 @@ const flag = z
   .transform((value) => value === "true")
   .optional();
 
+/**
+ * The tabs of the catalog list, in OpenRouter's order and under its names (its models page,
+ * `docs/platform/research/openrouter/01-models.png` and `01d-...`): the first ones show beside
+ * "All", the rest under "More". A tab with no model yet still shows, with a count of 0.
+ */
+export const CATALOG_LIST_TABS = [
+  "text",
+  "image",
+  "video",
+  "speech",
+  "decisions",
+  "embeddings",
+  "rerank",
+  "transcription",
+  "audio",
+] as const;
+export type CatalogListTab = (typeof CATALOG_LIST_TABS)[number];
+
 export const catalogQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
-  /** The tab: one output type. */
-  output: z.enum(CATALOG_OUTPUT_MODALITIES).optional(),
+  /** The tab: one of the list's kinds of model. */
+  output: z.enum(CATALOG_LIST_TABS).optional(),
   sort: z.enum(CATALOG_SORTS).optional(),
   input: z.enum(CATALOG_INPUT_MODALITIES).optional(),
   provider: z.string().max(64).optional(),
