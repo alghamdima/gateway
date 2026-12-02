@@ -2026,7 +2026,7 @@ func TestPostHook_UpdatesProviderRateLimitUsage_NoVirtualKey(t *testing.T) {
 	assert.NoError(t, err, "Should successfully process PostHook for provider rate limit usage update")
 
 	// Wait for the post-hook's usage worker, which the plugin tracks in its wait group
-	plugin.wg.Wait()
+	waitForUsageWorker(t, plugin)
 
 	// Second request: Should fail because we're already at the token limit (10000/10000)
 	parentCtx2 := context.WithValue(context.Background(), schemas.BifrostContextKeyRequestID, "req-2")
@@ -2274,7 +2274,7 @@ func TestPostHook_UpdatesModelRateLimitUsage_NoVirtualKey(t *testing.T) {
 	assert.NoError(t, err, "Should successfully process PostHook for model rate limit usage update")
 
 	// Wait for the post-hook's usage worker, which the plugin tracks in its wait group
-	plugin.wg.Wait()
+	waitForUsageWorker(t, plugin)
 
 	// Second request: Should fail because we're already at the token limit (10000/10000)
 	parentCtx2 := context.WithValue(context.Background(), schemas.BifrostContextKeyRequestID, "req-2")
@@ -2764,4 +2764,20 @@ func TestStore_CheckVirtualKeyScopedModelBudget_MultiBudget_OneExceededBlocks(t 
 
 	_, err = checkScopedBudgets(store, context.Background(), grant.PermitVirtualKey, vk.ID, schemas.OpenAI, "gpt-4", nil)
 	assert.Error(t, err, "an exceeded budget among several on a VK-scoped config must block")
+}
+
+// waitForUsageWorker waits for the post-hook's usage worker, which the plugin tracks in its wait
+// group, and fails the test instead of hanging it if the worker never finishes.
+func waitForUsageWorker(t *testing.T, plugin *GovernancePlugin) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		plugin.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the usage worker did not finish within 5s")
+	}
 }
