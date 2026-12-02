@@ -98,6 +98,11 @@ import {
   Circle,
   Minus,
   PanelLeft,
+  Scale,
+  Gavel,
+  ArrowUpDown,
+  Mic,
+  AudioWaveform,
 } from "lucide-react";
 
 import { Icons as GlobalIcons } from "@workspace/ui/assets";
@@ -203,6 +208,11 @@ export const Icons = {
   Boxes,
   MoreHorizontal,
   Circle,
+  Scale,
+  Gavel,
+  ArrowUpDown,
+  Mic,
+  AudioWaveform,
 };
 
 export type Icon = (typeof Icons)[keyof typeof Icons];

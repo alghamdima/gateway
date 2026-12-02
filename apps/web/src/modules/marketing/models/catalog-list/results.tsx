@@ -97,6 +97,9 @@ const useStored = <T,>(
 };
 const isView = (v: unknown): v is "list" | "table" =>
   v === "list" || v === "table";
+/** List or table, kept in this browser: the toolbar sets it and the results follow. */
+export const useCatalogView = () =>
+  useStored(VIEW_KEY, "list" as "list" | "table", isView);
 const isColumns = (v: unknown): v is Column[] =>
   Array.isArray(v) && v.every((c) => COLUMNS.includes(c as Column));
 
@@ -111,11 +114,7 @@ export const CatalogResults = ({
 }) => {
   const { t, i18n } = useTranslation("marketing");
   const router = useRouter();
-  const [view, setView] = useStored(
-    VIEW_KEY,
-    "list" as "list" | "table",
-    isView,
-  );
+  const [view] = useCatalogView();
   const [columns, setColumns] = useStored<Column[]>(
     COLUMNS_KEY,
     DEFAULT_COLUMNS,
@@ -161,7 +160,25 @@ export const CatalogResults = ({
           dateStyle: "medium",
           timeZone: "UTC",
         }).format(at)
-      : "—";
+      : null;
+  };
+  /** A media model's rate as "SAR 0.26/second (720p)": each rate in its own unit. */
+  const rateText = (r: NonNullable<CatalogModel["media"]>["rates"][number]) => {
+    const price = t(`models.list.price.${r.rate}`, { price: sar(r.sar) });
+    return r.variant
+      ? t("models.list.price.withVariant", { price, variant: r.variant })
+      : price;
+  };
+  /** The prices in a card's meta line; a free model's badge says its price. */
+  const prices = (m: CatalogModel) => {
+    if (m.isFree) return [];
+    if (m.media) return m.media.rates.map(rateText);
+    return [
+      m.pricing.inputSar !== null &&
+        t("models.list.price.prompt", { price: sar(m.pricing.inputSar) }),
+      m.pricing.outputSar !== null &&
+        t("models.list.price.completion", { price: sar(m.pricing.outputSar) }),
+    ].filter((text) => text !== false);
   };
   const shownColumns = columns.filter(
     (c) => c !== "tokens" || data.isTrafficPublic,
@@ -169,16 +186,11 @@ export const CatalogResults = ({
   const cell = (m: CatalogModel, column: Column) => {
     switch (column) {
       case "input":
-        // a speech or transcription model has rates of its own, each in its unit
-        return m.audio ? (
+        // a speech, transcription or video model has rates of its own, each in its unit
+        return m.media ? (
           <ul className="space-y-0.5">
-            {m.audio.rates.map((r) => (
-              <li key={r.rate}>
-                <span className="text-muted-foreground text-xs">
-                  {t(`models.list.audioRate.${r.rate}`)}
-                </span>{" "}
-                {sar(r.sar)}
-              </li>
+            {m.media.rates.map((r) => (
+              <li key={`${r.rate}:${r.variant}`}>{rateText(r)}</li>
             ))}
           </ul>
         ) : (
@@ -209,7 +221,7 @@ export const CatalogResults = ({
           ? "—"
           : formatValue(m.throughput, "tps", locale);
       case "released":
-        return date(m);
+        return date(m) ?? "—";
       case "tokens":
         return compact(m.weeklyTokens);
     }
@@ -248,7 +260,7 @@ export const CatalogResults = ({
         <p className="text-muted-foreground text-sm" aria-live="polite">
           {t("models.count", { count: data.models.length })}
         </p>
-        <div className="flex items-center gap-1">
+        <div className="flex min-h-9 items-center gap-1">
           {view === "table" && (
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -282,24 +294,6 @@ export const CatalogResults = ({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Button
-            variant={view === "list" ? "secondary" : "ghost"}
-            size="icon"
-            aria-label={t("models.list.viewList")}
-            aria-pressed={view === "list"}
-            onClick={() => setView("list")}
-          >
-            <Icons.List className="size-4" />
-          </Button>
-          <Button
-            variant={view === "table" ? "secondary" : "ghost"}
-            size="icon"
-            aria-label={t("models.list.viewTable")}
-            aria-pressed={view === "table"}
-            onClick={() => setView("table")}
-          >
-            <Icons.Table className="size-4" />
-          </Button>
         </div>
       </div>
 
@@ -310,89 +304,66 @@ export const CatalogResults = ({
       ) : view === "list" ? (
         <ul className="space-y-3">
           {data.models.map((m) => (
-            // the price is what people compare: it gets its own two boxes, not a line of small print
+            // OpenRouter's card (owner, 2026-12-02): the name, the description, one meta line
             <li
               key={m.id}
-              className="bg-card hover:border-primary/40 flex flex-col gap-3 rounded-xl border p-4 transition-colors"
+              className="bg-card hover:border-primary/40 flex flex-col gap-2 rounded-xl border p-4 transition-colors"
             >
-              <div className="flex items-start gap-3">
-                <ProviderLogo url={null} name={m.author} size={36} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      {m.audio ? (
-                        // a speech or transcription model has no page of its own yet
-                        <span className="font-semibold [overflow-wrap:anywhere]">
-                          {m.name}
-                        </span>
-                      ) : (
-                        <TurboLink
-                          href={pathsConfig.marketing.models.model(m.id)}
-                          className="font-semibold [overflow-wrap:anywhere] hover:underline"
-                        >
-                          {m.name}
-                        </TurboLink>
-                      )}
-                      {m.isFree && (
-                        <Badge variant="secondary">{t("models.free")}</Badge>
-                      )}
-                      {m.audio && (
-                        <Badge variant="outline">
-                          {t(`models.list.audioKind.${m.audio.kind}`)}
-                        </Badge>
-                      )}
-                    </div>
-                    {star(m)}
-                  </div>
-                  <p className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-2 text-xs">
-                    <span>
-                      {t("models.list.by")}{" "}
-                      <span className="text-foreground">{m.author}</span>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="max-sm:hidden">
+                    <ProviderLogo url={null} name={m.author} size={20} />
+                  </span>
+                  {m.media ? (
+                    // a speech, transcription or video model has no page of its own yet
+                    <span className="font-semibold [overflow-wrap:anywhere]">
+                      {m.name}
                     </span>
-                    {m.contextLength !== null && (
-                      <span>
-                        ·{" "}
-                        {t("models.list.context", {
-                          value: compact(m.contextLength),
-                        })}
-                      </span>
-                    )}
-                    {data.isTrafficPublic && m.weeklyTokens !== null && (
-                      <span className="tabular-nums">
-                        ·{" "}
-                        {t("models.list.weeklyTokens", {
-                          value: compact(m.weeklyTokens),
-                        })}
-                      </span>
-                    )}
-                  </p>
+                  ) : (
+                    <TurboLink
+                      href={pathsConfig.marketing.models.model(m.id)}
+                      className="font-semibold [overflow-wrap:anywhere] hover:underline"
+                    >
+                      {m.name}
+                    </TurboLink>
+                  )}
+                  {m.isFree && (
+                    <Badge variant="secondary">{t("models.free")}</Badge>
+                  )}
+                  {star(m)}
                 </div>
+                {data.isTrafficPublic && m.weeklyTokens !== null && (
+                  <span className="text-muted-foreground shrink-0 pt-1 text-sm tabular-nums">
+                    {t("models.list.weeklyTokens", {
+                      value: compact(m.weeklyTokens),
+                    })}
+                  </span>
+                )}
               </div>
               {m.description && (
                 <p className="text-muted-foreground line-clamp-2 text-sm">
                   {m.description}
                 </p>
               )}
-              <dl className="grid grid-cols-2 gap-2">
-                {(m.audio
-                  ? m.audio.rates.map(
-                      (r) => [`audioRate.${r.rate}`, r.sar] as const,
-                    )
-                  : ([
-                      ["inputPerMillion", m.pricing.inputSar],
-                      ["outputPerMillion", m.pricing.outputSar],
-                    ] as const)
-                ).map(([label, value]) => (
-                  <div key={label} className="bg-muted/60 rounded-lg px-3 py-2">
-                    <dt className="text-muted-foreground text-xs">
-                      {t(`models.list.${label}`)}
-                    </dt>
-                    <dd className="font-semibold tabular-nums">
-                      {m.isFree ? t("models.free") : sar(value)}
-                    </dd>
-                  </div>
+              <p className="text-muted-foreground flex flex-wrap gap-y-1 text-sm *:not-first:ms-3 *:not-first:border-s *:not-first:ps-3">
+                <span>
+                  {t("models.list.by")}{" "}
+                  <span className="text-foreground">{m.author}</span>
+                </span>
+                {date(m) && <span>{date(m)}</span>}
+                {m.contextLength !== null && (
+                  <span>
+                    {t("models.list.context", {
+                      value: compact(m.contextLength),
+                    })}
+                  </span>
+                )}
+                {prices(m).map((text) => (
+                  <span key={text} className="tabular-nums">
+                    {text}
+                  </span>
                 ))}
-              </dl>
+              </p>
             </li>
           ))}
         </ul>
@@ -414,8 +385,8 @@ export const CatalogResults = ({
                 <TableRow key={m.id}>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      {m.audio ? (
-                        // a speech or transcription model has no page of its own yet
+                      {m.media ? (
+                        // a speech, transcription or video model has no page of its own yet
                         <span className="font-medium">{m.name}</span>
                       ) : (
                         <TurboLink

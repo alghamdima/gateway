@@ -170,7 +170,7 @@
       }
     },
     "list": {
-      "search": "Search models by name, author or provider",
+      "search": "Search models...",
       "sortLabel": "Sort",
       "sort": {
         "newest": "Newest",
@@ -192,11 +192,11 @@
         "region": "Processed in",
         "zeroRetention": "Keeps no prompts (zero retention)",
         "noTraining": "Never trains on your data",
-        "pinned": "Pinned only",
         "clear": "Clear filters",
         "atLeast": "At least {{value}}",
         "atMost": "Up to {{value}} per 1M",
-        "free": "Free models only"
+        "free": "Free models only",
+        "close": "Close filters"
       },
       "modality": {
         "text": "Text",
@@ -213,13 +213,16 @@
       },
       "tabs": "Model types",
       "all": "All",
-      "coming": "Coming soon",
       "output": {
         "text": "Text",
         "image": "Image",
-        "audio": "Audio",
         "video": "Video",
-        "embeddings": "Embeddings"
+        "speech": "Speech",
+        "decisions": "Decisions",
+        "embeddings": "Embeddings",
+        "rerank": "Rerank",
+        "transcription": "Transcription",
+        "audio": "Audio"
       },
       "empty": "No model matches. Try fewer filters.",
       "badQuery": "This search could not be read. Clear the filters and try again.",
@@ -240,22 +243,27 @@
       "unpin": "Unpin this model",
       "by": "by",
       "context": "{{value}} context",
-      "weeklyTokens": "{{value}} tokens this week",
-      "inputPerMillion": "Input / 1M tokens",
-      "outputPerMillion": "Output / 1M tokens",
-      "audioKind": {
-        "speech": "Text to speech",
-        "transcription": "Speech to text"
+      "weeklyTokens": "{{value}} tokens",
+      "price": {
+        "input_character": "{{price}}/M characters",
+        "input_second": "{{price}}/minute of audio",
+        "output_second": "{{price}}/minute of audio out",
+        "input_audio_token": "{{price}}/M audio tokens in",
+        "output_audio_token": "{{price}}/M audio tokens out",
+        "prompt": "{{price}}/M input tokens",
+        "completion": "{{price}}/M output tokens",
+        "video_second": "{{price}}/second",
+        "withVariant": "{{price}} ({{variant}})"
       },
-      "audioRate": {
-        "input_character": "Input / 1M characters",
-        "input_second": "Audio in / minute",
-        "output_second": "Audio out / minute",
-        "input_audio_token": "Audio in / 1M tokens",
-        "output_audio_token": "Audio out / 1M tokens",
-        "prompt": "Input / 1M tokens",
-        "completion": "Output / 1M tokens"
-      }
+      "compare": "Compare",
+      "discover": "Discover Models",
+      "variantsLabel": "Variants",
+      "allVariants": "All variants",
+      "pinned": "Pinned",
+      "more": "More",
+      "list": "List",
+      "table": "Table",
+      "filter": "Filter"
     },
     "free": "Free"
   },

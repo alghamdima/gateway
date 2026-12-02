@@ -15,9 +15,16 @@ import {
   PROVIDER_REGIONS,
 } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Badge } from "@workspace/ui-web/badge";
-import { Button } from "@workspace/ui-web/button";
+import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
@@ -28,7 +35,14 @@ import {
   SelectValue,
 } from "@workspace/ui-web/select";
 
+import { pathsConfig } from "~/config/paths";
+import { TurboLink } from "~/modules/common/turbo-link";
+
+import { useCatalogView } from "./results";
+
 import type { CatalogListData } from "./types";
+import type { CatalogListTab } from "@workspace/api/schema";
+import type { Icon } from "@workspace/ui-web/icons";
 
 /** The catalog's URL state (CAT-01): a filtered list can be shared, and the server answers it. */
 const parsers = {
@@ -54,10 +68,31 @@ const ALL = "all";
 const CONTEXTS = [8_000, 32_000, 128_000, 1_000_000] as const;
 const PRICES = [1, 5, 20, 100] as const;
 
+const TAB_ICONS: Record<CatalogListTab, Icon> = {
+  text: Icons.Type,
+  image: Icons.Image,
+  video: Icons.Video,
+  speech: Icons.AudioLines,
+  decisions: Icons.Gavel,
+  embeddings: Icons.Boxes,
+  rerank: Icons.ArrowUpDown,
+  transcription: Icons.Mic,
+  audio: Icons.AudioWaveform,
+};
+/** How many tabs show beside "All" before "More": on a phone, and from `sm` up. */
+const INLINE_PHONE = 3;
+const INLINE_WIDE = 5;
+
+const TAB =
+  "-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-2 text-sm sm:px-3";
+const TAB_ACTIVE = "border-primary text-foreground font-medium";
+const TAB_IDLE =
+  "text-muted-foreground hover:text-foreground border-transparent";
+
 /**
- * Search, sort, the type tabs with their counts, and the filters (CAT-01,
- * CAT-02, CAT-03, CAT-05, CAT-06). Types not switched on yet are shown as
- * coming, never as usable.
+ * The toolbar and the type tabs with their counts, laid out as OpenRouter's
+ * models page (owner, 2026-12-02), and the filters (CAT-01, CAT-02, CAT-03,
+ * CAT-05, CAT-06).
  */
 export const CatalogControls = ({
   data,
@@ -68,6 +103,7 @@ export const CatalogControls = ({
   const [query, setQuery] = useCatalogQuery();
   const [search, setSearch] = useState(query.q ?? "");
   const [isOpen, setIsOpen] = useState(false);
+  const [view, setView] = useCatalogView();
 
   // the search reaches the URL once typing pauses
   useEffect(() => {
@@ -99,7 +135,6 @@ export const CatalogControls = ({
     query.zeroRetention,
     query.noTraining,
     query.free,
-    query.pinned,
   ].filter((value) => value !== null && value !== false).length;
 
   const choose = (
@@ -170,7 +205,7 @@ export const CatalogControls = ({
     );
   };
   const toggle = (
-    key: "zeroRetention" | "noTraining" | "free" | "pinned",
+    key: "zeroRetention" | "noTraining" | "free",
     label: string,
   ) => (
     <label className="flex items-center gap-2 text-sm">
@@ -184,10 +219,37 @@ export const CatalogControls = ({
     </label>
   );
 
+  const variants = [{ value: ALL, label: t("models.list.allVariants") }];
+  const tabs = data.outputs.map(({ output }) => output);
+  const activeTab = tabs.findIndex((output) => output === query.output);
+  const tabText = (output: CatalogListTab) => {
+    const TabIcon = TAB_ICONS[output];
+    return (
+      <>
+        <TabIcon className="size-4" />
+        {t(`models.list.output.${output}`)}
+        <span className="tabular-nums">{data.counts.byOutput[output]}</span>
+      </>
+    );
+  };
+  const filtersButton = (className: string) => (
+    <Button
+      variant="outline"
+      className={className}
+      aria-expanded={isOpen}
+      onClick={() => setIsOpen((open) => !open)}
+    >
+      <Icons.Filter className="size-4" />
+      <span className="max-sm:hidden">{t("models.list.filters.title")}</span>
+      <span className="sm:hidden">{t("models.list.filter")}</span>
+      {filterCount > 0 && <Badge variant="secondary">{filterCount}</Badge>}
+    </Button>
+  );
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-56 flex-1">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative order-1 min-w-0 flex-1 sm:min-w-40">
           <Icons.Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
           <Input
             type="search"
@@ -198,6 +260,31 @@ export const CatalogControls = ({
             aria-label={t("models.list.search")}
           />
         </div>
+        <div className="bg-muted order-2 flex shrink-0 rounded-md p-0.5 sm:order-6">
+          {(["list", "table"] as const).map((option) => {
+            const ViewIcon = option === "list" ? Icons.List : Icons.Table;
+            return (
+              <Button
+                key={option}
+                variant={view === option ? "outline" : "ghost"}
+                size="sm"
+                aria-label={t(
+                  option === "list"
+                    ? "models.list.viewList"
+                    : "models.list.viewTable",
+                )}
+                aria-pressed={view === option}
+                onClick={() => setView(option)}
+              >
+                <ViewIcon className="size-4" />
+                <span className="max-sm:hidden">
+                  {t(`models.list.${option}`)}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+        <div className="order-3 basis-full sm:hidden" />
         <Select
           items={sorts}
           value={query.sort ?? "newest"}
@@ -211,7 +298,7 @@ export const CatalogControls = ({
           }
         >
           <SelectTrigger
-            className="w-48"
+            className="order-4 min-w-0 flex-1 sm:w-44 sm:flex-none"
             aria-label={t("models.list.sortLabel")}
           >
             <SelectValue />
@@ -224,15 +311,67 @@ export const CatalogControls = ({
             ))}
           </SelectContent>
         </Select>
-        <Button variant="outline" onClick={() => setIsOpen((open) => !open)}>
-          <Icons.Filter className="size-4" />
-          {t("models.list.filters.title")}
-          {filterCount > 0 && <Badge variant="secondary">{filterCount}</Badge>}
-        </Button>
+        {/* one choice for now: our models have no variants yet */}
+        <Select items={variants} value={ALL}>
+          <SelectTrigger
+            className="text-muted-foreground order-4 min-w-0 flex-1 sm:w-40 sm:flex-none"
+            aria-label={t("models.list.variantsLabel")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{t("models.list.allVariants")}</SelectItem>
+          </SelectContent>
+        </Select>
+        {data.isSignedIn ? (
+          <Button
+            variant="outline"
+            className="order-5 max-sm:w-10 max-sm:px-0"
+            aria-pressed={query.pinned === true}
+            onClick={() =>
+              void setQuery({ pinned: query.pinned ? null : true })
+            }
+          >
+            <Icons.Star
+              className={query.pinned ? "size-4 fill-current" : "size-4"}
+            />
+            <span className="max-sm:sr-only">{t("models.list.pinned")}</span>
+          </Button>
+        ) : (
+          // signed out: a pin needs an account
+          <TurboLink
+            href={pathsConfig.auth.login}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "order-5 max-sm:w-10 max-sm:px-0",
+            )}
+          >
+            <Icons.Star className="size-4" />
+            <span className="max-sm:sr-only">{t("models.list.pinned")}</span>
+          </TurboLink>
+        )}
+        {filtersButton("order-5 max-sm:hidden")}
       </div>
+      {/* on a phone the filters open from a pill above the bottom bar */}
+      {filtersButton(
+        "bg-background fixed end-4 bottom-20 z-40 rounded-full shadow-md sm:hidden",
+      )}
 
       {isOpen && (
-        <div className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="bg-card grid gap-4 border p-4 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-50 max-sm:max-h-[80dvh] max-sm:overflow-y-auto max-sm:rounded-t-xl max-sm:shadow-lg sm:grid-cols-2 sm:rounded-xl lg:grid-cols-3">
+          <div className="flex items-center justify-between sm:hidden">
+            <span className="font-medium">
+              {t("models.list.filters.title")}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("models.list.filters.close")}
+              onClick={() => setIsOpen(false)}
+            >
+              <Icons.X className="size-4" />
+            </Button>
+          </div>
           {choose(
             "input",
             t("models.list.filters.input"),
@@ -272,8 +411,6 @@ export const CatalogControls = ({
             {toggle("zeroRetention", t("models.list.filters.zeroRetention"))}
             {toggle("noTraining", t("models.list.filters.noTraining"))}
             {toggle("free", t("models.list.filters.free"))}
-            {data.isSignedIn &&
-              toggle("pinned", t("models.list.filters.pinned"))}
           </div>
           {filterCount > 0 && (
             <Button
@@ -290,7 +427,6 @@ export const CatalogControls = ({
                   zeroRetention: null,
                   noTraining: null,
                   free: null,
-                  pinned: null,
                 })
               }
             >
@@ -301,60 +437,68 @@ export const CatalogControls = ({
       )}
 
       <nav
-        className="flex gap-1 overflow-x-auto border-b"
+        className="flex overflow-x-auto border-b"
         aria-label={t("models.list.tabs")}
       >
-        <TabLink
-          isActive={!query.output}
+        <button
+          type="button"
           onClick={() => void setQuery({ output: null })}
-          label={t("models.list.all")}
-          count={data.counts.all}
-        />
-        {data.outputs.map(({ output, isEnabled }) =>
-          isEnabled ? (
-            <TabLink
-              key={output}
-              isActive={query.output === output}
-              onClick={() => void setQuery({ output })}
-              label={t(`models.list.output.${output}`)}
-              count={data.counts.byOutput[output]}
-            />
-          ) : (
-            <span
-              key={output}
-              className="text-muted-foreground flex shrink-0 items-center gap-1.5 px-3 py-2 text-sm"
-            >
-              {t(`models.list.output.${output}`)}
-              <Badge variant="outline">{t("models.list.coming")}</Badge>
-            </span>
-          ),
-        )}
+          aria-current={query.output ? undefined : "page"}
+          className={cn(TAB, query.output ? TAB_IDLE : TAB_ACTIVE)}
+        >
+          {t("models.list.all")}
+        </button>
+        {tabs.slice(0, INLINE_WIDE).map((output, index) => (
+          <button
+            key={output}
+            type="button"
+            onClick={() => void setQuery({ output })}
+            aria-current={query.output === output ? "page" : undefined}
+            className={cn(
+              TAB,
+              query.output === output ? TAB_ACTIVE : TAB_IDLE,
+              index >= INLINE_PHONE && "max-sm:hidden",
+            )}
+          >
+            {tabText(output)}
+          </button>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                className={cn(
+                  TAB,
+                  activeTab >= INLINE_WIDE ? TAB_ACTIVE : TAB_IDLE,
+                  // a tab that is under "More" only on a phone
+                  activeTab >= INLINE_PHONE &&
+                    activeTab < INLINE_WIDE &&
+                    "max-sm:border-primary max-sm:text-foreground max-sm:font-medium",
+                )}
+              >
+                {t("models.list.more")}
+                <Icons.ChevronDown className="size-4" />
+              </button>
+            }
+          />
+          <DropdownMenuContent align="end">
+            {tabs.slice(INLINE_PHONE).map((output, index) => (
+              <DropdownMenuItem
+                key={output}
+                className={cn(
+                  "min-h-10",
+                  query.output === output && "font-medium",
+                  index < INLINE_WIDE - INLINE_PHONE && "sm:hidden",
+                )}
+                onClick={() => void setQuery({ output })}
+              >
+                {tabText(output)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </nav>
     </div>
   );
 };
-
-const TabLink = ({
-  isActive,
-  onClick,
-  label,
-  count,
-}: {
-  readonly isActive: boolean;
-  readonly onClick: () => void;
-  readonly label: string;
-  readonly count: number;
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-current={isActive ? "page" : undefined}
-    className={
-      isActive
-        ? "border-primary text-foreground -mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium"
-        : "text-muted-foreground hover:text-foreground shrink-0 px-3 py-2 text-sm"
-    }
-  >
-    {label} <span className="tabular-nums">{count}</span>
-  </button>
-);
