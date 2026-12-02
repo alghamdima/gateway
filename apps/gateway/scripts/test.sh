@@ -4,8 +4,8 @@
 # (docs/platform/gateway-baseline/results.tsv) fails, skips or is missing now. Tests that fail in the
 # baseline are not checked: most of them depend on the machine (DNS, IPv6 loopback, backing services).
 # A test that regresses in the full run is run again on its own, up to 3 times, because a few upstream
-# tests are timing-sensitive (TestListAllModelsIncludesEveryPageOfASlowLargeProvider fails about 1 run
-# in 16 even alone); it counts only if it fails every time. Each one forgiven is printed by name.
+# tests are timing-sensitive (the ones not yet rewritten are listed in the appendix of
+# docs/platform/plans/engine-refactor.md); it counts only if it fails every time. Each one forgiven is printed by name.
 # A package that failed only because of such tests is not a regression either.
 # RESULTS=<dir> reuses the output of an earlier run instead of running the suite.
 # BASELINE=<file> compares against another baseline (verify.sh passes a renamed one).
