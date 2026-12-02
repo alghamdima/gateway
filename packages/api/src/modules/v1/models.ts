@@ -2,6 +2,7 @@ import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
 import { getPublishedByPair } from "../catalog/models";
+import { isZeroPrice, kindOf, whatEndpointNeeds } from "../catalog/offer";
 import { getCatalogSettings } from "../catalog/settings";
 import { currentProviderPrices } from "../model-prices/catalog";
 import { usdToSar } from "../model-prices/rates";
@@ -52,45 +53,6 @@ const IMAGE_RATES = {
  */
 export const outputUsdOf = (price: ModelPriceVersion) =>
   price.outputUsd ?? price.otherRates[IMAGE_RATES.image_token] ?? null;
-
-/**
- * Whether a model transcribes: audio in, text alone out, and either priced by the second of audio
- * heard or, for one priced by tokens (Gemini's), given staff's transcription figures, which a chat
- * model that hears audio never has.
- */
-export const isTranscription = (
-  record: PublishedModel,
-  price: ModelPriceVersion,
-) =>
-  record.inputModalities.includes("audio") &&
-  record.outputModalities.length === 1 &&
-  record.outputModalities[0] === "text" &&
-  (price.otherRates.input_cost_per_second !== undefined ||
-    record.transcriptionAudioTokensPerMinute !== null);
-
-/** Whether a model only makes speech: audio out and no text. */
-export const isSpeechOnly = (record: PublishedModel) =>
-  record.outputModalities.includes("audio") &&
-  !record.outputModalities.includes("text");
-
-/**
- * Whether a model that makes images (and no text) is priced by the tokens its answers report: its
- * image token rate, or its text output rate where it has none, as the engine prices an image
- * (plugins/credits/images.go reads the same).
- */
-const isImageTokenPriced = (record: PublishedModel, price: ModelPriceVersion) =>
-  record.outputModalities.includes("image") &&
-  !record.outputModalities.includes("text") &&
-  (Number(price.otherRates[IMAGE_RATES.image_token] ?? 0) > 0 ||
-    Number(price.outputUsd ?? 0) > 0);
-
-/** An image model is priced when any output image rate is set: per image, size, quality, pixel or token. */
-const imageOutputRates = (price: ModelPriceVersion) =>
-  Object.entries(price.otherRates).filter(
-    ([name]) =>
-      name.startsWith("output_cost_per_image") ||
-      name === "output_cost_per_pixel",
-  );
 
 export interface PublicModel {
   id: string;
@@ -189,31 +151,6 @@ const listOffered = async (
       getPublishedByPair(),
       getCatalogSettings(),
     ]);
-  // what the credits plugin serves (plugins/credits/free.go): a price of 0 only when staff
-  // marked the model free, and free models only while they are switched on
-  const offeredAtThisPrice = (
-    record: PublishedModel | undefined,
-    price: ModelPriceVersion | undefined,
-  ) =>
-    !!record &&
-    !!price &&
-    // a speech model (audio out, no text) is not a model of this list: OpenRouter lists them
-    // apart (/api/v1/audio/speech/models), and their prices are per character or per second
-    !isSpeechOnly(record) &&
-    // nor a transcription model (audio in, text out, priced by the second of audio), which
-    // OpenRouter serves apart too, at /api/v1/audio/transcriptions
-    !isTranscription(record, price) &&
-    // nor a model offered for video (staff set its durations and sizes): it takes video requests
-    // only (plugins/credits), and is listed at /api/v1/videos/models
-    !record.videoDurations?.length &&
-    hasPrice(price) &&
-    // an image model priced by tokens is served only once staff set the most tokens of one image
-    // (plugins/credits/images.go)
-    !(
-      isImageTokenPriced(record, price) && record.imageOutputTokensMax === null
-    ) &&
-    (!isZeroPrice(price) ||
-      (record.isFree && catalogSettings.isFreeModelsEnabled));
   const models = allowedKeys
     ? listed.filter((model) =>
         model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId)),
@@ -227,11 +164,14 @@ const listOffered = async (
     // only what staff published (docs/platform/plans/catalog-foundation.md): the gateway
     // refuses the rest
     const record = published.get(model.provider, model.name);
+    // a speech, transcription or video model is not a model of this list: OpenRouter lists them
+    // apart, and so do we (v1/audio-models.ts, v1/video-models.ts)
     if (
       model.is_deprecated ||
       !record ||
       !price ||
-      !offeredAtThisPrice(record, price)
+      kindOf(record, price) !== "general" ||
+      whatEndpointNeeds(record, price, catalogSettings).length > 0
     ) {
       continue;
     }
@@ -293,19 +233,6 @@ export const clearModelCache = () => {
 // gave no creation time comes after those with one; ties by id
 const newestFirst = (a: PublicModel, b: PublicModel) =>
   (b.created ?? -1) - (a.created ?? -1) || a.id.localeCompare(b.id);
-
-// a model without prompt and completion prices, or an image model without an output image price,
-// is not offered: the credits plugin refuses what it cannot price
-const hasPrice = (price: ModelPriceVersion) =>
-  (price.inputUsd !== null && price.outputUsd !== null) ||
-  imageOutputRates(price).length > 0;
-
-// nothing to pay: prompt, completion, cache read and every output image rate all 0
-const isZeroPrice = (price: ModelPriceVersion) =>
-  Number(price.inputUsd) === 0 &&
-  Number(price.outputUsd) === 0 &&
-  (price.cacheReadUsd === null || Number(price.cacheReadUsd) === 0) &&
-  imageOutputRates(price).every(([, rate]) => Number(rate) === 0);
 
 const toPublicModel = (
   model: GatewayModel,

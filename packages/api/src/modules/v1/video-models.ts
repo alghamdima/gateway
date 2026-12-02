@@ -2,12 +2,12 @@ import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
 import { getPublishedByPair } from "../catalog/models";
+import { kindOf, videoSkus, whatEndpointNeeds } from "../catalog/offer";
 import { currentProviderPrices } from "../model-prices/catalog";
 import { usdToSar } from "../model-prices/rates";
 import { getPricingSettings } from "../pricing/pricing";
 import { CACHE_MS } from "./models";
 
-import type { ModelPriceVersion } from "../model-prices/prices";
 import type {
   GatewayClient,
   VirtualKeyAccess,
@@ -21,19 +21,6 @@ import type {
  * makes its videos (plugins/credits/video.go): published, from a provider whose video bill is
  * proven, with staff's durations and sizes, and a video rate.
  */
-
-/** The providers whose videos the credits plugin makes (its `videoProviders`). */
-const VIDEO_PROVIDERS = new Set(["openai", "gemini"]);
-
-/** The rates a video is priced by, as `pricing_skus` names them, with the gateway's name for each. */
-const VIDEO_RATES = {
-  duration_seconds: "output_cost_per_video_per_second",
-  duration_seconds_480p: "output_cost_per_video_per_second_480p",
-  duration_seconds_720p: "output_cost_per_video_per_second_720p",
-  duration_seconds_1024p: "output_cost_per_video_per_second_1024p",
-  duration_seconds_1080p: "output_cost_per_video_per_second_1080p",
-  duration_seconds_4k: "output_cost_per_video_per_second_4k",
-} as const;
 
 /** The resolution a size is, by its short edge (`1280x720` is 720p), as the engine bands it. */
 export const resolutionOf = (size: string) => {
@@ -49,11 +36,6 @@ export const aspectRatioOf = (size: string) => {
   const [width = 1, height = 1] = size.split("x").map(Number);
   const d = gcd(width, height) || 1;
   return `${width / d}:${height / d}`;
-};
-
-const rateOf = (price: ModelPriceVersion, name: string) => {
-  const value = price.otherRates[name];
-  return value === undefined || Number(value) === 0 ? undefined : value;
 };
 
 export interface VideoModel {
@@ -96,7 +78,6 @@ export const listVideoModels = async (
   for (const model of served) {
     if (
       model.is_deprecated ||
-      !VIDEO_PROVIDERS.has(model.provider) ||
       (allowedKeys &&
         !model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId)))
     ) {
@@ -107,28 +88,15 @@ export const listVideoModels = async (
     if (
       !record ||
       !price ||
-      !record.outputModalities.includes("video") ||
-      !record.videoDurations?.length ||
-      !record.videoSizes?.length ||
+      !record.videoDurations ||
+      !record.videoSizes ||
+      kindOf(record, price) !== "video" ||
+      whatEndpointNeeds(record, price).length > 0 ||
       models.has(record.id)
     ) {
       continue;
     }
-    const skus: Record<string, string> = {};
-    for (const [sku, name] of Object.entries(VIDEO_RATES)) {
-      const value = rateOf(price, name);
-      if (value !== undefined) {
-        skus[sku] = value;
-      }
-    }
-    // a row priced per second of any output names it so (the engine's last fallback)
-    const perSecond = rateOf(price, "output_cost_per_second");
-    if (perSecond !== undefined && skus.duration_seconds === undefined) {
-      skus.duration_seconds = perSecond;
-    }
-    if (Object.keys(skus).length === 0) {
-      continue;
-    }
+    const skus = videoSkus(price);
     models.set(record.id, {
       id: record.id,
       name: record.name,

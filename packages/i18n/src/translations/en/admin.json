@@ -1428,6 +1428,19 @@
           "hidden": "Hidden: not listed, and refused. Publish it again to bring it back."
         },
         "servedBy": "Served by (provider/model in the gateway)",
+        "missing": {
+          "title": "This model cannot be offered yet",
+          "endpoint": "No provider serves it. Attach a provider's model under \"Served by\".",
+          "not_served": "The gateway does not list it: no provider key serves this model now, or its provider retired it.",
+          "price": "It has no price it can be charged at. Set one in Model prices.",
+          "zero_price": "Its price is 0. Mark it \"Offered free\" below, with free models switched on in Catalog settings, or give it a price.",
+          "image_tokens": "Its images are priced by tokens. Set \"Most tokens one image can be\" (any other quality) under \"Served by\".",
+          "speech_output": "Its speech is priced by its output. Set \"Most speech output per 1,000 characters\" under \"Served by\".",
+          "transcription_tokens": "Its transcriptions are priced by tokens. Set both figures of \"Most tokens per minute of audio\" under \"Served by\".",
+          "video_provider": "Videos from this provider are not served yet.",
+          "video_options": "Set \"Durations and sizes of its videos\" under \"Served by\".",
+          "video_second_rate": "Its price has no rate per second of video. Add one in Model prices for each resolution it is offered at."
+        },
         "record": {
           "title": "What customers see",
           "description": "Shown on the model list and the model page.",

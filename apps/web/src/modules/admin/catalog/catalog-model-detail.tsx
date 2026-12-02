@@ -12,6 +12,7 @@ import {
   MAX_CATALOG_MODEL_NAME_LENGTH,
 } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
@@ -245,6 +246,23 @@ export const CatalogModelDetail = ({ id }: { id: string }) => {
       >
         ← {t("admin:catalog.models.detail.back")}
       </TurboLink>
+
+      {data.missing.length > 0 && (
+        <Alert>
+          <AlertTitle>
+            {t("admin:catalog.models.detail.missing.title")}
+          </AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc ps-4">
+              {data.missing.map((need) => (
+                <li key={need}>
+                  {t(`admin:catalog.models.detail.missing.${need}`)}
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Card>
         <CardHeader className="flex flex-wrap items-start justify-between gap-4">

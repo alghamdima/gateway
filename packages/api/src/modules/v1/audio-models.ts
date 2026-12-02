@@ -4,10 +4,11 @@ import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
 import { getPublishedByPair } from "../catalog/models";
+import { kindOf, rateOf, whatEndpointNeeds } from "../catalog/offer";
 import { currentProviderPrices } from "../model-prices/catalog";
 import { usdToSar } from "../model-prices/rates";
 import { getPricingSettings } from "../pricing/pricing";
-import { CACHE_MS, isSpeechOnly, isTranscription } from "./models";
+import { CACHE_MS } from "./models";
 
 import type { ModelPriceVersion } from "../model-prices/prices";
 import type { PublishedModel } from "./models";
@@ -92,11 +93,6 @@ const SPEECH_OUTPUT: SpeechOutput = {
   },
 };
 
-const rateOf = (price: ModelPriceVersion, name: string) => {
-  const value = price.otherRates[name];
-  return value === undefined || Number(value) === 0 ? undefined : value;
-};
-
 /** The price in USD and SAR: the audio rates the row has, and its token rates where it has them. */
 const pricingOf = (price: ModelPriceVersion, rateE6: number) => {
   const usd: AudioPricing = {};
@@ -121,44 +117,6 @@ const pricingOf = (price: ModelPriceVersion, rateE6: number) => {
     pricing_sar: sar,
     usd_to_sar_rate: formatRateE6(rateE6),
   };
-};
-
-/**
- * Whether the credits plugin serves a speech model: priced, and its output bounded if priced, by
- * the staff's figure or by the model's own most output where the price list knows it (speech.go).
- */
-const servesSpeech = (
-  record: PublishedModel,
-  price: ModelPriceVersion,
-  maxOutputTokens = 0,
-) => {
-  const byCharacter = rateOf(price, AUDIO_RATES.input_character) !== undefined;
-  const byOutput =
-    rateOf(price, AUDIO_RATES.output_audio_token) !== undefined ||
-    rateOf(price, AUDIO_RATES.output_second) !== undefined ||
-    Number(price.outputUsd ?? 0) > 0;
-  const bounded =
-    record.speechOutputTokensPer1kChars !== null ||
-    record.speechSecondsPer1kChars !== null ||
-    maxOutputTokens > 0;
-  return (
-    (byCharacter || byOutput || Number(price.inputUsd ?? 0) > 0) &&
-    (!byOutput || bounded)
-  );
-};
-
-/** Whether the credits plugin serves a transcription model: by the second, or by tokens with figures. */
-const servesTranscription = (
-  record: PublishedModel,
-  price: ModelPriceVersion,
-) => {
-  const byTokens =
-    rateOf(price, AUDIO_RATES.input_audio_token) !== undefined ||
-    Number(price.inputUsd ?? 0) > 0;
-  const bounded =
-    record.transcriptionAudioTokensPerMinute !== null &&
-    record.transcriptionOutputTokensPerMinute !== null;
-  return !byTokens || bounded;
 };
 
 interface AudioCatalog {
@@ -232,10 +190,12 @@ export const listAudioModels = async (
       input_modalities: [{ type: "text" as const }],
       output_modalities: [SPEECH_OUTPUT],
     };
-    if (
-      isSpeechOnly(record) &&
-      servesSpeech(record, price, model.max_output_tokens)
-    ) {
+    const kind = kindOf(record, price);
+    const isServed =
+      whatEndpointNeeds(record, price, {
+        maxOutputTokens: model.max_output_tokens,
+      }).length === 0;
+    if (kind === "speech" && isServed) {
       const known = speech.get(record.id);
       // one model per catalog id, with every provider that serves it; the price is the endpoint's
       // its id names, as the general list's (C10, until routing between providers, C5)
@@ -255,10 +215,7 @@ export const listAudioModels = async (
         endpoints: [endpoint],
         ...pricingOf(price, rateE6),
       });
-    } else if (
-      isTranscription(record, price) &&
-      servesTranscription(record, price)
-    ) {
+    } else if (kind === "transcription" && isServed) {
       if (
         transcription.has(record.id) &&
         !record.id.startsWith(`${model.provider}/`)

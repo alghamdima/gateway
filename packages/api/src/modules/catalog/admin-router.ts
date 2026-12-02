@@ -30,6 +30,7 @@ import {
   setEndpointVideoOptions,
   updateCatalogModel,
 } from "./models";
+import { whatModelNeeds } from "./offer";
 import {
   getCatalogSettings,
   getCatalogSettingsChanges,
@@ -71,9 +72,14 @@ export const catalogModelsAdminRouter = new Hono<{
   .get("/", validate("query", listCatalogModelsQuerySchema), async (c) =>
     c.json(await listCatalogModels(c.req.valid("query").status)),
   )
-  .get("/detail", validate("query", getCatalogModelQuerySchema), async (c) =>
-    c.json(await getCatalogModel(c.req.valid("query").id)),
-  )
+  // with what the model still needs before it can be offered, as the public lists decide it
+  .get("/detail", validate("query", getCatalogModelQuerySchema), async (c) => {
+    const model = await getCatalogModel(c.req.valid("query").id);
+    return c.json({
+      ...model,
+      missing: await whatModelNeeds(model, model.endpoints),
+    });
+  })
   .patch("/", validate("json", updateCatalogModelSchema), async (c) => {
     const { model, before, after } = await updateCatalogModel({
       ...c.req.valid("json"),
