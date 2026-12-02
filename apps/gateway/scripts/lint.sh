@@ -27,7 +27,9 @@ status=0
 for mod in "${modules[@]}"; do
   echo "== $mod"
   # as the host user, so the caches stay the user's and git accepts the checkout's owner
-  docker run --rm --user "$(id -u):$(id -g)" \
+  # capped, so a large module fails the lint instead of pushing the machine out of memory (an
+  # out-of-memory kill on 2026-12-02 took down another session's tmux; LINT_MEMORY overrides)
+  docker run --rm --memory "${LINT_MEMORY:-4g}" --memory-swap "${LINT_MEMORY:-4g}" --user "$(id -u):$(id -g)" \
     -v "$root:$root" -v "$common:$common" \
     -v "$modcache:/tmp/gomod" -v "$buildcache:/tmp/go-build" \
     -e HOME=/tmp -e GOMODCACHE=/tmp/gomod -e GOCACHE=/tmp/go-build -e GOTOOLCHAIN=auto \
