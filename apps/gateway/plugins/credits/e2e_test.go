@@ -1910,11 +1910,12 @@ func TestEndToEnd_AnOmniVideoIsChargedTheTokensGoogleBills(t *testing.T) {
 	if status, out := gw.post(t, "/v1/videos", key, map[string]any{"model": "gemini/gemini-omni-1.2-flash", "prompt": "make nothing"}); status < 400 {
 		t.Errorf("a reply with no video: status %d: %s", status, out)
 	}
-	var open int
-	_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_reservation WHERE organization_id = $1 AND settled_at IS NULL`, org).Scan(&open)
-	if open != 0 {
-		t.Errorf("%d holds left open", open)
-	}
+	// the release is written off the request path (ADR 0009): wait for it, not for the answer
+	waitFor(t, "the refused video's hold to be released", func() bool {
+		var open int
+		_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_reservation WHERE organization_id = $1 AND settled_at IS NULL`, org).Scan(&open)
+		return open == 0
+	})
 }
 
 // A batch whose requests all failed (OpenAI gives it an error file and no output file) answers its
