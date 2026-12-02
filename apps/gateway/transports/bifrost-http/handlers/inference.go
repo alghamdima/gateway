@@ -2454,7 +2454,9 @@ func (h *CompletionHandler) handleStreamingResponse(ctx *fasthttp.RequestCtx, bi
 			logs, err := postHookCompleter()
 			if err != nil {
 				if sendSSEOnError {
-					errorJSON, marshalErr := sonic.Marshal(map[string]string{"error": err.Error()})
+					// the transport post-hook's error is the gateway's fault: logged, not shown
+					logger.Warn("transport post-hook failed: %v", err)
+					errorJSON, marshalErr := sonic.Marshal(map[string]string{"error": lib.ClientSafeInternalErrorMessage})
 					if marshalErr == nil {
 						reader.SendError(errorJSON)
 					}
