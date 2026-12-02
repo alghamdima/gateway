@@ -42,6 +42,7 @@ const parsers = {
   author: parseAsString,
   minContext: parseAsInteger,
   maxPrice: parseAsInteger,
+  maxOutputPrice: parseAsInteger,
   region: parseAsStringLiteral(PROVIDER_REGIONS),
   zeroRetention: parseAsBoolean,
   noTraining: parseAsBoolean,
@@ -56,12 +57,14 @@ const ALL = "all";
 /** The sliders' stops; null is no limit: the least context at the start, the highest price at the end. */
 const CONTEXTS = [null, 8_000, 32_000, 128_000, 1_000_000] as const;
 const PRICES = [1, 5, 20, 100, null] as const;
+const OUTPUT_PRICES = [5, 25, 100, 500, null] as const;
 const NO_FILTERS = {
   input: null,
   provider: null,
   author: null,
   minContext: null,
   maxPrice: null,
+  maxOutputPrice: null,
   region: null,
   zeroRetention: null,
   noTraining: null,
@@ -77,6 +80,7 @@ export const useCatalogFilterCount = () => {
     query.author,
     query.minContext,
     query.maxPrice,
+    query.maxOutputPrice,
     query.region,
     query.zeroRetention,
     query.noTraining,
@@ -152,6 +156,7 @@ export const CatalogFilters = ({
   const inputTitle = t("models.list.filters.input");
   const contextTitle = t("models.list.filters.minContext");
   const priceTitle = t("models.list.filters.maxPrice");
+  const outputPriceTitle = t("models.list.filters.maxOutputPrice");
   const providerTitle = t("models.list.filters.provider");
   const authorTitle = t("models.list.filters.author");
   const regionTitle = t("models.list.filters.region");
@@ -219,6 +224,18 @@ export const CatalogFilters = ({
           }
           any={t("models.list.filters.any")}
           onChange={(maxPrice) => void setQuery({ maxPrice })}
+        />
+      </Section>
+      <Section icon={Icons.HandCoins} title={outputPriceTitle}>
+        <Stops
+          label={outputPriceTitle}
+          stops={OUTPUT_PRICES}
+          value={query.maxOutputPrice}
+          text={(value) =>
+            t("models.list.filters.atMost", { value: sar(value) })
+          }
+          any={t("models.list.filters.any")}
+          onChange={(maxOutputPrice) => void setQuery({ maxOutputPrice })}
         />
       </Section>
       <Section icon={Icons.Building} title={providerTitle}>

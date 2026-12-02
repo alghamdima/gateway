@@ -355,6 +355,8 @@ export const catalogQuerySchema = z.object({
   minContext: z.coerce.number().int().min(0).max(100_000_000).optional(),
   /** SAR per 1M input tokens. */
   maxPrice: z.coerce.number().min(0).max(1_000_000).optional(),
+  /** SAR per 1M output tokens. */
+  maxOutputPrice: z.coerce.number().min(0).max(1_000_000).optional(),
   /** At least one endpoint in this region. */
   region: z.enum(PROVIDER_REGIONS).optional(),
   /** At least one endpoint that keeps no prompts or completions. */

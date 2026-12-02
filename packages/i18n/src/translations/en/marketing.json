@@ -192,6 +192,7 @@
         "author": "Authors",
         "minContext": "Context length",
         "maxPrice": "Prompt pricing",
+        "maxOutputPrice": "Output pricing",
         "region": "Data region",
         "zeroRetention": "Keeps no prompts (zero retention)",
         "noTraining": "Never trains on your data",

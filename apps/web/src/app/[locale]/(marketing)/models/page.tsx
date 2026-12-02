@@ -30,6 +30,7 @@ const QUERY_KEYS = [
   "author",
   "minContext",
   "maxPrice",
+  "maxOutputPrice",
   "region",
   "zeroRetention",
   "noTraining",

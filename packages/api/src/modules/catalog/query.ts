@@ -30,6 +30,9 @@ const matches = (
     (query.maxPrice === undefined ||
       (model.pricing.inputSar !== null &&
         model.pricing.inputSar <= query.maxPrice)) &&
+    (query.maxOutputPrice === undefined ||
+      (model.pricing.outputSar !== null &&
+        model.pricing.outputSar <= query.maxOutputPrice)) &&
     (!query.region || model.endpoints.some((e) => e.region === query.region)) &&
     (!query.zeroRetention ||
       model.endpoints.some((e) => e.retentionDays === 0)) &&

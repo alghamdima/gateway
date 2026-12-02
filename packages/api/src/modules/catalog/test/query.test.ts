@@ -117,6 +117,7 @@ describe("the catalog list's query", () => {
       "openai/gpt-small",
       "acme/painter",
     ]);
+    expect(run({ maxOutputPrice: "4" })).toEqual(["openai/gpt-small"]);
   });
 
   it("filters by the data terms of at least one endpoint: region, zero retention, no training", () => {
