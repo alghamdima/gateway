@@ -435,3 +435,27 @@ Full inventory:
 | `transports/bifrost-http/server/server_test.go:523,534`                              | `TestStartLiveModelRefresher_StopsOnContextCancel`                                                                                                            | b     | polls 10ms, 2s                                                                                                                                                                                                                                                                                                        |
 | `transports/bifrost-http/server/server_test.go:1853`                                 | `TestIssue8212RetentionChange`                                                                                                                                | c     | `synctest` fake clock                                                                                                                                                                                                                                                                                                 |
 | `transports/bifrost-http/websocket/pool_test.go:249`                                 | `TestPoolExpiredConnection`                                                                                                                                   | c     | one-sided                                                                                                                                                                                                                                                                                                             |
+## Appendix: baselines (Step 0.2, 2026-12-02)
+
+**Benchmarks.** `apps/gateway/bench/baseline.txt`: the 23 benchmarks of `apps/gateway/core`
+(`go test -run '^$' -bench . -benchmem -count=10 -timeout 0 .`), 10 runs each, on the 4-CPU build
+machine with other agents present (load 3.7 before, 1.5 after; recorded in the file). A later step
+compares with `benchstat bench/baseline.txt new.txt` on the same machine; a difference other than
+`~` on a request-path benchmark stops the step.
+
+**Coverage** of the packages holding the five Phase 2 files (`go test -count=1 -coverprofile`,
+credits with the database). This machine has no C compiler, so the transports tests that open
+SQLite fail here (124 in `handlers`, 171 in `lib`) and their coverage reads low; CI has cgo.
+
+| File                                            | Package coverage | File coverage (statements) |
+| ----------------------------------------------- | ---------------- | -------------------------- |
+| `core/bifrost.go`                               | 68.4%            | 62.1% (2,531 of 4,073)     |
+| `core/providers/utils/utils.go`                 | 76.8%            | 72.8% (1,521 of 2,088)     |
+| `plugins/credits/plugin.go`                     | 86.7%            | 89.8% (336 of 374)         |
+| `transports/bifrost-http/handlers/inference.go` | 47.3% (no cgo)   | 24.6% (567 of 2,301)       |
+| `transports/bifrost-http/lib/config.go`         | 42.7% (no cgo)   | 32.5% (1,100 of 3,388)     |
+
+A split only moves declarations inside a package, which the compiler checks; the coverage still
+decides how much else a split step may do (the golang-refactoring skill's safety-net rule): for `inference.go` and
+`config.go`, measure again in CI with cgo before Phase 2, and add characterisation tests for the
+parts under 50% before any change other than a move.
