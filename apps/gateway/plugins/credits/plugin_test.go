@@ -25,7 +25,9 @@ type fakePricer struct {
 	// videoTokenMetered gives the model a per-video-token rate (Gemini Omni's)
 	videoTokenMetered bool
 	maxOutput         int
-	unknown           bool
+	// cacheWrite1hRate is the USD of an input token written to the prompt cache for an hour; 0: input rate
+	cacheWrite1hRate float64
+	unknown          bool
 	// cost overrides what a finished response costs; nil prices its usage
 	cost *float64
 	// override is the name of the pricing override that priced the attempt; "" for none
@@ -130,7 +132,11 @@ func (f *fakePricer) PricingOverrideName(string, schemas.RequestType, *modelcata
 	return f.override
 }
 func (f *fakePricer) CalculateCostForUsage(u *schemas.BifrostLLMUsage, _ schemas.ModelProvider, _ string, _ schemas.RequestType, _ *modelcatalog.PricingLookupScopes) float64 {
-	return float64(u.PromptTokens)*f.inputRate + float64(u.CompletionTokens)*f.outputRate
+	cost := float64(u.PromptTokens)*f.inputRate + float64(u.CompletionTokens)*f.outputRate
+	if d := u.PromptTokensDetails; f.cacheWrite1hRate > 0 && d != nil && d.CachedWriteTokenDetails != nil {
+		cost += float64(d.CachedWriteTokenDetails.CachedWriteTokens1h) * (f.cacheWrite1hRate - f.inputRate)
+	}
+	return cost
 }
 func (f *fakePricer) CalculateCost(r *schemas.BifrostResponse, s *modelcatalog.PricingLookupScopes) float64 {
 	if f.cost != nil {
@@ -454,6 +460,28 @@ func TestPreLLMHook_HoldsTheMaximumCostOfTheAttempt(t *testing.T) {
 	}
 	if held, _ := ctx.Value(holdContextKey).(*hold); held == nil || held.organizationID != testOrg || held.amount != ledger.reserved[0] {
 		t.Fatalf("hold on the context: %+v", held)
+	}
+}
+
+// The input may be written to the provider's prompt cache at a dearer rate than plain input, whoever
+// asked for it: the hold covers the dearest write, and is the plain price for a model without one.
+func TestEstimate_CoversTheDearestCacheWrite(t *testing.T) {
+	req := chatRequest(schemas.ChatCompletionRequest, nil)
+	plain := testPricer()
+	cached := testPricer()
+	cached.cacheWrite1hRate = 2e-6
+	for name, tc := range map[string]struct {
+		pricer *fakePricer
+		want   int64
+	}{
+		"no cache write price": {plain, 1000},
+		"2x for an hour":       {cached, 2000},
+	} {
+		got, err := testPlugin(&fakeLedger{}, tc.pricer).estimate(testContext(testOrg), req, atParity, 1000, 0, nil)
+		// the hold rounds up, so a float a hair over the exact amount holds one more micro-unit
+		if err != nil || got < tc.want || got > tc.want+1 {
+			t.Errorf("%s: held %d (err %v), want %d micro-USD for 1000 input tokens", name, got, err, tc.want)
+		}
 	}
 }
 

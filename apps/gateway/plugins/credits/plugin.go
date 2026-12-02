@@ -769,7 +769,16 @@ func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostReque
 
 	usage := &schemas.BifrostLLMUsage{PromptTokens: inputTokens, CompletionTokens: outputTokens, TotalTokens: inputTokens + outputTokens}
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
-	return ceilMicroSAR(p.pricer.CalculateCostForUsage(usage, provider, model, req.RequestType, scopes), rateE6)
+	cost := p.pricer.CalculateCostForUsage(usage, provider, model, req.RequestType, scopes)
+	// The input may be written to the provider's prompt cache, dearer than plain input (Anthropic:
+	// 1.25x for five minutes, 2x for an hour; OpenAI's 12-hour retention), whether the caller or
+	// the gateway asked for it: the hold covers the dearest write.
+	for _, ttl := range []schemas.ChatCachedWriteTokenDetails{{CachedWriteTokens1h: inputTokens}, {CachedWriteTokens12h: inputTokens}} {
+		written := *usage
+		written.PromptTokensDetails = &schemas.ChatPromptTokensDetails{CachedWriteTokens: inputTokens, CachedWriteTokenDetails: &ttl}
+		cost = max(cost, p.pricer.CalculateCostForUsage(&written, provider, model, req.RequestType, scopes))
+	}
+	return ceilMicroSAR(cost, rateE6)
 }
 
 // usageOf is the attempt's token usage: the response's, or what the provider billed for
