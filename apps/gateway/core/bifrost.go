@@ -6732,6 +6732,11 @@ func executeRequestWithRetries[T any](
 		if jobOutcomeUnknown(requestType, bifrostError) {
 			break
 		}
+		// A stream's error the provider billed has been through the plugins, which charged it and
+		// closed the attempt: a retry inside it would serve a stream no plugin charges.
+		if isStreamRequest && bifrostError.ExtraFields.BilledUsage != nil {
+			break
+		}
 
 		// Classify the failure to decide whether to retry and whether to rotate the key.
 		// A transient failure (network, retryable 5xx) retries on the same key: a different
