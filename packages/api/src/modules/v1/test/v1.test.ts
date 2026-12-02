@@ -590,8 +590,17 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         },
         ["0.0000025", "0.00001"],
       );
+      // by tokens only, as Gemini's: a transcription model once staff set its figures, a chat
+      // model that hears audio until then
+      await add(
+        "stt-g",
+        ["text", "audio"],
+        ["text"],
+        { input_cost_per_audio_token: "0.000002" },
+        ["0.000002", "0.000012"],
+      );
       const gateway = gatewayWith([
-        ...["tts-c", "tts-t", "stt-s", "stt-t"].map((name) => ({
+        ...["tts-c", "tts-t", "stt-s", "stt-t", "stt-g"].map((name) => ({
           name,
           provider: "openai",
         })),
@@ -623,7 +632,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
           pricing: { input_second: "0.000075" },
         });
         await sql`update catalog_model_endpoint set speech_output_tokens_per_1k_chars = 2000 where provider_model = 'tts-t'`;
-        await sql`update catalog_model_endpoint set transcription_audio_tokens_per_minute = 600, transcription_output_tokens_per_minute = 300 where provider_model = 'stt-t'`;
+        await sql`update catalog_model_endpoint set transcription_audio_tokens_per_minute = 600, transcription_output_tokens_per_minute = 300 where provider_model in ('stt-t', 'stt-g')`;
         audio.clearAudioModelCache();
         listed = await audio.listAudioModels(gateway);
         expect(listed.speech.map((m) => m.id).sort()).toEqual([
@@ -632,6 +641,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
           "openai/tts-t",
         ]);
         expect(listed.transcription.map((m) => m.id).sort()).toEqual([
+          "openai/stt-g",
           "openai/stt-s",
           "openai/stt-t",
         ]);
@@ -640,7 +650,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         const general = await models.listPublicModels(gateway);
         expect(general.data).toEqual([]);
       } finally {
-        await sql`delete from catalog_model where id in ('openai/tts-c', 'openai/tts-t', 'openai/stt-s', 'openai/stt-t')`;
+        await sql`delete from catalog_model where id in ('openai/tts-c', 'openai/tts-t', 'openai/tts-m', 'openai/stt-s', 'openai/stt-t', 'openai/stt-g')`;
         audio.clearAudioModelCache();
         models.clearModelCache();
       }

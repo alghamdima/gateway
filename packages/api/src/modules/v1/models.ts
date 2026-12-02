@@ -53,7 +53,11 @@ const IMAGE_RATES = {
 export const outputUsdOf = (price: ModelPriceVersion) =>
   price.outputUsd ?? price.otherRates[IMAGE_RATES.image_token] ?? null;
 
-/** Whether a model transcribes: audio in, text alone out, priced by the second of audio heard. */
+/**
+ * Whether a model transcribes: audio in, text alone out, and either priced by the second of audio
+ * heard or, for one priced by tokens (Gemini's), given staff's transcription figures, which a chat
+ * model that hears audio never has.
+ */
 export const isTranscription = (
   record: PublishedModel,
   price: ModelPriceVersion,
@@ -61,7 +65,8 @@ export const isTranscription = (
   record.inputModalities.includes("audio") &&
   record.outputModalities.length === 1 &&
   record.outputModalities[0] === "text" &&
-  price.otherRates.input_cost_per_second !== undefined;
+  (price.otherRates.input_cost_per_second !== undefined ||
+    record.transcriptionAudioTokensPerMinute !== null);
 
 /** Whether a model only makes speech: audio out and no text. */
 export const isSpeechOnly = (record: PublishedModel) =>
