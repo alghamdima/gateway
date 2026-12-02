@@ -1,3 +1,6 @@
+import { Button } from "@workspace/ui-web/button";
+import { Icons } from "@workspace/ui-web/icons";
+
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { getTranslation } from "~/lib/i18n";
@@ -56,13 +59,27 @@ export default async function ModelsPage(props: {
     ? await response.json()
     : null;
 
+  // neither feature exists yet: shown, as OpenRouter's page has them, and switched off
+  const actions = (className: string) => (
+    <>
+      <Button variant="outline" className={className} disabled aria-disabled>
+        <Icons.Scale className="size-4" />
+        {t("models.list.compare")}
+      </Button>
+      <Button variant="outline" className={className} disabled aria-disabled>
+        {t("models.list.discover")}
+      </Button>
+    </>
+  );
+
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-4 px-4 py-6 sm:px-6 sm:py-10">
-      {/* OpenRouter's Compare and Discover Models go here, and in a bar at the bottom on a phone,
-          once those features exist (owner, 2026-12-02: hidden until then) */}
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {t("models.title")}
-      </h1>
+    <section className="mx-auto w-full max-w-5xl space-y-4 px-4 pt-6 pb-24 sm:px-6 sm:py-10">
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t("models.title")}
+        </h1>
+        <div className="flex gap-2 max-sm:hidden">{actions("")}</div>
+      </header>
       {data === null ? (
         <p role="alert" className="text-muted-foreground">
           {response.status === 400
@@ -75,6 +92,10 @@ export default async function ModelsPage(props: {
           <CatalogResults data={data} />
         </>
       )}
+      {/* on a phone the two actions sit in a bar at the bottom of the screen */}
+      <div className="bg-background fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t p-3 sm:hidden">
+        {actions("min-w-0 flex-1")}
+      </div>
     </section>
   );
 }
