@@ -960,6 +960,7 @@
       "tokenRates": "Token rates",
       "otherRates": "Other units",
       "otherRatesHint": "USD per unit, by the gateway's field name, for example output_cost_per_image or input_cost_per_second.",
+      "providerRatesHint": "A rate the provider's price list carries is replaced by the list's value at the next daily check, when the second source (models.dev) agrees. A rate the list does not carry is kept. A key's own price is never changed.",
       "unit": "Unit",
       "usdPerUnit": "USD per unit",
       "addUnit": "Add a unit",

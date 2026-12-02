@@ -361,6 +361,9 @@ const PriceFormBody = ({
                 {t("admin:modelPrices.form.addUnit")}
               </Button>
             </fieldset>
+            <p className="text-muted-foreground text-xs">
+              {t("admin:modelPrices.form.providerRatesHint")}
+            </p>
           </>
         )}
 
