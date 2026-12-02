@@ -84,7 +84,7 @@ const INLINE_PHONE = 3;
 const INLINE_WIDE = 5;
 
 const TAB =
-  "-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-2 text-sm sm:px-3";
+  "-mb-px flex h-10 shrink-0 items-center gap-1 border-b-2 px-1.5 text-sm sm:gap-1.5 sm:px-3";
 const TAB_ACTIVE = "border-primary text-foreground font-medium";
 const TAB_IDLE =
   "text-muted-foreground hover:text-foreground border-transparent";
@@ -482,7 +482,7 @@ export const CatalogControls = ({
               </button>
             }
           />
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="min-w-48">
             {tabs.slice(INLINE_PHONE).map((output, index) => (
               <DropdownMenuItem
                 key={output}

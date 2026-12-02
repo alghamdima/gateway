@@ -332,7 +332,7 @@ export const CatalogResults = ({
                   )}
                   {star(m)}
                 </div>
-                {data.isTrafficPublic && m.weeklyTokens !== null && (
+                {data.isTrafficPublic && !!m.weeklyTokens && (
                   <span className="text-muted-foreground shrink-0 pt-1 text-sm tabular-nums">
                     {t("models.list.weeklyTokens", {
                       value: compact(m.weeklyTokens),
@@ -345,7 +345,7 @@ export const CatalogResults = ({
                   {m.description}
                 </p>
               )}
-              <p className="text-muted-foreground flex flex-wrap gap-y-1 text-sm *:not-first:ms-3 *:not-first:border-s *:not-first:ps-3">
+              <p className="text-muted-foreground flex flex-wrap gap-y-1 text-sm *:not-last:after:mx-2 *:not-last:after:opacity-40 *:not-last:after:content-['|']">
                 <span>
                   {t("models.list.by")}{" "}
                   <span className="text-foreground">{m.author}</span>
