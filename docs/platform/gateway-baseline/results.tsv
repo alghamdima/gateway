@@ -6381,6 +6381,8 @@ framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelCapabili
 framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelCapabilities_KeyedByProvider	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelCapabilities_NilCatalogAndEmptyModel	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelCreatedTimes	pass
+framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelFacts	pass
+framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelFacts_AcrossKeys	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelInfoPopulatesPricingAndLimits	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelInfoReportsDeprecation	pass
 framework	github.com/maximhq/bifrost/framework/modelcatalog	TestGetModelInfoReturnsCallerOwnedCopy	pass
@@ -9621,6 +9623,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestLi
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestListModelDetails_ErrorsWhenModelCatalogUnavailable	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestListModelDetails_IncludesCreated	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestListModelDetails_IncludesPricing	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestListModelDetails_IncludesProviderFacts	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestListModelDetails_KeepsDeprecatedModelsWhenUnsearched	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestListModelDetails_NoOverridesOmitsNewFields	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/handlers	TestListModelDetails_OverrideIndexIsDeduplicated	pass

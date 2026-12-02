@@ -22,6 +22,7 @@ import (
 	"github.com/maximhq/bifrost/framework/configstore"
 	"github.com/maximhq/bifrost/framework/configstore/tables"
 	"github.com/maximhq/bifrost/framework/modelcatalog"
+	"github.com/maximhq/bifrost/framework/modelcatalog/live"
 	"github.com/maximhq/bifrost/transports/v2/bifrost-http/lib"
 	"github.com/valyala/fasthttp"
 )
@@ -885,7 +886,13 @@ type ModelDetailsResponse struct {
 	// Created is the creation time, in Unix seconds, the provider last reported
 	// for the model in list-models; absent when it gave none. Providers do not
 	// report it on a shared scale.
-	Created              *int64                `json:"created,omitempty"`
+	Created *int64 `json:"created,omitempty"`
+	// DisplayName, Description and ShutdownDate are what the provider last said
+	// about the model in list-models; each is absent when it did not say. A
+	// display name that only repeats the model's ID is absent too.
+	DisplayName          string                `json:"display_name,omitempty"`
+	Description          string                `json:"description,omitempty"`
+	ShutdownDate         string                `json:"shutdown_date,omitempty"`
 	ContextLength        *int                  `json:"context_length,omitempty"`
 	MaxInputTokens       *int                  `json:"max_input_tokens,omitempty"`
 	MaxOutputTokens      *int                  `json:"max_output_tokens,omitempty"`
@@ -1075,19 +1082,23 @@ func (h *ProviderHandler) listModelDetails(ctx *fasthttp.RequestCtx) {
 
 	responseModels := make([]ModelDetailsResponse, 0, len(allModels))
 	overrideIndex := map[string]ModelPricingOverrideSummary{}
-	createdByProvider := map[schemas.ModelProvider]map[string]int64{}
+	factsByProvider := map[schemas.ModelProvider]map[string]live.Facts{}
 	for _, model := range allModels {
-		details := ModelDetailsResponse{
-			Name:     model.Name,
-			Provider: string(model.Provider),
-		}
-		created, seen := createdByProvider[model.Provider]
+		facts, seen := factsByProvider[model.Provider]
 		if !seen {
-			created = modelCatalog.GetModelCreatedTimes(model.Provider, query.Unfiltered)
-			createdByProvider[model.Provider] = created
+			facts = modelCatalog.GetModelFacts(model.Provider, query.Unfiltered)
+			factsByProvider[model.Provider] = facts
 		}
-		if at, ok := created[model.Name]; ok {
-			details.Created = &at
+		said := facts[model.Name]
+		details := ModelDetailsResponse{
+			Name:         model.Name,
+			Provider:     string(model.Provider),
+			DisplayName:  said.DisplayName,
+			Description:  said.Description,
+			ShutdownDate: said.ShutdownDate,
+		}
+		if said.Created > 0 {
+			details.Created = &said.Created
 		}
 		if len(model.AccessibleByKeys) > 0 {
 			details.AccessibleByKeys = model.AccessibleByKeys

@@ -572,12 +572,12 @@ func TestExtractModelIDs_DedupKeepsLatestCreated(t *testing.T) {
 			{ID: "openai/gpt-4o", Created: new(int64(200))},
 		},
 	}
-	got, created := extractModelIDs(resp, schemas.OpenAI)
+	got, facts := extractModelIDs(resp, schemas.OpenAI)
 	if !slices.Equal(got, []string{"gpt-4o"}) {
 		t.Errorf("extractModelIDs = %v, want [gpt-4o]", got)
 	}
-	if want := map[string]int64{"gpt-4o": 200}; !maps.Equal(created, want) {
-		t.Errorf("created = %v, want %v", created, want)
+	if want := map[string]live.Facts{"gpt-4o": {Created: 200}}; !maps.Equal(facts, want) {
+		t.Errorf("facts = %v, want %v", facts, want)
 	}
 }
 
@@ -676,6 +676,92 @@ func TestUpsertLiveFromResponseIfCurrent_NilRespIsNoop(t *testing.T) {
 	}
 	if got := mc.GetModelsForProvider(schemas.OpenAI); !slices.Equal(got, []string{"gpt-4o"}) {
 		t.Errorf("after nil-resp guarded upsert = %v, want [gpt-4o] (entry must survive)", got)
+	}
+}
+
+// TestGetModelFacts keeps what each provider says about a model in its
+// list-models answer: all of it, nothing, or everything but a name that only
+// repeats the model's ID.
+func TestGetModelFacts(t *testing.T) {
+	tests := []struct {
+		name     string
+		provider schemas.ModelProvider
+		data     []schemas.Model
+		want     map[string]live.Facts
+	}{
+		{
+			name:     "a provider that says everything",
+			provider: schemas.Gemini,
+			data: []schemas.Model{{
+				ID: "gemini/model-a", Name: new("Model A"), Description: new(" Fast and small. "),
+				ShutdownDate: new("2027-03-01"), Created: new(int64(100)),
+			}},
+			want: map[string]live.Facts{"model-a": {Created: 100, DisplayName: "Model A", Description: "Fast and small.", ShutdownDate: "2027-03-01"}},
+		},
+		{
+			name:     "a provider that says nothing",
+			provider: schemas.OpenAI,
+			data:     []schemas.Model{{ID: "openai/model-b"}, {ID: "model-c", Name: new(""), Description: new(""), Created: new(int64(0))}},
+			want:     map[string]live.Facts{},
+		},
+		{
+			name:     "a name that repeats the ID is dropped, the rest is kept",
+			provider: schemas.Mistral,
+			data: []schemas.Model{
+				{ID: "mistral/model-d", Name: new("Model-D"), Description: new("Echoes its ID.")},
+				{ID: "mistral/model-e", Name: new("mistral/model-e")},
+				{ID: "mistral/org/model-g", Name: new("org/model-g")},
+			},
+			want: map[string]live.Facts{"model-d": {Description: "Echoes its ID."}},
+		},
+		{
+			name:     "duplicate rows and other providers' rows",
+			provider: schemas.Anthropic,
+			data: []schemas.Model{
+				{ID: "anthropic/model-h", Name: new("Model H 1")},
+				{ID: "model-h", Created: new(int64(300))},
+				{ID: "openai/model-h", Name: new("Not ours"), Description: new("Not ours")},
+			},
+			want: map[string]live.Facts{"model-h": {Created: 300, DisplayName: "Model H 1"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, unfiltered := range []bool{false, true} {
+				mc := NewTestCatalog(nil)
+				mc.UpsertLiveFromResponse(tt.provider, "k1", unfiltered, &schemas.BifrostListModelsResponse{Data: tt.data})
+				if got := mc.GetModelFacts(tt.provider, unfiltered); !maps.Equal(got, tt.want) {
+					t.Errorf("unfiltered=%v: facts = %+v, want %+v", unfiltered, got, tt.want)
+				}
+				if got := mc.GetModelFacts(tt.provider, !unfiltered); len(got) != 0 {
+					t.Errorf("unfiltered=%v: facts leaked into the other mode: %+v", unfiltered, got)
+				}
+			}
+		})
+	}
+}
+
+// TestGetModelFacts_AcrossKeys merges what two keys report for one model
+// field by field, the greatest of each, and forgets a key's part when the key
+// is invalidated.
+func TestGetModelFacts_AcrossKeys(t *testing.T) {
+	mc := NewTestCatalog(nil)
+	mc.UpsertLiveFromResponse(schemas.Gemini, "k1", false, &schemas.BifrostListModelsResponse{Data: []schemas.Model{
+		{ID: "gemini/model-a", Name: new("Model A"), ShutdownDate: new("2027-03-01")},
+	}})
+	if !mc.UpsertLiveFromResponseIfCurrent(schemas.Gemini, "k2", false, &schemas.BifrostListModelsResponse{Data: []schemas.Model{
+		{ID: "gemini/model-a", Description: new("Fast."), ShutdownDate: new("2027-06-01")},
+	}}, mc.LiveGeneration(schemas.Gemini)) {
+		t.Fatal("current generation write was dropped")
+	}
+	want := map[string]live.Facts{"model-a": {DisplayName: "Model A", Description: "Fast.", ShutdownDate: "2027-06-01"}}
+	if got := mc.GetModelFacts(schemas.Gemini, false); !maps.Equal(got, want) {
+		t.Fatalf("facts = %+v, want %+v", got, want)
+	}
+	mc.InvalidateLive(schemas.Gemini, "k2")
+	want = map[string]live.Facts{"model-a": {DisplayName: "Model A", ShutdownDate: "2027-03-01"}}
+	if got := mc.GetModelFacts(schemas.Gemini, false); !maps.Equal(got, want) {
+		t.Fatalf("after invalidation facts = %+v, want %+v", got, want)
 	}
 }
 

@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -183,5 +184,75 @@ func TestListModelDetails_IncludesCreated(t *testing.T) {
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("created = %v, want %v", got, want)
+	}
+}
+
+// TestListModelDetails_IncludesProviderFacts gives each model the display
+// name, description and shutdown date its provider last said in list-models,
+// and leaves out of the JSON what it did not say.
+func TestListModelDetails_IncludesProviderFacts(t *testing.T) {
+	catalog := modelcatalog.NewTestCatalog(nil)
+	catalog.UpsertLiveFromResponse(schemas.Gemini, "key-g", false, &schemas.BifrostListModelsResponse{Data: []schemas.Model{{
+		ID: "gemini/synthetic-full", Name: schemas.Ptr("Synthetic Full 1"), Description: schemas.Ptr("Says everything."),
+		ShutdownDate: schemas.Ptr("2027-03-01"), Created: schemas.Ptr(int64(100)),
+	}}})
+	catalog.UpsertLiveFromResponse(schemas.OpenAI, "key-a", false, &schemas.BifrostListModelsResponse{Data: []schemas.Model{
+		{ID: "openai/synthetic-silent"},
+	}})
+	catalog.UpsertLiveFromResponse(schemas.Mistral, "key-m", false, &schemas.BifrostListModelsResponse{Data: []schemas.Model{
+		{ID: "mistral/synthetic-echo", Name: schemas.Ptr("synthetic-echo"), Description: schemas.Ptr("Echoes its ID.")},
+	}})
+	h := &ProviderHandler{
+		inMemoryStore: &lib.Config{
+			ClientConfig: &configstore.ClientConfig{},
+			ModelCatalog: catalog,
+			Providers: map[schemas.ModelProvider]configstore.ProviderConfig{
+				schemas.Gemini:  {Keys: []schemas.Key{{ID: "key-g"}}},
+				schemas.OpenAI:  {Keys: []schemas.Key{{ID: "key-a"}}},
+				schemas.Mistral: {Keys: []schemas.Key{{ID: "key-m"}}},
+			},
+		},
+		modelsManager: &mockModelsManager{filtered: map[schemas.ModelProvider][]string{
+			schemas.Gemini:  {"synthetic-full"},
+			schemas.OpenAI:  {"synthetic-silent"},
+			schemas.Mistral: {"synthetic-echo"},
+		}},
+	}
+	ctx := &fasthttp.RequestCtx{}
+	ctx.Request.SetRequestURI("/api/models/details?limit=50")
+	h.listModelDetails(ctx)
+	if ctx.Response.StatusCode() != fasthttp.StatusOK {
+		t.Fatalf("status = %d: %s", ctx.Response.StatusCode(), ctx.Response.Body())
+	}
+	var body struct {
+		Models []map[string]any `json:"models"`
+	}
+	if err := json.Unmarshal(ctx.Response.Body(), &body); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		model string
+		want  map[string]any
+	}{
+		{"synthetic-full", map[string]any{"name": "synthetic-full", "provider": "gemini", "created": float64(100), "display_name": "Synthetic Full 1", "description": "Says everything.", "shutdown_date": "2027-03-01"}},
+		{"synthetic-silent", map[string]any{"name": "synthetic-silent", "provider": "openai"}},
+		{"synthetic-echo", map[string]any{"name": "synthetic-echo", "provider": "mistral", "description": "Echoes its ID."}},
+	}
+	if len(body.Models) != len(tests) {
+		t.Fatalf("models = %v, want %d of them", body.Models, len(tests))
+	}
+	for _, tt := range tests {
+		t.Run(tt.model, func(t *testing.T) {
+			for _, got := range body.Models {
+				if got["name"] != tt.model {
+					continue
+				}
+				if !reflect.DeepEqual(got, tt.want) {
+					t.Errorf("model = %v, want %v", got, tt.want)
+				}
+				return
+			}
+			t.Errorf("model missing from %v", body.Models)
+		})
 	}
 }

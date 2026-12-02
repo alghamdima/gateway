@@ -32,10 +32,19 @@ type Key struct {
 	Unfiltered bool
 }
 
+// Facts is what a provider's list-models answer says about one model. A zero
+// field means the provider did not say.
+type Facts struct {
+	Created      int64 // creation time in Unix seconds
+	DisplayName  string
+	Description  string
+	ShutdownDate string // announced retirement date, as the provider wrote it
+}
+
 // Entry is a single cached response.
 type Entry struct {
-	Models  []string
-	Created map[string]int64 // provider-reported creation time in Unix seconds; untimed models are absent
+	Models []string
+	Facts  map[string]Facts // by model; models the provider said nothing about are absent
 }
 
 type Store struct {
@@ -73,14 +82,14 @@ func New(logger schemas.Logger) *Store {
 // Upsert stores a successful fetch unconditionally. Use it for writes with no
 // in-flight window to lose a race in (seeding, tests); anything that fetches
 // from an upstream first should go through Generation + UpsertIfCurrent.
-// models is copied; the store takes ownership of created, so callers must not
+// models is copied; the store takes ownership of facts, so callers must not
 // modify it after the call.
-func (s *Store) Upsert(provider schemas.ModelProvider, keyID string, unfiltered bool, models []string, created map[string]int64) {
+func (s *Store) Upsert(provider schemas.ModelProvider, keyID string, unfiltered bool, models []string, facts map[string]Facts) {
 	cp := make([]string, len(models))
 	copy(cp, models)
 	k := Key{Provider: provider, KeyID: keyID, Unfiltered: unfiltered}
 	s.mu.Lock()
-	s.entries[k] = Entry{Models: cp, Created: created}
+	s.entries[k] = Entry{Models: cp, Facts: facts}
 	s.mu.Unlock()
 	s.writeGen.Add(1)
 }
@@ -100,7 +109,7 @@ func (s *Store) Generation(provider schemas.ModelProvider) uint64 {
 
 // UpsertIfCurrent stores a fetch only if nothing invalidated the provider
 // since gen was read, and reports whether it wrote. Like Upsert, it copies
-// models and takes ownership of created.
+// models and takes ownership of facts.
 //
 // This is what keeps a deleted or disabled key's models from being resurrected
 // by a fetch that outlived it. The background refresher works from a key
@@ -108,7 +117,7 @@ func (s *Store) Generation(provider schemas.ModelProvider) uint64 {
 // may be gone. Its Invalidate already ran, and no later pass re-fetches or
 // prunes a key that is no longer configured, so an unguarded commit would
 // advertise that key's models until the process restarted.
-func (s *Store) UpsertIfCurrent(provider schemas.ModelProvider, keyID string, unfiltered bool, models []string, created map[string]int64, gen uint64) bool {
+func (s *Store) UpsertIfCurrent(provider schemas.ModelProvider, keyID string, unfiltered bool, models []string, facts map[string]Facts, gen uint64) bool {
 	cp := make([]string, len(models))
 	copy(cp, models)
 	k := Key{Provider: provider, KeyID: keyID, Unfiltered: unfiltered}
@@ -117,7 +126,7 @@ func (s *Store) UpsertIfCurrent(provider schemas.ModelProvider, keyID string, un
 	if s.gen[provider] != gen {
 		return false
 	}
-	s.entries[k] = Entry{Models: cp, Created: created}
+	s.entries[k] = Entry{Models: cp, Facts: facts}
 	s.writeGen.Add(1)
 	return true
 }
@@ -215,25 +224,34 @@ func (s *Store) Snapshot() map[Key]Entry {
 	return out
 }
 
-// CreatedForProvider returns the provider creation time of each model across
-// the provider's entries in the given mode, in Unix seconds. When keys report
-// different times for one model, the latest wins. Models without a reported
-// time are absent. The returned map is owned by the caller.
-func (s *Store) CreatedForProvider(provider schemas.ModelProvider, unfiltered bool) map[string]int64 {
+// FactsForProvider returns what the provider said about each model across the
+// provider's entries in the given mode. When keys report different values for
+// one model, the greatest of each field wins (the latest time or date), so the
+// answer does not depend on the order of the entries. Models the provider said
+// nothing about are absent. The returned map is owned by the caller.
+func (s *Store) FactsForProvider(provider schemas.ModelProvider, unfiltered bool) map[string]Facts {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out := make(map[string]int64)
+	out := make(map[string]Facts)
 	for k, e := range s.entries {
 		if k.Provider != provider || k.Unfiltered != unfiltered {
 			continue
 		}
-		for model, created := range e.Created {
-			if created > out[model] {
-				out[model] = created
-			}
+		for model, facts := range e.Facts {
+			out[model] = out[model].Merge(facts)
 		}
 	}
 	return out
+}
+
+// Merge returns the greatest of each field of f and other.
+func (f Facts) Merge(other Facts) Facts {
+	return Facts{
+		Created:      max(f.Created, other.Created),
+		DisplayName:  max(f.DisplayName, other.DisplayName),
+		Description:  max(f.Description, other.Description),
+		ShutdownDate: max(f.ShutdownDate, other.ShutdownDate),
+	}
 }
 
 // unionForProvider returns the sorted, deduplicated set of models across all

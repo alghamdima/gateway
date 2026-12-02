@@ -12,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/framework/configstore"
 	"github.com/maximhq/bifrost/framework/gencache"
+	"github.com/maximhq/bifrost/framework/modelcatalog/live"
 )
 
 // providersWithPartialListModels enumerates providers whose /v1/models response
@@ -46,7 +47,25 @@ func (mc *ModelCatalog) GetModelCreatedTimes(provider schemas.ModelProvider, unf
 	if mc == nil || mc.live == nil {
 		return map[string]int64{}
 	}
-	return mc.live.CreatedForProvider(provider, unfiltered)
+	created := map[string]int64{}
+	for model, facts := range mc.live.FactsForProvider(provider, unfiltered) {
+		if facts.Created > 0 {
+			created[model] = facts.Created
+		}
+	}
+	return created
+}
+
+// GetModelFacts returns what the provider last said about each of its listed
+// models in its list-models answers (creation time, display name, description,
+// shutdown date), from the cached responses in the given mode. It never calls
+// the provider. Models the provider said nothing about are absent. The
+// returned map is owned by the caller.
+func (mc *ModelCatalog) GetModelFacts(provider schemas.ModelProvider, unfiltered bool) map[string]live.Facts {
+	if mc == nil || mc.live == nil {
+		return map[string]live.Facts{}
+	}
+	return mc.live.FactsForProvider(provider, unfiltered)
 }
 
 // GetModelsForProvider returns the effective allowed model set for the

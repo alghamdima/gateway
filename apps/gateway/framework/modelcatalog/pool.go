@@ -5,7 +5,10 @@
 package modelcatalog
 
 import (
+	"strings"
+
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/framework/modelcatalog/live"
 )
 
 // UpsertLive caches one (provider, keyID, unfiltered) list-models response.
@@ -22,8 +25,8 @@ func (mc *ModelCatalog) UpsertLiveFromResponse(provider schemas.ModelProvider, k
 	if resp == nil {
 		return
 	}
-	models, created := extractModelIDs(resp, provider)
-	mc.live.Upsert(provider, keyID, unfiltered, models, created)
+	models, facts := extractModelIDs(resp, provider)
+	mc.live.Upsert(provider, keyID, unfiltered, models, facts)
 }
 
 // LiveGeneration returns the live cache's invalidation counter for the
@@ -43,8 +46,8 @@ func (mc *ModelCatalog) UpsertLiveFromResponseIfCurrent(provider schemas.ModelPr
 	if resp == nil {
 		return false
 	}
-	models, created := extractModelIDs(resp, provider)
-	return mc.live.UpsertIfCurrent(provider, keyID, unfiltered, models, created, gen)
+	models, facts := extractModelIDs(resp, provider)
+	return mc.live.UpsertIfCurrent(provider, keyID, unfiltered, models, facts, gen)
 }
 
 // InvalidateLive drops both filtered + unfiltered live entries for one key.
@@ -128,25 +131,38 @@ func (mc *ModelCatalog) ConfiguredProviders() []schemas.ModelProvider {
 
 // extractModelIDs flattens a list-models response into bare model
 // identifiers, filtering entries whose ID prefix doesn't match the
-// requested provider. It also returns the creation time each model reports,
-// in Unix seconds; models without one are absent.
-func extractModelIDs(resp *schemas.BifrostListModelsResponse, provider schemas.ModelProvider) ([]string, map[string]int64) {
+// requested provider. It also returns what the provider said about each
+// model (live.Facts); models it said nothing about are absent. A name that
+// only repeats the model's ID, with or without the provider prefix and in any
+// letter case, says nothing and is dropped.
+func extractModelIDs(resp *schemas.BifrostListModelsResponse, provider schemas.ModelProvider) ([]string, map[string]live.Facts) {
 	if resp == nil {
 		return nil, nil
 	}
 	seen := make(map[string]struct{}, len(resp.Data))
 	out := make([]string, 0, len(resp.Data))
-	var created map[string]int64
+	var facts map[string]live.Facts
 	for _, m := range resp.Data {
 		parsedProvider, parsedModel := schemas.ParseModelString(m.ID, "")
 		if parsedProvider != "" && parsedProvider != provider {
 			continue
 		}
-		if m.Created != nil && *m.Created > created[parsedModel] {
-			if created == nil {
-				created = make(map[string]int64)
+		said := live.Facts{
+			DisplayName:  strings.TrimSpace(deref(m.Name)),
+			Description:  strings.TrimSpace(deref(m.Description)),
+			ShutdownDate: strings.TrimSpace(deref(m.ShutdownDate)),
+		}
+		if m.Created != nil && *m.Created > 0 {
+			said.Created = *m.Created
+		}
+		if strings.EqualFold(said.DisplayName, parsedModel) || strings.EqualFold(said.DisplayName, m.ID) {
+			said.DisplayName = ""
+		}
+		if said != (live.Facts{}) {
+			if facts == nil {
+				facts = make(map[string]live.Facts)
 			}
-			created[parsedModel] = *m.Created
+			facts[parsedModel] = facts[parsedModel].Merge(said)
 		}
 		if _, ok := seen[parsedModel]; ok {
 			continue
@@ -154,5 +170,12 @@ func extractModelIDs(resp *schemas.BifrostListModelsResponse, provider schemas.M
 		seen[parsedModel] = struct{}{}
 		out = append(out, parsedModel)
 	}
-	return out, created
+	return out, facts
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
