@@ -7,7 +7,7 @@ import {
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   CATALOG_INPUT_MODALITIES,
@@ -79,9 +79,6 @@ const TAB_ICONS: Record<CatalogListTab, Icon> = {
   transcription: Icons.Mic,
   audio: Icons.AudioWaveform,
 };
-/** How many tabs show beside "All" before "More": on a phone, and from `sm` up. */
-const INLINE_PHONE = 3;
-const INLINE_WIDE = 5;
 
 const TAB =
   "-mb-px flex h-10 shrink-0 items-center gap-1 border-b-2 px-1.5 text-sm sm:gap-1.5 sm:px-3";
@@ -222,6 +219,40 @@ export const CatalogControls = ({
   const variants = [{ value: ALL, label: t("models.list.allVariants") }];
   const tabs = data.outputs.map(({ output }) => output);
   const activeTab = tabs.findIndex((output) => output === query.output);
+  // The row takes as many tabs as fit its width, on any screen; only the ones that do not fit go
+  // under "More", and "More" is not there when all fit. Every tab is laid out (the ones that do
+  // not fit invisibly), so the row can be measured again when its width changes.
+  const tabsRow = useRef<HTMLElement>(null);
+  const [fits, setFits] = useState(tabs.length);
+  useLayoutEffect(() => {
+    const row = tabsRow.current;
+    if (!row) return;
+    const measure = () => {
+      const widths = [...row.querySelectorAll<HTMLElement>("[data-tab]")].map(
+        (tab) => tab.offsetWidth,
+      );
+      const all =
+        row.querySelector<HTMLElement>("[data-all]")?.offsetWidth ?? 0;
+      const more =
+        row.querySelector<HTMLElement>("[data-more]")?.offsetWidth ?? 0;
+      const total = widths.reduce((sum, width) => sum + width, all);
+      if (total <= row.clientWidth) return setFits(widths.length);
+      let used = all + more;
+      let count = 0;
+      for (const width of widths) {
+        if (used + width > row.clientWidth) break;
+        used += width;
+        count++;
+      }
+      setFits(count);
+    };
+    measure();
+    // the row's width changes with the screen, a tab's with its count
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    for (const tab of row.querySelectorAll("[data-tab]")) observer.observe(tab);
+    return () => observer.disconnect();
+  }, []);
   const tabText = (output: CatalogListTab) => {
     const TabIcon = TAB_ICONS[output];
     return (
@@ -437,27 +468,33 @@ export const CatalogControls = ({
       )}
 
       <nav
-        className="flex overflow-x-auto border-b"
+        ref={tabsRow}
+        className="relative flex overflow-hidden border-b"
         aria-label={t("models.list.tabs")}
       >
         <button
           type="button"
+          data-all
           onClick={() => void setQuery({ output: null })}
           aria-current={query.output ? undefined : "page"}
           className={cn(TAB, query.output ? TAB_IDLE : TAB_ACTIVE)}
         >
           {t("models.list.all")}
         </button>
-        {tabs.slice(0, INLINE_WIDE).map((output, index) => (
+        {tabs.map((output, index) => (
           <button
             key={output}
             type="button"
+            data-tab
             onClick={() => void setQuery({ output })}
             aria-current={query.output === output ? "page" : undefined}
+            // one that does not fit stays laid out for measuring, out of sight and out of reach
+            aria-hidden={index >= fits}
+            tabIndex={index >= fits ? -1 : undefined}
             className={cn(
               TAB,
               query.output === output ? TAB_ACTIVE : TAB_IDLE,
-              index >= INLINE_PHONE && "max-sm:hidden",
+              index >= fits && "pointer-events-none invisible absolute",
             )}
           >
             {tabText(output)}
@@ -468,13 +505,14 @@ export const CatalogControls = ({
             render={
               <button
                 type="button"
+                data-more
+                aria-hidden={fits >= tabs.length}
+                tabIndex={fits >= tabs.length ? -1 : undefined}
                 className={cn(
                   TAB,
-                  activeTab >= INLINE_WIDE ? TAB_ACTIVE : TAB_IDLE,
-                  // a tab that is under "More" only on a phone
-                  activeTab >= INLINE_PHONE &&
-                    activeTab < INLINE_WIDE &&
-                    "max-sm:border-primary max-sm:text-foreground max-sm:font-medium",
+                  activeTab >= fits ? TAB_ACTIVE : TAB_IDLE,
+                  fits >= tabs.length &&
+                    "pointer-events-none invisible absolute",
                 )}
               >
                 {t("models.list.more")}
@@ -483,13 +521,12 @@ export const CatalogControls = ({
             }
           />
           <DropdownMenuContent align="end" className="min-w-48">
-            {tabs.slice(INLINE_PHONE).map((output, index) => (
+            {tabs.slice(fits).map((output) => (
               <DropdownMenuItem
                 key={output}
                 className={cn(
                   "min-h-10",
                   query.output === output && "font-medium",
-                  index < INLINE_WIDE - INLINE_PHONE && "sm:hidden",
                 )}
                 onClick={() => void setQuery({ output })}
               >
