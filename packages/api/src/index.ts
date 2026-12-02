@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { csrf } from "hono/csrf";
 import { logger as loggerMiddleware } from "hono/logger";
 
 import { auth } from "@workspace/auth/server";
@@ -8,6 +7,7 @@ import { logger } from "@workspace/shared/logger";
 import { matchesPattern } from "@workspace/shared/utils";
 
 import { refuseImpersonatedWrites } from "./impersonation";
+import { csrfGuard } from "./lib/csrf";
 import { localize, delay } from "./middleware";
 import { activityRouter } from "./modules/activity/router";
 import { adminRouter } from "./modules/admin/router";
@@ -35,12 +35,11 @@ import { onError } from "./utils/on-error";
 const appRouter = new Hono()
   .basePath("/api")
   .use(
-    csrf({
-      origin: (origin, c) =>
-        [...auth.options.trustedOrigins, new URL(c.req.url).origin].some(
-          (trustedOrigin) => matchesPattern(origin, trustedOrigin),
-        ),
-    }),
+    csrfGuard((origin, requestUrl) =>
+      [...auth.options.trustedOrigins, new URL(requestUrl).origin].some(
+        (trustedOrigin) => matchesPattern(origin, trustedOrigin),
+      ),
+    ),
   )
   .use(
     cors({
