@@ -772,7 +772,8 @@ func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostReque
 	cost := p.pricer.CalculateCostForUsage(usage, provider, model, req.RequestType, scopes)
 	// The input may be written to the provider's prompt cache, dearer than plain input (Anthropic:
 	// 1.25x for five minutes, 2x for an hour; OpenAI's 12-hour retention), whether the caller or
-	// the gateway asked for it: the hold covers the dearest write.
+	// the gateway asked for it: the hold covers the dearest write. A model without a 1-hour or a
+	// 12-hour rate prices that write at its five-minute rate, so that rate is covered too.
 	for _, ttl := range []schemas.ChatCachedWriteTokenDetails{{CachedWriteTokens1h: inputTokens}, {CachedWriteTokens12h: inputTokens}} {
 		written := *usage
 		written.PromptTokensDetails = &schemas.ChatPromptTokensDetails{CachedWriteTokens: inputTokens, CachedWriteTokenDetails: &ttl}
