@@ -469,11 +469,28 @@ export const applyProviderChanges = async (
     ]),
   );
   const lines: string[] = [];
-  for (const { id, provider, model } of pending) {
+  for (const suggestion of pending) {
+    const { id, provider, model } = suggestion;
     const sent = sentByTarget.get(
       targetKey({ provider, model, providerKeyId: null }),
     );
-    if (!sent) {
+    // the price list has no rates for it now: what is pending is not what the provider says
+    if (!sent || Object.keys(sent).length === 0) {
+      continue;
+    }
+    // a paid rate turned free is a slip of the price list far more often than a gift: staff decide
+    const proposed = ratesByField(suggestion);
+    const freed = Object.entries(
+      suggestion.base ? ratesByField(suggestion.base) : {},
+    )
+      .filter(
+        ([field, rate]) => Number(rate) > 0 && Number(proposed[field]) === 0,
+      )
+      .map(([field]) => field);
+    if (freed.length > 0) {
+      lines.push(
+        `${provider}, ${model}: not applied, it waits for staff: the price list now says 0 for ${freed.join(", ")}`,
+      );
       continue;
     }
     try {

@@ -940,7 +940,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       await jobs.runModelPricesJob();
       offer(name, 0.000004, 0.00002);
 
-      expect(await daily()).toMatchObject({ applied: 1, emailed: 1 });
+      expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
       expect(await inForce(name)).toMatchObject({
         inputUsd: "0.000004",
         outputUsd: "0.00002",
@@ -978,7 +978,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       ];
       expect(await daily()).toMatchObject({
         created: 0,
-        applied: 0,
+        told: 0,
         emailed: 0,
       });
       expect(await count("model_price")).toBe(versions);
@@ -992,7 +992,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       await jobs.runModelPricesJob();
       offer(name, 0.0000025, 0.00002);
 
-      expect(await daily()).toMatchObject({ applied: 1, emailed: 1 });
+      expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
       expect(await inForce(name)).toMatchObject({
         inputUsd: "0.0000025",
         outputUsd: "0.00002",
@@ -1005,6 +1005,36 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       expect(sent.map((email) => email.variables.lines)).toEqual([
         [`anthropic, ${name}: input 4 to 2.5 USD per million tokens`],
       ]);
+    });
+
+    it("a paid rate the price list turns to 0 is not applied: it waits for staff, who are told", async () => {
+      const name = model("auto-zero");
+      offer(name, 0.000004, 0.00002);
+      await jobs.runModelPricesJob();
+      offer(name, 0, 0.00002);
+
+      expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
+      expect(await inForce(name)).toMatchObject({
+        inputUsd: "0.000004",
+        source: "import",
+      });
+      expect(sent.map((email) => email.variables.lines)).toEqual([
+        [
+          `anthropic, ${name}: not applied, it waits for staff: the price list now says 0 for input_cost_per_token`,
+        ],
+      ]);
+    });
+
+    it("a pending change is not applied once the price list has no rates for the model", async () => {
+      const name = model("auto-gone");
+      offer(name, 0.000004, 0.00002);
+      await jobs.runModelPricesJob();
+      offer(name, 0.000005, 0.00002);
+      await suggestions.syncSuggestions(fake.client);
+      fake.datasheet = [];
+
+      expect(await daily()).toMatchObject({ told: 0, emailed: 0 });
+      expect((await inForce(name))?.inputUsd).toBe("0.000004");
     });
 
     it("a staff's price takes the provider's rates and keeps the rate the provider does not send, which staff are told of", async () => {
@@ -1020,7 +1050,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       });
       offer(name, 0.000004, 0.00002);
 
-      expect(await daily()).toMatchObject({ applied: 1, emailed: 1 });
+      expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
       expect(await inForce(name)).toMatchObject({
         inputUsd: "0.000004",
         outputUsd: "0.00002",
@@ -1043,7 +1073,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       const proposals = await count("model_price_suggestion");
       expect(await daily()).toMatchObject({
         created: 0,
-        applied: 0,
+        told: 0,
         emailed: 0,
       });
       expect(await count("model_price_suggestion")).toBe(proposals);
@@ -1062,7 +1092,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       });
       offer(name, 0.000004, 0.00002);
 
-      expect(await daily()).toMatchObject({ applied: 1 });
+      expect(await daily()).toMatchObject({ told: 1 });
       expect(await inForce(name)).toMatchObject({ inputUsd: "0.000004" });
       expect(await inForce(name, "key_1")).toMatchObject({
         id: own.id,

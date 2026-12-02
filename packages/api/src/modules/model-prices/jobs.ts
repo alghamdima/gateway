@@ -1,3 +1,5 @@
+import { logger } from "@workspace/shared/logger";
+
 import { unmarkModelsNoLongerFree } from "../catalog/free";
 import {
   releaseRemovedProviders,
@@ -27,10 +29,14 @@ import { applyProviderChanges, syncSuggestions } from "./suggestions";
 export const runModelPricesJob = () =>
   withGateway(async (gateway) => {
     const listed = await gateway.listModels();
+    // a price list that cannot be read must not stop the push and the repair below
     const imported = await importFromGateway({
       gateway,
       listed,
       staffId: SYSTEM_AUTHOR,
+    }).catch((error: unknown) => {
+      logger.error(error, "model-prices: new models were not priced");
+      return { imported: 0 };
     });
     const prices = await syncModelPrices(gateway);
     const drafts = await syncDraftsFromGateway(listed);
@@ -65,7 +71,7 @@ export const runModelPriceSuggestionsJob = ({ origin }: { origin: string }) =>
     const free = await unmarkModelsNoLongerFree(gateway);
     return {
       ...suggestions,
-      applied: lines.length,
+      told: lines.length,
       emailed,
       freeUnmarked: free.unmarked,
     };
