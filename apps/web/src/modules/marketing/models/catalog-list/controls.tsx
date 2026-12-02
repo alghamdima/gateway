@@ -157,6 +157,7 @@ export const CatalogControls = ({
                 key={option}
                 variant={view === option ? "outline" : "ghost"}
                 size="sm"
+                className="max-sm:h-10"
                 aria-label={t(
                   option === "list"
                     ? "models.list.viewList"

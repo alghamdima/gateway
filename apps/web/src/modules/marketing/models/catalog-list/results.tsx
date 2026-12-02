@@ -338,7 +338,9 @@ export const CatalogResults = ({
                   {m.description}
                 </p>
               )}
-              <p className="text-muted-foreground flex flex-wrap gap-y-1 text-sm *:not-last:after:mx-2 *:not-last:after:opacity-40 *:not-last:after:content-['|']">
+              {/* each item's separator sits in its own left padding, pulled outside the line's
+                  start and clipped there: a wrapped line neither starts nor ends with one */}
+              <p className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 overflow-hidden text-sm *:relative *:-ms-5 *:ps-5 *:before:absolute *:before:start-2 *:before:opacity-40 *:before:content-['|']">
                 <span>
                   {t("models.list.by")}{" "}
                   <span className="text-foreground">{m.author}</span>

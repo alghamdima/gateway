@@ -1433,7 +1433,7 @@
           "endpoint": "No provider serves it. Attach a provider's model under \"Served by\".",
           "not_served": "The gateway does not list it: no provider key serves this model now, or its provider retired it.",
           "price": "It has no price it can be charged at. Set one in Model prices.",
-          "zero_price": "Its price is 0. Mark it \"Offered free\" below, with free models switched on in Catalog settings, or give it a price.",
+          "zero_price": "Its price is 0. Mark it \"Offered free\" below, with free models switched on in Catalog figures, or give it a price.",
           "image_tokens": "Its images are priced by tokens. Set \"Most tokens one image can be\" (any other quality) under \"Served by\".",
           "speech_output": "Its speech is priced by its output. Set \"Most speech output per 1,000 characters\" under \"Served by\".",
           "transcription_tokens": "Its transcriptions are priced by tokens. Set both figures of \"Most tokens per minute of audio\" under \"Served by\".",
