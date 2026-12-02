@@ -7,6 +7,7 @@ import {
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
+import { useId } from "react";
 
 import {
   CATALOG_INPUT_MODALITIES,
@@ -25,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui-web/select";
+import { Slider } from "@workspace/ui-web/slider";
 
 import type { CatalogListData } from "./types";
 import type { Icon } from "@workspace/ui-web/icons";
@@ -51,8 +53,9 @@ export const useCatalogQuery = () =>
   useQueryStates(parsers, { shallow: false });
 
 const ALL = "all";
-const CONTEXTS = [8_000, 32_000, 128_000, 1_000_000] as const;
-const PRICES = [1, 5, 20, 100] as const;
+/** The sliders' stops; null is no limit: the least context at the start, the highest price at the end. */
+const CONTEXTS = [null, 8_000, 32_000, 128_000, 1_000_000] as const;
+const PRICES = [1, 5, 20, 100, null] as const;
 const NO_FILTERS = {
   input: null,
   provider: null,
@@ -195,30 +198,28 @@ export const CatalogFilters = ({
         )}
       </Section>
       <Section icon={Icons.Layers} title={contextTitle}>
-        {choose(
-          contextTitle,
-          query.minContext,
-          (value) =>
-            void setQuery({
-              minContext: value === null ? null : Number(value),
-            }),
-          CONTEXTS.map((value) => ({
-            value: String(value),
-            label: t("models.list.filters.atLeast", { value: compact(value) }),
-          })),
-        )}
+        <Stops
+          label={contextTitle}
+          stops={CONTEXTS}
+          value={query.minContext}
+          text={(value) =>
+            t("models.list.filters.atLeast", { value: compact(value) })
+          }
+          any={t("models.list.filters.any")}
+          onChange={(minContext) => void setQuery({ minContext })}
+        />
       </Section>
       <Section icon={Icons.HandCoins} title={priceTitle}>
-        {choose(
-          priceTitle,
-          query.maxPrice,
-          (value) =>
-            void setQuery({ maxPrice: value === null ? null : Number(value) }),
-          PRICES.map((value) => ({
-            value: String(value),
-            label: t("models.list.filters.atMost", { value: sar(value) }),
-          })),
-        )}
+        <Stops
+          label={priceTitle}
+          stops={PRICES}
+          value={query.maxPrice}
+          text={(value) =>
+            t("models.list.filters.atMost", { value: sar(value) })
+          }
+          any={t("models.list.filters.any")}
+          onChange={(maxPrice) => void setQuery({ maxPrice })}
+        />
       </Section>
       <Section icon={Icons.Building} title={providerTitle}>
         {choose(
@@ -286,6 +287,48 @@ const check = (
     {label}
   </label>
 );
+
+/**
+ * A limit chosen on a slider of a few stops, as OpenRouter's context and price filters, with the
+ * limit in words above it. A value the address holds that is no stop reads as written, at no limit.
+ */
+const Stops = ({
+  label,
+  stops,
+  value,
+  text,
+  any,
+  onChange,
+}: {
+  readonly label: string;
+  readonly stops: readonly (number | null)[];
+  readonly value: number | null;
+  readonly text: (value: number) => string;
+  readonly any: string;
+  readonly onChange: (value: number | null) => void;
+}) => {
+  const id = useId();
+  const at = stops.indexOf(value);
+  return (
+    <>
+      <span id={id} className="text-muted-foreground text-sm tabular-nums">
+        <span className="sr-only">{label}: </span>
+        {value === null ? any : text(value)}
+      </span>
+      <Slider
+        aria-labelledby={id}
+        className="min-h-10 lg:min-h-8"
+        max={stops.length - 1}
+        value={[at < 0 ? stops.indexOf(null) : at]}
+        onValueChange={(next) =>
+          onChange(
+            stops[typeof next === "number" ? next : (next[0] ?? 0)] ?? null,
+          )
+        }
+      />
+    </>
+  );
+};
 
 /** One filter: its icon, its title and a chevron that folds it; open at first. */
 const Section = ({
