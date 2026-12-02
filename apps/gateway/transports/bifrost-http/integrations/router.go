@@ -3196,7 +3196,9 @@ func (g *GenericRouter) handleStreaming(ctx *fasthttp.RequestCtx, bifrostCtx *sc
 								}
 								sendConvertedStreamError(bifrostErr)
 							} else {
-								errorJSON, marshalErr := sonic.Marshal(map[string]string{"error": err.Error()})
+								// an unstructured interceptor error is the gateway's fault: logged, not shown
+								g.logger.Warn("stream interceptor failed: %v", err)
+								errorJSON, marshalErr := sonic.Marshal(map[string]string{"error": lib.ClientSafeInternalErrorMessage})
 								if marshalErr != nil {
 									cancel()
 									for range streamChan {

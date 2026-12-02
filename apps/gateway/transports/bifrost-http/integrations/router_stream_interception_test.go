@@ -194,7 +194,9 @@ func Test_handleStreamingPlainInterceptionErrorKeepsFlatFormat(t *testing.T) {
 		wrapInterceptionError(fmt.Errorf("plugin exploded")))
 
 	assert.Contains(t, body, "event: error\ndata: ")
-	assert.Contains(t, body, `{"error":"failed to intercept chunk with plugin test-plugin: plugin exploded"}`)
+	// an unstructured plugin error is the gateway's fault: the client reads the generic message
+	assert.Contains(t, body, `{"error":"internal server error"}`)
+	assert.NotContains(t, body, "plugin exploded")
 	rec.requireCancelled(t, "handleStreaming must cancel the request context before returning")
 }
 
