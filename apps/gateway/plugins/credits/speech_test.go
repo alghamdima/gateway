@@ -57,11 +57,30 @@ func TestSpeech_PerCharacterIsHeldAndChargedByCharacters(t *testing.T) {
 	}
 }
 
-// A row that prices output audio needs the staff's figure for it, and is held for the most its
-// input can make, more at a slower speed; an answer reporting no output is charged that most.
+// A model whose most output the price list knows is held for that, whatever the length of its
+// input and with no staff figure: the text itself can ask for slow speech (measured at Google,
+// 1,000 characters made 995 to 8,685 audio tokens).
+func TestSpeech_OutputAudioIsHeldForTheModelsMostOutput(t *testing.T) {
+	pricer := testPricer()
+	pricer.audioTokenRate = 1e-5
+	pricer.maxOutput = 16_384
+	ledger := &fakeLedger{balance: 10 * usd}
+	if _, sc, _ := speechPlugin(ledger, pricer, speechFigures{}).PreLLMHook(testContext(testOrg), speechRequest("Read this very slowly.", nil)); sc != nil {
+		t.Fatalf("refused: %+v", sc)
+	}
+	// 16,384 output tokens x 0.00001 = 0.16384 USD, and the few tokens of input
+	if got := ledger.reserved[0]; got < 163_840 || got > 164_000 {
+		t.Fatalf("held %d, want a little over 163,840", got)
+	}
+}
+
+// A row that prices output audio, for a model whose most output is not known, needs the staff's
+// figure for it, and is held for the most its input can make, more at a slower speed; an answer
+// reporting no output is charged that most.
 func TestSpeech_OutputAudioNeedsTheStaffFigure(t *testing.T) {
 	pricer := testPricer()
 	pricer.audioTokenRate = 1e-5
+	pricer.maxOutput = 0
 	input := strings.Repeat("a", 1000)
 
 	ledger := &fakeLedger{balance: 10 * usd}

@@ -7696,6 +7696,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_ZeroCostRe
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestShortfall_ReadsTheBalanceAndTheKeysWindow	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_BillableCharactersCoverEveryProvidersCount	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_IsNotCountedAsTextWithoutUsage	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_OutputAudioIsHeldForTheModelsMostOutput	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_OutputAudioNeedsTheStaffFigure	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_PerCharacterIsHeldAndChargedByCharacters	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_UnknownParametersAreRefused	pass

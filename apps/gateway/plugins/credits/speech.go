@@ -84,6 +84,12 @@ func (p *Plugin) speechBoundOf(req *schemas.BifrostRequest, offered *offeredMode
 		return int(math.Ceil(float64(max(b.characters, speechOutputFloorCharacters)) * float64(perThousand) / 1000 * slower))
 	}
 	b.outputTokens, b.seconds = perInput(figures.tokens), perInput(figures.seconds)
+	// The text itself can ask for slower speech, so its length does not bound the audio (measured
+	// at Google 2026-12-02: 1,000 characters made 995 to 8,685 audio tokens): the most the model
+	// can put out does, where the price list knows it.
+	if most := p.pricer.GetMaxOutputTokens(model, provider); most > 0 {
+		b.outputTokens = most
+	}
 	return b, nil
 }
 
