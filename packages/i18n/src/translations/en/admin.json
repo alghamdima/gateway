@@ -893,7 +893,9 @@
     "header": {
       "title": "Model prices",
       "description": "Our price for each model at each provider, and at provider keys with a negotiated rate, in USD as providers price. Customers are charged these, converted at the effective rate, with no markup. A price is never edited: a new version takes over from the time it starts.",
-      "rate": "SAR at the effective rate {{rate}}."
+      "rate": "SAR at the effective rate {{rate}}.",
+      "noStaffAlerts": "No staff are named for alerts, so nobody is emailed when a price changes or waits.",
+      "nameStaff": "Name them in notification defaults"
     },
     "tabs": {
       "prices": "Prices",

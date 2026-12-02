@@ -7,6 +7,7 @@ import { useState } from "react";
 import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
 import { formatRateE6 } from "@workspace/shared/utils";
+import { Alert, AlertDescription } from "@workspace/ui-web/alert";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
@@ -16,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui-web/card";
+import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
   Select,
@@ -41,13 +43,16 @@ import {
 } from "@workspace/ui-web/tabs";
 import { toast } from "@workspace/ui-web/toast";
 
+import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
+import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 import { isTokenField, perMillion } from "~/modules/admin/model-prices/format";
 import { GatewayCheck } from "~/modules/admin/model-prices/gateway-check";
 import { HistorySheet } from "~/modules/admin/model-prices/history-sheet";
 import { PriceForm } from "~/modules/admin/model-prices/price-form";
 import { SuggestionsInbox } from "~/modules/admin/model-prices/suggestions-inbox";
+import { TurboLink } from "~/modules/common/turbo-link";
 
 import type { PriceFormStart } from "~/modules/admin/model-prices/price-form";
 
@@ -104,6 +109,8 @@ export const ModelPrices = () => {
     queryKey: ["admin", "model-prices", "list", query],
     queryFn: () => handle(api.admin["model-prices"].$get)({ query }),
   });
+  // the price changes are emailed to these addresses; with none, nobody is told
+  const alerts = useQuery(admin.queries.notificationDefaults.get());
   const imported = useMutation({
     mutationFn: () => handle(api.admin["model-prices"].import.$post)(),
     onSuccess: async (result) => {
@@ -135,6 +142,20 @@ export const ModelPrices = () => {
 
   return (
     <div className="flex w-full flex-col gap-6">
+      {alerts.data?.staffAlertEmails.length === 0 && (
+        <Alert>
+          <Icons.TriangleAlert />
+          <AlertDescription>
+            {t("admin:modelPrices.header.noStaffAlerts")}{" "}
+            <TurboLink
+              href={pathsConfig.admin.notificationDefaults.index}
+              className="underline"
+            >
+              {t("admin:modelPrices.header.nameStaff")}
+            </TurboLink>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1.5">
