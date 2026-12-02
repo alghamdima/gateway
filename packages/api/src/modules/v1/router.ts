@@ -204,7 +204,8 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       }
       throw error;
     }
-    if (!page) {
+    // a speech, transcription or video model is on its own list: its rates are not token prices
+    if (!page || page.media) {
       return apiError(404, `Model ${id} is not offered.`, {
         limit_source: "catalog",
         reason: "model_not_found",
