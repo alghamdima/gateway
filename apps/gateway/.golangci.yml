@@ -17,6 +17,6 @@ linters:
     - noctx
 
 issues:
-  new-from-rev: 70e29b0dfcaca71159488a4a5cd106ac349d2ea5
+  new-from-rev: e275584b0cdd6b99d4b0b91f6c31d79b8b912e83
   max-issues-per-linter: 0
   max-same-issues: 0

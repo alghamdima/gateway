@@ -225,7 +225,7 @@ Phase 0 and Phase A now, the structural work after the product items.
 
 | Phase                                             | Status                                                                                                                                                                                                                |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0 Safety net and rules                            | done on `refactor/engine` (2026-12-02): 0.1 lint (`483d8755`), 0.3 rules (`c6baa5b0`), 0.4 timing tests (14 tests, 8 packages), 0.2 baselines; waiting for the owner's phase approval to merge into `feat/ai-gateway` |
+| 0 Safety net and rules                            | done on `refactor/engine` (2026-12-02): 0.1 lint (`ec9e34fa`), 0.3 rules (`38c828f4`), 0.4 timing tests (14 tests, 8 packages), 0.2 baselines; waiting for the owner's phase approval to merge into `feat/ai-gateway` |
 | A Money and security fixes (4.1 to 4.5, 3.1, 3.2) | not started; scheduled now (D7); 4.4 with the batches and videos agent                                                                                                                                                |
 | 2 Five file splits                                | after the product items (D7)                                                                                                                                                                                          |
 | 3 Rest (3.3, 3.4)                                 | after the product items (D7)                                                                                                                                                                                          |
@@ -234,7 +234,7 @@ Phase 0 and Phase A now, the structural work after the product items.
 ## Appendix: timing-based tests (Step 0.4)
 
 Inventory of every `time.Sleep` in `apps/gateway` test files (330 calls, 86 files), read on
-2026-12-01 at `70e29b0d`; line numbers are from that commit. Classes: **a** the result depends on a
+2026-12-01 at `e275584b`; line numbers are from that commit. Classes: **a** the result depends on a
 sleep racing a deadline, timer or another goroutine with under about 3x margin, or a fixed sleep
 followed by an assertion on state another goroutine must have reached; **b** a sleep used as a wait,
 done as bounded polling (low risk unless noted); **c** harmless (simulated latency with wide margins,
