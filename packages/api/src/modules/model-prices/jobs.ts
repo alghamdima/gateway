@@ -14,6 +14,8 @@ import { SYSTEM_AUTHOR } from "./prices";
 import { syncModelPrices } from "./push";
 import { applyProviderChanges, syncSuggestions } from "./suggestions";
 
+import type { fetchSecondSource } from "./second-source";
+
 /**
  * The scheduled jobs of the model price table (ADR 0018), called from
  * /api/internal with the cron secret.
@@ -59,13 +61,20 @@ export const runModelPricesJob = () =>
 
 /**
  * /api/internal/model-price-suggestions: compare the datasheet with our prices, apply what the
- * providers changed and tell staff in one message (ADR 0018, amendment 2026-12-02), and take the free
+ * providers changed and the second source (models.dev) confirms, and tell staff in one message (ADR 0018, amendment 2026-12-02), and take the free
  * mark off any model its provider charges for now (SPEC C3). Daily, after the datasheet's sync.
  */
-export const runModelPriceSuggestionsJob = ({ origin }: { origin: string }) =>
+export const runModelPriceSuggestionsJob = ({
+  origin,
+  secondSource,
+}: {
+  origin: string;
+  /** Tests pass their own; the job reads models.dev. */
+  secondSource?: typeof fetchSecondSource;
+}) =>
   withGateway(async (gateway) => {
     const suggestions = await syncSuggestions(gateway);
-    const lines = await applyProviderChanges(gateway);
+    const lines = await applyProviderChanges(gateway, undefined, secondSource);
     const emailed =
       lines.length > 0 ? await tellStaffPriceChanges({ origin, lines }) : 0;
     const free = await unmarkModelsNoLongerFree(gateway);

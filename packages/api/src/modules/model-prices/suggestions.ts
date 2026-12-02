@@ -27,6 +27,7 @@ import {
   usdPerMillion,
   withProviderRates,
 } from "./rates";
+import { disagreements, fetchSecondSource } from "./second-source";
 
 import type { ModelPriceVersion } from "./prices";
 import type { Rates } from "./rates";
@@ -37,8 +38,8 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
  * Suggestions (docs/platform/adr/0018-model-price-table.md): the datasheet's
  * price for a model, when it differs from ours. A sync writes suggestions and
  * nothing else; approving one makes it a new version. The daily job approves
- * each as the system and tells staff (amendment 2026-12-02): the provider's
- * price always applies, and a rate the provider does not send is kept.
+ * each the second source confirms as the system and tells staff (amendment
+ * 2026-12-02); a rate the provider does not send is kept.
  */
 
 type Row = typeof modelPriceSuggestion.$inferSelect;
@@ -446,17 +447,20 @@ const changeLine = (
 };
 
 /**
- * Applies every pending suggestion by itself (owner, 2026-12-02: while a
- * raised price waited for staff we charged the old one and the provider
- * billed the new one). Each goes through approveSuggestion as the system, so
- * the version, the suggestion's record and the push are what a staff approval
+ * Applies every pending suggestion the second source confirms (owner,
+ * 2026-12-02: while a raised price waited for staff we charged the old one and
+ * the provider billed the new one; and one price list alone is not trusted to
+ * change a price). Each goes through approveSuggestion as the system, so the
+ * version, the suggestion's record and the push are what a staff approval
  * makes. A model the gateway no longer offers is left for staff; one that
- * fails is logged and stays pending while the others run. Returns one line
- * per price applied, for staff.
+ * fails is logged and stays pending while the others run. The second source
+ * is read once a run, and when it cannot be read nothing is applied. Returns
+ * one line per price applied or left waiting, for staff.
  */
 export const applyProviderChanges = async (
   gateway: GatewayClient,
   now = new Date(),
+  secondSource = fetchSecondSource,
 ): Promise<string[]> => {
   const pending = await listSuggestions({ status: "pending" });
   if (pending.length === 0) {
@@ -469,8 +473,12 @@ export const applyProviderChanges = async (
     ]),
   );
   const lines: string[] = [];
+  const changes: {
+    suggestion: SuggestionWithBase;
+    sent: Record<string, string>;
+  }[] = [];
   for (const suggestion of pending) {
-    const { id, provider, model } = suggestion;
+    const { provider, model } = suggestion;
     const sent = sentByTarget.get(
       targetKey({ provider, model, providerKeyId: null }),
     );
@@ -490,6 +498,34 @@ export const applyProviderChanges = async (
     if (freed.length > 0) {
       lines.push(
         `${provider}, ${model}: not applied, it waits for staff: the price list now says 0 for ${freed.join(", ")}`,
+      );
+      continue;
+    }
+    changes.push({ suggestion, sent });
+  }
+  if (changes.length === 0) {
+    return lines;
+  }
+  const confirmed = await secondSource().catch((error: unknown) => {
+    logger.error(error, "model-prices: the second source could not be read");
+  });
+  if (!confirmed) {
+    return [
+      ...lines,
+      `The second source of prices (models.dev) could not be read: nothing was applied, ${changes.length} changes wait`,
+    ];
+  }
+  for (const { suggestion, sent } of changes) {
+    const { id, provider, model } = suggestion;
+    const cost = confirmed(provider, model);
+    const differences = cost ? disagreements(suggestion, cost) : [];
+    if (!cost || differences.length > 0) {
+      lines.push(
+        `${provider}, ${model}: not applied, it waits for staff: the second source (models.dev) ${
+          cost
+            ? `disagrees: ${differences.join(", ")} USD per million tokens`
+            : "does not list the model"
+        }`,
       );
       continue;
     }

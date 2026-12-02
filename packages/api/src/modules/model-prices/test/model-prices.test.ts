@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -10,6 +11,7 @@ import {
 
 import type { CreateVersionInput } from "../prices";
 import type { Rates } from "../rates";
+import type { SecondSource } from "../second-source";
 import type { FakeGateway } from "./fake-gateway";
 import type { User } from "@workspace/auth";
 import type { TestDatabase } from "@workspace/db/testing";
@@ -894,7 +896,26 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       fake.datasheet = [datasheetRow(name, input, output)];
       fake.models = [{ name, provider: "anthropic" }];
     };
-    const daily = () => jobs.runModelPriceSuggestionsJob({ origin: ORIGIN });
+    // the second source says what the price list says, unless a test sets it
+    const agreeing: SecondSource = (_provider, name) => {
+      const sent = fake.datasheet.find((row) => row.model === name)?.upstream;
+      if (!sent) {
+        return undefined;
+      }
+      return {
+        input: Math.round(Number(sent.input_cost_per_token) * 1e9) / 1e3,
+        output: Math.round(Number(sent.output_cost_per_token) * 1e9) / 1e3,
+      };
+    };
+    let second: () => Promise<SecondSource>;
+    beforeEach(() => {
+      second = async () => agreeing;
+    });
+    const daily = () =>
+      jobs.runModelPriceSuggestionsJob({
+        origin: ORIGIN,
+        secondSource: () => second(),
+      });
     const inForce = (name: string, providerKeyId: string | null = null) =>
       prices.getVersionAt(
         { provider: "anthropic", model: name, providerKeyId },
@@ -1128,7 +1149,11 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
         rates: rates({ inputUsd: "0.0000045" }),
       });
 
-      const lines = await suggestions.applyProviderChanges(fake.client);
+      const lines = await suggestions.applyProviderChanges(
+        fake.client,
+        undefined,
+        second,
+      );
       expect(lines).toEqual([
         `anthropic, ${fine}: input 4 to 5 USD per million tokens`,
       ]);
@@ -1136,6 +1161,125 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       const [left] =
         await sql`select status from model_price_suggestion where model = ${stuck}`;
       expect(left?.status).toBe("pending");
+    });
+
+    describe("only when a second source agrees (models.dev)", () => {
+      /** A model at 3 and 15 USD per million tokens that the price list now puts at 4 and 20. */
+      const raised = async () => {
+        const name = model("second");
+        offer(name, 0.000003, 0.000015);
+        await jobs.runModelPricesJob();
+        offer(name, 0.000004, 0.00002);
+        return name;
+      };
+      const unchanged = async (name: string) => {
+        expect(await inForce(name)).toMatchObject({
+          inputUsd: "0.000003",
+          outputUsd: "0.000015",
+          source: "import",
+        });
+        expect(patchOf(name)).toEqual({
+          input_cost_per_token: 0.000003,
+          output_cost_per_token: 0.000015,
+        });
+        const [left] =
+          await sql`select status from model_price_suggestion where model = ${name}`;
+        expect(left?.status).toBe("pending");
+      };
+      const lines = () => sent.map((email) => email.variables.lines);
+
+      it("applies a change it agrees with", async () => {
+        const name = await raised();
+        const asked: string[] = [];
+        second = async () => (provider, id) => {
+          asked.push(`${provider}/${id}`);
+          return { input: 4, output: 20, cacheRead: undefined };
+        };
+
+        expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
+        expect(asked).toEqual([`anthropic/${name}`]);
+        expect(await inForce(name)).toMatchObject({
+          inputUsd: "0.000004",
+          outputUsd: "0.00002",
+          source: "suggestion",
+          createdBy: "system",
+        });
+        expect(lines()).toEqual([
+          [
+            `anthropic, ${name}: input 3 to 4, output 15 to 20 USD per million tokens`,
+          ],
+        ]);
+      });
+
+      it("disagrees on output: not applied, and staff are told the rate and both values, each day", async () => {
+        const name = await raised();
+        second = async () => () => ({ input: 4, output: 25 });
+        const line = `anthropic, ${name}: not applied, it waits for staff: the second source (models.dev) disagrees: output 20 against its 25 USD per million tokens`;
+
+        expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
+        await unchanged(name);
+        expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
+        expect(lines()).toEqual([[line], [line]]);
+      });
+
+      it("carries a cache read the proposal does not match: not applied", async () => {
+        const name = await raised();
+        second = async () => () => ({ input: 4, output: 20, cacheRead: 0.4 });
+
+        expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
+        await unchanged(name);
+        expect(lines()).toEqual([
+          [
+            `anthropic, ${name}: not applied, it waits for staff: the second source (models.dev) disagrees: cache read none against its 0.4 USD per million tokens`,
+          ],
+        ]);
+      });
+
+      it("does not list the model: not applied, and staff are told", async () => {
+        const name = await raised();
+        second = async () => () => undefined;
+
+        expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
+        await unchanged(name);
+        expect(lines()).toEqual([
+          [
+            `anthropic, ${name}: not applied, it waits for staff: the second source (models.dev) does not list the model`,
+          ],
+        ]);
+      });
+
+      it("cannot be read: nothing is applied, and staff get one line", async () => {
+        const [one, two] = [model("second-a"), model("second-b")];
+        const offerBoth = (input: number) => {
+          fake.datasheet = [datasheetRow(one, input), datasheetRow(two, input)];
+          fake.models = [one, two].map((name) => ({
+            name,
+            provider: "anthropic",
+          }));
+        };
+        offerBoth(0.000003);
+        await jobs.runModelPricesJob();
+        offerBoth(0.000004);
+        second = async () => {
+          throw new Error("models.dev answered 503");
+        };
+
+        expect(await daily()).toMatchObject({ told: 1, emailed: 1 });
+        expect((await inForce(one))?.inputUsd).toBe("0.000003");
+        expect((await inForce(two))?.inputUsd).toBe("0.000003");
+        expect(lines()).toEqual([
+          [
+            "The second source of prices (models.dev) could not be read: nothing was applied, 2 changes wait",
+          ],
+        ]);
+      });
+
+      it("is not read when nothing waits for it", async () => {
+        const read = vi.fn<() => Promise<SecondSource>>(second);
+        second = read;
+        expect(await daily()).toMatchObject({ told: 0 });
+        expect(read).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -1266,5 +1410,103 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       });
       expect(audited.length).toBe(count);
     });
+  });
+});
+
+const answer = (body: unknown, status = 200) =>
+  vi.stubGlobal("fetch", async () => Response.json(body, { status }));
+
+describe("the second source of prices (models.dev)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("confirms a proposal only when it carries input and output and every rate it carries is the same", async () => {
+    const { confirms, disagreements } = await import("../second-source");
+    const proposed = rates({
+      inputUsd: "0.000000075",
+      outputUsd: "0.0000003",
+      cacheReadUsd: "0.000000025",
+    });
+    // in floats 0.000000025 × 1,000,000 is 0.024999999999999998: the two are compared as decimals
+    expect(0.000000025 * 1_000_000).not.toBe(0.025);
+    expect(confirms(proposed, { input: 0.075, output: 0.3 })).toBe(true);
+    expect(
+      confirms(proposed, { input: 0.075, output: 0.3, cacheRead: 0.025 }),
+    ).toBe(true);
+    expect(confirms(proposed, { input: 0.075, output: 0.30000001 })).toBe(
+      false,
+    );
+    expect(confirms(proposed, { input: 0.075 })).toBe(false);
+    expect(confirms(proposed, { output: 0.3 })).toBe(false);
+    expect(confirms(rates({ inputUsd: null, outputUsd: null }), {})).toBe(
+      false,
+    );
+    expect(
+      confirms(proposed, { input: 0.075, output: 0.3, cacheRead: 0.02 }),
+    ).toBe(false);
+    // a rate it carries that the proposal lacks
+    expect(
+      disagreements(proposed, { input: 0.075, output: 0.3, cacheWrite: 0.09 }),
+    ).toEqual(["cache write none against its 0.09"]);
+    expect(disagreements(proposed, { input: 0.08, output: 0.3 })).toEqual([
+      "input 0.075 against its 0.08",
+    ]);
+    // rates it does not carry are not checked
+    expect(
+      confirms(
+        rates({
+          inputUsd: "0.000005",
+          outputUsd: "0.00003",
+          cacheWrite1hUsd: "0.00001",
+          otherRates: { input_cost_per_token_batches: "0.0000025" },
+        }),
+        { input: 5, output: 30 },
+      ),
+    ).toBe(true);
+  });
+
+  it("is read by provider and model: gemini is its google, a model in any casing, one with no cost skipped", async () => {
+    const { fetchSecondSource } = await import("../second-source");
+    answer({
+      google: {
+        id: "google",
+        models: {
+          "gemini-4-neon": {
+            name: "Gemini 4 Neon",
+            cost: { input: 1.25, output: 10, cache_read: 0.125, tier: {} },
+          },
+          "gemini-embed": { name: "no cost" },
+        },
+      },
+      openai: {
+        models: { "gpt-5.6-sol": { cost: { input: 5, output: 30 } } },
+      },
+    });
+    const source = await fetchSecondSource();
+    expect(source("gemini", "Gemini-4-Neon")).toEqual({
+      input: 1.25,
+      output: 10,
+      cacheRead: 0.125,
+      cacheWrite: undefined,
+    });
+    expect(source("openai", "gpt-5.6-sol")).toMatchObject({
+      input: 5,
+      output: 30,
+    });
+    expect(source("gemini", "gemini-embed")).toBeUndefined();
+    expect(source("google", "gpt-5.6-sol")).toBeUndefined();
+  });
+
+  it("throws when it answers an error or another shape", async () => {
+    const { fetchSecondSource } = await import("../second-source");
+    answer({}, 503);
+    await expect(fetchSecondSource()).rejects.toThrow(
+      "models.dev answered 503",
+    );
+    answer({ openai: { models: [1] } });
+    await expect(fetchSecondSource()).rejects.toThrow(/expected record/);
+    answer([]);
+    await expect(fetchSecondSource()).rejects.toThrow(/expected record/);
   });
 });
