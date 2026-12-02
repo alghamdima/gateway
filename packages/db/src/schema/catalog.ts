@@ -372,6 +372,13 @@ export const catalogModel = pgTable(
      */
     modalitiesByStaff: boolean().notNull().default(false),
     /**
+     * Staff wrote the name, or the description, by hand. Until then each follows
+     * what the model's provider says in its own list of models, kept up to date
+     * by the catalog sync, published or not (owner, 2026-12-02).
+     */
+    nameByStaff: boolean().notNull().default(false),
+    descriptionByStaff: boolean().notNull().default(false),
+    /**
      * The day it is scheduled to be retired (CAT-15), as OpenRouter's
      * `expiration_date`: a notice to customers. Nothing happens by itself on
      * the day; staff unpublish the model (owner, 2026-11-30). Null: none.

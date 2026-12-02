@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, inArray, sql } from "@workspace/db";
+import { and, asc, desc, eq, inArray, isNull, sql } from "@workspace/db";
 import {
   CATALOG_INPUT_MODALITIES,
   CATALOG_OUTPUT_MODALITIES,
   catalogModel,
   catalogModelChange,
   catalogModelEndpoint,
+  catalogProvider,
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -13,6 +14,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { isFreeAtProvider } from "./free";
+import { catalogModelDescription, catalogModelName } from "./naming";
 
 import type {
   CatalogInputModality,
@@ -75,6 +77,8 @@ const columns = {
   retiresOn: catalogModel.retiresOn,
   replacementModelId: catalogModel.replacementModelId,
   modalitiesByStaff: catalogModel.modalitiesByStaff,
+  nameByStaff: catalogModel.nameByStaff,
+  descriptionByStaff: catalogModel.descriptionByStaff,
   status: catalogModel.status,
   updatedAt: catalogModel.updatedAt,
 };
@@ -219,6 +223,14 @@ const changeModel = async (
       .set({
         ...change,
         ...(isTouched ? { modalitiesByStaff: true } : {}),
+        // so do a name and a description staff write (owner, 2026-12-02)
+        ...(change.name !== undefined && change.name !== current.name
+          ? { nameByStaff: true }
+          : {}),
+        ...(change.description !== undefined &&
+        change.description !== current.description
+          ? { descriptionByStaff: true }
+          : {}),
         updatedAt: new Date(),
         updatedBy: staffId,
       })
@@ -240,6 +252,8 @@ export const updateCatalogModel = async ({
   staffId,
   gateway,
   modalitiesFromProvider,
+  nameFromProvider,
+  descriptionFromProvider,
   ...fields
 }: CatalogModelFields & {
   id: string;
@@ -247,6 +261,9 @@ export const updateCatalogModel = async ({
   gateway?: GatewayClient;
   /** Let the modalities follow the providers again, from now on. */
   modalitiesFromProvider?: boolean;
+  /** Let the name, or the description, follow the provider again, from now on. */
+  nameFromProvider?: boolean;
+  descriptionFromProvider?: boolean;
 }) => {
   // a model is free only when its provider offers it free (owner, 2026-11-29, as OpenRouter)
   if (fields.isFree) {
@@ -291,24 +308,38 @@ export const updateCatalogModel = async ({
       });
     }
   }
-  if (modalitiesFromProvider) {
-    const {
-      inputModalities: _input,
-      outputModalities: _output,
-      ...rest
-    } = fields;
-    await db
-      .update(catalogModel)
-      .set({ modalitiesByStaff: false })
-      .where(eq(catalogModel.id, id));
-    const changed = await changeModel(id, staffId, rest);
-    await syncModalitiesFromGateway(
-      await (gateway ?? getGateway()).listModels(),
-      [id],
-    );
-    return changed;
+  if (
+    !modalitiesFromProvider &&
+    !nameFromProvider &&
+    !descriptionFromProvider
+  ) {
+    return changeModel(id, staffId, fields);
   }
-  return changeModel(id, staffId, fields);
+  // what is handed back to the providers is not saved from the form: the sync writes it
+  const { inputModalities, outputModalities, name, description, ...rest } =
+    fields;
+  await db
+    .update(catalogModel)
+    .set({
+      ...(modalitiesFromProvider ? { modalitiesByStaff: false } : {}),
+      ...(nameFromProvider ? { nameByStaff: false } : {}),
+      ...(descriptionFromProvider ? { descriptionByStaff: false } : {}),
+    })
+    .where(eq(catalogModel.id, id));
+  const changed = await changeModel(id, staffId, {
+    ...rest,
+    ...(modalitiesFromProvider ? {} : { inputModalities, outputModalities }),
+    ...(nameFromProvider ? {} : { name }),
+    ...(descriptionFromProvider ? {} : { description }),
+  });
+  const listed = await (gateway ?? getGateway()).listModels();
+  if (modalitiesFromProvider) {
+    await syncModalitiesFromGateway(listed, [id]);
+  }
+  if (nameFromProvider || descriptionFromProvider) {
+    await syncFactsFromGateway(listed, [id]);
+  }
+  return changed;
 };
 
 const sameSet = (a: readonly string[], b: readonly string[]) =>
@@ -407,6 +438,145 @@ export const syncModalitiesFromGateway = async (
         after: { inputModalities, outputModalities },
         changedBy: null,
       });
+      updated++;
+    });
+  }
+  return { updated };
+};
+
+/** A calendar day (YYYY-MM-DD, UTC) of a time; null when it is not one a provider could mean. */
+const dayOf = (time: Date) => {
+  const day = Number.isNaN(time.getTime())
+    ? ""
+    : time.toISOString().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+};
+
+/** What a provider's own list of models says about one model, as the catalog records it. */
+const factsOf = (model: GatewayModel, providerNames: Map<string, string>) => {
+  const said = {
+    id: model.name,
+    displayName: model.display_name,
+    description: model.description,
+  };
+  return {
+    name: catalogModelName({
+      ...said,
+      providerName: providerNames.get(model.provider) ?? model.provider,
+    }),
+    description: catalogModelDescription(said),
+    releasedOn:
+      model.created === undefined
+        ? null
+        : dayOf(new Date(model.created * 1000)),
+    retiresOn: model.shutdown_date
+      ? dayOf(new Date(model.shutdown_date))
+      : null,
+  };
+};
+
+/** Each provider's name as the catalog shows it; one with no profile goes by its gateway name. */
+const providerNames = async () =>
+  new Map(
+    (
+      await db
+        .select({ id: catalogProvider.id, name: catalogProvider.displayName })
+        .from(catalogProvider)
+    ).map((row) => [row.id, row.name]),
+  );
+
+/**
+ * Keeps each model's name and description as its provider says (the gateway's
+ * list, from the provider's own list of models), published or not, unless
+ * staff wrote them; and gives a model with no retirement day the one its
+ * provider announced. The provider is the one the model's id names. Run by the
+ * catalog sync every minute; a change is recorded as the sync's. A model its
+ * provider says nothing about (its list not read yet, or the model not on it)
+ * is left as it is.
+ */
+export const syncFactsFromGateway = async (
+  listed: GatewayModel[],
+  only?: string[],
+) => {
+  const byPair = new Map(
+    listed
+      .filter(
+        (model) =>
+          model.created !== undefined ||
+          model.description ||
+          model.shutdown_date,
+      )
+      .map((model) => [
+        `${model.provider}\u0000${model.name.toLowerCase()}`,
+        model,
+      ]),
+  );
+  if (byPair.size === 0) return { updated: 0 };
+  const [names, rows] = await Promise.all([
+    providerNames(),
+    db
+      .select({
+        id: catalogModel.id,
+        name: catalogModel.name,
+        description: catalogModel.description,
+        retiresOn: catalogModel.retiresOn,
+        nameByStaff: catalogModel.nameByStaff,
+        descriptionByStaff: catalogModel.descriptionByStaff,
+        provider: catalogModelEndpoint.provider,
+        providerModel: catalogModelEndpoint.providerModel,
+      })
+      .from(catalogModel)
+      .innerJoin(
+        catalogModelEndpoint,
+        and(
+          eq(catalogModelEndpoint.modelId, catalogModel.id),
+          sql`${catalogModelEndpoint.provider} = split_part(${catalogModel.id}, '/', 1)`,
+        ),
+      )
+      .where(only ? inArray(catalogModel.id, only) : undefined),
+  ]);
+  let updated = 0;
+  for (const row of rows) {
+    const model = byPair.get(
+      `${row.provider}\u0000${row.providerModel.toLowerCase()}`,
+    );
+    if (!model) continue;
+    const facts = factsOf(model, names);
+    const isRenamed = !row.nameByStaff && facts.name !== row.name;
+    const isDescribed =
+      !row.descriptionByStaff && facts.description !== row.description;
+    const isRetiring = row.retiresOn === null && facts.retiresOn !== null;
+    if (!isRenamed && !isDescribed && !isRetiring) continue;
+    const before = {
+      ...(isRenamed ? { name: row.name } : {}),
+      ...(isDescribed ? { description: row.description } : {}),
+      ...(isRetiring ? { retiresOn: row.retiresOn } : {}),
+    };
+    const after = {
+      ...(isRenamed ? { name: facts.name } : {}),
+      ...(isDescribed ? { description: facts.description } : {}),
+      ...(isRetiring ? { retiresOn: facts.retiresOn } : {}),
+    };
+    await db.transaction(async (tx) => {
+      // not when staff wrote one of them since the read above
+      const [changed] = await tx
+        .update(catalogModel)
+        .set({ ...after, updatedAt: new Date() })
+        .where(
+          and(
+            eq(catalogModel.id, row.id),
+            isRenamed ? eq(catalogModel.nameByStaff, false) : undefined,
+            isDescribed
+              ? eq(catalogModel.descriptionByStaff, false)
+              : undefined,
+            isRetiring ? isNull(catalogModel.retiresOn) : undefined,
+          ),
+        )
+        .returning({ id: catalogModel.id });
+      if (!changed) return;
+      await tx
+        .insert(catalogModelChange)
+        .values({ modelId: row.id, before, after, changedBy: null });
       updated++;
     });
   }
@@ -901,18 +1071,20 @@ const knownModalities = <T extends string>(
 /**
  * Gives every model the gateway lists that the catalog does not have yet a
  * draft record, so staff see it to describe and publish: a draft is neither
- * listed nor served. The draft starts from what the gateway knows (its name
- * and modalities). A deprecated model gets none. Idempotent: a model with a
+ * listed nor served. The draft starts from what the gateway knows: its
+ * modalities, and its provider's name for it, description and dates
+ * (factsOf). A deprecated model gets none. Idempotent: a model with a
  * record, or a (provider, model) pair that already serves one, is left alone.
  */
 export const syncDraftsFromGateway = async (listed: GatewayModel[]) => {
+  const names = await providerNames();
   const candidates = listed
     .filter((model) => !model.is_deprecated)
     .map((model) => ({
       id: `${model.provider}/${model.name}`,
       provider: model.provider,
       providerModel: model.name,
-      name: model.name,
+      ...factsOf(model, names),
       inputModalities: knownModalities(
         CATALOG_INPUT_MODALITIES,
         model.architecture?.input_modalities,
@@ -954,13 +1126,12 @@ export const syncDraftsFromGateway = async (listed: GatewayModel[]) => {
     const created = await tx
       .insert(catalogModel)
       .values(
-        fresh.map(({ id, name, inputModalities, outputModalities }) => ({
-          id,
-          name,
-          inputModalities,
-          outputModalities,
-          status: "draft" as const,
-        })),
+        fresh.map(
+          ({ provider: _provider, providerModel: _model, ...draft }) => ({
+            ...draft,
+            status: "draft" as const,
+          }),
+        ),
       )
       .onConflictDoNothing()
       .returning(columns);

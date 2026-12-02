@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { catalogModelDescription, catalogModelName } from "../naming";
+
 import type { TestDatabase } from "@workspace/db/testing";
 import type { GatewayModel } from "@workspace/gateway-client/server";
 import type postgres from "postgres";
@@ -33,6 +35,74 @@ const listedEyes = (acmeInput: string[]) =>
       },
     },
   ] as GatewayModel[];
+
+/** One maker's two models as its list names them, and a reseller of the first. */
+const said = (swift: string, description = "Quick answers.") =>
+  [
+    {
+      name: "swift-1",
+      provider: "maker",
+      display_name: swift,
+      description,
+      created: 1796083200,
+    },
+    // another provider serving it does not name it: the id's provider does
+    { name: "swift-one", provider: "reseller", display_name: "Resold" },
+    {
+      name: "calm-1",
+      provider: "maker",
+      display_name: "Calm 1",
+      created: 1,
+    },
+  ] as GatewayModel[];
+
+describe("a model's name and description from its provider", () => {
+  it.each([
+    ["OpenAI", "gpt-6.2-sol", undefined, "OpenAI: GPT-6.2 Sol"],
+    ["OpenAI", "tts-1-hd", undefined, "OpenAI: TTS-1 HD"],
+    [
+      "OpenAI",
+      "text-embedding-3-large",
+      undefined,
+      "OpenAI: Text Embedding 3 Large",
+    ],
+    ["OpenAI", "gpt-image-2.5-flare", undefined, "OpenAI: GPT Image 2.5 Flare"],
+    ["OpenAI", "gpt-transcribe", undefined, "OpenAI: GPT Transcribe"],
+    ["OpenAI", "gpt-4o-2024-08-06", undefined, "OpenAI: GPT-4o 2024-08-06"],
+    // the engine's own name for a model the provider did not list is no name
+    ["OpenAI", "gpt-4-turbo", "Gpt 4 Turbo", "OpenAI: GPT-4 Turbo"],
+    [
+      "Anthropic",
+      "claude-fable-5-2",
+      "Claude Fable 5.2",
+      "Anthropic: Claude Fable 5.2",
+    ],
+    [
+      "Google",
+      "gemini-4-flash-image",
+      "Nano Banana 2.1",
+      "Google: Nano Banana 2.1",
+    ],
+  ])("%s %s (%s) is %s", (providerName, id, displayName, name) => {
+    expect(catalogModelName({ providerName, id, displayName })).toBe(name);
+  });
+
+  it.each([
+    ["Gemini 4 Neon", ""],
+    ["gemini 4 neon.", ""],
+    ["gemini-4-neon", ""],
+    [undefined, ""],
+    [" Fast and cheap. ", "Fast and cheap."],
+  ])("the description %s is kept as '%s'", (description, kept) => {
+    expect(
+      catalogModelDescription({
+        id: "gemini-4-neon",
+        displayName: "Gemini 4 Neon",
+        description,
+      }),
+    ).toBe(kept);
+  });
+});
 
 describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
   let database: TestDatabase;
@@ -76,7 +146,8 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
       ["openai/gpt-plain", "draft"],
     ]);
     expect(models[0]).toMatchObject({
-      name: "gpt-new",
+      // a provider with no profile goes by its gateway name
+      name: "openai: GPT New",
       description: "",
       // what the catalog does not know is dropped, and each kind is kept once
       inputModalities: ["text", "image"],
@@ -138,7 +209,7 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
     });
 
     expect(before).toMatchObject({
-      name: "gpt-plain",
+      name: "openai: GPT Plain",
       description: "",
       releasedOn: null,
     });
@@ -408,6 +479,147 @@ describe.skipIf(!adminUrl)("catalog models (SPEC B1)", () => {
       input_modalities: ["text", "audio", "video"],
       modalities_by_staff: false,
     });
+  });
+
+  it("gives a new draft its provider's name, description and dates, and one from the id when the provider sends none", async () => {
+    await sql`insert into catalog_provider (id, display_name, updated_by) values
+      ('google', 'Google', 'staff'), ('quiet', 'Quiet', 'staff')`;
+    await catalog.syncDraftsFromGateway([
+      {
+        name: "gemini-4-neon",
+        provider: "google",
+        display_name: "Gemini 4 Neon",
+        description: "Fast, for everyday work.",
+        created: 1796083200, // 2026-12-01
+        shutdown_date: "2027-06-01T00:00:00Z",
+      },
+      // a description that only repeats the name is left empty
+      {
+        name: "gemini-4-echo",
+        provider: "google",
+        display_name: "Gemini 4 Echo",
+        description: "Gemini 4 Echo",
+      },
+      { name: "gpt-9.1-mini", provider: "quiet" },
+    ]);
+    expect(
+      await sql`select id, name, description, released_on::text, retires_on::text, name_by_staff, description_by_staff
+        from catalog_model where id like 'google/%' or id like 'quiet/%' order by id`,
+    ).toEqual([
+      {
+        id: "google/gemini-4-echo",
+        name: "Google: Gemini 4 Echo",
+        description: "",
+        released_on: null,
+        retires_on: null,
+        name_by_staff: false,
+        description_by_staff: false,
+      },
+      {
+        id: "google/gemini-4-neon",
+        name: "Google: Gemini 4 Neon",
+        description: "Fast, for everyday work.",
+        released_on: "2026-12-01",
+        retires_on: "2027-06-01",
+        name_by_staff: false,
+        description_by_staff: false,
+      },
+      {
+        id: "quiet/gpt-9.1-mini",
+        name: "Quiet: GPT-9.1 Mini",
+        description: "",
+        released_on: null,
+        retires_on: null,
+        name_by_staff: false,
+        description_by_staff: false,
+      },
+    ]);
+    await sql`delete from catalog_model where id like 'google/%' or id like 'quiet/%'`;
+  });
+
+  it("keeps a name and a description as the provider says, published too, unless staff wrote them", async () => {
+    await sql`insert into catalog_provider (id, display_name, updated_by) values ('maker', 'Maker', 'staff')`;
+    await sql`insert into catalog_model (id, name, status) values
+      ('maker/swift-1', 'swift-1', 'published'), ('maker/calm-1', 'calm-1', 'published')`;
+    await sql`insert into catalog_model_endpoint (model_id, provider, provider_model) values
+      ('maker/swift-1', 'maker', 'swift-1'), ('maker/swift-1', 'reseller', 'swift-one'),
+      ('maker/calm-1', 'maker', 'calm-1')`;
+    const read = () =>
+      sql`select id, name, description, name_by_staff, description_by_staff
+        from catalog_model where id like 'maker/%' order by id`;
+
+    // a published model follows its provider, and the change is the system's in its history
+    expect(await catalog.syncFactsFromGateway(said("Swift 1"))).toEqual({
+      updated: 2,
+    });
+    expect(await catalog.syncFactsFromGateway(said("Swift 1"))).toEqual({
+      updated: 0,
+    });
+    expect(await catalog.syncFactsFromGateway(said("Swift One"))).toEqual({
+      updated: 1,
+    });
+    expect((await read())[1]).toMatchObject({
+      name: "Maker: Swift One",
+      description: "Quick answers.",
+      name_by_staff: false,
+    });
+    const swift = await catalog.getCatalogModel("maker/swift-1");
+    expect(swift.changes[0]).toMatchObject({
+      before: { name: "Maker: Swift 1" },
+      after: { name: "Maker: Swift One" },
+      changedBy: null,
+    });
+
+    // staff rename one: the sync leaves its name, and still follows its description
+    const fields = {
+      inputModalities: ["text" as const],
+      outputModalities: ["text" as const],
+      releasedOn: null,
+      priceUnit: "tokens" as const,
+    };
+    await catalog.updateCatalogModel({
+      id: "maker/calm-1",
+      ...fields,
+      name: "Calm, by us",
+      description: "",
+      staffId: "staff",
+    });
+    await catalog.syncFactsFromGateway(said("Swift One"));
+    expect((await read())[0]).toEqual({
+      id: "maker/calm-1",
+      name: "Calm, by us",
+      description: "",
+      name_by_staff: true,
+      description_by_staff: false,
+    });
+
+    // a provider that says nothing about a model (its list not read yet) changes nothing
+    expect(
+      await catalog.syncFactsFromGateway([
+        { name: "swift-1", provider: "maker" },
+      ]),
+    ).toEqual({ updated: 0 });
+
+    // staff write a description, then hand the name back to the provider
+    await catalog.updateCatalogModel({
+      id: "maker/calm-1",
+      ...fields,
+      name: "ignored",
+      description: "Ours.",
+      nameFromProvider: true,
+      staffId: "staff",
+      gateway: {
+        listModels: async () => said("Swift One"),
+      } as unknown as import("@workspace/gateway-client/server").GatewayClient,
+    });
+    expect((await read())[0]).toEqual({
+      id: "maker/calm-1",
+      name: "Maker: Calm 1",
+      description: "Ours.",
+      name_by_staff: false,
+      description_by_staff: true,
+    });
+    await sql`delete from catalog_model where id like 'maker/%'`;
   });
 
   it("schedules a retirement with a published replacement, recorded, and clears both together (CAT-15)", async () => {

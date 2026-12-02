@@ -2,6 +2,7 @@ import { unmarkModelsNoLongerFree } from "../catalog/free";
 import {
   releaseRemovedProviders,
   syncDraftsFromGateway,
+  syncFactsFromGateway,
   syncModalitiesFromGateway,
 } from "../catalog/models";
 import { withGateway } from "./gateway";
@@ -16,7 +17,7 @@ import { syncSuggestions } from "./suggestions";
 /**
  * /api/internal/model-prices, every minute: push what is due, check the gateway, mend drift;
  * then give each model the gateway newly lists a draft record for staff to publish
- * (docs/platform/plans/catalog-foundation.md), and take off the catalog any provider the
+ * (docs/platform/plans/catalog-foundation.md), keep what the providers say about each model, and take off the catalog any provider the
  * gateway no longer has.
  */
 export const runModelPricesJob = () =>
@@ -26,10 +27,12 @@ export const runModelPricesJob = () =>
     const drafts = await syncDraftsFromGateway(listed);
     // modalities follow what the providers say, unless staff set them (owner, 2026-11-29)
     const modalities = await syncModalitiesFromGateway(listed);
+    // names and descriptions follow the providers too, unless staff wrote them (owner, 2026-12-02)
+    const facts = await syncFactsFromGateway(listed);
     const released = await releaseRemovedProviders(
       (await gateway.listProviders()).map((provider) => provider.name),
     );
-    return { ...prices, drafts, modalities, released };
+    return { ...prices, drafts, modalities, facts, released };
   });
 
 /**

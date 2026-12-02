@@ -122,6 +122,9 @@ export const updateCatalogModelSchema = z.object({
   replacementModelId: catalogModelIdSchema.nullable().optional(),
   /** Let the modalities follow the providers again (the ones sent are then ignored). */
   modalitiesFromProvider: z.boolean().optional(),
+  /** Let the name, or the description, follow the provider again (the one sent is then ignored). */
+  nameFromProvider: z.boolean().optional(),
+  descriptionFromProvider: z.boolean().optional(),
 });
 
 export type UpdateCatalogModelInput = z.infer<typeof updateCatalogModelSchema>;

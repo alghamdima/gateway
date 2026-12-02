@@ -72,6 +72,11 @@ export interface GatewayModel {
   accessible_by_keys?: string[];
   /** Unix seconds: when the provider says it created the model; absent when it gave no time. */
   created?: number;
+  /** What the provider's own list of models says; each absent when it did not say. */
+  display_name?: string;
+  description?: string;
+  /** The retirement date the provider announced, as it wrote it. */
+  shutdown_date?: string;
   context_length?: number;
   max_input_tokens?: number;
   max_output_tokens?: number;
