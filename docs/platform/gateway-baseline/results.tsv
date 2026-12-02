@@ -367,6 +367,7 @@ core	github.com/maximhq/bifrost/core	TestShortCircuitAttemptHasNoQueueWaitOrUpst
 core	github.com/maximhq/bifrost/core	TestShouldContinueWithFallbacksHandlesIncompleteBifrostError	pass
 core	github.com/maximhq/bifrost/core	TestShouldContinueWithFallbacksStopsOnNilError	pass
 core	github.com/maximhq/bifrost/core	TestShouldStripReasoningAfterClientError	pass
+core	github.com/maximhq/bifrost/core	TestShouldTryFallbacks_NotAfterAJobMayHaveStarted	pass
 core	github.com/maximhq/bifrost/core	TestShutdown_RetentionClientReleased	pass
 core	github.com/maximhq/bifrost/core	TestShutdown_RetentionNoGoroutineLeak	pass
 core	github.com/maximhq/bifrost/core	TestStampEndedAttempt	pass
@@ -7572,6 +7573,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestExtend_KeepsAnOpe
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_CannotMintCredit	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_TheControlPlaneStillCredits	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHeldRequest_OutlivesThePooledRequest	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_ARateOrSpreadChangeDuringAnAttemptDoesNotChangeItsPrice	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_AgainstTheRealLedger	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_ChargeTheOrganizationBehindTheGatewayCustomer	skip
@@ -7698,6 +7700,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSpeech_UnknownPar
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroSAR	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroSAR_IsNearestAndMonotonic	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestToMicroUSD_IsTheProviderCost	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTokenBound_CoversEveryTurnOfTheGatewaysToolSearch	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_AnAnswerWithoutUsageIsNotFree	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_HeldForTheMostAudioChargedForWhatWasHeard	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestTranscription_RefusesWhatCannotBeBounded	pass
@@ -10989,6 +10992,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSSEStre
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSSEStreamReaderZeroLengthSendKeepsBoundary	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeBifrostErrorForClientHidesFallbackAttemptDetails	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeBifrostErrorForClientHidesInternalDetails	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeBifrostErrorForClientHidesTheUpstreamAddress	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeBifrostErrorForClientPreservesClientValidationMessage	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeBifrostErrorForClientPreservesNonSensitiveServerMessage	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestSanitizeHidesProviderAccountErrors	pass
