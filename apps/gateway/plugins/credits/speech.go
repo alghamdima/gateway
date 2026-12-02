@@ -19,7 +19,9 @@ import (
 //     character twice, as Azure and MiniMax bill it) and as the request's measured tokens;
 //   - for a row that prices output audio, the staff-set most output tokens or seconds per 1,000
 //     characters of input (catalog_model_endpoint.speech_*_per_1k_chars), scaled for a slower
-//     speed: without the figure the row needs, the model's speech is refused.
+//     speed, or the model's own most output where the price list knows it, whichever is more
+//     (the text can ask for slow speech, so its length alone does not bound the audio): with
+//     neither, the model's speech is refused.
 
 // speechBound is what one speech request can use.
 type speechBound struct {
@@ -27,8 +29,8 @@ type speechBound struct {
 	characters int
 	// promptTokens is the request measured as the estimate measures text
 	promptTokens int
-	// outputTokens and seconds are the most output audio the input can make; 0 when staff set
-	// no figure
+	// outputTokens and seconds are the most output audio the request can make; 0 when neither
+	// staff's figure nor the model's most output is known
 	outputTokens, seconds int
 }
 
@@ -62,7 +64,7 @@ func billableCharacters(text string, hasSpeed bool) int {
 }
 
 // speechBoundOf reads a speech request: its input, as characters and as tokens, and the most audio
-// it can make by the staff's figures, slower speech making more.
+// it can make, by the staff's figures (slower speech making more) or the model's most output.
 func (p *Plugin) speechBoundOf(req *schemas.BifrostRequest, offered *offeredModels) (speechBound, error) {
 	speech := req.SpeechRequest
 	if speech == nil || speech.Input == nil || speech.Input.Input == "" {
@@ -88,7 +90,7 @@ func (p *Plugin) speechBoundOf(req *schemas.BifrostRequest, offered *offeredMode
 	// at Google 2026-12-02: 1,000 characters made 995 to 8,685 audio tokens): the most the model
 	// can put out does, where the price list knows it.
 	if most := p.pricer.GetMaxOutputTokens(model, provider); most > 0 {
-		b.outputTokens = most
+		b.outputTokens = max(b.outputTokens, most)
 	}
 	return b, nil
 }

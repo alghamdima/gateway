@@ -123,8 +123,15 @@ const pricingOf = (price: ModelPriceVersion, rateE6: number) => {
   };
 };
 
-/** Whether the credits plugin serves a speech model: priced, and its output bounded if priced. */
-const servesSpeech = (record: PublishedModel, price: ModelPriceVersion) => {
+/**
+ * Whether the credits plugin serves a speech model: priced, and its output bounded if priced, by
+ * the staff's figure or by the model's own most output where the price list knows it (speech.go).
+ */
+const servesSpeech = (
+  record: PublishedModel,
+  price: ModelPriceVersion,
+  maxOutputTokens = 0,
+) => {
   const byCharacter = rateOf(price, AUDIO_RATES.input_character) !== undefined;
   const byOutput =
     rateOf(price, AUDIO_RATES.output_audio_token) !== undefined ||
@@ -132,7 +139,8 @@ const servesSpeech = (record: PublishedModel, price: ModelPriceVersion) => {
     Number(price.outputUsd ?? 0) > 0;
   const bounded =
     record.speechOutputTokensPer1kChars !== null ||
-    record.speechSecondsPer1kChars !== null;
+    record.speechSecondsPer1kChars !== null ||
+    maxOutputTokens > 0;
   return (
     (byCharacter || byOutput || Number(price.inputUsd ?? 0) > 0) &&
     (!byOutput || bounded)
@@ -224,7 +232,10 @@ export const listAudioModels = async (
       input_modalities: [{ type: "text" as const }],
       output_modalities: [SPEECH_OUTPUT],
     };
-    if (isSpeechOnly(record) && servesSpeech(record, price)) {
+    if (
+      isSpeechOnly(record) &&
+      servesSpeech(record, price, model.max_output_tokens)
+    ) {
       const known = speech.get(record.id);
       // one model per catalog id, with every provider that serves it; the price is the endpoint's
       // its id names, as the general list's (C10, until routing between providers, C5)

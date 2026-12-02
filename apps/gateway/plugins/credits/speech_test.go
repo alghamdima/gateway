@@ -72,6 +72,14 @@ func TestSpeech_OutputAudioIsHeldForTheModelsMostOutput(t *testing.T) {
 	if got := ledger.reserved[0]; got < 163_840 || got > 164_000 {
 		t.Fatalf("held %d, want a little over 163,840", got)
 	}
+	// a staff figure above a maximum the price list has too low is never lowered: 1,000
+	// characters x 20 a character = 20,000 tokens, over the 16,384
+	if _, sc, _ := speechPlugin(ledger, pricer, speechFigures{tokens: 20_000}).PreLLMHook(testContext(testOrg), speechRequest(strings.Repeat("a", 1000), nil)); sc != nil {
+		t.Fatalf("refused: %+v", sc)
+	}
+	if got := ledger.reserved[1]; got < 200_000 {
+		t.Fatalf("held %d, want at least 200,000", got)
+	}
 }
 
 // A row that prices output audio, for a model whose most output is not known, needs the staff's

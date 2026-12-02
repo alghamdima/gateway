@@ -567,6 +567,14 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         { output_cost_per_audio_token: "0.000012" },
         ["0.0000006", null],
       );
+      // by output audio tokens, with the model's most output in the price list: served without a figure
+      await add(
+        "tts-m",
+        ["text"],
+        ["audio"],
+        { output_cost_per_audio_token: "0.000009" },
+        ["0.0000005", null],
+      );
       // per second of audio heard
       await add("stt-s", ["audio"], ["text"], {
         input_cost_per_second: "0.000075",
@@ -582,18 +590,24 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         },
         ["0.0000025", "0.00001"],
       );
-      const gateway = gatewayWith(
-        ["tts-c", "tts-t", "stt-s", "stt-t"].map((name) => ({
+      const gateway = gatewayWith([
+        ...["tts-c", "tts-t", "stt-s", "stt-t"].map((name) => ({
           name,
           provider: "openai",
         })),
-      );
+        { name: "tts-m", provider: "openai", max_output_tokens: 16_384 },
+      ]);
       try {
         audio.clearAudioModelCache();
         let listed = await audio.listAudioModels(gateway);
-        expect(listed.speech.map((m) => m.id)).toEqual(["openai/tts-c"]);
+        expect(listed.speech.map((m) => m.id).sort()).toEqual([
+          "openai/tts-c",
+          "openai/tts-m",
+        ]);
         expect(listed.transcription.map((m) => m.id)).toEqual(["openai/stt-s"]);
-        expect(listed.speech[0]).toMatchObject({
+        expect(
+          listed.speech.find((m) => m.id === "openai/tts-c"),
+        ).toMatchObject({
           input_modalities: [{ type: "text" }],
           output_modalities: [{ type: "speech" }],
           endpoints: [{ provider_slug: "openai" }],
@@ -614,6 +628,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         listed = await audio.listAudioModels(gateway);
         expect(listed.speech.map((m) => m.id).sort()).toEqual([
           "openai/tts-c",
+          "openai/tts-m",
           "openai/tts-t",
         ]);
         expect(listed.transcription.map((m) => m.id).sort()).toEqual([
