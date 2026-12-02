@@ -257,6 +257,21 @@ export const ratesEqual = (a: Rates, b: Rates): boolean => {
   );
 };
 
+/**
+ * A price with the provider's rates written over it: every rate the provider
+ * sends takes its value, and a rate it does not send is kept (a staff's
+ * per-second video rate the hold needs is never dropped; ADR 0018, amendment).
+ */
+export const withProviderRates = (current: Rates, sent: Rates): Rates =>
+  normalizeRates({
+    inputUsd: sent.inputUsd ?? current.inputUsd,
+    outputUsd: sent.outputUsd ?? current.outputUsd,
+    cacheReadUsd: sent.cacheReadUsd ?? current.cacheReadUsd,
+    cacheWriteUsd: sent.cacheWriteUsd ?? current.cacheWriteUsd,
+    cacheWrite1hUsd: sent.cacheWrite1hUsd ?? current.cacheWrite1hUsd,
+    otherRates: { ...current.otherRates, ...sent.otherRates },
+  });
+
 /** The pricing override's patch: each rate as the float nearest its decimal. */
 export const toPatch = (rates: Rates): Record<string, number> =>
   Object.fromEntries(
@@ -330,6 +345,15 @@ export const usdToSar = (usd: string, rateE6: number): string => {
   const [whole = "0", fraction = ""] = normalizeDecimal(usd).split(".");
   const digits = BigInt(whole + fraction) * BigInt(rateE6);
   return shiftDecimal(digits, fraction.length + 6);
+};
+
+/** A USD per token rate as USD per million tokens, exact. */
+export const usdPerMillion = (usdPerToken: string): string => {
+  const [whole = "0", fraction = ""] = normalizeDecimal(usdPerToken).split(".");
+  return shiftDecimal(
+    BigInt(whole + fraction) * BigInt(1_000_000),
+    fraction.length,
+  );
 };
 
 /** digits × 10^-places as a canonical decimal. */

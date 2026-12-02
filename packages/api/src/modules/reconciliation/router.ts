@@ -133,7 +133,9 @@ const modelPriceSuggestions = async (c: Context) => {
   if (!isAuthorized(c.req.header("authorization"))) {
     return c.json({ error: "unauthorized" }, 401);
   }
-  return c.json(await runModelPriceSuggestionsJob());
+  return c.json(
+    await runModelPriceSuggestionsJob({ origin: publicOrigin(c.req.url) }),
+  );
 };
 
 const batchRetention = async (c: Context) => {

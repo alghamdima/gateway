@@ -47,6 +47,16 @@ vi.mock("@workspace/auth/server", () => ({
     audited.push(entry);
   },
 }));
+// what staff were emailed, instead of sending it
+const sent = vi.hoisted(
+  () =>
+    [] as { to: string; template: string; variables: { lines: string[] } }[],
+);
+vi.mock("@workspace/email/server", () => ({
+  sendEmail: async (email: (typeof sent)[number]) => {
+    sent.push(email);
+  },
+}));
 vi.mock("@workspace/i18n", async () => {
   const z = await import("zod");
   return { getValidationLocale: () => z.locales.en };
@@ -131,6 +141,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
   let push: typeof import("../push");
   let suggestions: typeof import("../suggestions");
   let importer: typeof import("../import");
+  let jobs: typeof import("../jobs");
   let fakeGateway: () => FakeGateway;
   let fake: FakeGateway;
   let seq = 0;
@@ -163,6 +174,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
     push = await import("../push");
     suggestions = await import("../suggestions");
     importer = await import("../import");
+    jobs = await import("../jobs");
     // imported only now: the gateway client's module reads DATABASE_URL when first loaded
     ({ fakeGateway } = await import("./fake-gateway"));
   });
@@ -178,6 +190,7 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
     fake = fakeGateway();
     gateway.client = fake.client;
     audited.length = 0;
+    sent.length = 0;
   });
 
   describe("time", () => {
@@ -871,6 +884,228 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
         imported: 0,
         existing: 1,
       });
+    });
+  });
+
+  describe("prices follow the providers by themselves (ADR 0018, amendment 2026-12-02)", () => {
+    const ORIGIN = "https://app.example.com";
+    const KEPT = "output_cost_per_video_per_second_720p";
+    const offer = (name: string, input: number, output: number) => {
+      fake.datasheet = [datasheetRow(name, input, output)];
+      fake.models = [{ name, provider: "anthropic" }];
+    };
+    const daily = () => jobs.runModelPriceSuggestionsJob({ origin: ORIGIN });
+    const inForce = (name: string, providerKeyId: string | null = null) =>
+      prices.getVersionAt(
+        { provider: "anthropic", model: name, providerKeyId },
+        new Date(),
+      );
+    const patchOf = (name: string) =>
+      [...fake.overrides.values()].find(
+        (item) => item.pattern === name && item.scopeKind === "provider",
+      )?.patch;
+
+    beforeAll(async () => {
+      await sql`update notification_defaults set staff_alert_emails = array['ops@example.com']`;
+    });
+
+    it("a new model gets its price from the every-minute job, with no staff action and no listing of its own", async () => {
+      const name = model("auto-new");
+      offer(name, 0.000003, 0.000015);
+      const listModels = vi.spyOn(fake.client, "listModels");
+
+      expect(await jobs.runModelPricesJob()).toMatchObject({ imported: 1 });
+      // the job's own listing and the gateway check's, as before: the import adds none
+      expect(listModels).toHaveBeenCalledTimes(2);
+      expect(await inForce(name)).toMatchObject({
+        inputUsd: "0.000003",
+        outputUsd: "0.000015",
+        source: "import",
+        createdBy: "system",
+        note: "Imported from the gateway's datasheet",
+      });
+      // pushed in the same run: the gateway charges it from the first minute
+      expect(patchOf(name)).toEqual({
+        input_cost_per_token: 0.000003,
+        output_cost_per_token: 0.000015,
+      });
+      const versions = await count("model_price");
+      expect(await jobs.runModelPricesJob()).toMatchObject({ imported: 0 });
+      expect(await count("model_price")).toBe(versions);
+    });
+
+    it("a provider's rise is applied and pushed, and staff are told; a second run writes nothing and tells no one", async () => {
+      const name = model("auto-rise");
+      offer(name, 0.000003, 0.000015);
+      await jobs.runModelPricesJob();
+      offer(name, 0.000004, 0.00002);
+
+      expect(await daily()).toMatchObject({ applied: 1, emailed: 1 });
+      expect(await inForce(name)).toMatchObject({
+        inputUsd: "0.000004",
+        outputUsd: "0.00002",
+        source: "suggestion",
+        createdBy: "system",
+        note: "Applied automatically: the provider's price changed",
+      });
+      expect(patchOf(name)).toEqual({
+        input_cost_per_token: 0.000004,
+        output_cost_per_token: 0.00002,
+      });
+      const [decided] =
+        await sql`select status, decided_by, reason from model_price_suggestion where model = ${name}`;
+      expect(decided).toMatchObject({
+        status: "approved",
+        decided_by: "system",
+        reason: "Applied automatically: the provider's price changed",
+      });
+      expect(sent).toEqual([
+        {
+          to: "ops@example.com",
+          template: "provider-price-changes",
+          variables: {
+            url: `${ORIGIN}/admin/model-prices`,
+            lines: [
+              `anthropic, ${name}: input 3 to 4, output 15 to 20 USD per million tokens`,
+            ],
+          },
+        },
+      ]);
+
+      const [versions, proposals] = [
+        await count("model_price"),
+        await count("model_price_suggestion"),
+      ];
+      expect(await daily()).toMatchObject({
+        created: 0,
+        applied: 0,
+        emailed: 0,
+      });
+      expect(await count("model_price")).toBe(versions);
+      expect(await count("model_price_suggestion")).toBe(proposals);
+      expect(sent).toHaveLength(1);
+    });
+
+    it("a provider's fall is applied and pushed, and staff are told", async () => {
+      const name = model("auto-fall");
+      offer(name, 0.000004, 0.00002);
+      await jobs.runModelPricesJob();
+      offer(name, 0.0000025, 0.00002);
+
+      expect(await daily()).toMatchObject({ applied: 1, emailed: 1 });
+      expect(await inForce(name)).toMatchObject({
+        inputUsd: "0.0000025",
+        outputUsd: "0.00002",
+        source: "suggestion",
+      });
+      expect(patchOf(name)).toEqual({
+        input_cost_per_token: 0.0000025,
+        output_cost_per_token: 0.00002,
+      });
+      expect(sent.map((email) => email.variables.lines)).toEqual([
+        [`anthropic, ${name}: input 4 to 2.5 USD per million tokens`],
+      ]);
+    });
+
+    it("a staff's price takes the provider's rates and keeps the rate the provider does not send, which staff are told of", async () => {
+      const name = model("auto-manual");
+      await create({
+        provider: "anthropic",
+        model: name,
+        rates: rates({
+          inputUsd: "0.000003",
+          outputUsd: "0.000015",
+          otherRates: { [KEPT]: "0.069504" },
+        }),
+      });
+      offer(name, 0.000004, 0.00002);
+
+      expect(await daily()).toMatchObject({ applied: 1, emailed: 1 });
+      expect(await inForce(name)).toMatchObject({
+        inputUsd: "0.000004",
+        outputUsd: "0.00002",
+        otherRates: { [KEPT]: "0.069504" },
+        source: "suggestion",
+        createdBy: "system",
+      });
+      expect(patchOf(name)).toEqual({
+        input_cost_per_token: 0.000004,
+        output_cost_per_token: 0.00002,
+        [KEPT]: 0.069504,
+      });
+      expect(sent.map((email) => email.variables.lines)).toEqual([
+        [
+          `anthropic, ${name}: input 3 to 4, output 15 to 20 USD per million tokens; kept as they were, the provider does not send them: ${KEPT}`,
+        ],
+      ]);
+
+      // the kept rate is not a difference: nothing is proposed for it again
+      const proposals = await count("model_price_suggestion");
+      expect(await daily()).toMatchObject({
+        created: 0,
+        applied: 0,
+        emailed: 0,
+      });
+      expect(await count("model_price_suggestion")).toBe(proposals);
+      expect(sent).toHaveLength(1);
+    });
+
+    it("a key's own price is untouched by a provider's change", async () => {
+      const name = model("auto-key");
+      offer(name, 0.000003, 0.000015);
+      await jobs.runModelPricesJob();
+      const { version: own } = await create({
+        provider: "anthropic",
+        model: name,
+        providerKeyId: "key_1",
+        rates: rates({ inputUsd: "0.000002", outputUsd: "0.00001" }),
+      });
+      offer(name, 0.000004, 0.00002);
+
+      expect(await daily()).toMatchObject({ applied: 1 });
+      expect(await inForce(name)).toMatchObject({ inputUsd: "0.000004" });
+      expect(await inForce(name, "key_1")).toMatchObject({
+        id: own.id,
+        inputUsd: "0.000002",
+        outputUsd: "0.00001",
+        source: "manual",
+      });
+      expect(
+        await sql`select id from model_price where model = ${name} and provider_key_id = 'key_1'`,
+      ).toHaveLength(1);
+    });
+
+    it("one that cannot be applied stays pending and is logged, while the others are applied", async () => {
+      const [stuck, fine] = [model("auto-stuck"), model("auto-fine")];
+      fake.datasheet = [
+        datasheetRow(stuck, 0.000004),
+        datasheetRow(fine, 0.000004),
+      ];
+      fake.models = [stuck, fine].map((name) => ({
+        name,
+        provider: "anthropic",
+      }));
+      await jobs.runModelPricesJob();
+      fake.datasheet = [
+        datasheetRow(stuck, 0.000005),
+        datasheetRow(fine, 0.000005),
+      ];
+      await suggestions.syncSuggestions(fake.client);
+      // staff save a price after the suggestion was made: it can no longer be approved (409)
+      await create({
+        provider: "anthropic",
+        model: stuck,
+        rates: rates({ inputUsd: "0.0000045" }),
+      });
+
+      const lines = await suggestions.applyProviderChanges(fake.client);
+      expect(lines).toEqual([
+        `anthropic, ${fine}: input 4 to 5 USD per million tokens`,
+      ]);
+      expect((await inForce(stuck))?.inputUsd).toBe("0.0000045");
+      const [left] =
+        await sql`select status from model_price_suggestion where model = ${stuck}`;
+      expect(left?.status).toBe("pending");
     });
   });
 

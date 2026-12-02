@@ -6,14 +6,19 @@ import { offeredModels } from "./datasheet";
 import { rateColumns, targetKey } from "./prices";
 import { hasAnyRate, ratesFromGateway } from "./rates";
 
-import type { GatewayClient } from "@workspace/gateway-client/server";
+import type {
+  GatewayClient,
+  GatewayModel,
+} from "@workspace/gateway-client/server";
 
 /**
- * The one-time seed (docs/platform/adr/0018-model-price-table.md): every model
+ * The import (docs/platform/adr/0018-model-price-table.md): every model
  * the gateway offers and that has no price of ours gets a version holding the
  * datasheet's effective values, the price the gateway charges today, so
  * charges do not change when our prices take over. Idempotent: a model with
- * a price is skipped, and a second run inserts nothing.
+ * a price is skipped, and a second run inserts nothing. The every-minute job
+ * runs it as the system, so a new model is priced by itself; staff's button
+ * runs the same.
  */
 
 const INSERT_BATCH = 200;
@@ -31,14 +36,17 @@ export interface ImportSummary {
 export const importFromGateway = async ({
   gateway,
   staffId,
+  listed,
   now = new Date(),
 }: {
   gateway: GatewayClient;
   staffId: string;
+  /** The gateway's models, when the caller already listed them. */
+  listed?: GatewayModel[];
   now?: Date;
 }): Promise<ImportSummary> => {
   const [offered, priced] = await Promise.all([
-    offeredModels(gateway),
+    offeredModels(gateway, listed),
     db
       .selectDistinct({
         provider: modelPrice.provider,

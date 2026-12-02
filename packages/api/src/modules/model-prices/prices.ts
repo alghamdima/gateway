@@ -33,6 +33,9 @@ import type { ModelPriceSource } from "@workspace/db/schema";
 const PAST_TOLERANCE_MS = 60_000;
 const MAX_LISTED = 2000;
 
+/** The author of a price no person wrote: the jobs that follow the providers (ADR 0018, amendment 2026-12-02). */
+export const SYSTEM_AUTHOR = "system";
+
 export interface PriceTarget {
   provider: string;
   model: string;

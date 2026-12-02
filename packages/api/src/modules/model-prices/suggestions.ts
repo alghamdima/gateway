@@ -1,11 +1,14 @@
 import { and, desc, eq } from "@workspace/db";
 import { modelPrice, modelPriceSuggestion } from "@workspace/db/schema";
+import { TYPED_RATE_FIELDS } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { offeredModels } from "./datasheet";
 import {
+  SYSTEM_AUTHOR,
   getVersionAt,
   getVersionsInForce,
   rateColumns,
@@ -13,12 +16,16 @@ import {
   toVersion,
   versionValues,
 } from "./prices";
+import { pushNow } from "./push";
 import {
+  TYPED_RATE_COLUMNS,
   hasAnyRate,
   normalizeRates,
   ratesByField,
   ratesEqual,
   ratesFromGateway,
+  usdPerMillion,
+  withProviderRates,
 } from "./rates";
 
 import type { ModelPriceVersion } from "./prices";
@@ -29,8 +36,9 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
 /**
  * Suggestions (docs/platform/adr/0018-model-price-table.md): the datasheet's
  * price for a model, when it differs from ours. A sync writes suggestions and
- * nothing else: a price staff set always wins. Approving one makes it a new
- * version; rejecting one leaves the price as it is.
+ * nothing else; approving one makes it a new version. The daily job approves
+ * each as the system and tells staff (amendment 2026-12-02): the provider's
+ * price always applies, and a rate the provider does not send is kept.
  */
 
 type Row = typeof modelPriceSuggestion.$inferSelect;
@@ -107,7 +115,9 @@ export interface SuggestionSync {
 
 /**
  * Compares the datasheet's upstream price of every model the gateway offers
- * with our provider-wide price in force, and proposes the difference. Never
+ * with our provider-wide price in force, and proposes the difference: our
+ * price with the provider's rates written over it, so only the rates the
+ * provider sends are compared and a rate it does not send is kept. Never
  * writes a price. A suggestion already pending with the same rates is left
  * alone, the same rates rejected against the same price are not proposed
  * again, and a pending suggestion with other rates is superseded.
@@ -143,15 +153,16 @@ export const syncSuggestions = async (
 
   for (const { provider, model, entry } of offered) {
     sync.checked += 1;
-    const proposed = entry?.upstream
+    const sent = entry?.upstream
       ? ratesFromGateway(entry.upstream).rates
       : undefined;
-    if (!proposed || !hasAnyRate(proposed)) {
+    if (!sent || !hasAnyRate(sent)) {
       sync.unpriced += 1;
       continue;
     }
     const key = targetKey({ provider, model, providerKeyId: null });
     const current = priceByTarget.get(key);
+    const proposed = current ? withProviderRates(current, sent) : sent;
     const open = pendingByTarget.get(key);
     if (current && ratesEqual(current, proposed)) {
       // the datasheet came back to our price: nothing to propose any more
@@ -172,7 +183,13 @@ export const syncSuggestions = async (
       continue;
     }
     if (await wasRejected(provider, model, current?.id ?? null, proposed)) {
-      sync.unchanged += 1;
+      // what is open is no longer what the provider says: it must not be applied
+      if (open) {
+        await supersede(open.id, now);
+        sync.superseded += 1;
+      } else {
+        sync.unchanged += 1;
+      }
       continue;
     }
     await db.transaction(async (tx) => {
@@ -375,3 +392,105 @@ export const rejectSuggestion = async ({
       after: { ...suggestionValues(suggestion), status: "rejected", reason },
     };
   });
+
+/** Why the system approved a suggestion: kept on the suggestion and on the version's note. */
+const APPLIED_REASON = "Applied automatically: the provider's price changed";
+
+const TOKEN_RATE_WORDS = {
+  inputUsd: "input",
+  outputUsd: "output",
+  cacheReadUsd: "cache read",
+  cacheWriteUsd: "cache write",
+  cacheWrite1hUsd: "1-hour cache write",
+} as const;
+
+const perMillion = (rate?: string) => (rate ? usdPerMillion(rate) : "none");
+
+/**
+ * One line for staff about a price applied by itself: each token rate that
+ * changed, in USD per million tokens, the names of the other rates that
+ * changed, and the rates kept because the provider does not send them (staff
+ * derive those from the provider's, so they look at them again).
+ */
+const changeLine = (
+  before: Record<string, string>,
+  version: ModelPriceVersion,
+  sent: Record<string, string>,
+) => {
+  const after = ratesByField(version);
+  const typed = new Set<string>(Object.values(TYPED_RATE_FIELDS));
+  const tokens = TYPED_RATE_COLUMNS.map((column) => ({
+    word: TOKEN_RATE_WORDS[column],
+    field: TYPED_RATE_FIELDS[column],
+  }))
+    .filter(({ field }) => before[field] !== after[field])
+    .map(
+      ({ word, field }) =>
+        `${word} ${perMillion(before[field])} to ${perMillion(after[field])}`,
+    );
+  const others = Object.keys(after).filter(
+    (field) => !typed.has(field) && before[field] !== after[field],
+  );
+  const kept = Object.keys(after).filter((field) => !(field in sent));
+  return `${version.provider}, ${version.model}: ${[
+    ...(tokens.length > 0
+      ? [`${tokens.join(", ")} USD per million tokens`]
+      : []),
+    ...(others.length > 0 ? [`also changed: ${others.join(", ")}`] : []),
+    ...(kept.length > 0
+      ? [
+          `kept as they were, the provider does not send them: ${kept.join(", ")}`,
+        ]
+      : []),
+  ].join("; ")}`;
+};
+
+/**
+ * Applies every pending suggestion by itself (owner, 2026-12-02: while a
+ * raised price waited for staff we charged the old one and the provider
+ * billed the new one). Each goes through approveSuggestion as the system, so
+ * the version, the suggestion's record and the push are what a staff approval
+ * makes. A model the gateway no longer offers is left for staff; one that
+ * fails is logged and stays pending while the others run. Returns one line
+ * per price applied, for staff.
+ */
+export const applyProviderChanges = async (
+  gateway: GatewayClient,
+  now = new Date(),
+): Promise<string[]> => {
+  const pending = await listSuggestions({ status: "pending" });
+  if (pending.length === 0) {
+    return [];
+  }
+  const sentByTarget = new Map(
+    (await offeredModels(gateway)).map(({ provider, model, entry }) => [
+      targetKey({ provider, model, providerKeyId: null }),
+      ratesByField(ratesFromGateway(entry?.upstream ?? {}).rates),
+    ]),
+  );
+  const lines: string[] = [];
+  for (const { id, provider, model } of pending) {
+    const sent = sentByTarget.get(
+      targetKey({ provider, model, providerKeyId: null }),
+    );
+    if (!sent) {
+      continue;
+    }
+    try {
+      const { version, before } = await approveSuggestion({
+        id,
+        staffId: SYSTEM_AUTHOR,
+        reason: APPLIED_REASON,
+        now,
+      });
+      lines.push(changeLine(before.price?.rates ?? {}, version, sent));
+      await pushNow(gateway, version, now);
+    } catch (error) {
+      logger.error(
+        error,
+        `model-prices: suggestion ${id} (${provider}/${model}) was not applied or not pushed`,
+      );
+    }
+  }
+  return lines;
+};

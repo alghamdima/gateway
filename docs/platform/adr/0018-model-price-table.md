@@ -105,3 +105,22 @@ Staff permission `pricing`: `read` (admin, finance, support) to see; `update` (a
 - The gateway's datasheet keeps every field we do not set; the import copies every field the datasheet has, so on day one nothing is left to it.
 - A pushed override is in force within the gateway call; a future price starts within one job interval of its time.
 - The rate allowlist follows the gateway's `Options`; the cross-check test fails the build when they part.
+
+## Amendment (2026-12-02): provider prices are applied by themselves
+
+Owner's decision, part of `docs/platform/plans/automatic-catalog.md` (step 4). It replaces "a datasheet change becomes a suggestion staff approve" and "a price staff set always wins" above.
+
+**Why.** Revenue is the top-up fee only; a request is charged its provider's cost (ADR 0010 amendment). While a raised price waited for a staff approval we charged the old price and the provider billed the new one: the difference was our loss. A new model had no price until staff pressed "Import current prices".
+
+**The rule.**
+
+- **A new model is priced by itself.** The every-minute job (`runModelPricesJob`) runs `importFromGateway` with the models it already listed, before the push: a model with no price takes the datasheet's effective values (`source = 'import'`) and is pushed in the same run. "Import current prices" stays as a manual repair; it does the same.
+- **A provider's change is applied by itself, for every provider-wide price, whatever its source** (import, suggestion or a staff's manual price). The daily job runs `syncSuggestions`, then `applyProviderChanges`: every pending suggestion of a model the gateway offers goes through `approveSuggestion`, the one path that writes an approved price, and is pushed. Staff do not hold a price against the provider.
+- **A rate the provider does not send is never dropped.** The proposed price is the price in force with the provider's rates written over it (`withProviderRates`, built in `syncSuggestions`, the one place a proposal is made): each rate the datasheet sends takes its value; any other rate is kept as it is. Only the rates the provider sends are compared, so a kept rate never raises a suggestion. Example: the per-second video rate staff add to a Gemini Omni model (`output_cost_per_video_per_second_720p`), which the credits plugin's hold needs and the datasheet does not carry.
+- **Staff are told**, in one email per run to the addresses at `/admin/notification-defaults` (`tellStaffPriceChanges`, template `provider-price-changes`): per model, each token rate that changed in USD per million tokens, the names of the other rates that changed, and the names of the rates kept because the provider does not send them, so staff derive those again from the new price.
+- **A provider key's own price is not touched**: it is staff's negotiated rate for that key, and nothing proposes or applies a change to it.
+- **Publishing a model stays a person's act.**
+
+**The record.** No person wrote these versions, so `model_price.created_by` and `model_price_suggestion.decided_by` hold `system` (`SYSTEM_AUTHOR`; both columns are `text not null` with no foreign key, so no migration). An import says so in `source` and `note`; an applied change has `source = 'suggestion'`, the suggestion's id, and the reason "Applied automatically: the provider's price changed" on both rows. The suggestion keeps the price it replaced (`base_price_id`). The admin audit log stays what staff did in the console; the price table and the suggestion table are the history of what the system did, as the catalog's change tables are.
+
+**What can still wait for staff.** A suggestion whose approval fails (it is logged, and the others run), one for a model the gateway no longer offers, and rates staff rejected against the same price (not proposed again, as before). The manual price route and the reject route are unchanged: a staff's price holds until the provider's next change, and takes the provider's rates then.

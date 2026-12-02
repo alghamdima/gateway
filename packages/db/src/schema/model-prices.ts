@@ -159,6 +159,7 @@ export const modelPrice = pgTable(
       { onDelete: "restrict" },
     ),
     note: text().notNull().default(""),
+    /** The staff member, or "system" for a price a job wrote. */
     createdBy: text().notNull(),
     createdAt: at().notNull().defaultNow(),
   },
@@ -216,9 +217,10 @@ export const modelPrice = pgTable(
 );
 
 /**
- * A provider-wide price a source proposes (the gateway's datasheet). A sync
- * only ever writes here, never to model_price: a price staff set always wins.
- * Approving one inserts a model_price version; rejecting leaves the price as it is.
+ * A provider-wide price a source proposes (the gateway's datasheet): the price
+ * in force with the provider's rates written over it. Approving one inserts a
+ * model_price version; the daily job approves each as the system ("system" in
+ * `decided_by`; ADR 0018, amendment 2026-12-02). Rejecting leaves the price as it is.
  */
 export const modelPriceSuggestion = pgTable(
   "model_price_suggestion",
@@ -237,7 +239,7 @@ export const modelPriceSuggestion = pgTable(
       .notNull()
       .default("pending"),
     createdAt: at().notNull().defaultNow(),
-    /** Staff who approved or rejected it; null while pending, or superseded by a newer suggestion. */
+    /** Staff who approved or rejected it, or "system"; null while pending, or superseded by a newer suggestion. */
     decidedBy: text(),
     decidedAt: at(),
     /** Why it was rejected (required) or approved (optional). */

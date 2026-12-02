@@ -24,10 +24,12 @@ export interface FakeGateway {
   failNext: (status: number) => void;
 }
 
+/** Across every fake of a test file: the push states in its database outlive one fake, and an id must not name two overrides. */
+let next = 0;
+
 export const fakeGateway = (): FakeGateway => {
   const overrides = new Map<string, GatewayPricingOverride>();
   const calls: string[] = [];
-  let next = 0;
   let failure: number | undefined;
   const state: FakeGateway = {
     overrides,
@@ -42,6 +44,8 @@ export const fakeGateway = (): FakeGateway => {
       deleteTeam: async () => {},
       moveVirtualKeyToTeam: async () => {},
       listModels: async () => state.models,
+      // the every-minute job asks which providers are left; none here, so none is taken off the catalog
+      listProviders: async () => [],
       // the public model list names every key to learn which serve each model; this gateway holds none
       listProviderKeys: async () => [],
       listPricingOverrides: async () => [...overrides.values()],

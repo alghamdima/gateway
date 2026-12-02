@@ -883,6 +883,13 @@
     }
   },
   "modelPrices": {
+    "changes": {
+      "subject": "Provider prices changed",
+      "preview_one": "{{count}} model's price followed its provider",
+      "preview_other": "{{count}} models' prices followed their providers",
+      "body": "These prices were applied by themselves and are charged now. Where a rate was kept because the provider does not send it, check that it still follows the new price.",
+      "cta": "Open model prices"
+    },
     "header": {
       "title": "Model prices",
       "description": "Our price for each model at each provider, and at provider keys with a negotiated rate, in USD as providers price. Customers are charged these, converted at the effective rate, with no markup. A price is never edited: a new version takes over from the time it starts.",

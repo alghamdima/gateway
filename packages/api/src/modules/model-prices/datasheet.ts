@@ -1,6 +1,7 @@
 import type {
   GatewayClient,
   GatewayDatasheetEntry,
+  GatewayModel,
 } from "@workspace/gateway-client/server";
 
 /**
@@ -28,11 +29,13 @@ export interface OfferedModel {
 /**
  * Every model the gateway lists, with its datasheet row. A provider's rows
  * are read once; a model is matched in any casing, as the gateway matches.
+ * A caller that already listed the models passes them.
  */
 export const offeredModels = async (
   gateway: GatewayClient,
+  listed?: GatewayModel[],
 ): Promise<OfferedModel[]> => {
-  const models = await gateway.listModels();
+  const models = listed ?? (await gateway.listModels());
   const providers = [...new Set(models.map((model) => model.provider))].sort();
   const rowsByProvider = new Map<string, Map<string, GatewayDatasheetEntry>>();
   for (const provider of providers) {

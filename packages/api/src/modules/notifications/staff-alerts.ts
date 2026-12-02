@@ -91,6 +91,43 @@ const conditionsNow = async (percent: number, gateway?: GatewayClient) => {
   return { conditions, windowMinutes };
 };
 
+/**
+ * Tells the staff named for alerts which prices followed their providers by
+ * themselves (ADR 0018, amendment 2026-12-02): one message per run, one line
+ * per model. Returns how many addresses took it.
+ */
+export const tellStaffPriceChanges = async ({
+  origin,
+  lines,
+}: {
+  origin: string;
+  lines: string[];
+}) => {
+  const { staffAlertEmails } = await getNotificationDefaults();
+  if (staffAlertEmails.length === 0) {
+    logger.warn(
+      "No staff are named for alerts (/admin/notification-defaults): no one was told of the price changes",
+    );
+  }
+  let emailed = 0;
+  for (const to of staffAlertEmails) {
+    try {
+      await sendEmail({
+        to,
+        template: EmailTemplate.PROVIDER_PRICE_CHANGES,
+        variables: {
+          url: new URL("/admin/model-prices", origin).toString(),
+          lines,
+        },
+      });
+      emailed++;
+    } catch (error) {
+      logger.error(error, "provider price changes email failed");
+    }
+  }
+  return emailed;
+};
+
 /** Run every five minutes through /api/internal/provider-alerts (deploy/systemd). */
 export const checkProviderAlerts = async ({
   origin,
