@@ -7553,6 +7553,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_Requ
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_TheSecondIsItsOwnWindow	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCreditsRefusal_SaysWhetherRetryingCanHelp	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchIsHeldThenChargedWhatItCost	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchThatAllFailedSaysWhy	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AVideoIsHeldThenChargedWhatItCost	skip

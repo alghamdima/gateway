@@ -69,8 +69,13 @@ func (m *mockProvider) serveBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		return items
 	}
+	// a batch whose requests all failed has only an error file (OpenAI's, measured live)
+	allFail := strings.Contains(string(m.batchInput), "fail every request")
 	batch := func(status string) string {
 		n := len(lines())
+		if allFail {
+			return fmt.Sprintf(`{"id":"batch_mock_1","object":"batch","endpoint":"/v1/chat/completions","input_file_id":"file-in-1","error_file_id":"file-err-1","completion_window":"24h","status":%q,"created_at":1,"completed_at":2,"request_counts":{"total":%d,"completed":0,"failed":%d}}`, status, n, n)
+		}
 		return fmt.Sprintf(`{"id":"batch_mock_1","object":"batch","endpoint":"/v1/chat/completions","input_file_id":"file-in-1","output_file_id":"file-out-1","completion_window":"24h","status":%q,"created_at":1,"completed_at":2,"request_counts":{"total":%d,"completed":%d,"failed":0}}`, status, n, n)
 	}
 	switch {
@@ -88,6 +93,10 @@ func (m *mockProvider) serveBatch(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
 		m.deletedFiles = append(m.deletedFiles, id)
 		fmt.Fprintf(w, `{"id":%q,"object":"file","deleted":true}`, id)
+	case strings.HasSuffix(r.URL.Path, "/v1/files/file-err-1/content"):
+		for _, item := range lines() {
+			fmt.Fprintf(w, `{"id":"batch_req_%[1]s","custom_id":%[1]q,"response":{"status_code":400,"request_id":"r-%[1]s","body":{"error":{"message":"the model rejected this request","type":"invalid_request_error"}}},"error":null}`+"\n", item["custom_id"])
+		}
 	case strings.HasSuffix(r.URL.Path, "/v1/files/file-out-1/content"):
 		for _, item := range lines() {
 			fmt.Fprintf(w, `{"id":"batch_req_%[1]s","custom_id":%[1]q,"response":{"status_code":200,"request_id":"r-%[1]s","body":{"id":"chatcmpl-%[1]s","object":"chat.completion","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"done"},"finish_reason":"stop"}],"usage":{"prompt_tokens":%[2]d,"completion_tokens":%[3]d,"total_tokens":%[4]d}}},"error":null}`+"\n",
@@ -1901,5 +1910,46 @@ func TestEndToEnd_AnOmniVideoIsChargedTheTokensGoogleBills(t *testing.T) {
 	_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_reservation WHERE organization_id = $1 AND settled_at IS NULL`, org).Scan(&open)
 	if open != 0 {
 		t.Errorf("%d holds left open", open)
+	}
+}
+
+// A batch whose requests all failed (OpenAI gives it an error file and no output file) answers its
+// results with each request's error, and is charged nothing.
+func TestEndToEnd_ABatchThatAllFailedSaysWhy(t *testing.T) {
+	binary := os.Getenv("CREDITS_E2E_BINARY")
+	if binary == "" {
+		t.Skip("CREDITS_E2E_BINARY is not set")
+	}
+	db := newTestDB(t)
+	db.publish(t, "openai", "gpt-4o-mini")
+	provider := newMockProvider(t)
+	org := db.organization(t, usd)
+	gw := startGateway(t, binary, provider, ledgerURL(t, db), []string{org})
+	key := "sk-bf-e2e-" + org
+	status, out := gw.post(t, "/v1/batches", key, map[string]any{
+		"model": "openai/gpt-4o-mini", "endpoint": "/v1/chat/completions", "completion_window": "24h",
+		"requests": []map[string]any{{"custom_id": "a", "method": "POST", "url": "/v1/chat/completions", "body": map[string]any{
+			"max_tokens": 50, "messages": []map[string]any{{"role": "user", "content": "fail every request"}},
+		}}},
+	})
+	if status != 200 {
+		t.Fatalf("create: status %d: %s", status, out)
+	}
+	req, _ := http.NewRequest(http.MethodGet, gw.url+"/v1/batches/batch_mock_1/results?provider=openai", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(raw), "the model rejected this request") {
+		t.Fatalf("results: status %d: %s", resp.StatusCode, raw)
+	}
+	time.Sleep(3 * time.Second)
+	var entries int
+	_ = db.admin.QueryRow(context.Background(), `SELECT count(*) FROM credit_ledger_entry WHERE organization_id = $1 AND kind = 'usage' AND amount <> 0`, org).Scan(&entries)
+	if entries != 0 {
+		t.Errorf("%d charges for a batch that made nothing", entries)
 	}
 }

@@ -7326,15 +7326,44 @@ func (provider *OpenAIProvider) BatchResults(ctx *schemas.BifrostContext, keys [
 		return nil, bifrostErr
 	}
 
-	if batchResp.OutputFileID == nil || *batchResp.OutputFileID == "" {
+	// a batch's answers are in its output file, and the requests that failed in its error file
+	// (Lemru, 2026-12-01): a batch whose requests all failed has only the error file, whose lines
+	// say why each failed; both are read
+	files := make([]string, 0, 2)
+	for _, id := range []*string{batchResp.OutputFileID, batchResp.ErrorFileID} {
+		if id != nil && *id != "" {
+			files = append(files, *id)
+		}
+	}
+	if len(files) == 0 {
 		return nil, providerUtils.NewBifrostOperationError("batch results not available: output_file_id is empty (batch may not be completed)", nil)
 	}
-	escapedOutputFileID, idErr := providerUtils.EscapeResourceID(*batchResp.OutputFileID, "output_file_id")
-	if idErr != nil {
-		return nil, providerUtils.NewBifrostOperationError("provider returned an invalid output_file_id", nil)
+	batchResultsResp := &schemas.BifrostBatchResultsResponse{
+		BatchID:  request.BatchID,
+		Endpoint: schemas.BatchEndpoint(batchResp.Endpoint),
 	}
+	for _, fileID := range files {
+		results, parseErrors, latency, bifrostErr := provider.batchResultFile(ctx, keys, fileID)
+		if bifrostErr != nil {
+			return nil, bifrostErr
+		}
+		batchResultsResp.Results = append(batchResultsResp.Results, results...)
+		batchResultsResp.ExtraFields.ParseErrors = append(batchResultsResp.ExtraFields.ParseErrors, parseErrors...)
+		batchResultsResp.ExtraFields.Latency += latency.Milliseconds()
+	}
+	if providerUtils.ShouldSendBackRawResponse(ctx, provider.sendBackRawResponse) {
+		batchResultsResp.ExtraFields.RawResponse = batchResultsResp.Results
+	}
+	return batchResultsResp, nil
+}
 
-	// Download the output file - try each key
+// batchResultFile downloads one of a batch's JSONL files, its output or its error file, with the
+// first key that can, and reads each line as a result.
+func (provider *OpenAIProvider) batchResultFile(ctx *schemas.BifrostContext, keys []schemas.Key, fileID string) ([]schemas.BatchResultItem, []schemas.BatchError, time.Duration, *schemas.BifrostError) {
+	escapedFileID, idErr := providerUtils.EscapeResourceID(fileID, "file_id")
+	if idErr != nil {
+		return nil, nil, 0, providerUtils.NewBifrostOperationError("provider returned an invalid batch file id", nil)
+	}
 	var lastErr *schemas.BifrostError
 	for _, key := range keys {
 		// Minted only when the loop reaches it, so a working earlier key never waits on this
@@ -7346,17 +7375,12 @@ func (provider *OpenAIProvider) BatchResults(ctx *schemas.BifrostContext, keys [
 		}
 		req := fasthttp.AcquireRequest()
 		resp := fasthttp.AcquireResponse()
-
-		// Set headers
 		providerUtils.SetExtraHeaders(ctx, req, provider.networkConfig.ExtraHeaders, nil)
-		req.SetRequestURI(provider.networkConfig.BaseURL + "/v1/files/" + escapedOutputFileID + "/content")
+		req.SetRequestURI(provider.networkConfig.BaseURL + "/v1/files/" + escapedFileID + "/content")
 		req.Header.SetMethod(http.MethodGet)
-
 		if key.Value.GetValue() != "" {
 			req.Header.Set("Authorization", "Bearer "+key.Value.GetValue())
 		}
-
-		// Make request
 		latency, bifrostErr, wait := providerUtils.MakeRequestWithContext(ctx, provider.client, req, resp)
 		wait()
 		if bifrostErr != nil {
@@ -7365,29 +7389,20 @@ func (provider *OpenAIProvider) BatchResults(ctx *schemas.BifrostContext, keys [
 			lastErr = bifrostErr
 			continue
 		}
-
-		// Handle error response
 		if resp.StatusCode() != fasthttp.StatusOK {
 			lastErr = ParseOpenAIError(resp)
 			fasthttp.ReleaseRequest(req)
 			fasthttp.ReleaseResponse(resp)
 			continue
 		}
-
 		body, err := providerUtils.CheckAndDecodeBody(resp)
+		fasthttp.ReleaseRequest(req)
+		fasthttp.ReleaseResponse(resp)
 		if err != nil {
-			fasthttp.ReleaseRequest(req)
-			fasthttp.ReleaseResponse(resp)
 			lastErr = providerUtils.NewBifrostOperationError(schemas.ErrProviderResponseDecode, err)
 			continue
 		}
-
-		fasthttp.ReleaseRequest(req)
-		fasthttp.ReleaseResponse(resp)
-
-		// Parse JSONL content - each line is a separate result
 		var results []schemas.BatchResultItem
-
 		parseResult := providerUtils.ParseJSONL(body, func(line []byte) error {
 			var resultItem schemas.BatchResultItem
 			if err := sonic.Unmarshal(line, &resultItem); err != nil {
@@ -7397,28 +7412,9 @@ func (provider *OpenAIProvider) BatchResults(ctx *schemas.BifrostContext, keys [
 			results = append(results, resultItem)
 			return nil
 		})
-
-		batchResultsResp := &schemas.BifrostBatchResultsResponse{
-			BatchID:  request.BatchID,
-			Endpoint: schemas.BatchEndpoint(batchResp.Endpoint),
-			Results:  results,
-			ExtraFields: schemas.BifrostResponseExtraFields{
-				Latency: latency.Milliseconds(),
-			},
-		}
-
-		if providerUtils.ShouldSendBackRawResponse(ctx, provider.sendBackRawResponse) {
-			batchResultsResp.ExtraFields.RawResponse = results
-		}
-
-		if len(parseResult.Errors) > 0 {
-			batchResultsResp.ExtraFields.ParseErrors = parseResult.Errors
-		}
-
-		return batchResultsResp, nil
+		return results, parseResult.Errors, latency, nil
 	}
-
-	return nil, lastErr
+	return nil, nil, 0, lastErr
 }
 
 // ContainerCreate creates a new container via OpenAI's API.

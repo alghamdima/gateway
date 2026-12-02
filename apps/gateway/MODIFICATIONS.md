@@ -113,6 +113,7 @@ Only part of the upstream repository was copied: `core`, `framework`, `plugins`,
 | `core/providers/gemini/images.go`, `core/providers/gemini/utils.go` | Image links in answers (Lemru, 2026-12-01): an image answer that carries a URL instead of base64, converted to the Gemini format, is fetched through `providerUtils.FetchAndEncodeURL` (the SSRF-safe client, 25 MiB limit). `downloadImageFromURL` fetched it with a bare client, no address check and no size limit, and is deleted. |
 | `core/providers/huggingface/utils.go` | Audio links in answers (Lemru, 2026-12-01): the audio a speech answer links to is fetched through `providerUtils.FetchAndEncodeURL` instead of the provider's own client, which reaches loopback and had no size limit. |
 | `plugins/logging/main.go` | Videos (Lemru, 2026-12-01, C8): a video create whose job is recorded is not priced on its own log row: the job's settlement row bills it, so a create answered made at once (Gemini Omni) is not logged twice, which the daily reconciliation would count. |
+| `core/providers/openai/openai.go` | Batches (Lemru, 2026-12-01, C8): a batch's results are read from its output file and its error file both; a batch whose requests all failed has only the error file, and its results said nothing but an error before (measured live). |
 
 ## Added
 
