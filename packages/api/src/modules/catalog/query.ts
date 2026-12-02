@@ -42,6 +42,13 @@ const matches = (
   );
 };
 
+/** The tab a model is under: a speech or transcription model under audio only, any other by its output. */
+const isUnder = (
+  model: Model,
+  output: (typeof CATALOG_OUTPUT_MODALITIES)[number],
+) =>
+  model.audio ? output === "audio" : model.outputModalities.includes(output);
+
 /** A sort's key, or null for a model with no value: those always come last. */
 const keyFor = (model: Model, sort: CatalogSort): number | null => {
   switch (sort) {
@@ -79,13 +86,13 @@ export const queryCatalog = (
     byOutput: Object.fromEntries(
       list.outputs.map(({ output }) => [
         output,
-        filtered.filter((m) => m.outputModalities.includes(output)).length,
+        filtered.filter((m) => isUnder(m, output)).length,
       ]),
     ) as Record<(typeof CATALOG_OUTPUT_MODALITIES)[number], number>,
   };
   const sort = query.sort ?? "newest";
   const shown = filtered
-    .filter((m) => !query.output || m.outputModalities.includes(query.output))
+    .filter((m) => !query.output || isUnder(m, query.output))
     .map((model) => ({ model, key: keyFor(model, sort) }))
     .sort((a, b) => {
       if (a.key === null || b.key === null) {

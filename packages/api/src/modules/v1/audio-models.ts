@@ -36,7 +36,7 @@ const AUDIO_RATES = {
   output_audio_token: "output_cost_per_audio_token",
 } as const;
 
-type AudioPricing = Partial<
+export type AudioPricing = Partial<
   Record<keyof typeof AUDIO_RATES | "prompt" | "completion", string>
 >;
 

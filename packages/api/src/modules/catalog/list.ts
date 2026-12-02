@@ -11,9 +11,11 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import { listAudioModels } from "../v1/audio-models";
 import { listOfferedWithKeys } from "../v1/models";
 import { quantile } from "./quantile";
 
+import type { AudioPricing } from "../v1/audio-models";
 import type { CatalogOutputModality } from "@workspace/db/schema";
 import type { GatewayClient } from "@workspace/gateway-client/server";
 
@@ -31,11 +33,41 @@ const SUMMARY_DAYS = 3;
 const VOLUME_DAYS = 7;
 
 /**
- * The output types customers can use today: the credits plugin charges text
- * only (`classify`, apps/gateway/plugins/credits/plugin.go). The others are
- * listed as coming until each is switched on.
+ * The output types the list shows today: text, and audio, whose tab lists the speech and the
+ * transcription models (the credits plugin charges both). The others are listed as coming until
+ * each is shown here.
  */
-export const ENABLED_OUTPUTS: readonly CatalogOutputModality[] = ["text"];
+export const ENABLED_OUTPUTS: readonly CatalogOutputModality[] = [
+  "text",
+  "audio",
+];
+
+/**
+ * What one unit of an audio rate is shown by: tokens and characters by the million, audio by the
+ * minute (the price list counts it by the second).
+ */
+const AUDIO_RATE_SCALE: Record<keyof AudioPricing, number> = {
+  input_character: 1_000_000,
+  input_second: 60,
+  output_second: 60,
+  input_audio_token: 1_000_000,
+  output_audio_token: 1_000_000,
+  prompt: 1_000_000,
+  completion: 1_000_000,
+};
+
+export interface AudioFigures {
+  kind: "speech" | "transcription";
+  rates: ReturnType<typeof audioRates>;
+}
+
+/** A speech or transcription model's rates, each in its own unit, in SAR and USD. */
+const audioRates = (usd: AudioPricing, sar: AudioPricing) =>
+  (Object.keys(usd) as (keyof AudioPricing)[]).map((rate) => ({
+    rate,
+    usd: Number(usd[rate]) * AUDIO_RATE_SCALE[rate],
+    sar: Number(sar[rate]) * AUDIO_RATE_SCALE[rate],
+  }));
 
 const perMillion = (perToken: string | undefined) =>
   perToken === undefined ? null : Number(perToken) * 1_000_000;
@@ -51,10 +83,10 @@ export const listCatalog = async ({
   gateway,
   now = new Date(),
 }: { gateway?: GatewayClient; now?: Date } = {}) => {
-  const { models, keysById } = await listOfferedWithKeys(
-    gateway,
-    now.getTime(),
-  );
+  const [{ models, keysById }, audio] = await Promise.all([
+    listOfferedWithKeys(gateway, now.getTime()),
+    listAudioModels(gateway, now.getTime()),
+  ]);
   const ids = models.map((model) => model.id);
   const [records, endpoints, terms, [settings], [state]] = await Promise.all([
     ids.length
@@ -169,50 +201,94 @@ export const listCatalog = async ({
       isEnabled: ENABLED_OUTPUTS.includes(output),
     })),
     isTrafficPublic,
-    models: models.map((model) => {
-      const f = figures.get(model.id);
-      const enough = (f?.succeeded ?? 0) >= minCalls;
-      return {
-        id: model.id,
-        name: model.name,
-        description: model.description,
-        author: model.id.slice(0, model.id.indexOf("/")),
-        providers: providersOf.get(model.id) ?? [],
-        inputModalities: model.architecture.input_modalities,
-        outputModalities: model.architecture.output_modalities,
-        contextLength: model.context_length,
-        /** Unix seconds, as the public catalog's `created`. */
-        created: model.created,
-        releasedOn: releasedOf.get(model.id) ?? null,
-        pricing: {
-          inputSar: perMillion(model.pricing_sar.prompt),
-          outputSar: perMillion(model.pricing_sar.completion),
-          cacheReadSar: perMillion(model.pricing_sar.input_cache_read),
-          inputUsd: perMillion(model.pricing.prompt),
-          outputUsd: perMillion(model.pricing.completion),
-          cacheReadUsd: perMillion(model.pricing.input_cache_read),
-        },
-        latencyMs: enough && f ? quantile(f.ttft, latencyBounds, 0.5) : null,
-        throughput:
-          enough && f ? quantile(f.throughput, throughputBounds, 0.5) : null,
-        weeklyTokens: isTrafficPublic ? (f?.tokens ?? 0) : null,
-        /** Offered free (SPEC C3, CAT-14). */
-        isFree: model.is_free,
-        // the data terms of the keys that serve it (ADR 0015), never the keys themselves
-        endpoints: (keysById.get(model.id) ?? []).flatMap((keyId) => {
-          const t = termsOf.get(keyId);
-          return t
-            ? [
-                {
-                  region: t.region,
-                  retentionDays: t.retentionDays,
-                  trainsOnData: t.trainsOnData,
-                },
-              ]
-            : [];
-        }),
-      };
-    }),
+    models: [
+      ...models.map((model) => {
+        const f = figures.get(model.id);
+        const enough = (f?.succeeded ?? 0) >= minCalls;
+        return {
+          id: model.id,
+          name: model.name,
+          description: model.description,
+          author: model.id.slice(0, model.id.indexOf("/")),
+          providers: providersOf.get(model.id) ?? [],
+          inputModalities: model.architecture.input_modalities,
+          outputModalities: model.architecture.output_modalities,
+          contextLength: model.context_length,
+          /** Unix seconds, as the public catalog's `created`. */
+          created: model.created,
+          releasedOn: releasedOf.get(model.id) ?? null,
+          pricing: {
+            inputSar: perMillion(model.pricing_sar.prompt),
+            outputSar: perMillion(model.pricing_sar.completion),
+            cacheReadSar: perMillion(model.pricing_sar.input_cache_read),
+            inputUsd: perMillion(model.pricing.prompt),
+            outputUsd: perMillion(model.pricing.completion),
+            cacheReadUsd: perMillion(model.pricing.input_cache_read),
+          },
+          latencyMs: enough && f ? quantile(f.ttft, latencyBounds, 0.5) : null,
+          throughput:
+            enough && f ? quantile(f.throughput, throughputBounds, 0.5) : null,
+          weeklyTokens: isTrafficPublic ? (f?.tokens ?? 0) : null,
+          /** Offered free (SPEC C3, CAT-14). */
+          isFree: model.is_free,
+          /** Set on a speech or transcription model: its kind and its own rates. */
+          audio: null as AudioFigures | null,
+          // the data terms of the keys that serve it (ADR 0015), never the keys themselves
+          endpoints: (keysById.get(model.id) ?? []).flatMap((keyId) => {
+            const t = termsOf.get(keyId);
+            return t
+              ? [
+                  {
+                    region: t.region,
+                    retentionDays: t.retentionDays,
+                    trainsOnData: t.trainsOnData,
+                  },
+                ]
+              : [];
+          }),
+        };
+      }),
+      // the speech and the transcription models (C8), which the general list leaves out: under the
+      // audio tab, each with its own rates
+      ...[
+        ...audio.speech.map((model) => ({ model, kind: "speech" as const })),
+        ...audio.transcription.map((model) => ({
+          model,
+          kind: "transcription" as const,
+        })),
+      ].map(({ model, kind }) => {
+        const author = model.id.slice(0, model.id.indexOf("/"));
+        return {
+          id: model.id,
+          name: model.name,
+          description: model.description,
+          author,
+          providers: [author],
+          inputModalities: [kind === "speech" ? "text" : "audio"],
+          outputModalities: [kind === "speech" ? "audio" : "text"],
+          contextLength: null,
+          created: model.created,
+          releasedOn: null,
+          pricing: {
+            inputSar: null,
+            outputSar: null,
+            cacheReadSar: null,
+            inputUsd: null,
+            outputUsd: null,
+            cacheReadUsd: null,
+          },
+          latencyMs: null,
+          throughput: null,
+          weeklyTokens: null,
+          isFree: false,
+          audio: {
+            kind,
+            rates: audioRates(model.pricing, model.pricing_sar),
+          } as AudioFigures | null,
+          endpoints: [],
+        };
+      }),
+    ],
   };
 };
 

@@ -34,6 +34,7 @@ const model = (id: string, fields: Partial<Model> = {}): Model => ({
   weeklyTokens: null,
   endpoints: [],
   isFree: false,
+  audio: null,
   ...fields,
 });
 
@@ -207,6 +208,33 @@ describe("the catalog list's query", () => {
     );
     expect(filtered.counts.byOutput).toMatchObject({ text: 2, image: 1 });
     expect(run({ output: "image" })).toEqual(["acme/painter"]);
+  });
+
+  it("puts speech and transcription models under the audio tab only", () => {
+    const withAudio: CatalogList = {
+      ...list,
+      models: [
+        ...list.models,
+        model("openai/tts", {
+          outputModalities: ["audio"],
+          audio: { kind: "speech", rates: [] },
+        }),
+        // its output is text, but it is an audio model: not under the text tab
+        model("openai/stt", {
+          inputModalities: ["audio"],
+          audio: { kind: "transcription", rates: [] },
+        }),
+      ],
+    };
+    const ids = (output: string) =>
+      queryCatalog(withAudio, catalogQuerySchema.parse({ output }))
+        .models.map((m) => m.id)
+        .sort();
+    expect(
+      queryCatalog(withAudio, catalogQuerySchema.parse({})).counts,
+    ).toMatchObject({ all: 6, byOutput: { text: 3, audio: 2 } });
+    expect(ids("audio")).toEqual(["openai/stt", "openai/tts"]);
+    expect(ids("text")).not.toContain("openai/stt");
   });
 
   it("refuses a sort, a type or a region it does not know", () => {

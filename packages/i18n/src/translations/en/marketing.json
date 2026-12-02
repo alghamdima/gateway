@@ -242,7 +242,20 @@
       "context": "{{value}} context",
       "weeklyTokens": "{{value}} tokens this week",
       "inputPerMillion": "Input / 1M tokens",
-      "outputPerMillion": "Output / 1M tokens"
+      "outputPerMillion": "Output / 1M tokens",
+      "audioKind": {
+        "speech": "Text to speech",
+        "transcription": "Speech to text"
+      },
+      "audioRate": {
+        "input_character": "Input / 1M characters",
+        "input_second": "Audio in / minute",
+        "output_second": "Audio out / minute",
+        "input_audio_token": "Audio in / 1M tokens",
+        "output_audio_token": "Audio out / 1M tokens",
+        "prompt": "Input / 1M tokens",
+        "completion": "Output / 1M tokens"
+      }
     },
     "free": "Free"
   },

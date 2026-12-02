@@ -169,7 +169,19 @@ export const CatalogResults = ({
   const cell = (m: CatalogModel, column: Column) => {
     switch (column) {
       case "input":
-        return (
+        // a speech or transcription model has rates of its own, each in its unit
+        return m.audio ? (
+          <ul className="space-y-0.5">
+            {m.audio.rates.map((r) => (
+              <li key={r.rate}>
+                <span className="text-muted-foreground text-xs">
+                  {t(`models.list.audioRate.${r.rate}`)}
+                </span>{" "}
+                {sar(r.sar)}
+              </li>
+            ))}
+          </ul>
+        ) : (
           <Price sar={sar(m.pricing.inputSar)} usd={usd(m.pricing.inputUsd)} />
         );
       case "output":
@@ -308,14 +320,26 @@ export const CatalogResults = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <TurboLink
-                        href={pathsConfig.marketing.models.model(m.id)}
-                        className="font-semibold [overflow-wrap:anywhere] hover:underline"
-                      >
-                        {m.name}
-                      </TurboLink>
+                      {m.audio ? (
+                        // a speech or transcription model has no page of its own yet
+                        <span className="font-semibold [overflow-wrap:anywhere]">
+                          {m.name}
+                        </span>
+                      ) : (
+                        <TurboLink
+                          href={pathsConfig.marketing.models.model(m.id)}
+                          className="font-semibold [overflow-wrap:anywhere] hover:underline"
+                        >
+                          {m.name}
+                        </TurboLink>
+                      )}
                       {m.isFree && (
                         <Badge variant="secondary">{t("models.free")}</Badge>
+                      )}
+                      {m.audio && (
+                        <Badge variant="outline">
+                          {t(`models.list.audioKind.${m.audio.kind}`)}
+                        </Badge>
                       )}
                     </div>
                     {star(m)}
@@ -350,11 +374,14 @@ export const CatalogResults = ({
                 </p>
               )}
               <dl className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ["inputPerMillion", m.pricing.inputSar],
-                    ["outputPerMillion", m.pricing.outputSar],
-                  ] as const
+                {(m.audio
+                  ? m.audio.rates.map(
+                      (r) => [`audioRate.${r.rate}`, r.sar] as const,
+                    )
+                  : ([
+                      ["inputPerMillion", m.pricing.inputSar],
+                      ["outputPerMillion", m.pricing.outputSar],
+                    ] as const)
                 ).map(([label, value]) => (
                   <div key={label} className="bg-muted/60 rounded-lg px-3 py-2">
                     <dt className="text-muted-foreground text-xs">
@@ -387,12 +414,17 @@ export const CatalogResults = ({
                 <TableRow key={m.id}>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      <TurboLink
-                        href={pathsConfig.marketing.models.model(m.id)}
-                        className="font-medium hover:underline"
-                      >
-                        {m.name}
-                      </TurboLink>
+                      {m.audio ? (
+                        // a speech or transcription model has no page of its own yet
+                        <span className="font-medium">{m.name}</span>
+                      ) : (
+                        <TurboLink
+                          href={pathsConfig.marketing.models.model(m.id)}
+                          className="font-medium hover:underline"
+                        >
+                          {m.name}
+                        </TurboLink>
+                      )}
                       {m.isFree && (
                         <Badge variant="secondary">{t("models.free")}</Badge>
                       )}
