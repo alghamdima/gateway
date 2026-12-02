@@ -122,6 +122,8 @@ The one order of work is at the top of `SPEC.md` section 5 ("The order now"). Th
 - **Part B, foundations.** B1 the catalog (a staff-edited record per model, a model mapped to its endpoints); B2 organizations (workspaces on the engine's teams, member roles); B3 plans (the plan an account is on, and the one check a feature makes against it).
 - **Part C, features.** The model page and catalog list; budgets per workspace and member; plans to the customer with the pricing page; the playground with Try and Compare; routing between providers and regions (waits on a second provider account); management keys and notifications; BYOK and SSO; request types one by one; blog management, Arabic, the Saudi payment gateway, the rename.
 
+- **Engine refactor** (`docs/platform/plans/engine-refactor.md`, branch `refactor/engine`): staged, owner's decisions D1 to D7 (2026-12-01). Phase 0 is done on the branch (lint through `scripts/lint.sh`, new code only; the Go and money rules in `apps/gateway/AGENTS.md` and `.agents/rules/billing.md`; 14 timing tests made robust; benchmark and coverage baselines) and waits for the owner's phase approval. Next: Phase A, the money and security fixes, now; the file splits after the audio models page, routing and BYOK (D7).
+
 ## Waiting on the owner
 
 - A domain, hosting for both deployments, a logo (the current mark is a placeholder).

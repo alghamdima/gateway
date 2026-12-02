@@ -223,13 +223,13 @@ Phase 0 and Phase A now, the structural work after the product items.
 
 ## Progress
 
-| Phase                                             | Status                                                                 |
-| ------------------------------------------------- | ---------------------------------------------------------------------- |
-| 0 Safety net and rules                            | not started; scheduled now (D7)                                        |
-| A Money and security fixes (4.1 to 4.5, 3.1, 3.2) | not started; scheduled now (D7); 4.4 with the batches and videos agent |
-| 2 Five file splits                                | after the product items (D7)                                           |
-| 3 Rest (3.3, 3.4)                                 | after the product items (D7)                                           |
-| 1 Modernisation                                   | optional, not scheduled                                                |
+| Phase                                             | Status                                                                                                                                                                                                                |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 Safety net and rules                            | done on `refactor/engine` (2026-12-02): 0.1 lint (`483d8755`), 0.3 rules (`c6baa5b0`), 0.4 timing tests (14 tests, 8 packages), 0.2 baselines; waiting for the owner's phase approval to merge into `feat/ai-gateway` |
+| A Money and security fixes (4.1 to 4.5, 3.1, 3.2) | not started; scheduled now (D7); 4.4 with the batches and videos agent                                                                                                                                                |
+| 2 Five file splits                                | after the product items (D7)                                                                                                                                                                                          |
+| 3 Rest (3.3, 3.4)                                 | after the product items (D7)                                                                                                                                                                                          |
+| 1 Modernisation                                   | optional, not scheduled                                                                                                                                                                                               |
 
 ## Appendix: timing-based tests (Step 0.4)
 
@@ -435,6 +435,7 @@ Full inventory:
 | `transports/bifrost-http/server/server_test.go:523,534`                              | `TestStartLiveModelRefresher_StopsOnContextCancel`                                                                                                            | b     | polls 10ms, 2s                                                                                                                                                                                                                                                                                                        |
 | `transports/bifrost-http/server/server_test.go:1853`                                 | `TestIssue8212RetentionChange`                                                                                                                                | c     | `synctest` fake clock                                                                                                                                                                                                                                                                                                 |
 | `transports/bifrost-http/websocket/pool_test.go:249`                                 | `TestPoolExpiredConnection`                                                                                                                                   | c     | one-sided                                                                                                                                                                                                                                                                                                             |
+
 ## Appendix: baselines (Step 0.2, 2026-12-02)
 
 **Benchmarks.** `apps/gateway/bench/baseline.txt`: the 23 benchmarks of `apps/gateway/core`
@@ -445,7 +446,9 @@ compares with `benchstat bench/baseline.txt new.txt` on the same machine; a diff
 
 **Coverage** of the packages holding the five Phase 2 files (`go test -count=1 -coverprofile`,
 credits with the database). This machine has no C compiler, so the transports tests that open
-SQLite fail here (124 in `handlers`, 171 in `lib`) and their coverage reads low; CI has cgo.
+SQLite fail here (124 in `handlers`, 171 in `lib`) and their coverage reads low. CI has cgo, but
+GitHub Actions jobs have not run since 2026-11-25 (`STATE.md`, an account matter), so until the
+owner re-enables them the local checks, `scripts/lint.sh` included, are the gate.
 
 | File                                            | Package coverage | File coverage (statements) |
 | ----------------------------------------------- | ---------------- | -------------------------- |
