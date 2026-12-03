@@ -1,0 +1,133 @@
+# Guardrails, content logging, broadcast and classifiers
+
+Status: proposed on 2026-12-03; nothing is built. The owner asked for these four OpenRouter
+features on 2026-12-02. Each stage starts after the owner approves it from its Arabic summary.
+
+Sources: how OpenRouter's work, `research/openrouter/governance-and-broadcast-2026-12-02.md`
+(its public docs, read as a design reference; no text or data of theirs enters the product); what
+the engine has, the inventory of 2026-12-03 summarized below (a subagent's reading: every claim is
+checked in the code again by the stage that builds on it).
+
+## What exists today
+
+- **Budgets** are built: a key's limit, a workspace's budget and a member's budget, enforced by the
+  credits plugin (`plugins/credits/store.go`). Nothing here rebuilds them.
+- **Allowlists of models and providers:** the engine's governance plugin enforces them per virtual
+  key (`governance_virtual_key_provider_configs`: `AllowedModels`, `BlacklistedModels`); the control
+  plane always sends `allowed_models: ["*"]` (`packages/gateway-client/src/client.ts`).
+- **Content checks:** the engine keeps the hooks (`PreLLMHook`, the stream pause), the refusal with
+  the product's error body (`schemas.NewRefusalError`, as `plugins/credits/refusals.go`), the
+  redaction helpers (`core/schemas/redaction.go`, `rawresponsetext.go`) and the log's
+  `guardrail_debug` column. There is no detector and no plugin that uses them.
+- **Content logging:** the request log has the content columns and a three-state switch per virtual
+  key (`DisableContentLogging`), resolved in `plugins/logging` (`resolveContentPolicy`). The product
+  turns it off for everyone (`compose/config.json`, ADR 0014) and says so to customers. Content is
+  not encrypted at rest.
+- **Traces:** `plugins/otel` sends OTLP to a list of destinations, the same for every customer, with
+  no retry and no SSRF guard. The control plane has outbound delivery for notifications with the
+  SSRF fence, signing, encrypted settings and switching off after repeated failures
+  (`packages/api/src/modules/notifications/outbound.ts`, `destinations.ts`).
+- **Labels:** request headers and a key's metadata reach the log's `metadata`; a model-based
+  classifier exists for request complexity only (`plugins/routing/llmclassify.go`).
+
+## Stages, in order
+
+Order by what each needs: 1 and 2 need no new promise to customers; 3 changes the privacy promise
+and so waits for the owner's decision D1; 4 can run before or after 3 (it carries content only when
+3 is on); 5 stands on 3's storage and on charging a call of our own.
+
+### 1. Allowed models and providers (Size: M)
+
+- One object, a **guardrail**, per workspace: a name, an allowlist of models and one of providers.
+  Put on the workspace as its default, on a member, or on a key; one per subject.
+- The stricter wins: the lists that apply to a request (workspace default, the key's member, the
+  key) intersect, together with the data policy's own list.
+- Enforced where the engine already does it: the control plane computes the effective list per key
+  and writes it to the key's `provider_configs`, the path the data policy uses today; a change to a
+  guardrail, a member's assignment or the catalog rewrites the keys it touches.
+- A refused request gets 403 with `limit_source`, `reason` and `remedy_hint`, as every refusal of
+  ours; `GET /api/v1/models` with a key lists only what that key may use.
+- Done when: tests show the intersection for each combination, a key whose list becomes empty is
+  refused with a clear reason, and a publish or unpublish in the catalog reaches the keys; checked
+  on staging with a live request allowed and one refused.
+
+### 2. Sensitive information on the way in (Size: L)
+
+- A new engine plugin, `plugins/guardrails` (the engine has the hooks and helpers, no detector).
+  It reads the guardrail of a request's key from the control plane's database, as the credits plugin
+  reads budgets.
+- Checks the input only, before the provider, as OpenRouter's: built-in patterns for secrets (API
+  keys and credentials of the common formats) and the customer's own regular expressions, each with
+  an action: **redact** (the match is replaced before the provider sees it) or **block** (403).
+  Block beats redact when several match.
+- Runs before the credits plugin's hold, so a blocked request holds and charges nothing. A regular
+  expression is compiled with Go's RE2 (linear time), with a bound on its length and count.
+- The log records that a guardrail acted and which rule, never the matched text.
+- Fails closed: a guardrail that cannot be read refuses the request.
+- Done when: table tests per pattern with true and false cases, a blocked request is neither held
+  nor charged (credits e2e), a redacted one reaches the provider without the match (engine test
+  with a fake provider), stream and non-stream alike.
+- Later: the personal-data presets (emails, phones, cards; names need a model), prompt-injection
+  patterns with their allowlist, the `flag` action, checks on the output.
+
+### 3. Keeping prompts and completions, by the customer's choice (Size: L; needs D1)
+
+- A switch per workspace, off by default, changed only by an organization admin in the dashboard,
+  with a second factor; audited.
+- When on, the engine stores the content of that workspace's requests (the per-key switch that
+  exists, set by the control plane for the workspace's keys). Encrypted at rest with a key the
+  database does not hold (the engine has no such encryption: it is built here, and nothing is
+  stored before it is).
+- A fixed keep period, a staff setting (30 days proposed), after which the existing log cleaner
+  removes it; "Delete now" for a workspace removes what is stored at once.
+- Read in the request's detail: an admin reads all, a member their own; every read is audited.
+- The public texts change in the same piece of work: the promise becomes "never stored unless you
+  turn it on", on the data policy page, the model pages and the legal pages.
+- Done when: with the switch off nothing is stored (test on the database, not the API); with it on
+  the stored bytes are not readable without the key; a member cannot read another's; the period and
+  the delete are proven on staging.
+
+### 4. Broadcast: traces to the customer's own tools (Size: L)
+
+- Up to five destinations per workspace, of two kinds that cover the rest: a **webhook** and an
+  **OpenTelemetry collector**, both OTLP over HTTP as JSON with the `gen_ai.*` attributes. Per
+  destination: URL, headers (encrypted), on or off, a sampling rate, a filter by key, and privacy
+  mode (no content). A destination is saved only when its test delivery succeeds.
+- Sent after the request, from the control plane: a job reads the finished requests of workspaces
+  that have a destination and delivers them through the notifications module's outbound code (SSRF
+  fence, signing, retries, switching off after repeated failures). The engine is not changed and
+  the customer's request never waits. Delay: up to the job's interval (one minute proposed).
+- Carries what the log has: model, provider, tokens, cost, timings, status, key, member, and the
+  caller's `user` and `session_id`; content only when stage 3 is on for the workspace and the
+  destination is not in privacy mode.
+- Done when: a test collector receives a trace of a streamed, a failed and a retried request with
+  exact attributes; a private address is refused; a dead destination is switched off and its owner
+  told; nothing is sent twice after a restart.
+- Later: named vendors (Langfuse, Datadog: thin layers over the same trace), S3, metrics.
+
+### 5. Custom classifiers (Size: M; after 3)
+
+- One classifier per workspace: a prompt, up to eight dimensions with fixed values, a model, a
+  sampling rate. It runs after the request, on the prompt only (cut to a bound), with structured
+  output; it never blocks and adds no latency.
+- The call is a request of the workspace like any other: charged to it, under its guardrails and
+  data policy, and shown in its activity marked as a classifier's.
+- The tags are stored on the request and shown in its detail; filters in the activity come later.
+- Done when: a tagged request shows its tags, a classifier that fails leaves the request untouched,
+  and its cost is on the ledger as a usage entry of the workspace.
+
+## Decisions for the owner
+
+| #   | Decision                                                                                  | Recommendation                                                                                       |
+| --- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| D1  | May a customer turn on storing prompts and completions? Today we promise it never happens | Yes, off by default, encrypted, 30 days, with delete; the promise is reworded everywhere at once     |
+| D2  | Which plans get each feature (OpenRouter gates guardrails and broadcast by plan)          | Allowlists for every plan; content checks, logging, broadcast and classifiers from the Business plan |
+| D3  | Broadcast from the control plane with up to a minute's delay, or from the engine at once  | The control plane: no engine change, reuses tested delivery code; a minute is fine for observability |
+| D4  | Order                                                                                     | 1, 2, 4, then 3 and 5 (3 changes the privacy promise, so it goes after the features that do not)     |
+
+## Always / Never
+
+- Always: the stricter rule wins; a check that cannot be read refuses; every setting change is
+  audited with before and after; staff-changeable values live in admin.
+- Never: matched text, a secret or stored content in a log line, an error or an email; content
+  stored before it is encrypted; a customer's request waiting on a delivery to their tools.
