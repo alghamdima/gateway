@@ -309,7 +309,7 @@ func (p *Plugin) ReportUsage(ctx context.Context, usage jobaccounting.UsageRepor
 	for _, m := range usage.ModelUsage {
 		models = append(models, map[string]any{"model": m.Model, "provider_cost_usd": m.Cost, "tokens": m.TokensUsed})
 	}
-	_, err = p.ledger.Settle(ctx, Settlement{
+	settlement := Settlement{
 		ReservationID:  held.reservationID,
 		OrganizationID: held.organizationID,
 		Cost:           cost,
@@ -327,8 +327,9 @@ func (p *Plugin) ReportUsage(ctx context.Context, usage jobaccounting.UsageRepor
 			"job_id":            usage.JobID,
 			"models":            models,
 		},
-	})
-	if err != nil {
+	}
+	p.markOverHold(&settlement)
+	if _, err = p.ledger.Settle(ctx, settlement); err != nil {
 		return fmt.Errorf("credits: charge batch %s: %w", usage.JobID, err)
 	}
 	return nil

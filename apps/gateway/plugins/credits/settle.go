@@ -74,6 +74,21 @@ func (p *Plugin) start(queueSize, workers int, reapInterval time.Duration) {
 	}
 }
 
+// markOverHold is the safety net under "the hold is the most the attempt can cost": every limit is
+// checked against the hold, so a charge above it passed limits it should not have. The charge
+// stands, since the customer pays what the provider billed; it is logged and marked on its entry
+// (charged_over_hold), which the daily reconciliation lists for staff, so the bound that missed
+// is found and fixed.
+func (p *Plugin) markOverHold(st *Settlement) {
+	held, _ := st.Metadata["held"].(int64)
+	if st.Cost <= held {
+		return
+	}
+	st.Metadata["charged_over_hold"] = true
+	p.logger.Error("credits: %v %v/%v was charged %d micro-SAR over a hold of %d (request %s, organization %s): the hold's bound missed something",
+		st.Metadata["request_type"], st.Metadata["provider"], st.Metadata["model"], st.Cost, held, st.Reference, st.OrganizationID)
+}
+
 // settle hands a settlement to a worker. When the queue is full, the plugin is shutting down,
 // or there is no background at all, the caller writes it on the spot: slowing a response down
 // is better than losing its charge.

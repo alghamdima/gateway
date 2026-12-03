@@ -646,6 +646,7 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	if notCharged {
 		settlement.Metadata["provider_billed_not_charged"] = true
 	}
+	p.markOverHold(&settlement)
 	// the provider reported no usage: the tokens were counted by the gateway, with this tokenizer
 	if estimated {
 		settlement.Metadata["usage_counted_by_gateway"] = true
@@ -864,7 +865,8 @@ func requestBody(req *schemas.BifrostRequest) (body any, outputLimit *int, gener
 }
 
 // measureInput is the input tokens of a request body as the estimate counts them: its bytes over
-// the configured bytes per token, plus a fixed count per image part.
+// the configured bytes per token, plus a fixed count per image part, plus the prompt a provider
+// adds to a request with tools.
 func (p *Plugin) measureInput(body any) (int, requestShape, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
@@ -877,7 +879,11 @@ func (p *Plugin) measureInput(body any) (int, requestShape, error) {
 	if reason != "" {
 		return 0, requestShape{}, unboundableError{reason: reason}
 	}
-	return (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens, shape, nil
+	tokens := (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens
+	if shape.tools {
+		tokens += toolUsePromptTokens
+	}
+	return tokens, shape, nil
 }
 
 // countsTextTokens reports whether a request type's answer is charged by text tokens, which the

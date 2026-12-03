@@ -48,6 +48,17 @@ Before a change to any of these:
   the model allows, times every completion (`n`, `best_of`), every turn the gateway runs itself
   (tool search: `toolsearch.MaxTurns`), every image, second or character the request can produce.
   If the most cannot be known, the request is refused (`refuseUnbounded`), not guessed.
+- **Every limit rests on that hold.** The charge is what the provider billed, whatever was held
+  (`settleSQL` has no cap, and must not get one: no markup, no discount), while the balance, key
+  limits, budgets and budget policies are checked against the hold. So a bound that misses
+  something the provider bills lets a request past limits it should not pass. What a provider adds
+  to the input without the request showing it is part of the bound: the system prompt Anthropic
+  puts before a request with tools (`toolUsePromptTokens`, `bounds.go`; staging 2026-12-01: held
+  2,716 micro-SAR, charged 6,135).
+- **The safety net changes no charge.** A settlement that costs more than its hold is logged at
+  error level and its usage entry is marked `charged_over_hold` (`markOverHold`, `settle.go`); the
+  daily reconciliation lists such entries by request type, provider and model (`overHold`) and
+  emails staff. Each one is a bound to fix, not a charge to correct.
 - **One hold per attempt.** Each fallback takes its own hold; the retry loop inside one attempt does
   not take another.
 - **Settlement is idempotent** on `usage:<reservation id>`; it charges a hold the reaper already

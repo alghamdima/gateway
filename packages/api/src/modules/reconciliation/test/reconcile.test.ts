@@ -323,6 +323,7 @@ describe.skipIf(!adminUrl)("daily reconciliation", () => {
           organizations: 0,
           reapedHolds: 0,
           unattributed: 0,
+          overHold: 0,
         },
       },
     ]);
@@ -337,6 +338,47 @@ describe.skipIf(!adminUrl)("daily reconciliation", () => {
     });
     expect(result).toMatchObject({ status: "ok", alerted: false });
     expect(sent).toEqual([]);
+  });
+
+  // the hold is the most an attempt can cost, and every limit is checked against it
+  it("lists the charges the gateway marked as above their hold, and tells staff", async () => {
+    const org = await createOrganization();
+    // staging, 2026-12-01 12:24:22: held 2716 micro-SAR, charged 6135 (USD 0.001636 at 3.75)
+    await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, metadata, created_at,
+        cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+      values ('rec_over', ${org}, -6135, 'usage', 'rec_over',
+              ${sql.json({ provider_cost_usd: 0.001636, held: 2716, request_type: "responses", provider: "anthropic", model: "claude-opus-5-5", charged_over_hold: true })},
+              '2026-12-01T12:24:22Z', 1636, 3750000, 0, 3750000)`;
+    await sql`insert into credit_account (organization_id, balance) values (${org}, -6135)`;
+    // a charge within its hold is not listed
+    await charged(org, 0.0003, "2026-12-01T13:00:00Z");
+    sent.length = 0;
+
+    const result = await daily.runDailyReconciliation({
+      now: new Date("2026-12-02T00:30:00Z"),
+      origin: "https://app.example.com",
+      gateway: gatewayReporting([
+        { customerId: `cust_${org}`, requests: 2, costUsd: 0.001936 },
+      ]),
+    });
+    // the costs agree: the charge stands, and the day still needs a look
+    expect(result.findings.organizations).toEqual([]);
+    expect(result.status).toBe("mismatch");
+    expect(result.findings.overHold).toEqual([
+      {
+        requestType: "responses",
+        provider: "anthropic",
+        model: "claude-opus-5-5",
+        attempts: 1,
+        heldMicroSar: 2716,
+        chargedMicroSar: 6135,
+      },
+    ]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.variables).toMatchObject({
+      status: "mismatch",
+      overHold: 1,
+    });
   });
 
   it("runs from /api/internal/reconciliation only with the cron secret", async () => {

@@ -66,6 +66,8 @@ export type EmailVariables = AuthEmailVariables & {
     organizations: number;
     reapedHolds: number;
     unattributed: number;
+    /** Charges above their hold. */
+    overHold: number;
   };
   [EmailTemplate.LOW_BALANCE]: {
     url: string;

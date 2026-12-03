@@ -21,7 +21,7 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
  * recorded on each usage entry, cost_micro_usd: both in USD (ADR 0005), so
  * neither the USD to SAR rate nor its changes can make them
  * differ (ADR 0017). It also lists charges lost because a
- * hold was reaped without a settlement. A request that starts before
+ * hold was reaped without a settlement, and charges above their hold. A request that starts before
  * midnight and settles after it is logged on one day and charged on the
  * next, so a small difference on a busy organization can be that.
  */
@@ -61,6 +61,21 @@ export interface ReapedHolds {
   heldMicroSar: number;
 }
 
+/**
+ * Charges above their hold, per request type, provider and model. Every limit
+ * is checked against the hold, so its bound missed something the provider
+ * billed (.agents/rules/billing.md); the gateway marks the entry
+ * charged_over_hold and charges it in full.
+ */
+export interface OverHold {
+  requestType: string;
+  provider: string;
+  model: string;
+  attempts: number;
+  heldMicroSar: number;
+  chargedMicroSar: number;
+}
+
 export interface ReconciliationFindings {
   organizations: OrganizationDifference[];
   /** Gateway cost no organization owns: "unassigned", or a customer we do not map. */
@@ -72,6 +87,7 @@ export interface ReconciliationFindings {
    * Counted on the ledger's side, since the gateway logs it too.
    */
   carried: { organizationId: string; attempts: number; costUsd: number }[];
+  overHold: OverHold[];
   checkedOrganizations: number;
   /** The ledger's own invariants: balance and held caches, grants and their lots (ADR 0019). */
   ledger: LedgerInvariantFindings;
@@ -104,6 +120,7 @@ export const reconcile = async (
       findings.organizations.length > 0 ||
       findings.unattributed.length > 0 ||
       findings.reapedHolds.length > 0 ||
+      findings.overHold.length > 0 ||
       hasLedgerFindings(findings.ledger)
         ? "mismatch"
         : "ok";
@@ -114,6 +131,7 @@ export const reconcile = async (
       unattributed: [],
       reapedHolds: [],
       carried: [],
+      overHold: [],
       checkedOrganizations: 0,
       ledger: {
         balances: [],
@@ -150,27 +168,34 @@ const compare = async (
     gte(creditLedgerEntry.createdAt, from),
     lt(creditLedgerEntry.createdAt, to),
   );
-  const [gatewayCosts, customers, ledgerCosts, reaped, carriedCosts, ledger] =
-    await Promise.all([
-      gateway.getCustomerCosts(from, to),
-      db
-        .select({
-          organizationId: gatewayCustomer.organizationId,
-          customerId: gatewayCustomer.customerId,
-        })
-        .from(gatewayCustomer),
-      db
-        .select({
-          organizationId: creditLedgerEntry.organizationId,
-          costMicroUsd: sql<string>`coalesce(sum(${creditLedgerEntry.costMicroUsd}), 0)`,
-          entries: sql<string>`count(*)`,
-        })
-        .from(creditLedgerEntry)
-        .where(and(eq(creditLedgerEntry.kind, "usage"), inWindow))
-        .groupBy(creditLedgerEntry.organizationId),
-      // a hold closed after its expiry was released by the reaper; with no usage
-      // entry for it, the attempt's charge never reached the ledger
-      db.execute<{ organization_id: string; holds: string; held: string }>(sql`
+  const [
+    gatewayCosts,
+    customers,
+    ledgerCosts,
+    reaped,
+    carriedCosts,
+    overHold,
+    ledger,
+  ] = await Promise.all([
+    gateway.getCustomerCosts(from, to),
+    db
+      .select({
+        organizationId: gatewayCustomer.organizationId,
+        customerId: gatewayCustomer.customerId,
+      })
+      .from(gatewayCustomer),
+    db
+      .select({
+        organizationId: creditLedgerEntry.organizationId,
+        costMicroUsd: sql<string>`coalesce(sum(${creditLedgerEntry.costMicroUsd}), 0)`,
+        entries: sql<string>`count(*)`,
+      })
+      .from(creditLedgerEntry)
+      .where(and(eq(creditLedgerEntry.kind, "usage"), inWindow))
+      .groupBy(creditLedgerEntry.organizationId),
+    // a hold closed after its expiry was released by the reaper; with no usage
+    // entry for it, the attempt's charge never reached the ledger
+    db.execute<{ organization_id: string; holds: string; held: string }>(sql`
       SELECT r.organization_id, count(*) AS holds, sum(r.amount) AS held
         FROM credit_reservation r
        WHERE r.settled_at >= ${from.toISOString()}::timestamp
@@ -182,20 +207,42 @@ const compare = async (
            SELECT 1 FROM credit_ledger_entry e WHERE e.idempotency_key = 'usage:' || r.id
          )
        GROUP BY r.organization_id`),
-      // attempts settled without a charge although the provider billed (SPEC D7)
-      db.execute<{
-        organization_id: string;
-        attempts: string;
-        cost: string;
-      }>(sql`
+    // attempts settled without a charge although the provider billed (SPEC D7)
+    db.execute<{
+      organization_id: string;
+      attempts: string;
+      cost: string;
+    }>(sql`
       SELECT r.organization_id, count(*) AS attempts, sum(r.uncharged_cost_micro_usd) AS cost
         FROM credit_reservation r
        WHERE r.settled_at >= ${from.toISOString()}::timestamp
          AND r.settled_at < ${to.toISOString()}::timestamp
          AND r.uncharged_cost_micro_usd IS NOT NULL
        GROUP BY r.organization_id`),
-      checkLedgerInvariants(),
-    ]);
+    // charges the gateway marked as above their hold
+    db.execute<{
+      request_type: string;
+      provider: string;
+      model: string;
+      attempts: string;
+      held: string;
+      charged: string;
+    }>(sql`
+      SELECT coalesce(metadata->>'request_type', '') AS request_type,
+             coalesce(metadata->>'provider', '') AS provider,
+             coalesce(metadata->>'model', '') AS model,
+             count(*) AS attempts,
+             sum((metadata->>'held')::bigint) AS held,
+             sum(-amount) AS charged
+        FROM credit_ledger_entry
+       WHERE kind = 'usage'
+         AND created_at >= ${from.toISOString()}::timestamp
+         AND created_at < ${to.toISOString()}::timestamp
+         AND metadata @> '{"charged_over_hold": true}'
+       GROUP BY 1, 2, 3
+       ORDER BY 1, 2, 3`),
+    checkLedgerInvariants(),
+  ]);
 
   const tolerance = await tolerances();
   const organizationOf = new Map(
@@ -274,6 +321,14 @@ const compare = async (
       heldMicroSar: Number(row.held),
     })),
     carried,
+    overHold: [...overHold].map((row) => ({
+      requestType: row.request_type,
+      provider: row.provider,
+      model: row.model,
+      attempts: Number(row.attempts),
+      heldMicroSar: Number(row.held),
+      chargedMicroSar: Number(row.charged),
+    })),
     checkedOrganizations: organizationIds.size,
     ledger,
   };

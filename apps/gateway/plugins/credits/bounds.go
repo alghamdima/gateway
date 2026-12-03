@@ -18,12 +18,22 @@ import (
 // 1,600 tokens on the providers we serve.
 const imagePartTokens = 2000
 
+// toolUsePromptTokens is the most a provider adds to the input of a request that carries tools,
+// beyond the tools themselves, which are measured: Anthropic puts a system prompt of its own in
+// front of such a request and bills it, 286 to 804 tokens by model and tool_choice (the "Tool use
+// system prompt tokens" table of platform.claude.com/docs/en/agents-and-tools/tool-use/overview,
+// read 2026-12-03; the largest is Claude Opus 4.7 with a forced tool). OpenAI and Gemini document
+// none. It is counted for every provider: a Claude model is also served under other names.
+const toolUsePromptTokens = 804
+
 // requestShape is what the estimate learns from the measured request body.
 type requestShape struct {
 	// completions is how many answers one attempt generates (n, best_of).
 	completions int
 	// imageParts are counted at imagePartTokens each.
 	imageParts int
+	// tools: the request carries tools, counted at toolUsePromptTokens once.
+	tools bool
 }
 
 // refusal is why a request cannot be bounded; empty when it can.
@@ -176,6 +186,9 @@ func checkNode(key string, node map[string]any, shape *requestShape) refusal {
 	kind, _ := node["type"].(string)
 	if key == "tools" && kind != "" && !clientTools[kind] {
 		return refusal(fmt.Sprintf("Tools of type %q are not available.", kind))
+	}
+	if key == "tools" {
+		shape.tools = true
 	}
 	if imageParts[kind] {
 		shape.imageParts++

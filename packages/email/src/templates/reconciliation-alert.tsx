@@ -20,6 +20,7 @@ export const ReconciliationAlert = async ({
   organizations,
   reapedHolds,
   unattributed,
+  overHold,
   locale,
 }: Props) => {
   const { t } = await getTranslation({ locale, ns: "admin" });
@@ -40,6 +41,7 @@ export const ReconciliationAlert = async ({
           organizations,
           reapedHolds,
           unattributed,
+          overHold,
         })}
       </Text>
       <Button href={url}>{t("reconciliation.email.cta")}</Button>
@@ -59,6 +61,7 @@ ReconciliationAlert.PreviewProps = {
   organizations: 1,
   reapedHolds: 2,
   unattributed: 0,
+  overHold: 0,
 };
 
 export default ReconciliationAlert;

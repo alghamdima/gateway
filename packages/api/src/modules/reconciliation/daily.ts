@@ -49,6 +49,7 @@ export const runDailyReconciliation = async ({
       0,
     ),
     unattributed: result.findings.unattributed.length,
+    overHold: result.findings.overHold.reduce((sum, o) => sum + o.attempts, 0),
   };
   // each address on its own: one that fails does not stop the others
   for (const to of staffAlertEmails) {
