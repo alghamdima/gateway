@@ -1,7 +1,7 @@
 # Guardrails, content logging, broadcast and classifiers
 
-Status: proposed on 2026-12-03; nothing is built. The owner asked for these four OpenRouter
-features on 2026-12-02. Each stage starts after the owner approves it from its Arabic summary.
+Status: decided by the owner on 2026-12-03 ("the same as OpenRouter", Decisions below); nothing is
+built yet. Where a stage below differs from the Decisions section, the Decisions section rules.
 
 Sources: how OpenRouter's work, `research/openrouter/governance-and-broadcast-2026-12-02.md`
 (its public docs, read as a design reference; no text or data of theirs enters the product); what
@@ -116,14 +116,34 @@ and so waits for the owner's decision D1; 4 can run before or after 3 (it carrie
 - Done when: a tagged request shows its tags, a classifier that fails leaves the request untouched,
   and its cost is on the ledger as a usage entry of the workspace.
 
-## Decisions for the owner
+## Decisions (owner, 2026-12-03): the same as OpenRouter, in everything
 
-| #   | Decision                                                                                  | Recommendation                                                                                       |
-| --- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| D1  | May a customer turn on storing prompts and completions? Today we promise it never happens | Yes, off by default, encrypted, 30 days, with delete; the promise is reworded everywhere at once     |
-| D2  | Which plans get each feature (OpenRouter gates guardrails and broadcast by plan)          | Allowlists for every plan; content checks, logging, broadcast and classifiers from the Business plan |
-| D3  | Broadcast from the control plane with up to a minute's delay, or from the engine at once  | The control plane: no engine change, reuses tested delivery code; a minute is fine for observability |
-| D4  | Order                                                                                     | 1, 2, 4, then 3 and 5 (3 changes the privacy promise, so it goes after the features that do not)     |
+The owner's answer to the four questions asked: "do as OpenRouter does". So:
+
+- **Storing prompts and completions:** as theirs. Nothing is stored by default; a switch per
+  workspace, off by default, that only an organization admin changes in the dashboard (a management
+  key cannot), narrowed by included and excluded keys; content read in the request's detail and by
+  `GET /api/v1/generation/content`; an admin reads all, a member their own. Kept for the request
+  log's own period (90 days today, their "minimum of 3 months"). Where their docs are silent or weak
+  we choose the safer: encrypted before it is stored, and a delete action in the dashboard (theirs is
+  an email to support). The public promise is reworded as theirs: no prompt or completion is stored
+  unless the customer turns this on.
+- **Guardrails:** as theirs, in the newer shape (three policy types, so nothing has to be migrated
+  later): a **budget** policy (a limit with a daily, weekly or monthly window; each member and each
+  key has its own count, never a pool), a **model and provider access** policy (allowlists) and a
+  **content** policy (sensitive information presets and custom patterns with redact or block,
+  prompt injection with flag, redact or block). A policy does nothing until assigned: to the
+  workspace as its default, to a member, or to a key, one of each type per subject. A key follows
+  its creator's policies as well as its own. The stricter always wins: allowlists intersect, block
+  beats redact beats flag, every budget is checked on its own. Content checks read the input only,
+  before the provider. A refusal is a 403 in our error shape with their fields (`limit_source`,
+  `scope`, limit, spend, `resets_at` for a budget; the rule's label for content).
+- **Plans:** as theirs: guardrails, logging and broadcast are not held back by plan (their docs name
+  a plan only for data regions).
+- **Broadcast** and **classifiers:** as described in the stages; from the control plane (ours to
+  choose: their docs do not say where it runs, only that it is after the request, from a queue).
+- **Order:** 1 access policies, 2 budget policies (on the budgets that exist), 3 content policies
+  (the engine plugin), 4 broadcast, 5 content logging, 6 classifiers.
 
 ## Always / Never
 
