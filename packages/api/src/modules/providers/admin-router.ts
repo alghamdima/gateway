@@ -17,7 +17,6 @@ import {
   setProviderTermsSchema,
   updateProviderKeySchema,
 } from "../../schema";
-import { applyPendingAccess } from "../access-policies/sync";
 import { applyPendingPolicies } from "../data-policy/policy";
 import {
   createProviderAccount,
@@ -60,14 +59,14 @@ const accountKeyParamSchema = accountParamSchema.extend({
 });
 
 /**
- * A change of terms, or of the providers and keys themselves, changes what
- * data policies and access policies allow: push them now. The counts are the
- * organizations and the workspaces whose keys could not be updated; they stay
- * marked as not applied and the scheduled job retries them.
+ * A change of terms changes what data policies allow: push them now. The
+ * count is the organizations whose keys could not be updated; they stay
+ * marked as not applied and the scheduled job retries them. Adding or
+ * removing a provider or a key only marks (providers/accounts.ts): the job
+ * pushes, so staff's request does not write every organization's keys.
  */
 const pushPolicies = async () => ({
   unappliedPolicies: (await applyPendingPolicies()).failed.length,
-  unappliedAccessPolicies: (await applyPendingAccess()).failed.length,
 });
 
 /** Mounted under /api/admin, behind enforceAdmin. */
@@ -143,7 +142,7 @@ export const providersRouter = new Hono<{
       await createProviderAccount(input);
       // the path does not name what was made: the audit entry is about this provider
       c.set("auditTargetId", input.name);
-      return c.json({ isCreated: true, ...(await pushPolicies()) });
+      return c.json({ isCreated: true });
     },
   )
   .delete(
@@ -155,7 +154,7 @@ export const providersRouter = new Hono<{
         c.var.user.id,
       );
       c.set("auditChange", { before: removed, after: null });
-      return c.json({ isDeleted: true, ...(await pushPolicies()) });
+      return c.json({ isDeleted: true });
     },
   )
   .post(
@@ -209,7 +208,7 @@ export const providersRouter = new Hono<{
         c.req.valid("json"),
       );
       c.set("auditChange", audit);
-      return c.json({ ...key, ...(await pushPolicies()) });
+      return c.json(key);
     },
   )
   .put(
@@ -233,7 +232,7 @@ export const providersRouter = new Hono<{
     async (c) => {
       const { provider, keyId } = c.req.valid("param");
       await deleteProviderKey(provider, keyId, c.var.user.id);
-      return c.json({ isDeleted: true, ...(await pushPolicies()) });
+      return c.json({ isDeleted: true });
     },
   )
   .put(

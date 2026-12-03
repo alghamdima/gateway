@@ -1,5 +1,5 @@
 {
-  "id": "0b0f2c52-e18a-4e4f-a07e-eccd77aec745",
+  "id": "497c5346-5195-4e8f-a4b5-5ba6fa0a88a3",
   "prevId": "af1786d9-79e6-42ad-b0c0-085ed498784a",
   "version": "7",
   "dialect": "postgresql",
@@ -3397,6 +3397,13 @@
         },
         "applied_version": {
           "name": "applied_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sync_generation": {
+          "name": "sync_generation",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

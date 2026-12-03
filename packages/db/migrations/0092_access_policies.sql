@@ -48,6 +48,7 @@ CREATE TABLE "access_policy_sync" (
 );
 --> statement-breakpoint
 ALTER TABLE "plan_feature" DROP CONSTRAINT "plan_feature_feature";--> statement-breakpoint
+ALTER TABLE "organization_data_policy" ADD COLUMN "sync_generation" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "access_policy" ADD CONSTRAINT "access_policy_workspace_id_workspace_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspace"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "access_policy_assignment" ADD CONSTRAINT "access_policy_assignment_key_id_api_key_id_fk" FOREIGN KEY ("key_id") REFERENCES "public"."api_key"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "access_policy_assignment" ADD CONSTRAINT "access_policy_assignment_policy_fk" FOREIGN KEY ("policy_id","workspace_id") REFERENCES "public"."access_policy"("id","workspace_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

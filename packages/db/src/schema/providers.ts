@@ -90,6 +90,14 @@ export const organizationDataPolicy = pgTable(
     allowedProviders: text().array(),
     version: integer().notNull().default(1),
     appliedVersion: integer().notNull().default(0),
+    /**
+     * Raised by every change of what the policy implies that is not a change
+     * of the policy itself (an endpoint's terms, a provider or key added or
+     * removed). A push records its version as applied only if this is still
+     * what it read, so a change that lands while a push is writing is pushed
+     * by the next one.
+     */
+    syncGeneration: integer().notNull().default(0),
     updatedBy: text().notNull(),
     updatedAt: timestamp().notNull().defaultNow(),
   },

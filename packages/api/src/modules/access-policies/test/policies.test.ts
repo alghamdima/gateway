@@ -866,6 +866,121 @@ describe.skipIf(!adminUrl)("access policies", () => {
     ]);
   });
 
+  it("finishes more pushes at once than the database pool has connections", async () => {
+    // each push holds its organization's lock while it reads and writes; the pool has ten
+    const orgs = [];
+    for (let i = 0; i < 15; i++) {
+      const org = await createOrganization();
+      const key = await createKey(org.id, org.workspaceId, "user_member");
+      await sql`insert into access_policy (id, workspace_id, name, allowed_models, created_by, updated_by)
+        values (${`p_${org.id}`}, ${org.workspaceId}, 'Only mini', ${[MINI]}, 'user_owner', 'user_owner')`;
+      await sql`insert into access_policy_assignment (workspace_id, policy_id, assigned_by)
+        values (${org.workspaceId}, ${`p_${org.id}`}, 'user_owner')`;
+      orgs.push({ ...org, key });
+    }
+    pushed();
+    // every write waits, so every push is still holding its lock when the others ask for theirs
+    const held = gate();
+    gateway.state.accessGates.push(...orgs.map(() => held.promise));
+    const { pushAccessToKeys } = await import("../../data-policy/policy");
+    const pushes = orgs.map((org) =>
+      pushAccessToKeys(org.id, undefined, gateway.client),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    held.resolve();
+    await Promise.all(pushes);
+    const narrowed = under({ openai: ["gpt-4o-mini"] });
+    expect(pushed()).toEqual(
+      Object.fromEntries(orgs.map((org) => [org.key.virtualKeyId, narrowed])),
+    );
+  }, 30_000);
+
+  it("pushes again a data policy whose terms changed while it was being pushed", async () => {
+    const org = await createOrganization();
+    const key = await createKey(org.id, org.workspaceId, "user_member");
+    const dataPolicy = await import("../../data-policy/policy");
+    const { markPoliciesUnapplied } = await import("../../data-policy/pending");
+    await dataPolicy.setDataPolicy(
+      {
+        organizationId: org.id,
+        userId: "user_owner",
+        requireZeroRetention: false,
+        forbidTraining: false,
+        allowedRegions: null,
+        allowedProviders: ["openai"],
+      },
+      gateway.client,
+    );
+    const isApplied = async () => {
+      const [row] = await sql<
+        { applied: boolean }[]
+      >`select applied_version = version as applied from organization_data_policy where organization_id = ${org.id}`;
+      return row?.applied;
+    };
+    expect(await isApplied()).toBe(true);
+
+    // this organization alone waits for the job, which starts pushing it; an endpoint's terms
+    // change while it writes
+    await dataPolicy.applyPendingPolicies(gateway.client);
+    await sql`update organization_data_policy set applied_version = version - 1 where organization_id = ${org.id}`;
+    pushed();
+    const writing = gate();
+    gateway.state.accessGates.push(writing.promise);
+    const first = dataPolicy.applyPendingPolicies(gateway.client);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await markPoliciesUnapplied();
+    writing.resolve();
+    expect((await first).failed).toEqual([]);
+    // what was written may be from before the second change: not recorded as applied
+    expect(await isApplied()).toBe(false);
+    pushed();
+    expect(
+      (await dataPolicy.applyPendingPolicies(gateway.client)).failed,
+    ).toEqual([]);
+    expect(Object.keys(pushed())).toContain(key.virtualKeyId);
+    expect(await isApplied()).toBe(true);
+  });
+
+  it("only marks when a provider is added, and the job then writes each key once", async () => {
+    const org = await createOrganization();
+    const key = await createKey(org.id, org.workspaceId, "user_member");
+    const policyId = await createPolicy(org.base, "Only mini", [MINI]);
+    await call("POST", `${org.base}/${policyId}/assignments`, {
+      json: { type: "workspace" },
+    });
+    const dataPolicy = await import("../../data-policy/policy");
+    await dataPolicy.setDataPolicy(
+      {
+        organizationId: org.id,
+        userId: "user_owner",
+        requireZeroRetention: false,
+        forbidTraining: false,
+        allowedRegions: null,
+        allowedProviders: ["openai"],
+      },
+      gateway.client,
+    );
+    pushed();
+
+    const { createProviderAccount } = await import("../../providers");
+    await createProviderAccount({ name: "newcomer" }, gateway.client);
+    // nothing is written in staff's request
+    expect(gateway.state.access).toEqual([]);
+    expect((await call("GET", org.base)).body).toMatchObject({
+      isApplied: false,
+    });
+    // the job, as /api/internal/data-policy runs it: data policies, then access policies
+    const { applyPendingAccess } = await import("../sync");
+    await dataPolicy.applyPendingPolicies(gateway.client);
+    await applyPendingAccess(gateway.client);
+    expect(
+      gateway.state.access.filter(([id]) => id === key.virtualKeyId),
+    ).toHaveLength(1);
+    expect((await call("GET", org.base)).body).toMatchObject({
+      isApplied: true,
+    });
+  });
+
   it("answers 503 to a key move the gateway did not take, keeps the move, and the job finishes it", async () => {
     const org = await createOrganization();
     const key = await createKey(org.id, org.defaultWorkspaceId, "user_member");

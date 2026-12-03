@@ -30,35 +30,39 @@ export const disableKeysOfLeavers = async (
   gateway: GatewayClient = getGateway(),
 ): Promise<LeaverKeysResult> => {
   const marked = await db
-    .select({ id: apiKey.id })
+    .select({ id: apiKey.id, organizationId: apiKey.organizationId })
     .from(apiKey)
     .where(isNotNull(apiKey.stopRequestedAt));
   let disabled = 0;
   let failed = 0;
-  for (const { id } of marked) {
-    // one key at a time, locked while the gateway is told, so two runs cannot both act on it
-    const outcome = await db
-      .transaction(async (tx) => {
-        const [key] = await tx
-          .select({
-            virtualKeyId: apiKey.virtualKeyId,
-            organizationId: apiKey.organizationId,
-          })
-          .from(apiKey)
-          .where(and(eq(apiKey.id, id), isNotNull(apiKey.stopRequestedAt)))
-          .for("update", { skipLocked: true });
-        if (!key) {
-          return "skipped";
-        }
-        await gateway.updateVirtualKey(key.virtualKeyId, { isActive: false });
-        // the leaver's access policy no longer applies to the key: only its workspace's and its own
-        await pushAccessToKeys(key.organizationId, eq(apiKey.id, id), gateway);
-        await tx
-          .update(apiKey)
-          .set({ disabledAt: new Date(), stopRequestedAt: null })
-          .where(eq(apiKey.id, id));
-        return "disabled";
-      })
+  for (const { id, organizationId } of marked) {
+    // the leaver's access policy no longer applies to the key: only its workspace's and its own.
+    // Before the transaction, never inside it: a push waits for the organization's lock, and must
+    // not hold a connection while it does. Then one key at a time, locked while the gateway is
+    // told, so two runs cannot both act on it
+    const outcome = await pushAccessToKeys(
+      organizationId,
+      eq(apiKey.id, id),
+      gateway,
+    )
+      .then(() =>
+        db.transaction(async (tx) => {
+          const [key] = await tx
+            .select({ virtualKeyId: apiKey.virtualKeyId })
+            .from(apiKey)
+            .where(and(eq(apiKey.id, id), isNotNull(apiKey.stopRequestedAt)))
+            .for("update", { skipLocked: true });
+          if (!key) {
+            return "skipped";
+          }
+          await gateway.updateVirtualKey(key.virtualKeyId, { isActive: false });
+          await tx
+            .update(apiKey)
+            .set({ disabledAt: new Date(), stopRequestedAt: null })
+            .where(eq(apiKey.id, id));
+          return "disabled";
+        }),
+      )
       .catch((error: unknown) => {
         logger.error("could not disable the key of a member who left", {
           keyId: id,

@@ -1,11 +1,13 @@
 import { and, eq, lt, sql } from "@workspace/db";
 import {
+  accessPolicySync,
   apiKey,
   organization,
   organizationDataPolicy,
   organizationDataPolicyChange,
+  workspace,
 } from "@workspace/db/schema";
-import { db } from "@workspace/db/server";
+import { db, lockDb } from "@workspace/db/server";
 import {
   GatewayError,
   GatewayNotConfiguredError,
@@ -193,17 +195,21 @@ const LOCK_POLL_MS = 100;
  * writes it before anyone else computes, so an older answer can never land on
  * top of a newer one, and a key being made is seen by the push that follows
  * a change. A Postgres advisory lock held by a transaction that does nothing
- * else: it goes with the transaction, so a crashed process cannot leave it
- * held (a session lock would stay with a pooled connection). It is tried,
- * not waited for, so someone waiting holds no connection of the pool; after
- * LOCK_WAIT_MS the caller gets 503 and the change stays for the job.
+ * else, on a connection of `lockDb`, apart from the pool the work runs on:
+ * however many organizations push at once, the work always has `db`'s
+ * connections, so holders finish and free the lock connections others queue
+ * for. The lock goes with its transaction, so neither work that throws nor a
+ * process that dies can leave it held. It is tried, not waited for; after
+ * LOCK_WAIT_MS of another push of the same organization the caller gets 503
+ * and the change stays for the job. Never call this from inside a transaction
+ * of `db`: that connection would be held while waiting here.
  */
 export const withAccessLock = async <T>(
   organizationId: string,
   work: () => Promise<T>,
 ): Promise<T> => {
   for (let waited = 0; ; waited += LOCK_POLL_MS) {
-    const done = await db.transaction(async (tx) => {
+    const done = await lockDb.transaction(async (tx) => {
       const [row] = await tx.execute<{ locked: boolean }>(
         sql`select pg_try_advisory_xact_lock(hashtextextended(${`key-access:${organizationId}`}, 0)) as locked`,
       );
@@ -310,26 +316,55 @@ export const pushAccessToKeys = (
 
 /**
  * Writes what the organization's policies imply to every one of its keys,
- * then records that the keys carry this version of the data policy: what was
- * written is at least that new. If the gateway fails partway, the version
- * stays unapplied and the next call starts over.
+ * then records what the keys now carry: the data policy's version, provided
+ * neither it nor what it implies changed since this read them, and each of
+ * the organization's workspaces' access policies likewise (every key was just
+ * written, so the job need not write them again). What was written is at least
+ * as new as what was read. If the gateway fails partway, nothing is recorded
+ * and the next call starts over.
  */
-const pushToKeys = async (
-  organizationId: string,
-  version: number,
-  gateway: GatewayClient,
-) => {
+const pushToKeys = async (organizationId: string, gateway: GatewayClient) => {
+  const [[policy], workspaces] = await Promise.all([
+    db
+      .select({
+        version: organizationDataPolicy.version,
+        syncGeneration: organizationDataPolicy.syncGeneration,
+      })
+      .from(organizationDataPolicy)
+      .where(eq(organizationDataPolicy.organizationId, organizationId)),
+    db
+      .select({
+        workspaceId: accessPolicySync.workspaceId,
+        version: accessPolicySync.version,
+      })
+      .from(accessPolicySync)
+      .innerJoin(workspace, eq(workspace.id, accessPolicySync.workspaceId))
+      .where(eq(workspace.organizationId, organizationId)),
+  ]);
   await pushAccessToKeys(organizationId, undefined, gateway);
-  // only if the policy has not changed meanwhile: a newer version is pushed by its own call
-  await db
-    .update(organizationDataPolicy)
-    .set({ appliedVersion: version })
-    .where(
-      and(
-        eq(organizationDataPolicy.organizationId, organizationId),
-        eq(organizationDataPolicy.version, version),
-      ),
-    );
+  if (policy) {
+    await db
+      .update(organizationDataPolicy)
+      .set({ appliedVersion: policy.version })
+      .where(
+        and(
+          eq(organizationDataPolicy.organizationId, organizationId),
+          eq(organizationDataPolicy.version, policy.version),
+          eq(organizationDataPolicy.syncGeneration, policy.syncGeneration),
+        ),
+      );
+  }
+  for (const { workspaceId, version } of workspaces) {
+    await db
+      .update(accessPolicySync)
+      .set({ appliedVersion: version })
+      .where(
+        and(
+          eq(accessPolicySync.workspaceId, workspaceId),
+          eq(accessPolicySync.version, version),
+        ),
+      );
+  }
 };
 
 export interface SetDataPolicyInput extends DataPolicy {
@@ -393,7 +428,7 @@ export const setDataPolicy = async (
   }
 
   try {
-    await pushToKeys(organizationId, row.version, gateway);
+    await pushToKeys(organizationId, gateway);
   } catch (error) {
     gatewayUnavailable(error);
   }
@@ -413,10 +448,7 @@ export const applyPendingPolicies = async (
   gateway: GatewayClient = getGateway(),
 ): Promise<ApplyResult> => {
   const pending = await db
-    .select({
-      organizationId: organizationDataPolicy.organizationId,
-      version: organizationDataPolicy.version,
-    })
+    .select({ organizationId: organizationDataPolicy.organizationId })
     .from(organizationDataPolicy)
     .where(
       lt(organizationDataPolicy.appliedVersion, organizationDataPolicy.version),
@@ -426,9 +458,9 @@ export const applyPendingPolicies = async (
   }
 
   const result: ApplyResult = { applied: 0, failed: [] };
-  for (const { organizationId, version } of pending) {
+  for (const { organizationId } of pending) {
     try {
-      await pushToKeys(organizationId, version, gateway);
+      await pushToKeys(organizationId, gateway);
       result.applied++;
     } catch (error) {
       logger.error(
