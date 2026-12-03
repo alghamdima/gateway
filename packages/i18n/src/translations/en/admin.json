@@ -7,7 +7,7 @@
     "summary": {
       "users": "The number of personal accounts that have been created.",
       "organizations": "The number of organizations that have been created.",
-      "customers": "The number of customers for your SaaS."
+      "customers": "The number of accounts with a customer record at the payment provider, made by their first top-up."
     }
   },
   "users": {

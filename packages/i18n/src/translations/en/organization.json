@@ -151,7 +151,7 @@
         "unavailableModels": "Unavailable",
         "organization": "Organization data policy",
         "unavailable": "Model access cannot be read right now.",
-        "layersLater": "Workspace and member layers will appear when restrictions per workspace and member are added."
+        "layersLater": "This counts the organization's data policy only. A guardrail on a workspace, a member or a key narrows it further, and is not counted here."
       }
     },
     "error": {

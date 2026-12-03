@@ -47,7 +47,13 @@ import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
-import { isTokenField, perMillion } from "~/modules/admin/model-prices/format";
+import {
+  isNamed,
+  isTokenField,
+  perMillion,
+  RATE_NAMES,
+  ratesToShow,
+} from "~/modules/admin/model-prices/format";
 import { GatewayCheck } from "~/modules/admin/model-prices/gateway-check";
 import { HistorySheet } from "~/modules/admin/model-prices/history-sheet";
 import { PriceForm } from "~/modules/admin/model-prices/price-form";
@@ -67,17 +73,6 @@ const NO_RATES: PriceFormStart["rates"] = {
   cacheWrite1hUsd: null,
   otherRates: {},
 };
-
-/** The rates the list shows first; the rest are counted. */
-const SHOWN = {
-  input_cost_per_token: "admin:modelPrices.field.input_cost_per_token",
-  output_cost_per_token: "admin:modelPrices.field.output_cost_per_token",
-  cache_read_input_token_cost:
-    "admin:modelPrices.field.cache_read_input_token_cost",
-  cache_creation_input_token_cost:
-    "admin:modelPrices.field.cache_creation_input_token_cost",
-} as const;
-const isShown = (field: string): field is keyof typeof SHOWN => field in SHOWN;
 
 /**
  * Our model price table (ADMIN-09, ADR 0018): what each model costs now at
@@ -275,10 +270,7 @@ export const ModelPrices = () => {
                       );
                       const isOnGateway =
                         state?.pushedPriceId === price.id && !state.lastError;
-                      const shown = price.rates.flatMap(({ field, usd, sar }) =>
-                        isShown(field) ? [{ field, usd, sar }] : [],
-                      );
-                      const more = price.rates.length - shown.length;
+                      const { shown, more } = ratesToShow(price.rates);
                       return (
                         <TableRow key={price.id}>
                           <TableCell className="font-mono text-xs">
@@ -291,7 +283,10 @@ export const ModelPrices = () => {
                           <TableCell className="text-xs tabular-nums">
                             {shown.map((rate) => (
                               <div key={rate.field}>
-                                {t(SHOWN[rate.field])}:{" "}
+                                {isNamed(rate.field)
+                                  ? t(RATE_NAMES[rate.field])
+                                  : rate.field}
+                                :{" "}
                                 {isTokenField(rate.field)
                                   ? `$${perMillion(rate.usd)} · SAR ${perMillion(rate.sar)} / 1M`
                                   : `$${rate.usd} · SAR ${rate.sar}`}

@@ -49,3 +49,29 @@ export const isTokenField = (field: string) =>
   !/per_(image|video|audio|pixel|character|query|request|page|second)(?!_token)/.test(
     field,
   );
+
+/** The rates that have a name of their own, with its text; any other goes by its gateway field. */
+export const RATE_NAMES = {
+  input_cost_per_token: "admin:modelPrices.field.input_cost_per_token",
+  output_cost_per_token: "admin:modelPrices.field.output_cost_per_token",
+  cache_read_input_token_cost:
+    "admin:modelPrices.field.cache_read_input_token_cost",
+  cache_creation_input_token_cost:
+    "admin:modelPrices.field.cache_creation_input_token_cost",
+} as const;
+export const isNamed = (field: string): field is keyof typeof RATE_NAMES =>
+  field in RATE_NAMES;
+
+/**
+ * The rates a row of the list shows: the named ones, or, for a price with none (a video or an
+ * image model's), its first two units; the rest are counted.
+ */
+export const ratesToShow = <T extends { field: string }>(rates: T[]) => {
+  const named = rates.filter((rate) => isNamed(rate.field));
+  const shown = named.length > 0 ? named : rates.slice(0, 2);
+  return { shown, more: rates.length - shown.length };
+};
+
+/** A USD rate as staff read it: per million tokens for a token rate, per unit otherwise. */
+export const usdRate = (field: string, usd: string) =>
+  isTokenField(field) ? "$" + perMillion(usd) + " / 1M" : "$" + usd;

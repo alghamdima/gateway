@@ -24,9 +24,10 @@ import {
 
 import { api } from "~/lib/api/client";
 import {
-  isTokenField,
-  perMillion,
+  isNamed,
+  RATE_NAMES,
   TYPED_RATES,
+  usdRate,
 } from "~/modules/admin/model-prices/format";
 
 interface HistorySheetProps {
@@ -99,10 +100,8 @@ export const HistorySheet = ({ target, onClose }: HistorySheetProps) => {
                           ? t("admin:modelPrices.history.removed")
                           : rates.map(([field, value]) => (
                               <div key={field}>
-                                {field}:{" "}
-                                {isTokenField(field)
-                                  ? `${perMillion(value)} / 1M`
-                                  : value}
+                                {isNamed(field) ? t(RATE_NAMES[field]) : field}:{" "}
+                                {usdRate(field, value)}
                               </div>
                             ))}
                       </TableCell>

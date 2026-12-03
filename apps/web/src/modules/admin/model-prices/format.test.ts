@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { perMillion, perToken } from "./format";
+import { perMillion, perToken, ratesToShow, usdRate } from "./format";
+
+const rate = (field: string) => ({ field });
 
 describe("token rates per million tokens", () => {
   it("shows a stored rate per million tokens, exactly", () => {
@@ -19,5 +21,41 @@ describe("token rates per million tokens", () => {
     for (const typed of ["1", "2.5", "0.075", "150", "0"]) {
       expect(perMillion(perToken(typed))).toBe(typed);
     }
+  });
+
+  it("a row shows its named rates, or the first units of a price that has none", () => {
+    expect(
+      ratesToShow([
+        rate("input_cost_per_token"),
+        rate("output_cost_per_token"),
+        rate("input_cost_per_token_batches"),
+      ]),
+    ).toEqual({
+      shown: [rate("input_cost_per_token"), rate("output_cost_per_token")],
+      more: 1,
+    });
+    // a video model's price has no named rate: its first two units, never "and 3 more units" alone
+    expect(
+      ratesToShow([
+        rate("output_cost_per_video_per_second_720p"),
+        rate("output_cost_per_video_per_second_1080p"),
+        rate("output_cost_per_video_token"),
+      ]),
+    ).toEqual({
+      shown: [
+        rate("output_cost_per_video_per_second_720p"),
+        rate("output_cost_per_video_per_second_1080p"),
+      ],
+      more: 1,
+    });
+    expect(ratesToShow([])).toEqual({ shown: [], more: 0 });
+  });
+
+  it("a rate in a price's history carries its currency, per million tokens for a token rate", () => {
+    expect(usdRate("output_cost_per_token", "0.0000025")).toBe("$2.5 / 1M");
+    expect(usdRate("output_cost_per_video_token", "0.000012")).toBe("$12 / 1M");
+    expect(usdRate("output_cost_per_video_per_second_720p", "0.069504")).toBe(
+      "$0.069504",
+    );
   });
 });
