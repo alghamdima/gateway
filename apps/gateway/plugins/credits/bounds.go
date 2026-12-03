@@ -25,13 +25,19 @@ const toolUsePromptTokens = 804
 type requestShape struct {
 	// completions is how many answers one attempt generates (n, best_of).
 	completions int
-	// images is the detail each image part asks for ("" for none), counted at what its model is
-	// held for one (imageTokens).
+	// images is the detail each image part asks for ("" for none): each counts otherImageTokens
+	// in the measured input, and is held for its model's figure (imageTokens).
 	images []string
+	// inlineImageBytes are the bytes of the images the body carries inline (base64): an image is
+	// a fixed number of tokens, so they are no text for the price tier (ceiling).
+	inlineImageBytes int
+	// imageAllowance is what the images are held for above their count in the measured input.
+	imageAllowance int
 	// tools: the request carries tools, counted at toolUsePromptTokens once.
 	tools bool
 	// ceiling is the most input tokens the body can be, whatever the tokenizer: a token for every
-	// byte, and its images (measureInput). It decides the price tier the hold is priced at.
+	// byte that is not an inline image's, and what its images are held for (measureInput). It
+	// decides the price tier the hold is priced at.
 	ceiling int
 }
 
@@ -196,6 +202,13 @@ func checkNode(key string, node map[string]any, shape *requestShape) refusal {
 			detail, _ = inner["detail"].(string)
 		}
 		shape.images = append(shape.images, detail)
+		walk(node, "", func(_ string, part map[string]any) {
+			for _, field := range []string{"url", "image_url", "data"} {
+				if value, ok := part[field].(string); ok && (field == "data" || strings.HasPrefix(value, "data:")) {
+					shape.inlineImageBytes += len(value)
+				}
+			}
+		})
 	}
 	if referencedParts[kind] && !inlined(node) {
 		return refusal(fmt.Sprintf("Content of type %q must be sent inline.", kind))

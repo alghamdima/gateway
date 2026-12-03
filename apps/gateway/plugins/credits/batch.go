@@ -43,6 +43,8 @@ var batchEndpoints = map[schemas.ModelProvider]map[schemas.BatchEndpoint]bool{
 type batchItem struct {
 	request                   *schemas.BifrostRequest
 	inputTokens, outputTokens int
+	// ceiling is the most input tokens the request can be: the price tier it is held at (tierCost)
+	ceiling int
 }
 
 // batchBound is what a batch can use: each of its requests.
@@ -124,11 +126,11 @@ func (p *Plugin) batchBoundOf(ctx *schemas.BifrostContext, req *schemas.BifrostR
 		if reason := unboundable(ctx, typed); reason != "" {
 			return batchBound{}, unboundableError{reason: reason}
 		}
-		input, output, _, _, err := p.tokenBound(typed)
+		input, output, _, ceiling, err := p.tokenBound(typed)
 		if err != nil {
 			return batchBound{}, err
 		}
-		bound.items = append(bound.items, batchItem{request: typed, inputTokens: input, outputTokens: output})
+		bound.items = append(bound.items, batchItem{request: typed, inputTokens: input, outputTokens: output, ceiling: ceiling})
 	}
 	return bound, nil
 }
@@ -258,8 +260,10 @@ func (p *Plugin) estimateBatch(ctx *schemas.BifrostContext, req *schemas.Bifrost
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
 	var worst float64
 	for _, item := range b.items {
-		usage := &schemas.BifrostLLMUsage{PromptTokens: item.inputTokens, CompletionTokens: item.outputTokens, TotalTokens: item.inputTokens + item.outputTokens}
-		cost := p.pricer.CalculateBatchCostDetailsForUsage(usage, provider, model, item.request.RequestType, scopes).Cost
+		cost := tierCost(item.inputTokens, item.outputTokens, item.ceiling, func(input, output int) float64 {
+			usage := &schemas.BifrostLLMUsage{PromptTokens: input, CompletionTokens: output, TotalTokens: input + output}
+			return p.pricer.CalculateBatchCostDetailsForUsage(usage, provider, model, item.request.RequestType, scopes).Cost
+		})
 		if cost <= 0 {
 			return 0, fmt.Errorf("no batch price for %s/%s", provider, model)
 		}

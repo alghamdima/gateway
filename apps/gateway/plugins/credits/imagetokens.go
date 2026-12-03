@@ -3,6 +3,8 @@ package credits
 import (
 	"regexp"
 	"strings"
+
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 // What one image inside a request is held for, by model: the hold counts every image part at it,
@@ -55,25 +57,40 @@ var openAIImageTokens = map[string]imageDetail{
 // the pro and codex variants, gpt-5, the o-series): the largest figures the page documents for
 // OpenAI's current, patch-based scheme, those of gpt-6-astra and gpt-5.6. It is the family's
 // largest documented figure, not the model's own.
+//
+// Measured on staging 2026-12-03 with solid-colour PNGs (prompt_tokens, three words of text
+// included): gpt-6.2-astra, gpt-6.2-sol and gpt-6-luna 317 at 512 px, 4,925 at 2048 px, 19,670 at
+// 4096 px, 3,010 at 4096 px with detail high, 317 with detail low, and 6000 px refused by OpenAI
+// for its 30,000-patch limit; gpt-6.1-terra the same but 8,925 at 2048 px. All within this row.
 var openAIFamilyImageTokens = openAIImageTokens["gpt-6-astra"]
 
-// openAIFamily names OpenAI's models: gpt-..., chatgpt-..., and o1, o3, o4-mini and their like.
-var openAIFamily = regexp.MustCompile(`^(gpt-|chatgpt-|o\d)`)
+// openAIFamily names OpenAI's models wherever they are served: gpt-..., chatgpt-..., and o1, o3,
+// o4-mini and their like. claudeFamily names Anthropic's, after a vendor prefix or none
+// (anthropic.claude-sonnet-5-5).
+var (
+	openAIFamily = regexp.MustCompile(`^(gpt-|chatgpt-|o\d)`)
+	claudeFamily = regexp.MustCompile(`(^|[./])claude-`)
+)
 
 const (
 	// otherImageTokens is held for a model of any other family, whose provider's figure is not
-	// known here: what every image was held for before the documented figures (2026-12-03).
+	// known here: what every image was held for before the documented figures (2026-12-03). It is
+	// also what an image counts in the measured input of every model (measureInput), which an
+	// answer without usage is charged for and a free request's input is capped by: the rest of a
+	// model's figure is held and never charged.
 	otherImageTokens = 2000
 	// claudeImageTokens: Anthropic downscales an image to its model's most visual tokens, 4,784 on
 	// Claude 4.7 and later and 1,568 on all other models (platform.claude.com/docs/en/build-with-claude/vision,
 	// "Resolution and token cost", read 2026-12-03). The larger is held for every Claude model.
+	// Measured on staging 2026-12-03: claude-sonnet-5-5 376 at 512 px, 4,776 at 2048 px and above.
 	claudeImageTokens = 4784
 	// geminiImageTokens: the most tokens of one image on Gemini 3 and Gemini 4 models, at the
 	// highest media resolution a request can ask for, ultra_high (ai.google.dev/gemini-api/docs/media-resolution,
 	// "Token counts", read 2026-12-03; the default is 1,120). Earlier Gemini models bill 258 tokens
 	// for each 768 px tile with no most (ai.google.dev/gemini-api/docs/image-understanding), and
 	// the -latest aliases name no generation: they take this figure too, the family's largest
-	// documented one, not their own.
+	// documented one, not their own. Measured on staging 2026-12-03: gemini-4-neon 1,128 at every
+	// size and detail.
 	geminiImageTokens = 2240
 )
 
@@ -81,17 +98,23 @@ const (
 var snapshotDate = regexp.MustCompile(`-\d{4}-\d{2}-\d{2}$`)
 
 // imageTokens is what one image is held for on a model at the detail the request asks for ("" when
-// it asks for none: the provider's default, auto).
-func imageTokens(model, detail string) int {
+// it asks for none: the provider's default, auto). The name is read without its case, and a
+// fine-tuned model's (ft:gpt-4o-2024-08-06:org::id) as its base model's. A model the pages do not
+// size takes its family's figure, by its name or by the provider serving it.
+func imageTokens(provider schemas.ModelProvider, model, detail string) int {
+	model = strings.ToLower(model)
+	if base, tuned := strings.CutPrefix(model, "ft:"); tuned {
+		model, _, _ = strings.Cut(base, ":")
+	}
 	switch {
-	case strings.HasPrefix(model, "claude-"):
+	case claudeFamily.MatchString(model) || provider == schemas.Anthropic:
 		return claudeImageTokens
-	case strings.HasPrefix(model, "gemini-"):
+	case strings.HasPrefix(model, "gemini-") || provider == schemas.Gemini:
 		return geminiImageTokens
 	}
 	most, ok := openAIImageTokens[snapshotDate.ReplaceAllString(model, "")]
 	if !ok {
-		if !openAIFamily.MatchString(model) {
+		if !openAIFamily.MatchString(model) && provider != schemas.OpenAI {
 			return otherImageTokens
 		}
 		most = openAIFamilyImageTokens

@@ -67,12 +67,16 @@ Before a change to any of these:
     `original` on its current models and 48,169 on gpt-4o-mini; Claude 4,784; Gemini 3 and 4
     2,240); for a model of those families the page does not size, the family's largest documented
     figure (OpenAI: the gpt-6-astra row; Gemini: 2,240), which is not the model's own; for any
-    other model, 2,000.
+    other model, 2,000. The family is the model's name or the provider serving it. The measured
+    input counts every image at 2,000, as before the figures: that is what a free request's input
+    is capped by and what an answer without usage is charged for; the rest of a model's figure is
+    an allowance, held and never charged (a hold may be padded, a charge may not).
   - A document inside a request (a PDF) is held by its bytes, as text is. A provider may bill each
     page as an image as well: not bounded, see `docs/platform/STATE.md`.
   - A prompt whose bytes, at a token a byte, could be above a price tier whose rates are dearer is
-    held at that tier's rates, the whole of it (`estimate`, `priceTiers`). The measure stays at
-    `input_bytes_per_token`.
+    held at that tier's rates, the whole of it, a batch's requests too (`tierCost`,
+    `priceTiers`). An inline image's bytes are not text for this: an image is the tokens it is
+    held for. The measure stays at `input_bytes_per_token`.
 - **The safety net changes no charge.** An attempt that cost more than its hold is logged at error
   level and its settlement marked `charged_over_hold` (`markOverHold`, `settle.go`), by what the
   provider billed, charged or not. The daily reconciliation lists them per organization, request

@@ -722,8 +722,9 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 // may generate (the model's maximum, or the request's own lower limit, times the answers asked
 // for). It is what the rate limit reserves and what the estimate prices.
 //
-// allowance is the part of inputTokens the request does not show: the prompt a provider adds to a
-// request with tools (toolUsePromptTokens). It is held, and never charged: an answer without
+// allowance is the part of inputTokens held beyond the input as measured: the prompt a provider
+// adds to a request with tools (toolUsePromptTokens), and what its images are held for above
+// their count in the measure (imageTokens). It is held, and never charged: an answer without
 // usage is charged for the input as measured (countMissingUsage).
 //
 // ceiling is the most input tokens the request can be at a token for every byte, the hard limit of
@@ -737,14 +738,16 @@ func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTok
 	if err != nil {
 		return 0, 0, 0, 0, err
 	}
-	inputTokens, shape, err := p.measureInput(model, body)
+	inputTokens, shape, err := p.measureInput(provider, model, body)
 	if err != nil {
 		return 0, 0, 0, 0, err
 	}
-	if shape.tools {
-		allowance = toolUsePromptTokens
-	}
+	allowance = shape.imageAllowance
 	ceiling = shape.ceiling
+	if shape.tools {
+		allowance += toolUsePromptTokens
+		ceiling += toolUsePromptTokens
+	}
 	if generates {
 		outputTokens = p.pricer.GetMaxOutputTokens(model, provider)
 		if outputLimit != nil && *outputLimit > 0 && (outputTokens == 0 || *outputLimit < outputTokens) {
@@ -769,7 +772,7 @@ func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTok
 			allowance *= turns
 		}
 	}
-	return inputTokens + allowance, outputTokens, allowance, ceiling + allowance, nil
+	return inputTokens + allowance, outputTokens, allowance, ceiling, nil
 }
 
 // priceTiers are the prompt sizes above which a price may carry dearer rates for the whole prompt
@@ -809,21 +812,28 @@ func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostReque
 		}
 		return cost
 	}
-	cost := dearest(inputTokens, outputTokens)
+	return ceilMicroSAR(tierCost(inputTokens, outputTokens, ceiling, dearest), rateE6)
+}
+
+// tierCost is the price of a hold of input and output tokens, at the dearest price tier the input
+// could reach: ceiling is the most tokens it can be. price is the engine's, for a prompt and an
+// output of those sizes.
+func tierCost(input, output, ceiling int, price func(input, output int) float64) float64 {
+	cost := price(input, output)
 	for _, tier := range priceTiers {
-		if inputTokens > tier || ceiling <= tier {
+		if input > tier || ceiling <= tier {
 			continue
 		}
 		// the price is dearer above the tier when its first token costs more than a token does
-		above := dearest(tier+1, outputTokens)
-		if at := dearest(tier, outputTokens); above-at <= 2*(at-dearest(tier-1, outputTokens)) {
+		above := price(tier+1, output)
+		if at := price(tier, output); above-at <= 2*(at-price(tier-1, output)) {
 			continue
 		}
 		// the tier's rates for this hold: its output, and its input at the tier's price a token
-		input := dearest(tier+1, 0)
-		cost = max(cost, above-input+input*float64(inputTokens)/float64(tier+1))
+		prompt := price(tier+1, 0)
+		cost = max(cost, above-prompt+prompt*float64(input)/float64(tier+1))
 	}
-	return ceilMicroSAR(cost, rateE6)
+	return cost
 }
 
 // usageOf is the attempt's token usage: the response's, or what the provider billed for
@@ -906,10 +916,12 @@ func requestBody(req *schemas.BifrostRequest) (body any, outputLimit *int, gener
 	return body, outputLimit, generates, nil
 }
 
-// measureInput is the input tokens of a request body as the estimate counts them: its bytes over
-// the configured bytes per token, plus for each image part what its model is held for one
-// (imageTokens).
-func (p *Plugin) measureInput(model string, body any) (int, requestShape, error) {
+// measureInput is the input tokens of a request body as it is measured: its bytes over the
+// configured bytes per token, plus otherImageTokens for each image part. It is what a free
+// request's input is capped by and what an answer without usage is charged for. What the body is
+// held for beyond it is in the shape: its images at their model's figure (imageAllowance), and the
+// most tokens it could be (ceiling).
+func (p *Plugin) measureInput(provider schemas.ModelProvider, model string, body any) (int, requestShape, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return 0, requestShape{}, fmt.Errorf("measure request: %w", err)
@@ -921,13 +933,13 @@ func (p *Plugin) measureInput(model string, body any) (int, requestShape, error)
 	if reason != "" {
 		return 0, requestShape{}, unboundableError{reason: reason}
 	}
-	tokens := (len(encoded) + p.inputBytesPerToken - 1) / p.inputBytesPerToken
-	shape.ceiling = len(encoded) - tokens
+	shape.ceiling = len(encoded) - shape.inlineImageBytes
 	for _, detail := range shape.images {
-		tokens += imageTokens(model, detail)
+		held := max(imageTokens(provider, model, detail), otherImageTokens)
+		shape.imageAllowance += held - otherImageTokens
+		shape.ceiling += held
 	}
-	shape.ceiling += tokens
-	return tokens, shape, nil
+	return (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + len(shape.images)*otherImageTokens, shape, nil
 }
 
 // countsTextTokens reports whether a request type's answer is charged by text tokens, which the

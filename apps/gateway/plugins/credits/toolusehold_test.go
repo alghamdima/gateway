@@ -84,9 +84,11 @@ func TestPostLLMHook_TheToolUseAllowanceIsHeldAndNeverCharged(t *testing.T) {
 		{Type: schemas.ChatContentBlockTypeImage, ImageURLStruct: &schemas.ChatInputImage{URL: "https://example.com/a.png"}},
 	}}}}
 	req.ChatRequest.Params.Tools = []schemas.ChatTool{{Type: schemas.ChatToolTypeFunction, Function: &schemas.ChatToolFunction{Name: "get_weather"}}}
-	// the input as measured: the body's bytes and one image part
-	measured, _, err := plugin.measureInput(req.ChatRequest.Model, req.ChatRequest)
-	if err != nil || measured < 48169 {
+	// the input as measured: the body's bytes, 101 tokens, and one image part at 2,000; gpt-4o-mini
+	// can bill 48,169 for the image, held with the tool-use allowance and not charged
+	const allowed = toolUsePromptTokens + 48169 - 2000
+	measured, _, err := plugin.measureInput(req.ChatRequest.Provider, req.ChatRequest.Model, req.ChatRequest)
+	if err != nil || measured != 2101 {
 		t.Fatalf("measured %d input tokens (err %v)", measured, err)
 	}
 
@@ -95,12 +97,12 @@ func TestPostLLMHook_TheToolUseAllowanceIsHeldAndNeverCharged(t *testing.T) {
 	}
 	// held: the measured input and the allowance at 1 micro-USD, 100 output tokens at 2 (the hold
 	// rounds up, so a float a hair over the exact amount holds one more micro-unit)
-	want, err := plugin.estimate(ctx, req, atParity, measured+toolUsePromptTokens, 100, 0, nil)
-	if exact := int64(measured + toolUsePromptTokens + 200); err != nil || want < exact || want > exact+1 {
-		t.Fatalf("the hold of %d input tokens: %d (err %v), want %d", measured+toolUsePromptTokens, want, err, exact)
+	want, err := plugin.estimate(ctx, req, atParity, measured+allowed, 100, 0, nil)
+	if exact := int64(measured + allowed + 200); err != nil || want < exact || want > exact+1 {
+		t.Fatalf("the hold of %d input tokens: %d (err %v), want %d", measured+allowed, want, err, exact)
 	}
 	if len(ledger.reserved) != 1 || ledger.reserved[0] != want {
-		t.Fatalf("held %v micro-USD, want %d: %d input tokens more than measured", ledger.reserved, want, toolUsePromptTokens)
+		t.Fatalf("held %v micro-USD, want %d: %d input tokens more than measured", ledger.reserved, want, allowed)
 	}
 	// the provider answers without usage
 	if _, _, err := plugin.PostLLMHook(ctx, chatResponse(schemas.ChatCompletionRequest, 0, 0), nil); err != nil {

@@ -1,6 +1,7 @@
 package credits
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,10 +28,11 @@ type fakePricer struct {
 	maxOutput         int
 	// cacheWrite1hRate is the USD of an input token written to the prompt cache for an hour; 0: input rate
 	cacheWrite1hRate float64
-	// above272kInputRate and above272kOutputRate price a prompt of more than 272,000 tokens, as the
-	// engine's long-context tier does (the whole prompt and its output); 0: no such tier
-	above272kInputRate, above272kOutputRate float64
-	unknown                                 bool
+	// tierInputRate and tierOutputRate price a prompt of more than tierTokens tokens (272,000 when
+	// 0), as the engine's long-context tiers do (the whole prompt and its output); 0: no such tier
+	tierTokens                    int
+	tierInputRate, tierOutputRate float64
+	unknown                       bool
 	// cost overrides what a finished response costs; nil prices its usage
 	cost *float64
 	// override is the name of the pricing override that priced the attempt; "" for none
@@ -141,8 +143,8 @@ func (f *fakePricer) PricingOverrideName(string, schemas.RequestType, *modelcata
 }
 func (f *fakePricer) CalculateCostForUsage(u *schemas.BifrostLLMUsage, _ schemas.ModelProvider, _ string, _ schemas.RequestType, _ *modelcatalog.PricingLookupScopes) float64 {
 	cost := float64(u.PromptTokens)*f.inputRate + float64(u.CompletionTokens)*f.outputRate
-	if f.above272kInputRate > 0 && u.PromptTokens > 272_000 {
-		cost = float64(u.PromptTokens)*f.above272kInputRate + float64(u.CompletionTokens)*f.above272kOutputRate
+	if tier := cmp.Or(f.tierTokens, 272_000); f.tierInputRate > 0 && u.PromptTokens > tier {
+		cost = float64(u.PromptTokens)*f.tierInputRate + float64(u.CompletionTokens)*f.tierOutputRate
 	}
 	if d := u.PromptTokensDetails; f.cacheWrite1hRate > 0 && d != nil && d.CachedWriteTokenDetails != nil {
 		cost += float64(d.CachedWriteTokenDetails.CachedWriteTokens1h) * (f.cacheWrite1hRate - f.inputRate)

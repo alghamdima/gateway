@@ -19,7 +19,7 @@ import (
 // rates above 272,000; one whose bytes cannot is held exactly as before.
 func TestPreLLMHook_APromptThatCouldReachADearerTierIsHeldAtItsRates(t *testing.T) {
 	// 1 and 2 micro-USD an input and an output token; 2 and 3 above 272,000 prompt tokens
-	tiered := &fakePricer{inputRate: 1e-6, outputRate: 2e-6, above272kInputRate: 2e-6, above272kOutputRate: 3e-6, maxOutput: 1000}
+	tiered := &fakePricer{inputRate: 1e-6, outputRate: 2e-6, tierInputRate: 2e-6, tierOutputRate: 3e-6, maxOutput: 1000}
 	for name, tc := range map[string]struct {
 		pricer *fakePricer
 		bytes  int

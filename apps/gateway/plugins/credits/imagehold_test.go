@@ -58,7 +58,7 @@ func TestImageTokens_AreEachProvidersDocumentedMost(t *testing.T) {
 		// Gemini 3 and 4: 2,240 at the highest media resolution
 		{"gemini-4-neon", "", 2240}, {"gemini-3.8-flash", "high", 2240},
 	} {
-		if got := imageTokens(tc.model, tc.detail); got != tc.want {
+		if got := imageTokens("", tc.model, tc.detail); got != tc.want {
 			t.Errorf("%s at detail %q: %d tokens, want %d", tc.model, tc.detail, got, tc.want)
 		}
 	}
@@ -80,7 +80,7 @@ func TestImageTokens_AModelWithoutAFigureTakesItsFamilysLargest(t *testing.T) {
 		// any other family: 2,000, as before
 		{"glm-5.3", "", 2000}, {"kimi-k3.1-pro", "high", 2000}, {"deepseek-v4-flash-0731", "low", 2000}, {"", "", 2000},
 	} {
-		if got := imageTokens(tc.model, tc.detail); got != tc.want {
+		if got := imageTokens("", tc.model, tc.detail); got != tc.want {
 			t.Errorf("%s at detail %q: %d tokens, want %d", tc.model, tc.detail, got, tc.want)
 		}
 	}
@@ -90,15 +90,23 @@ func TestImageTokens_AModelWithoutAFigureTakesItsFamilysLargest(t *testing.T) {
 // exactly, for a model of every family the catalog publishes.
 func TestPreLLMHook_NoImageIsRefusedOnAnyModelFamily(t *testing.T) {
 	text := "what is in this picture?"
-	for model, image := range map[string]int64{
-		"gpt-6-astra": 36001, "gpt-5.5": 12001, "gpt-4o": 1445, "gpt-6.2-astra": 36001, "gpt-5.4-pro": 36001, "o3": 36001,
-		"claude-fable-5-2": 4784, "claude-opus-4-6": 4784,
-		"gemini-4-neon": 2240, "gemini-2.5-flash-lite": 2240, "gemini-flash-latest": 2240,
-		"glm-5.3": 2000, "gemma-4-31b": 2000,
+	for model, tc := range map[string]struct {
+		provider schemas.ModelProvider
+		image    int64
+	}{
+		"gpt-6-astra": {schemas.OpenAI, 36001}, "gpt-5.5": {schemas.OpenAI, 12001}, "gpt-6.2-astra": {schemas.OpenAI, 36001},
+		"gpt-5.4-pro": {schemas.OpenAI, 36001}, "o3": {schemas.OpenAI, 36001}, "chat-latest": {schemas.OpenAI, 36001},
+		// a figure under 2,000 is held at 2,000, as before the figures (gpt-4o: 1,445)
+		"gpt-4o":           {schemas.OpenAI, 2000},
+		"claude-fable-5-2": {schemas.Anthropic, 4784}, "claude-opus-4-6": {schemas.Anthropic, 4784},
+		"gemini-4-neon": {schemas.Gemini, 2240}, "gemini-2.5-flash-lite": {schemas.Gemini, 2240}, "gemini-flash-latest": {schemas.Gemini, 2240},
+		"glm-5.3": {"kimchi", 2000}, "gemma-4-31b": {"kimchi", 2000},
 	} {
+		provider, image := tc.provider, tc.image
 		chat := imagePartRequest(model, nil)
+		chat.ChatRequest.Provider = provider
 		responses := &schemas.BifrostRequest{RequestType: schemas.ResponsesRequest, ResponsesRequest: &schemas.BifrostResponsesRequest{
-			Provider: schemas.OpenAI, Model: model,
+			Provider: provider, Model: model,
 			Input: []schemas.ResponsesMessage{{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
 				{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: &text},
 				{Type: schemas.ResponsesInputMessageContentBlockTypeImage, ResponsesInputMessageContentBlockImage: &schemas.ResponsesInputMessageContentBlockImage{ImageURL: schemas.Ptr("https://example.com/a.png")}},
@@ -108,7 +116,7 @@ func TestPreLLMHook_NoImageIsRefusedOnAnyModelFamily(t *testing.T) {
 		for kind, req := range map[string]*schemas.BifrostRequest{"chat": chat, "responses": responses} {
 			ledger := &fakeLedger{balance: 10 * usd}
 			plugin := testPlugin(ledger, testPricer())
-			offered := newOfferedModels([][2]string{{string(schemas.OpenAI), model}})
+			offered := newOfferedModels([][2]string{{string(provider), model}})
 			plugin.offers = staticOffers{offered}
 			plugin.offered.Store(&offered)
 			body := any(req.ChatRequest)
@@ -146,5 +154,27 @@ func TestPreLLMHook_AnImagesDetailLowersItsHold(t *testing.T) {
 	// the body's bytes, with the detail it names, are 86 tokens
 	if want := int64(86 + 2833 + 200); len(ledger.reserved) != 1 || ledger.reserved[0] != want {
 		t.Fatalf("held %v micro-USD, want %d", ledger.reserved, want)
+	}
+}
+
+// The family decides what a model the pages do not size is held for: its name, read without its
+// case and without a fine-tune's prefix and suffix, or the provider serving it.
+func TestImageTokens_TheFamilyIsTheNamesOrTheProviders(t *testing.T) {
+	for _, tc := range []struct {
+		provider schemas.ModelProvider
+		model    string
+		want     int
+	}{
+		{schemas.OpenAI, "ft:gpt-4.1-nano-2025-04-14", 36001}, {"", "ft:gpt-4o-2024-08-06:acme::abc123", 1445},
+		{schemas.OpenAI, "chat-latest", 36001}, {schemas.OpenAI, "computer-use-preview", 36001},
+		{schemas.Gemini, "nano-banana-pro-preview", 2240}, {schemas.Gemini, "genie-4", 2240},
+		{"bedrock", "anthropic.claude-sonnet-5-5", 4784}, {"kimchi", "claude-opus-5-5", 4784}, {schemas.Anthropic, "sonnet-latest", 4784},
+		{schemas.OpenAI, "GPT-6.2-Astra", 36001}, {"", "GPT-4o-Mini", 48169}, {"kimchi", "gpt-6.2-astra", 36001},
+		// neither the name nor the provider says: 2,000
+		{"kimchi", "chat-latest", 2000}, {"kimchi", "genie-4", 2000},
+	} {
+		if got := imageTokens(tc.provider, tc.model, ""); got != tc.want {
+			t.Errorf("%s served by %q: %d tokens, want %d", tc.model, tc.provider, got, tc.want)
+		}
 	}
 }
