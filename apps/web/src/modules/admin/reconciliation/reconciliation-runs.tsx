@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
+import { formatMicroSar, formatUsd } from "@workspace/shared/utils";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
@@ -26,25 +27,9 @@ import {
 
 import { api } from "~/lib/api/client";
 
-interface Findings {
-  organizations?: unknown[];
-  reapedHolds?: { holds: number }[];
-  unattributed?: { costUsd: number }[];
-  /** Provider cost of failed attempts, never charged (SPEC D7): what the platform carried. */
-  carried?: { costUsd: number }[];
-  /** Attempts that cost more than their hold: the hold's bound missed something. */
-  overHold?: {
-    organizationId: string;
-    requestType: string;
-    provider: string;
-    model: string;
-    attempts: number;
-    heldMicroSar: number;
-    costMicroSar: number;
-    chargedMicroSar: number;
-  }[];
-  error?: string;
-}
+import { ledgerFindings, sectionsOf } from "./findings";
+
+import type { Findings } from "./findings";
 
 const STATUS_VARIANT = {
   ok: "outline",
@@ -60,16 +45,12 @@ export const ReconciliationRuns = () => {
     queryKey: ["admin", "reconciliation"],
     queryFn: () => handle(api.admin.reconciliation.$get)(),
   });
-  const usd = new Intl.NumberFormat(i18n.language, {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 6,
-  });
-  const sar = new Intl.NumberFormat(i18n.language, {
-    style: "currency",
-    currency: "SAR",
-    maximumFractionDigits: 6,
-  });
+  const format = {
+    usd: (value: number) =>
+      formatUsd(value, i18n.language, { maximumFractionDigits: 6 }),
+    sar: (microSar: number) =>
+      formatMicroSar(microSar, i18n.language, { maximumFractionDigits: 6 }),
+  };
 
   return (
     <Card className="w-full">
@@ -107,6 +88,9 @@ export const ReconciliationRuns = () => {
                 <TableHead className="text-right">
                   {t("admin:reconciliation.overHold.title")}
                 </TableHead>
+                <TableHead className="text-right">
+                  {t("admin:reconciliation.ledger")}
+                </TableHead>
                 <TableHead>
                   <span className="sr-only">
                     {t("admin:reconciliation.details")}
@@ -127,111 +111,131 @@ export const ReconciliationRuns = () => {
                   0,
                 );
                 const overHold = findings.overHold ?? [];
+                const organizations = findings.organizations ?? [];
+                const sections = sectionsOf(findings, format);
                 return (
-                  <TableRow key={run.id} className="align-top">
-                    <TableCell className="whitespace-nowrap">
-                      {run.periodStart.slice(0, 10)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={STATUS_VARIANT[status] ?? "outline"}>
-                        {status === "ok"
-                          ? t("admin:reconciliation.statuses.ok")
-                          : status === "mismatch"
-                            ? t("admin:reconciliation.statuses.mismatch")
-                            : t("admin:reconciliation.statuses.error")}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {findings.organizations?.length ?? 0}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {(findings.reapedHolds ?? []).reduce(
-                        (sum, r) => sum + r.holds,
-                        0,
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {usd.format(unattributed)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {usd.format(carried)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {overHold.reduce((sum, o) => sum + o.attempts, 0)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setOpenId(openId === run.id ? null : run.id)
-                        }
-                      >
-                        {t("admin:reconciliation.details")}
-                      </Button>
-                      {openId === run.id && overHold.length > 0 && (
-                        <div className="mt-2 max-w-xl overflow-x-auto text-left">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>
+                  <Fragment key={run.id}>
+                    <TableRow>
+                      <TableCell className="whitespace-nowrap">
+                        {run.periodStart.slice(0, 10)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={STATUS_VARIANT[status] ?? "outline"}>
+                          {status === "ok"
+                            ? t("admin:reconciliation.statuses.ok")
+                            : status === "mismatch"
+                              ? t("admin:reconciliation.statuses.mismatch")
+                              : t("admin:reconciliation.statuses.error")}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {organizations.length}
+                        {organizations.length > 0 &&
+                          ` · ${format.usd(
+                            organizations.reduce(
+                              (sum, o) => sum + Math.abs(o.differenceUsd),
+                              0,
+                            ),
+                          )}`}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {(findings.reapedHolds ?? []).reduce(
+                          (sum, r) => sum + r.holds,
+                          0,
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {format.usd(unattributed)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {format.usd(carried)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {overHold.reduce((sum, o) => sum + o.attempts, 0)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {ledgerFindings(findings)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={openId === run.id}
+                          onClick={() =>
+                            setOpenId(openId === run.id ? null : run.id)
+                          }
+                        >
+                          {t("admin:reconciliation.details")}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                    {openId === run.id && (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={9} className="whitespace-normal">
+                          <div className="flex flex-col gap-4 py-2">
+                            {findings.error && (
+                              <p className="text-destructive text-sm">
+                                {findings.error}
+                              </p>
+                            )}
+                            {!findings.error && sections.length === 0 && (
+                              <p className="text-muted-foreground text-sm">
+                                {t("admin:reconciliation.nothing")}
+                              </p>
+                            )}
+                            {sections.map((section) => (
+                              <div
+                                key={section.key}
+                                className="flex flex-col gap-1"
+                              >
+                                <p className="text-sm font-medium">
                                   {t(
-                                    "admin:reconciliation.overHold.organization",
+                                    `admin:reconciliation.sections.${section.key}`,
                                   )}
-                                </TableHead>
-                                <TableHead>
-                                  {t("admin:reconciliation.overHold.request")}
-                                </TableHead>
-                                <TableHead className="text-right">
-                                  {t("admin:reconciliation.overHold.attempts")}
-                                </TableHead>
-                                <TableHead className="text-right">
-                                  {t("admin:reconciliation.overHold.held")}
-                                </TableHead>
-                                <TableHead className="text-right">
-                                  {t("admin:reconciliation.overHold.cost")}
-                                </TableHead>
-                                <TableHead className="text-right">
-                                  {t("admin:reconciliation.overHold.charged")}
-                                </TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {overHold.map((o) => (
-                                <TableRow
-                                  key={`${o.organizationId}:${o.requestType}:${o.provider}:${o.model}`}
-                                >
-                                  <TableCell>{o.organizationId}</TableCell>
-                                  <TableCell>
-                                    {[o.requestType, o.provider, o.model]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </TableCell>
-                                  <TableCell className="text-right tabular-nums">
-                                    {o.attempts}
-                                  </TableCell>
-                                  <TableCell className="text-right tabular-nums">
-                                    {sar.format(o.heldMicroSar / 1_000_000)}
-                                  </TableCell>
-                                  <TableCell className="text-right tabular-nums">
-                                    {sar.format(o.costMicroSar / 1_000_000)}
-                                  </TableCell>
-                                  <TableCell className="text-right tabular-nums">
-                                    {sar.format(o.chargedMicroSar / 1_000_000)}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )}
-                      {openId === run.id && (
-                        <pre className="bg-muted mt-2 max-w-xl overflow-x-auto rounded p-3 text-left text-xs">
-                          {JSON.stringify(findings, null, 2)}
-                        </pre>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                                </p>
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      {section.columns.map((column, index) => (
+                                        <TableHead
+                                          key={column}
+                                          className={
+                                            index > 0 ? "text-right" : undefined
+                                          }
+                                        >
+                                          {t(
+                                            `admin:reconciliation.columns.${column}`,
+                                          )}
+                                        </TableHead>
+                                      ))}
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {section.rows.map((row) => (
+                                      <TableRow key={row.join(":")}>
+                                        {row.map((cell, index) => (
+                                          <TableCell
+                                            key={section.columns[index]}
+                                            className={
+                                              index > 0
+                                                ? "text-right tabular-nums"
+                                                : "font-mono text-xs"
+                                            }
+                                          >
+                                            {cell}
+                                          </TableCell>
+                                        ))}
+                                      </TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            ))}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
                 );
               })}
             </TableBody>
