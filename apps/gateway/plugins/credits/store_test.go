@@ -520,3 +520,50 @@ func TestSettle_AnUnchargedAttemptKeepsWhatTheProviderBilled(t *testing.T) {
 		t.Fatalf("an attempt nothing billed has a carried cost: %v", *v)
 	}
 }
+
+// A settlement that arrives after its account was closed writes nothing: the hold was released by
+// the reaper, the organization was deleted and its ledger closed at zero (migration 0095), and
+// then the request finished. A usage entry now would leave the closed ledger off zero for good.
+// The settlement ends without an error, so nothing retries it.
+func TestSettle_AfterTheAccountIsClosedWritesNothing(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 10*usd)
+	id := must[string](t)(reserve(store, org, 4*usd))
+	if _, err := db.admin.Exec(ctx, `UPDATE credit_reservation SET expires_at = now() - interval '1 second' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if n := must[int64](t)(store.Reap(ctx)); n != 1 {
+		t.Fatalf("reaped %d reservations, want 1", n)
+	}
+	if _, err := db.admin.Exec(ctx, `DELETE FROM organization WHERE id = $1`, org); err != nil {
+		t.Fatalf("delete the organization: %v", err)
+	}
+	ledger := func() (entries int, sum int64, kinds string) {
+		t.Helper()
+		if err := db.admin.QueryRow(ctx, `
+			SELECT count(*), coalesce(sum(amount), 0), coalesce(string_agg(kind::text, ',' ORDER BY created_at, kind), '')
+			  FROM credit_ledger_entry WHERE organization_id = $1`, org).Scan(&entries, &sum, &kinds); err != nil {
+			t.Fatal(err)
+		}
+		return entries, sum, kinds
+	}
+	if entries, sum, kinds := ledger(); entries != 2 || sum != 0 || kinds != "top_up,closure" && kinds != "closure,top_up" {
+		t.Fatalf("after the deletion: %d entries (%s) summing to %d, want the top-up and its closure at 0", entries, kinds, sum)
+	}
+
+	st := Settlement{ReservationID: id, OrganizationID: org, Cost: 1_250_000, CostMicroUSD: 333_333, FX: testFX, IdempotencyKey: "usage:" + id, Reference: "req_late"}
+	for range 2 {
+		res, err := store.Settle(ctx, st)
+		if err != nil {
+			t.Fatalf("a settlement after closure must end quietly, got: %v", err)
+		}
+		if res.Charged || res.Released {
+			t.Fatalf("a settlement after closure changed something: %+v", res)
+		}
+	}
+	if entries, sum, kinds := ledger(); entries != 2 || sum != 0 {
+		t.Fatalf("after the late settlement: %d entries (%s) summing to %d, want 2 summing to 0", entries, kinds, sum)
+	}
+}

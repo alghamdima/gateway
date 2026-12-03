@@ -625,6 +625,18 @@ type SettleResult struct {
 // statement. Each part is guarded on its own, so a replay does nothing: the reservation is
 // already settled and the idempotency key already exists. A reservation the reaper has
 // already released is not released twice, and its usage is still charged.
+//
+// The usage entry is written only for an account that exists, read under its row lock (live). An
+// account is deleted with its organization and its ledger closed at zero in that transaction
+// (migration 0095), which the lock waits for: a settlement arriving later finds no row and writes
+// nothing, where an entry would leave the closed ledger off zero for good. It then changes
+// nothing and returns no error, so nothing retries it.
+//
+// Lock order: the reservation's row, then the account's, as the reaper (reapSQL). live reads
+// released in its condition, which is always true, so the reservation is closed before the
+// account is locked, whichever part the executor starts with. Reserve locks the account's row and
+// then only inserts a new reservation: it never waits for a row this statement holds, so the two
+// cannot wait for each other.
 const settleSQL = `
 WITH released AS (
   UPDATE credit_reservation
@@ -633,6 +645,10 @@ WITH released AS (
          uncharged_cost_micro_usd = CASE WHEN $4::bigint = 0 AND $8::bigint > 0 THEN $8::bigint END
    WHERE id = $1 AND organization_id = $2 AND settled_at IS NULL
   RETURNING amount
+), live AS MATERIALIZED (
+  SELECT organization_id FROM credit_account
+   WHERE organization_id = $2 AND (SELECT count(*) FROM released) >= 0
+     FOR UPDATE
 ), charged AS (
   INSERT INTO credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, reference, metadata, virtual_key_id,
                                    cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6,
@@ -642,6 +658,7 @@ WITH released AS (
          $12::bigint, $13::bigint, $14::bigint,
          (SELECT workspace_id FROM credit_reservation WHERE id = $1),
          (SELECT member_user_id FROM credit_reservation WHERE id = $1)
+    FROM live
    WHERE $4::bigint > 0
   ON CONFLICT (idempotency_key) DO NOTHING
   RETURNING amount
@@ -692,8 +709,9 @@ func (s *Store) Settle(ctx context.Context, st Settlement) (SettleResult, error)
 		return SettleResult{}, fmt.Errorf("credits: settle: %w", err)
 	}
 	if (res.Charged || res.Released) && accounts != 1 {
-		// cannot happen while credit_account rows are never deleted under an open reservation;
-		// if it does, the ledger and the cache disagree and reconciliation must look at it
+		// cannot happen: the entry is written only under the account's row lock, and an account
+		// is not deleted under an open reservation (migration 0095); if it does, the ledger and
+		// the cache disagree and reconciliation must look at it
 		return res, fmt.Errorf("credits: settle moved the ledger for %s but found %d account rows", st.OrganizationID, accounts)
 	}
 	return res, nil
