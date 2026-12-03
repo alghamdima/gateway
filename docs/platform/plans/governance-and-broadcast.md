@@ -51,6 +51,42 @@ and so waits for the owner's decision D1; 4 can run before or after 3 (it carrie
   refused with a clear reason, and a publish or unpublish in the catalog reaches the keys; checked
   on staging with a live request allowed and one refused.
 
+**Progress (2026-12-03, branch `feat/access-policies`): built as the access policy type of the
+Decisions section, not yet on staging.**
+
+- Data (migration `0092`): `access_policy` (a workspace's; a null list allows all),
+  `access_policy_assignment` (one per subject: the workspace, a member of it, a key; gone with its
+  policy or subject), `access_policy_change` (append-only) and `access_policy_sync` (whether the
+  workspace's keys carry its policies, as the data policy's version pair).
+- The rule is one pure function, `packages/api/src/modules/access-policies/rule.ts`: `listsFor`
+  intersects the workspace default's, the maker's (not for a key nobody made or whose maker left)
+  and the key's own; `accessForKey` narrows what the data policy allows (`accessFor`) by them.
+- Enforced by the engine's own allowlist. The data policy's sync (`data-policy/policy.ts`,
+  `pushAccessToKeys`) computes each key's access and is the only writer; a provider config now
+  carries `allowed_models` with the provider's own model names (the engine matches the bare name:
+  `framework/modelcatalog/models.go`, `explicitListAllows`), and a provider with no model left is
+  not sent, so "nothing allowed" refuses. A change marks its workspace and pushes the keys it
+  touches: a policy edited or deleted, an assignment added or removed, a member taken out of the
+  workspace or leaving the organization, a key moved, a provider's model attached to or detached
+  from a catalog model. A new key is made under its policies. Publishing or hiding a model needs no
+  push: a list names every endpoint of its models and the credits plugin serves published ones only.
+  After a gateway failure the `/api/internal/data-policy` job finishes it.
+- `GET /api/v1/models` with a key lists only what the key may use. The API is
+  `/api/access-policies/:organizationId/:workspaceId` (owner and admins; this product has no
+  workspace admin role), with a preview of what a policy leaves under the data policy. The page is
+  a workspace's Guardrails (`apps/web/src/modules/guardrails`).
+- **Open, in the engine (not changed here):** the refusal is a 403 in our error shape, but it names
+  the data policy: `limit_source: "data_policy"`, `reason: "model_not_allowed"` or
+  `provider_not_allowed`, and a hint about the data policy (`plugins/governance/main.go`,
+  `defaultRefusal`). Naming the access policy needs the engine to know which of the two narrowed the
+  key: a mark on the virtual key that the control plane sets, read in `defaultRefusal`, and a new
+  `LimitSource`.
+- **Open:** a file-based batch on OpenAI or Azure is refused for a key with a model list (the engine
+  cannot read the models inside the file: `plugins/governance/resolver.go`); the public
+  `/api/v1/videos/models` and `/api/v1/audio/speech/models` take no key, so they are not narrowed;
+  management keys have no routes for policies (they have none for workspaces or the data policy
+  either); the phone audit of the page and the check on staging with a live request.
+
 ### 2. Sensitive information on the way in (Size: L)
 
 - A new engine plugin, `plugins/guardrails` (the engine has the hooks and helpers, no detector).
