@@ -22,8 +22,11 @@ export const ConsentProvider = async ({
       }}
     >
       {children}
+      {/* opposite the sign-in form and the dashboard's menu, which it covered at the left; a set
+          position is not mirrored, so a right-to-left language needs bottom-left here */}
       <ConsentBanner
         hideBranding
+        position="bottom-right"
         legalLinks={["privacyPolicy", "cookiePolicy"]}
         layout={["customize", ["reject", "accept"]]}
       />
