@@ -1174,7 +1174,10 @@ func (p *GovernancePlugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.
 	// reached from here charges usage, so the passes cannot double-count it.
 	if req.RequestType == schemas.BatchCreateRequest && req.BatchCreateRequest != nil && len(req.BatchCreateRequest.Requests) > 0 {
 		itemModels := BatchItemModels(req)
-		for _, batchModel := range BatchCreateModels(req, model) {
+		batchModels := BatchCreateModels(req, model)
+		// no model on the request and none on any line: nothing for a model restriction to check
+		evaluationRequest.ModelUnseen = len(batchModels) == 0
+		for _, batchModel := range batchModels {
 			batchEvaluationRequest := *evaluationRequest
 			batchEvaluationRequest.Model = batchModel
 			batchEvaluationRequest.LiteralModel = slices.Contains(itemModels, batchModel)
@@ -1185,6 +1188,10 @@ func (p *GovernancePlugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.
 				}, nil
 			}
 		}
+	}
+	// an inline batch with no line and no model names nothing either
+	if req.RequestType == schemas.BatchCreateRequest && req.BatchCreateRequest != nil && model == "" && len(req.BatchCreateRequest.Requests) == 0 && !evaluationRequest.OpaqueBatchInput {
+		evaluationRequest.ModelUnseen = true
 	}
 	// Evaluate governance using common function
 	_, bifrostError := p.Evaluate(ctx, evaluationRequest)

@@ -95,11 +95,11 @@ func batchBaseProvider(provider schemas.ModelProvider, configured InMemoryStore)
 }
 
 // readsBackExistingWork reports whether a request only reads the status or the result of a job or
-// file a key already made at a provider, or stops one: work already paid for, which a provider
+// file a key already made at a provider, or stops or removes one: work already paid for, which a provider
 // excluded since then must not strand. Everything else that names no model is new work.
 func readsBackExistingWork(requestType schemas.RequestType) bool {
 	switch requestType {
-	case schemas.BatchRetrieveRequest, schemas.BatchResultsRequest, schemas.BatchCancelRequest,
+	case schemas.BatchRetrieveRequest, schemas.BatchResultsRequest, schemas.BatchCancelRequest, schemas.BatchDeleteRequest,
 		schemas.VideoRetrieveRequest, schemas.VideoDownloadRequest,
 		schemas.FileRetrieveRequest, schemas.FileContentRequest:
 		return true

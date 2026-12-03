@@ -3,6 +3,9 @@ package governance
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -166,6 +169,78 @@ func TestGuardrailRefusalNamesTheGuardrailAndReadingBackStaysOpen(t *testing.T) 
 			} else {
 				assert.Contains(t, refusal.RemedyHint, "data policy")
 			}
+		})
+	}
+}
+
+// Every request type the engine defines, on a provider an access policy excluded and on one it
+// narrowed to a list of models, with a model named and with none. Only reading back existing work
+// (and the model listing, which is filtered on its own) goes ahead without a model the list
+// allows: an empty model asks about the provider alone, and must never stand in for an allowed one.
+func TestGuardrailHoldsEveryRequestTypeWithAndWithoutAModel(t *testing.T) {
+	source, err := os.ReadFile("../../core/schemas/bifrost.go")
+	require.NoError(t, err)
+	declared := regexp.MustCompile(`(?m)^\s*(\w+Request)\s+RequestType = "([^"]+)"`).FindAllStringSubmatch(string(source), -1)
+	require.GreaterOrEqual(t, len(declared), 68, "every request type declared in core/schemas/bifrost.go")
+	passes := map[string]bool{
+		"ListModelsRequest":    true,
+		"BatchRetrieveRequest": true, "BatchResultsRequest": true, "BatchCancelRequest": true, "BatchDeleteRequest": true,
+		"VideoRetrieveRequest": true, "VideoDownloadRequest": true,
+		"FileRetrieveRequest": true, "FileContentRequest": true,
+	}
+	for name := range passes {
+		require.True(t, slices.ContainsFunc(declared, func(m []string) bool { return m[1] == name }), "%s is a request type", name)
+	}
+
+	logger := NewMockLogger()
+	excluded := buildProviderConfig("anthropic", []string{"*"})
+	excluded.BlacklistedModels = []string{"*"}
+	vk := buildVirtualKeyWithProviders("vk1", "sk-bf-test", "Test VK", []configstoreTables.TableVirtualKeyProviderConfig{
+		buildProviderConfig("openai", []string{"gpt-4o-mini"}),
+		excluded,
+	})
+	store, err := NewLocalGovernanceStore(context.Background(), logger, nil, &configstore.GovernanceConfig{
+		VirtualKeys: []configstoreTables.TableVirtualKey{*vk},
+	}, nil, nil)
+	require.NoError(t, err)
+	resolver := NewBudgetResolver(store, nil, logger, nil)
+	decide := func(requestType schemas.RequestType, provider schemas.ModelProvider, model string) *EvaluationResult {
+		ctx := resolverCtx(store, "sk-bf-test")
+		ctx.SetValue(schemas.BifrostContextKeySkipBudgetAndRateLimits, true)
+		return evaluateGrantedRequestWith(resolver, ctx, ctx.Grant().Access(), &EvaluationRequest{
+			RequestType: requestType,
+			Provider:    provider,
+			Model:       model,
+			// as PreLLMHook marks a passthrough that names no model anywhere, its body included
+			ModelUnseen: model == "",
+		})
+	}
+
+	for _, match := range declared {
+		name, requestType := match[1], schemas.RequestType(match[2])
+		t.Run(name, func(t *testing.T) {
+			for _, attempt := range []struct {
+				about    string
+				provider schemas.ModelProvider
+				model    string
+			}{
+				{"excluded provider, a model named", schemas.Anthropic, "claude-3-sonnet"},
+				{"excluded provider, no model", schemas.Anthropic, ""},
+				{"narrowed provider, a model the list lacks", schemas.OpenAI, "gpt-4o"},
+				{"narrowed provider, no model", schemas.OpenAI, ""},
+			} {
+				result := decide(requestType, attempt.provider, attempt.model)
+				if passes[name] {
+					assertDecision(t, DecisionAllow, result)
+					continue
+				}
+				assert.NotEqual(t, DecisionAllow, result.Decision, attempt.about)
+				if assert.NotNil(t, result.Refusal, attempt.about) {
+					assert.Equal(t, schemas.LimitSourceGuardrail, result.Refusal.LimitSource, attempt.about)
+				}
+			}
+			// a model the list names is served, whatever the request type
+			assertDecision(t, DecisionAllow, decide(requestType, schemas.OpenAI, "gpt-4o-mini"))
 		})
 	}
 }

@@ -45,7 +45,8 @@ type EvaluationRequest struct {
 	// inline requests, so the models it will run are not visible to governance.
 	OpaqueBatchInput bool `json:"opaque_batch_input,omitempty"`
 	// ModelUnseen marks a passthrough request that names no model anywhere governance can read:
-	// not on the request and not in its body.
+	// not on the request and not in its body. It also marks an inline batch create that names no
+	// model, on the request or on any line.
 	ModelUnseen bool `json:"model_unseen,omitempty"`
 	// LiteralModel marks a model checked as written, never widened by a key alias.
 	LiteralModel bool `json:"literal_model,omitempty"`
@@ -115,19 +116,44 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 	// model gate has nothing left to check against, so it is skipped with it. A provider the
 	// caller does configure keeps its model allowlist.
 	providerUnconfigured := skipProviderCheck && !access.IsProviderAllowed(string(provider))
+	// Requests that are evaluated but never routed set the skip-model-check flag: see below.
+	skipModelCheck := bifrost.GetBoolFromContext(ctx, schemas.BifrostContextKeySkipModelCheck)
 	if !skipProviderCheck && requestType != schemas.ListModelsRequest && !access.IsProviderAllowed(string(provider)) {
 		return &EvaluationResult{
 			Decision: DecisionProviderBlocked,
 			Reason:   denialReason(fmt.Sprintf("Provider '%s' is not allowed", provider), access.DeniedPermitsForModel(string(provider), "")),
 		}
 	}
-	// A provider an access policy left no model of stays on the key with every model blacklisted
-	// (see guardrailRefusal), so the status and results of what was made there before can still be
-	// read; nothing new may start on it. A request that must name a model is refused at the model
-	// gate below; one that need not is refused here unless it only reads back existing work. The
-	// permits are read only for those request types, never for a completion.
-	if !skipProviderCheck && !IsModelRequiredForRequest(requestType) && requestType != schemas.ListModelsRequest && !readsBackExistingWork(requestType) && blocksEveryModel(access, string(provider)) {
-		return guardrailBlocked(access, provider, model)
+	// An access policy narrows a provider to a list of models, or leaves none of it (the provider
+	// then stays on the key with every model blacklisted, see guardrailRefusal, so that the status
+	// and results of what was made there before can still be read). Under either, only reading back
+	// existing work goes ahead without a model that the list allows: a request that names no model
+	// is refused, whatever its type, since the provider would still run one; and a request whose
+	// type need not name a model is held to the list when it does name one. A request that must
+	// name a model and does is left to the model gate below, so a completion reads nothing here.
+	// A passthrough whose body named its models, and an inline batch whose lines did, have had each
+	// of them evaluated before this pass (PreLLMHook), which marks the request when it found none.
+	// A batch read from a file is refused by its own rule below.
+	bodyModelsChecked := (requestType == schemas.PassthroughRequest || requestType == schemas.PassthroughStreamRequest || requestType == schemas.BatchCreateRequest) && !evaluationRequest.ModelUnseen
+	if !providerUnconfigured && !skipModelCheck && requestType != schemas.ListModelsRequest && !readsBackExistingWork(requestType) &&
+		(model == "" || !IsModelRequiredForRequest(requestType)) && !access.AllowsEveryModel(string(provider)) {
+		switch {
+		case blocksEveryModel(access, string(provider)):
+			return guardrailBlocked(access, provider, model)
+		case model == "" && (bodyModelsChecked || evaluationRequest.OpaqueBatchInput):
+		case model == "":
+			return &EvaluationResult{
+				Decision: DecisionModelBlocked,
+				Reason:   denialReason(fmt.Sprintf("A request on provider '%s' requires a model: this access restricts models, and the request names none", provider), access.DeniedPermitsForModel(string(provider), "")),
+				Refusal:  guardrailRefusal(access, string(provider)),
+			}
+		case !access.IsModelAllowed(string(provider), model):
+			return &EvaluationResult{
+				Decision: DecisionModelBlocked,
+				Reason:   denialReason(fmt.Sprintf("Model '%s' is not allowed", model), access.DeniedPermitsForModel(string(provider), model)),
+				Refusal:  guardrailRefusal(access, string(provider)),
+			}
+		}
 	}
 	// Most request types always carry a model and are always checked. Passthrough forwards raw
 	// provider routes where a model may or may not be resolvable for some request types. Video
@@ -138,7 +164,6 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 	// not a model an operator granted this key, so the allowlist carries no meaning for
 	// them. This is separate from skipProviderCheck: a provider the key does configure
 	// still carries a model allowlist that would deny the request one step later.
-	skipModelCheck := bifrost.GetBoolFromContext(ctx, schemas.BifrostContextKeySkipModelCheck)
 	checkModelIfPresent := IsModelCheckedWhenPresent(requestType)
 	// A batch defined by an uploaded file or blob names its models only inside that input, which
 	// governance never reads. An access permitting every model of the provider loses nothing by
@@ -177,7 +202,7 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 			Refusal:  guardrailRefusal(access, string(provider)),
 		}
 	}
-	if !skipModelCheck && !providerUnconfigured && (IsModelRequiredForRequest(requestType) || (checkModelIfPresent && model != "")) {
+	if !skipModelCheck && !providerUnconfigured && !readsBackExistingWork(requestType) && (IsModelRequiredForRequest(requestType) || (checkModelIfPresent && model != "")) {
 		// A batch item's model, and a request whose direct key bypasses key selection, reaches the
 		// provider as written: no key alias is resolved for it, so it is held to its literal name.
 		modelAccess := access

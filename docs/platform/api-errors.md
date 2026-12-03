@@ -100,6 +100,10 @@ A refusal names only the caller's own key and organization; it never carries ano
 
 ## Management keys (`/api/v1/keys`)
 
+A `guardrail` refusal means the name the request asked for is not on the key's list (or the request named no model while the key has a list). A model that is on the list is never refused under this source: if the provider keys the data policy leaves cannot serve it, the request fails later, at key selection, as a provider error. The one case the gateway cannot tell apart is a key alias (a second name a provider key gives a model): an alias the permitted keys do not define is answered `guardrail`, `model_not_allowed`, since the name asked for is not on the list. The product defines no key aliases.
+
+A refusal of the data policy or of a guardrail does not stop a request's own `fallbacks`: each fallback is a new attempt that goes through the same checks, so it is served only if the key may use it.
+
 The routes for managing API keys (KEYS-07) take a management key and answer refusals in the same envelope, with `limit_source: "management_key"`:
 
 | Status | `reason`            | When                                                                                       |
