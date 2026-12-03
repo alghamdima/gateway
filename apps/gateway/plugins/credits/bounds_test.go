@@ -52,8 +52,9 @@ func TestBounds_EachImageIsHeldAtItsCeilingWhateverItsSize(t *testing.T) {
 	})
 	plain := holdFor(t, testContext(testOrg), chatWith(func(*schemas.BifrostChatRequest) {}))
 	held := holdFor(t, testContext(testOrg), images)
-	if held-plain < 3*imagePartTokens {
-		t.Fatalf("three images held %d more than text alone, want at least %d", held-plain, 3*imagePartTokens)
+	// gpt-4o-mini: 48,169 tokens an image at most, and the parts' own bytes
+	if more := held - plain; more < 3*48169 || more > 3*48169+100 {
+		t.Fatalf("three images held %d more than text alone, want a little over %d", more, 3*48169)
 	}
 }
 

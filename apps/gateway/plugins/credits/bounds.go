@@ -13,11 +13,6 @@ import (
 // hold must be the most an attempt can cost, so anything that lets the
 // provider do more than the measured request is either counted or refused.
 
-// imagePartTokens is the most one image part is counted as, whatever its
-// size in the request: a URL is a few bytes but an image costs up to about
-// 1,600 tokens on the providers we serve.
-const imagePartTokens = 2000
-
 // toolUsePromptTokens is the most a provider adds to the input of a request that carries tools,
 // beyond the tools themselves, which are measured: Anthropic puts a system prompt of its own in
 // front of such a request and bills it, 286 to 804 tokens by model and tool_choice (the "Tool use
@@ -30,8 +25,9 @@ const toolUsePromptTokens = 804
 type requestShape struct {
 	// completions is how many answers one attempt generates (n, best_of).
 	completions int
-	// imageParts are counted at imagePartTokens each.
-	imageParts int
+	// images is the detail each image part asks for ("" for none), counted at the most its model
+	// bills for one (imageTokens).
+	images []string
 	// tools: the request carries tools, counted at toolUsePromptTokens once.
 	tools bool
 }
@@ -191,7 +187,12 @@ func checkNode(key string, node map[string]any, shape *requestShape) refusal {
 		shape.tools = true
 	}
 	if imageParts[kind] {
-		shape.imageParts++
+		// detail sits on the part (Responses) or inside its image_url (chat)
+		detail, _ := node["detail"].(string)
+		if inner, ok := node["image_url"].(map[string]any); ok && detail == "" {
+			detail, _ = inner["detail"].(string)
+		}
+		shape.images = append(shape.images, detail)
 	}
 	if referencedParts[kind] && !inlined(node) {
 		return refusal(fmt.Sprintf("Content of type %q must be sent inline.", kind))

@@ -733,7 +733,7 @@ func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTok
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	inputTokens, shape, err := p.measureInput(body)
+	inputTokens, shape, err := p.measureInput(model, body)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -876,8 +876,9 @@ func requestBody(req *schemas.BifrostRequest) (body any, outputLimit *int, gener
 }
 
 // measureInput is the input tokens of a request body as the estimate counts them: its bytes over
-// the configured bytes per token, plus a fixed count per image part.
-func (p *Plugin) measureInput(body any) (int, requestShape, error) {
+// the configured bytes per token, plus for each image part the most its model bills for one. An
+// image for a model with no documented most is refused.
+func (p *Plugin) measureInput(model string, body any) (int, requestShape, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return 0, requestShape{}, fmt.Errorf("measure request: %w", err)
@@ -889,7 +890,15 @@ func (p *Plugin) measureInput(body any) (int, requestShape, error) {
 	if reason != "" {
 		return 0, requestShape{}, unboundableError{reason: reason}
 	}
-	return (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens, shape, nil
+	tokens := (len(encoded) + p.inputBytesPerToken - 1) / p.inputBytesPerToken
+	for _, detail := range shape.images {
+		most, ok := imageTokens(model, detail)
+		if !ok {
+			return 0, requestShape{}, unboundableError{reason: refusal(fmt.Sprintf("Images are not available for %s: the most an image costs on it is not documented.", model))}
+		}
+		tokens += most
+	}
+	return tokens, shape, nil
 }
 
 // countsTextTokens reports whether a request type's answer is charged by text tokens, which the

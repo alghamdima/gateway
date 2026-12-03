@@ -48,7 +48,7 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 	if err != nil {
 		return req, refuseUnbounded(err.Error()), nil
 	}
-	inputTokens, _, err := p.measureInput(body)
+	inputTokens, _, err := p.measureInput(model, body)
 	if err != nil {
 		return req, refuseUnbounded(err.Error()), nil
 	}

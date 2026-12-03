@@ -85,8 +85,8 @@ func TestPostLLMHook_TheToolUseAllowanceIsHeldAndNeverCharged(t *testing.T) {
 	}}}}
 	req.ChatRequest.Params.Tools = []schemas.ChatTool{{Type: schemas.ChatToolTypeFunction, Function: &schemas.ChatToolFunction{Name: "get_weather"}}}
 	// the input as measured: the body's bytes and one image part
-	measured, _, err := plugin.measureInput(req.ChatRequest)
-	if err != nil || measured < imagePartTokens {
+	measured, _, err := plugin.measureInput(req.ChatRequest.Model, req.ChatRequest)
+	if err != nil || measured < 48169 {
 		t.Fatalf("measured %d input tokens (err %v)", measured, err)
 	}
 

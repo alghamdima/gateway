@@ -70,7 +70,7 @@ func (p *Plugin) speechBoundOf(req *schemas.BifrostRequest, offered *offeredMode
 	if speech == nil || speech.Input == nil || speech.Input.Input == "" {
 		return speechBound{}, fmt.Errorf("speech request carries no input")
 	}
-	promptTokens, _, err := p.measureInput(speech)
+	promptTokens, _, err := p.measureInput("", speech)
 	if err != nil {
 		return speechBound{}, err
 	}
