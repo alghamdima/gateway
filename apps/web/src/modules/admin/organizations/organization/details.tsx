@@ -24,6 +24,7 @@ import {
 } from "~/modules/admin/layout/details-list";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 import type { UpdateOrganizationPayload } from "@workspace/auth";
 
@@ -187,6 +188,8 @@ interface OrganizationDetailsProps {
 
 export const OrganizationDetails = ({ id }: OrganizationDetailsProps) => {
   const { t, i18n } = useTranslation(["common", "admin"]);
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
   const { data: organization } = useQuery(
     admin.queries.organizations.get({ id }),
   );
@@ -207,7 +210,11 @@ export const OrganizationDetails = ({ id }: OrganizationDetailsProps) => {
       component: (
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("createdAt")}</span>
-          <span>{organization?.createdAt.toLocaleString(i18n.language)}</span>
+          <span>
+            {organization?.createdAt.toLocaleString(i18n.language, {
+              timeZone,
+            })}
+          </span>
         </div>
       ),
       visible: true,

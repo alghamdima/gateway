@@ -25,6 +25,7 @@ import {
 } from "~/modules/admin/layout/details-list";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 const Role = ({ id }: { id: string }) => {
   const { t } = useTranslation(["common", "admin"]);
@@ -179,6 +180,8 @@ interface UserDetailsProps {
 
 export const UserDetails = ({ id }: UserDetailsProps) => {
   const { t, i18n } = useTranslation(["common", "auth"]);
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
   const { data: user } = useQuery(admin.queries.users.get({ id }));
 
   const details = [
@@ -207,7 +210,9 @@ export const UserDetails = ({ id }: UserDetailsProps) => {
       component: (
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("createdAt")}</span>
-          <span>{user?.createdAt.toLocaleString(i18n.language)}</span>
+          <span>
+            {user?.createdAt.toLocaleString(i18n.language, { timeZone })}
+          </span>
         </div>
       ),
       visible: true,
@@ -217,7 +222,9 @@ export const UserDetails = ({ id }: UserDetailsProps) => {
       component: (
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("updatedAt")}</span>
-          <span>{user?.updatedAt.toLocaleString(i18n.language)}</span>
+          <span>
+            {user?.updatedAt.toLocaleString(i18n.language, { timeZone })}
+          </span>
         </div>
       ),
       visible: true,
@@ -228,7 +235,9 @@ export const UserDetails = ({ id }: UserDetailsProps) => {
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("banExpiresIn")}</span>
           {user?.banExpires ? (
-            <span>{user.banExpires.toLocaleString(i18n.language)}</span>
+            <span>
+              {user.banExpires.toLocaleString(i18n.language, { timeZone })}
+            </span>
           ) : (
             <span>{t("never")}</span>
           )}

@@ -24,6 +24,7 @@ import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import { UpdateMemberRoleModal } from "../update-member-role";
@@ -125,6 +126,8 @@ export const MemberActions = ({ member }: { member: Member }) => {
 
 export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
   const { t, i18n } = useTranslation("common");
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
   const canUpdate = useStaffPermission({ organizations: ["update"] });
   const { data: session } = authClient.useSession();
 
@@ -213,7 +216,10 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {new Date(row.original.createdAt).toLocaleDateString(i18n.language)}
+            {new Date(row.original.createdAt).toLocaleDateString(
+              i18n.language,
+              { timeZone },
+            )}
           </div>
         );
       },

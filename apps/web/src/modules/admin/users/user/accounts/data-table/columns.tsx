@@ -21,6 +21,7 @@ import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 import { SetPasswordModal } from "~/modules/admin/users/user/accounts/set-password";
 import { SocialIcons } from "~/modules/auth/form/social-providers";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { GetUserAccountsResponse } from "@workspace/api/schema";
@@ -135,6 +136,8 @@ export const useColumns = (): ColumnDef<
   GetUserAccountsResponse["data"][number]
 >[] => {
   const { t, i18n } = useTranslation("common");
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
 
   return [
     {
@@ -194,7 +197,9 @@ export const useColumns = (): ColumnDef<
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {new Date(row.original.createdAt).toLocaleString(i18n.language)}
+            {new Date(row.original.createdAt).toLocaleString(i18n.language, {
+              timeZone,
+            })}
           </div>
         );
       },
@@ -215,7 +220,9 @@ export const useColumns = (): ColumnDef<
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {new Date(row.original.createdAt).toLocaleString(i18n.language)}
+            {new Date(row.original.createdAt).toLocaleString(i18n.language, {
+              timeZone,
+            })}
           </div>
         );
       },

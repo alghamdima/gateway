@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
 
 import { pathsConfig } from "~/config/paths";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import type { ColumnDef } from "@tanstack/react-table";
@@ -17,6 +18,8 @@ export const useColumns = (options?: {
   max?: { members: number };
 }): ColumnDef<DataTableFeatures, Row>[] => {
   const { t, i18n } = useTranslation("common");
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
 
   return [
     {
@@ -103,7 +106,9 @@ export const useColumns = (options?: {
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {row.original.createdAt.toLocaleDateString(i18n.language)}
+            {row.original.createdAt.toLocaleDateString(i18n.language, {
+              timeZone,
+            })}
           </div>
         );
       },

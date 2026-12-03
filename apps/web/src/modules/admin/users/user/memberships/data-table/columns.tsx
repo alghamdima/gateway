@@ -8,6 +8,7 @@ import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-c
 
 import { pathsConfig } from "~/config/paths";
 import { MemberActions } from "~/modules/admin/organizations/organization/members/data-table/columns";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import type { ColumnDef } from "@tanstack/react-table";
@@ -19,6 +20,8 @@ export const useColumns = (): ColumnDef<
   GetUserMembershipsResponse["data"][number]
 >[] => {
   const { t, i18n } = useTranslation("common");
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
 
   return [
     {
@@ -84,7 +87,10 @@ export const useColumns = (): ColumnDef<
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {new Date(row.original.createdAt).toLocaleDateString(i18n.language)}
+            {new Date(row.original.createdAt).toLocaleDateString(
+              i18n.language,
+              { timeZone },
+            )}
           </div>
         );
       },
