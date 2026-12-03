@@ -31,6 +31,10 @@ export const fakeGateway = () => {
     access: [] as [string, VirtualKeyAccess][],
     /** When set, writing what a key may reach fails, as a gateway that is down. */
     failAccess: false,
+    /** Each write of what a key may reach first waits for the next of these, when there is one. */
+    accessGates: [] as Promise<void>[],
+    /** When set, making a key waits for it before the gateway has the key. */
+    createKeyGate: undefined as Promise<void> | undefined,
     deletedKeys: [] as string[],
     deletedCustomers: [] as string[],
     failCreateKey: false,
@@ -51,7 +55,16 @@ export const fakeGateway = () => {
           await import("@workspace/gateway-client/server");
         throw new GatewayError("gateway down");
       }
+      await state.accessGates.shift();
       state.access.push([id, access]);
+    },
+    createProvider: async ({ name }) => {
+      state.providerKeys.push({
+        id: `k_${name}`,
+        name,
+        provider: name,
+        isEnabled: true,
+      });
     },
     createCustomer: async () => {
       if (state.customerBarrier > 0) {
@@ -93,6 +106,7 @@ export const fakeGateway = () => {
       if (state.failCreateKey) {
         throw new Error("gateway down");
       }
+      await state.createKeyGate;
       // like the real gateway: virtual key names are unique across all customers
       if ([...state.keys.values()].some((key) => key.name === input.name)) {
         const { GatewayError } =

@@ -372,6 +372,7 @@
       "notifications": "Advanced notifications: workspace, member and key spending alerts, new model alerts, Slack and webhook delivery",
       "caching": "Prompt Caching",
       "managementKeys": "Management API key",
+      "guardrails": "Guardrails: allowed models and providers per workspace, member and key",
       "adminControls": "Admin Controls",
       "dataPolicy": "Data Policy-Based Routing",
       "saudiProcessing": "Processing inside Saudi Arabia",

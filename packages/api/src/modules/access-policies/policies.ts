@@ -22,6 +22,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { accessForOrganization } from "../data-policy/policy";
+import { requireFeature } from "../plans/plans";
 import { getProviderCatalog } from "../providers";
 import { listAudioModels } from "../v1/audio-models";
 import { listPublicModels } from "../v1/models";
@@ -42,6 +43,11 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
  * access_policy_change and marks the workspace in the same transaction; the
  * keys it touches are then pushed to the gateway. If that push fails the
  * change stays saved, the caller gets 503 and the scheduled job finishes it.
+ *
+ * Making, changing and assigning a policy are in the plan (`guardrails`,
+ * SPEC B3). An account that leaves the plan keeps what it assigned enforced:
+ * a downgrade never loosens access. It can still take a policy off or delete
+ * it.
  */
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -278,6 +284,7 @@ export const createAccessPolicy = async (
   scope: Scope & { fields: PolicyFields },
 ) => {
   await requireManaged(scope);
+  await requireFeature(scope.organizationId, "guardrails");
   const lists = await checkedLists(scope.fields);
   return db
     .transaction(async (tx) => {
@@ -310,6 +317,7 @@ export const updateAccessPolicy = async (
   gateway: GatewayClient = getGateway(),
 ) => {
   await requireManaged(scope);
+  await requireFeature(scope.organizationId, "guardrails");
   const lists = await checkedLists(scope.fields);
   const saved = await db
     .transaction(async (tx) => {
@@ -414,6 +422,7 @@ export const assignAccessPolicy = async (
   gateway: GatewayClient = getGateway(),
 ) => {
   await requireManaged(scope);
+  await requireFeature(scope.organizationId, "guardrails");
   const subject = subjectColumns(scope.subject);
   const assigned = await db.transaction(async (tx) => {
     const [policy] = await tx

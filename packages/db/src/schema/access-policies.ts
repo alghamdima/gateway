@@ -160,7 +160,8 @@ export const accessPolicyChange = pgTable(
     kind: text().$type<AccessPolicyChangeKind>().notNull(),
     before: jsonb().$type<Record<string, unknown>>(),
     after: jsonb().$type<Record<string, unknown>>(),
-    changedBy: text().notNull(),
+    /** Null: the database took an assignment off, with a member who left or a key that was deleted. */
+    changedBy: text(),
     changedAt: at().notNull().defaultNow(),
   },
   (t) => [

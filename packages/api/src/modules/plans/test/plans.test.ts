@@ -45,6 +45,7 @@ const ALL_ON = {
   keyLimits: true,
   managementKeys: true,
   advancedNotifications: true,
+  guardrails: true,
 };
 const ALL_OFF = {
   dataPolicy: false,
@@ -54,6 +55,7 @@ const ALL_OFF = {
   keyLimits: false,
   managementKeys: false,
   advancedNotifications: false,
+  guardrails: false,
 };
 
 /** What requireFeature throws for a feature outside the plan. */
@@ -144,7 +146,12 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       {
         id: "standard",
         isDefault: true,
-        features: { ...ALL_ON, advancedNotifications: false },
+        // and guardrails (owner, 2026-12-03)
+        features: {
+          ...ALL_ON,
+          advancedNotifications: false,
+          guardrails: false,
+        },
       },
       { id: "business", isDefault: false, features: ALL_ON },
       { id: "enterprise", isDefault: false, features: ALL_ON },
@@ -153,8 +160,12 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
     const current = await plans.getAccountPlan(org.id);
     expect(current).toMatchObject({
       id: "standard",
-      features: { ...ALL_ON, advancedNotifications: false },
+      features: { ...ALL_ON, advancedNotifications: false, guardrails: false },
     });
+    expect(current.includedIn.guardrails.map((item) => item.id)).toEqual([
+      "business",
+      "enterprise",
+    ]);
     expect(current.includedIn.dataPolicy.map((item) => item.id)).toEqual([
       "standard",
       "business",

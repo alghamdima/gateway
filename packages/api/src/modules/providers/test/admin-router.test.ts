@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { fakeGatewayClient } from "@workspace/gateway-client/testing";
 
@@ -8,10 +8,11 @@ import {
   updateProviderKeySchema,
 } from "../../../schema";
 
+import type { TestDatabase } from "@workspace/db/testing";
 import type { GatewayClient } from "@workspace/gateway-client/server";
 
-// The routes under test only talk to the gateway. Skips without DATABASE_URL,
-// which the modules beside them open on import.
+// The routes under test talk to the gateway, and mark the policies to push again when a provider
+// or a key comes or goes: a database of its own. Skips without DATABASE_URL.
 const adminUrl = process.env.DATABASE_URL;
 
 const gatewayRef = vi.hoisted(() => ({
@@ -40,6 +41,21 @@ vi.mock("@workspace/i18n", async () => {
 vi.mock("@workspace/i18n/server", () => ({ getLocaleFromRequest: () => "en" }));
 
 describe.skipIf(!adminUrl)("the staff routes of a provider", () => {
+  let database: TestDatabase;
+
+  // a database of its own: adding or removing a provider or a key marks the policies to push again
+  beforeAll(async () => {
+    const { createTestDatabase } = await import("@workspace/db/testing");
+    database = await createTestDatabase(adminUrl ?? "");
+    process.env.DATABASE_URL = database.url;
+  });
+
+  afterAll(async () => {
+    const { db } = await import("@workspace/db/server");
+    await db.$client.end();
+    await database.drop();
+  });
+
   it("passes the gateway's live limits on, for staff who may read providers", async () => {
     const limits = {
       windowMinutes: 60,

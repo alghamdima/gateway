@@ -1493,6 +1493,8 @@
           "detach": "Detach",
           "attached": "Provider attached.",
           "detached": "Provider detached: it is a draft of its own again.",
+          "notPushed_one": "The keys of {{count}} workspace with access policies were not updated yet and may still reach it. This is retried on its own within a few minutes.",
+          "notPushed_other": "The keys of {{count}} workspaces with access policies were not updated yet and may still reach it. This is retried on its own within a few minutes.",
           "help": "Attach the same model as another provider serves it, so the model and provider pages show both. Its price there must be set. A request names its provider (provider/model) until routing between providers ships. A record left with no provider goes if it was a draft, and is hidden otherwise."
         },
         "imageTokens": {

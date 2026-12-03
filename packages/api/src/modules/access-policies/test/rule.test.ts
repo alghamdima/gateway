@@ -116,6 +116,14 @@ describe("the lists that apply to a key", () => {
   });
 });
 
+/** Each provider kept with no model: nothing new starts on it, what was made there is read back. */
+const noModel = (
+  providers: { provider: string; keyIds: string[] }[],
+): VirtualKeyAccess => ({
+  allowAll: false,
+  providers: providers.map((entry) => ({ ...entry, models: [] })),
+});
+
 describe("what a key may reach in the gateway", () => {
   const endpoints: CatalogEndpoint[] = [
     { modelId: A, provider: "openai", providerModel: "gpt-4o" },
@@ -126,14 +134,18 @@ describe("what a key may reach in the gateway", () => {
   const catalog = { providers: ["openai", "azure", "anthropic"], endpoints };
   const OPEN: VirtualKeyAccess = { allowAll: true };
   /** A data policy that leaves one key of openai and one of azure. */
-  const POLICY: VirtualKeyAccess = {
-    allowAll: false,
+  const POLICY = {
+    allowAll: false as const,
     providers: [
       { provider: "openai", keyIds: ["k_openai"] },
       { provider: "azure", keyIds: ["k_azure"] },
     ],
   };
   const NOTHING: VirtualKeyAccess = { allowAll: false, providers: [] };
+  const EVERY = catalog.providers.map((provider) => ({
+    provider,
+    keyIds: ["*"],
+  }));
 
   const cases: [
     string,
@@ -152,6 +164,7 @@ describe("what a key may reach in the gateway", () => {
         providers: [
           { provider: "openai", keyIds: ["*"], models: ["gpt-4o"] },
           { provider: "azure", keyIds: ["*"], models: ["gpt-4o-deployment"] },
+          { provider: "anthropic", keyIds: ["*"], models: [] },
         ],
       },
     ],
@@ -161,7 +174,11 @@ describe("what a key may reach in the gateway", () => {
       key({ workspace: lists(null, ["anthropic", "gone"]) }),
       {
         allowAll: false,
-        providers: [{ provider: "anthropic", keyIds: ["*"] }],
+        providers: [
+          { provider: "openai", keyIds: ["*"], isExcluded: true },
+          { provider: "azure", keyIds: ["*"], isExcluded: true },
+          { provider: "anthropic", keyIds: ["*"] },
+        ],
       },
     ],
     [
@@ -176,26 +193,27 @@ describe("what a key may reach in the gateway", () => {
             keyIds: ["k_openai"],
             models: ["gpt-4o", "gpt-4o-mini"],
           },
+          { provider: "azure", keyIds: ["k_azure"], isExcluded: true },
         ],
       },
     ],
     [
-      "a model the data policy's providers do not serve: nothing",
+      "a model the data policy's providers do not serve: no model of any of them",
       POLICY,
       key({ own: lists([C]) }),
-      NOTHING,
+      noModel(POLICY.providers),
     ],
     [
-      "lists with nothing in common: nothing, never everything",
+      "lists with nothing in common: no model, never every model",
       OPEN,
       key({ workspace: lists([A]), own: lists([B]) }),
-      NOTHING,
+      noModel(EVERY),
     ],
     [
-      "a model the catalog no longer has: nothing",
+      "a model the catalog no longer has: no model",
       OPEN,
       key({ own: lists(["gone/model"]) }),
-      NOTHING,
+      noModel(EVERY),
     ],
     [
       "a data policy that allows nothing stays so",
@@ -208,7 +226,7 @@ describe("what a key may reach in the gateway", () => {
     expect(accessForKey(base, policies, catalog)).toEqual(expected);
   });
 
-  it("never names a provider without a model, a pattern, or one name twice", () => {
+  it("never names a pattern, or one name twice", () => {
     const access = accessForKey(OPEN, key({ own: lists([A]) }), {
       providers: ["openai"],
       endpoints: [

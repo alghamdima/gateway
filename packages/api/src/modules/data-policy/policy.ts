@@ -184,27 +184,64 @@ export const getDataPolicy = async (
   return describe(policy, catalog);
 };
 
+/** How long a push waits for another of the same organization, and how often it looks. */
+const LOCK_WAIT_MS = 30_000;
+const LOCK_POLL_MS = 100;
+
+/**
+ * One at a time per organization: whoever computes what keys may reach also
+ * writes it before anyone else computes, so an older answer can never land on
+ * top of a newer one, and a key being made is seen by the push that follows
+ * a change. A Postgres advisory lock held by a transaction that does nothing
+ * else: it goes with the transaction, so a crashed process cannot leave it
+ * held (a session lock would stay with a pooled connection). It is tried,
+ * not waited for, so someone waiting holds no connection of the pool; after
+ * LOCK_WAIT_MS the caller gets 503 and the change stays for the job.
+ */
+export const withAccessLock = async <T>(
+  organizationId: string,
+  work: () => Promise<T>,
+): Promise<T> => {
+  for (let waited = 0; ; waited += LOCK_POLL_MS) {
+    const done = await db.transaction(async (tx) => {
+      const [row] = await tx.execute<{ locked: boolean }>(
+        sql`select pg_try_advisory_xact_lock(hashtextextended(${`key-access:${organizationId}`}, 0)) as locked`,
+      );
+      return row?.locked ? { result: await work() } : undefined;
+    });
+    if (done) {
+      return done.result;
+    }
+    if (waited >= LOCK_WAIT_MS) {
+      throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
+        code: "error.general",
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
+  }
+};
+
 /**
  * What each of these keys may reach: what the organization's data policy
  * allows, narrowed by the access policies on the key, its maker and its
  * workspace (access-policies/rule.ts). The one place a key's access is
  * computed: a new key, the push to the gateway and every re-sync read it
- * here. The catalogs are only read when something restricts.
+ * here, under the organization's lock. The catalogs are only read when
+ * something restricts.
  */
 const accessOfKeys = async (
   organizationId: string,
   keys: KeyRow[],
   gateway: GatewayClient,
-  loaded?: { policy: DataPolicy; catalog: ProviderCatalogEntry[] },
 ): Promise<VirtualKeyAccess[]> => {
   const [policy, policies] = await Promise.all([
-    loaded?.policy ?? storedPolicy(organizationId),
+    storedPolicy(organizationId),
     policiesOfKeys(organizationId, keys),
   ]);
   if (isOpen(policy) && policies.size === 0) {
     return keys.map(() => ({ allowAll: true }));
   }
-  const catalog = loaded?.catalog ?? (await getProviderCatalog(gateway));
+  const catalog = await getProviderCatalog(gateway);
   const base = accessFor(policy, catalog);
   if (policies.size === 0) {
     return keys.map(() => base);
@@ -222,7 +259,11 @@ const accessOfKeys = async (
   return keys.map((key) => accessForKey(base, policies.get(key.id), narrowing));
 };
 
-/** What a key about to be made may reach, from its first request. */
+/**
+ * What a key about to be made may reach, from its first request. Call it,
+ * make the key and record it inside `withAccessLock`: a change to a policy
+ * meanwhile then pushes after the key is recorded, and reaches it.
+ */
 export const accessForNewKey = async (
   organizationId: string,
   key: KeyRow,
@@ -237,59 +278,56 @@ export const accessForNewKey = async (
 
 /**
  * Writes to each of the organization's keys (or only those `only` selects)
- * what it may reach. Each write replaces a key's whole list, so repeating it
- * after a failure partway is safe.
+ * what it may reach, as the database says at that moment. Each write replaces
+ * a key's whole list, so repeating it after a failure partway is safe.
  */
-export const pushAccessToKeys = async (
+export const pushAccessToKeys = (
   organizationId: string,
   only?: SQL,
   gateway: GatewayClient = getGateway(),
-  loaded?: { policy: DataPolicy; catalog: ProviderCatalogEntry[] },
-) => {
-  const keys = await db
-    .select({
-      id: apiKey.id,
-      virtualKeyId: apiKey.virtualKeyId,
-      workspaceId: apiKey.workspaceId,
-      createdBy: apiKey.createdBy,
-    })
-    .from(apiKey)
-    .where(and(eq(apiKey.organizationId, organizationId), only));
-  if (keys.length === 0) {
-    return;
-  }
-  const access = await accessOfKeys(organizationId, keys, gateway, loaded);
-  for (const [index, key] of keys.entries()) {
-    await gateway.setVirtualKeyAccess(
-      key.virtualKeyId,
-      access[index] ?? { allowAll: false, providers: [] },
-    );
-  }
-};
+) =>
+  withAccessLock(organizationId, async () => {
+    const keys = await db
+      .select({
+        id: apiKey.id,
+        virtualKeyId: apiKey.virtualKeyId,
+        workspaceId: apiKey.workspaceId,
+        createdBy: apiKey.createdBy,
+      })
+      .from(apiKey)
+      .where(and(eq(apiKey.organizationId, organizationId), only));
+    if (keys.length === 0) {
+      return;
+    }
+    const access = await accessOfKeys(organizationId, keys, gateway);
+    for (const [index, key] of keys.entries()) {
+      await gateway.setVirtualKeyAccess(
+        key.virtualKeyId,
+        access[index] ?? { allowAll: false, providers: [] },
+      );
+    }
+  });
 
 /**
- * Writes what the policy implies to every key of the organization, then
- * records that the keys carry this version. If the gateway fails partway, the
- * version stays unapplied and the next call starts over.
+ * Writes what the organization's policies imply to every one of its keys,
+ * then records that the keys carry this version of the data policy: what was
+ * written is at least that new. If the gateway fails partway, the version
+ * stays unapplied and the next call starts over.
  */
 const pushToKeys = async (
   organizationId: string,
-  policy: StoredPolicy,
-  catalog: ProviderCatalogEntry[],
+  version: number,
   gateway: GatewayClient,
 ) => {
-  await pushAccessToKeys(organizationId, undefined, gateway, {
-    policy,
-    catalog,
-  });
+  await pushAccessToKeys(organizationId, undefined, gateway);
   // only if the policy has not changed meanwhile: a newer version is pushed by its own call
   await db
     .update(organizationDataPolicy)
-    .set({ appliedVersion: policy.version })
+    .set({ appliedVersion: version })
     .where(
       and(
         eq(organizationDataPolicy.organizationId, organizationId),
-        eq(organizationDataPolicy.version, policy.version),
+        eq(organizationDataPolicy.version, version),
       ),
     );
 };
@@ -355,7 +393,7 @@ export const setDataPolicy = async (
   }
 
   try {
-    await pushToKeys(organizationId, row, catalog, gateway);
+    await pushToKeys(organizationId, row.version, gateway);
   } catch (error) {
     gatewayUnavailable(error);
   }
@@ -377,7 +415,7 @@ export const applyPendingPolicies = async (
   const pending = await db
     .select({
       organizationId: organizationDataPolicy.organizationId,
-      ...policyColumns,
+      version: organizationDataPolicy.version,
     })
     .from(organizationDataPolicy)
     .where(
@@ -388,16 +426,9 @@ export const applyPendingPolicies = async (
   }
 
   const result: ApplyResult = { applied: 0, failed: [] };
-  let catalog: ProviderCatalogEntry[];
-  try {
-    catalog = await getProviderCatalog(gateway);
-  } catch (error) {
-    logger.error("data policy: the provider catalog could not be read", error);
-    return { applied: 0, failed: pending.map((row) => row.organizationId) };
-  }
-  for (const { organizationId, ...policy } of pending) {
+  for (const { organizationId, version } of pending) {
     try {
-      await pushToKeys(organizationId, policy, catalog, gateway);
+      await pushToKeys(organizationId, version, gateway);
       result.applied++;
     } catch (error) {
       logger.error(

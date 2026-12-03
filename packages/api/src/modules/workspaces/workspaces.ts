@@ -804,6 +804,15 @@ export const moveKeyToWorkspace = async (
     };
   });
   if (moved) {
+    // the budgets follow the row at once; the gateway's team is put right now, or by the job
+    await placeKey(moved, gateway).catch((cause: unknown) =>
+      logger.error("key moved here but not yet in the gateway", {
+        keyId,
+        cause,
+      }),
+    );
+    // the workspace it enters may allow it less: a push that fails is the caller's to know
+    // (503), the move stays, and the job finishes the push
     await pushWorkspaceChange(
       {
         organizationId,
@@ -812,13 +821,6 @@ export const moveKeyToWorkspace = async (
         only: eq(apiKey.id, keyId),
       },
       gateway,
-    ).catch(notPushedYet);
-    // the budgets follow the row at once; the gateway's team is put right now, or by the job
-    await placeKey(moved, gateway).catch((cause: unknown) =>
-      logger.error("key moved here but not yet in the gateway", {
-        keyId,
-        cause,
-      }),
     );
   }
 };

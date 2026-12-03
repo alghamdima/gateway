@@ -73,33 +73,56 @@ const enforceKey = createMiddleware<{ Variables: { key: CallingKey } }>(
 const perToken = (sarPerMillion: number | null, rate: number) =>
   sarPerMillion === null ? null : String(sarPerMillion / rate / 1_000_000);
 
+/**
+ * Who asks a list route: nobody (the public catalog) or a valid key. Anything
+ * else is refused rather than shown the whole catalog.
+ */
+const listCaller = async (
+  headers: Headers,
+): Promise<{ refusal: Response } | { key: CallingKey | undefined }> => {
+  const sent = readKey({
+    authorization: headers.get("authorization") ?? undefined,
+    apiKey: headers.get("x-api-key") ?? undefined,
+  });
+  if ("message" in sent && sent.message !== AUTH_MESSAGES.missing) {
+    return { refusal: keyRefused(sent) };
+  }
+  const caller = "key" in sent ? await authenticateKey(sent.key) : undefined;
+  if (caller && !caller.isAuthenticated) {
+    return { refusal: keyRefused(caller) };
+  }
+  return { key: caller?.key };
+};
+
+/**
+ * What a key's lists are narrowed by: its organization's data policy
+ * (ADR 0015) and the access policies on the key, its maker and its workspace.
+ */
+const scopeOf = async (key: CallingKey | undefined) => {
+  if (!key) {
+    return {};
+  }
+  const [access, lists] = await Promise.all([
+    accessForOrganization(key.organizationId),
+    listsOfKey(key.organizationId, key),
+  ]);
+  return {
+    access,
+    lists: lists.models || lists.providers ? lists : undefined,
+  };
+};
+
 export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
   // public, as OpenRouter's: no key needed to see models and prices. With a
   // key, the list is what that organization's data policy can reach (ADR 0015);
   // a key that is not valid is refused rather than shown the whole catalog.
   .get("/models", async (c) => {
-    const sent = readKey({
-      authorization: c.req.header("authorization"),
-      apiKey: c.req.header("x-api-key"),
-    });
-    // no credentials at all is the public catalog; anything else must be a valid key
-    if ("message" in sent && sent.message !== AUTH_MESSAGES.missing) {
-      return keyRefused(sent);
-    }
-    const caller = "key" in sent ? await authenticateKey(sent.key) : undefined;
-    if (caller && !caller.isAuthenticated) {
-      return keyRefused(caller);
+    const caller = await listCaller(c.req.raw.headers);
+    if ("refusal" in caller) {
+      return caller.refusal;
     }
     try {
-      const access = caller
-        ? await accessForOrganization(caller.key.organizationId)
-        : undefined;
-      // and under the access policies on the key, its maker and its workspace
-      const keyLists = caller
-        ? await listsOfKey(caller.key.organizationId, caller.key)
-        : undefined;
-      const lists =
-        keyLists?.models || keyLists?.providers ? keyLists : undefined;
+      const { access, lists } = await scopeOf(caller.key);
       const general = await listPublicModels(
         undefined,
         undefined,
@@ -156,18 +179,35 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       throw error;
     }
   })
-  // the video models, as OpenRouter's GET /api/v1/videos/models (C8): public
+  // the video models, as OpenRouter's GET /api/v1/videos/models (C8): public, and with a key
+  // only what the key may use, as the general list
   .get("/videos/models", async (c) => {
+    const caller = await listCaller(c.req.raw.headers);
+    if ("refusal" in caller) {
+      return caller.refusal;
+    }
     try {
-      return c.json({ data: await listVideoModels() });
+      const { access, lists } = await scopeOf(caller.key);
+      return c.json({
+        data: await listVideoModels(undefined, undefined, access, lists),
+      });
     } catch (error) {
       return catalogUnavailable(error);
     }
   })
-  // the speech models, as OpenRouter's GET /api/v1/audio/speech/models (C8): public
+  // the speech models, as OpenRouter's GET /api/v1/audio/speech/models (C8): public, and with a
+  // key only what the key may use
   .get("/audio/speech/models", async (c) => {
+    const caller = await listCaller(c.req.raw.headers);
+    if ("refusal" in caller) {
+      return caller.refusal;
+    }
     try {
-      return c.json({ data: (await listAudioModels()).speech });
+      const { access, lists } = await scopeOf(caller.key);
+      return c.json({
+        data: (await listAudioModels(undefined, undefined, access, lists))
+          .speech,
+      });
     } catch (error) {
       return catalogUnavailable(error);
     }

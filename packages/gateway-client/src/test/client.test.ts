@@ -143,7 +143,12 @@ describe("gateway client", () => {
       team_id: "team_1",
       allow_all_providers: false,
       provider_configs: [
-        { provider: "humain", allowed_models: ["*"], key_ids: ["k_riyadh"] },
+        {
+          provider: "humain",
+          allowed_models: ["*"],
+          blacklisted_models: [],
+          key_ids: ["k_riyadh"],
+        },
       ],
       is_active: true,
     });
@@ -156,6 +161,9 @@ describe("gateway client", () => {
         { provider: "openai", keyIds: ["k1", "k2"] },
         // narrowed to models by an access policy, on every key of the provider
         { provider: "humain", keyIds: ["*"], models: ["allam-34b"] },
+        // left no model, and not allowed at all: kept, with every model blacklisted
+        { provider: "azure", keyIds: ["k4"], models: [] },
+        { provider: "anthropic", keyIds: ["*"], isExcluded: true },
       ],
     });
     await client().setVirtualKeyAccess("vk_1", {
@@ -171,8 +179,30 @@ describe("gateway client", () => {
       {
         allow_all_providers: false,
         provider_configs: [
-          { provider: "openai", allowed_models: ["*"], key_ids: ["k1", "k2"] },
-          { provider: "humain", allowed_models: ["allam-34b"], key_ids: ["*"] },
+          {
+            provider: "openai",
+            allowed_models: ["*"],
+            blacklisted_models: [],
+            key_ids: ["k1", "k2"],
+          },
+          {
+            provider: "humain",
+            allowed_models: ["allam-34b"],
+            blacklisted_models: [],
+            key_ids: ["*"],
+          },
+          {
+            provider: "azure",
+            allowed_models: [],
+            blacklisted_models: ["*"],
+            key_ids: ["k4"],
+          },
+          {
+            provider: "anthropic",
+            allowed_models: ["*"],
+            blacklisted_models: ["*"],
+            key_ids: ["*"],
+          },
         ],
       },
       { allow_all_providers: false, provider_configs: [] },

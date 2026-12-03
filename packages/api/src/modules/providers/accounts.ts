@@ -1,6 +1,7 @@
 import { getGateway } from "@workspace/gateway-client/server";
 
 import { releaseCatalogProvider } from "../catalog/models";
+import { markProvidersChanged } from "../data-policy/pending";
 import { assertKeyConfig, configOfKind, keyForAudit } from "./key-config";
 import { getKindOfProvider, getProviderKinds } from "./kinds";
 import { removeProviderModelDefinitions } from "./model-definitions";
@@ -51,7 +52,10 @@ export const listProviderAccounts = async (
 export const createProviderAccount = async (
   input: CreateProviderAccountInput,
   gateway: GatewayClient = getGateway(),
-) => viaGateway(() => gateway.createProvider(input));
+) => {
+  await viaGateway(() => gateway.createProvider(input));
+  await markProvidersChanged();
+};
 
 /** What went with a deleted provider, for the audit log. */
 export interface DeletedProvider {
@@ -84,6 +88,7 @@ export const deleteProviderAccount = async (
     await gateway.deleteProvider(name);
     return provider?.keys ?? [];
   });
+  await markProvidersChanged();
   for (const key of keys) {
     await removeProviderTerms(key.id, staffId);
   }
@@ -116,6 +121,7 @@ export const createProviderKey = async (
   const created = await viaGateway(() =>
     gateway.createProviderKey(provider, input),
   );
+  await markProvidersChanged();
   const key = { ...created, config: configOfKind(created.config, kind) };
   return { key, audit: { before: null, after: keyForAudit(key, kind) } };
 };
@@ -159,6 +165,7 @@ export const deleteProviderKey = async (
   gateway: GatewayClient = getGateway(),
 ) => {
   await viaGateway(() => gateway.deleteProviderKey(provider, keyId));
+  await markProvidersChanged();
   await removeProviderTerms(keyId, staffId);
 };
 

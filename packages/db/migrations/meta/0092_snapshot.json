@@ -1,5 +1,5 @@
 {
-  "id": "6e930ea9-d608-4d99-b859-8d2290327bba",
+  "id": "0b0f2c52-e18a-4e4f-a07e-eccd77aec745",
   "prevId": "af1786d9-79e6-42ad-b0c0-085ed498784a",
   "version": "7",
   "dialect": "postgresql",
@@ -7742,7 +7742,7 @@
       "checkConstraints": {
         "plan_feature_feature": {
           "name": "plan_feature_feature",
-          "value": "\"plan_feature\".\"feature\" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'memberBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications')"
+          "value": "\"plan_feature\".\"feature\" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'memberBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications', 'guardrails')"
         }
       },
       "isRLSEnabled": false
@@ -9256,7 +9256,7 @@
           "name": "changed_by",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "changed_at": {
           "name": "changed_at",

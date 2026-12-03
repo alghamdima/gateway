@@ -74,11 +74,15 @@ export const allows = (lists: AccessLists, provider: string, modelId: string) =>
  * What a key may reach in the gateway: what the organization's data policy
  * allows (`base`, from data-policy/eligibility.ts), narrowed by the key's
  * access policies. Nothing restricting leaves `base` as it is. Otherwise each
- * provider `base` reaches stays only if the lists allow it and, when models
- * are restricted, only for the allowed models it serves, under the names the
- * gateway matches a request by: a provider with none left is dropped, so a key
- * with nothing left reaches nothing. The gateway rejects a list that repeats a
- * name in another case, so the first spelling is kept.
+ * provider `base` reaches is kept in one of three ways: as it is; for the
+ * allowed models it serves only, under the names the gateway matches a request
+ * by; or, when the lists leave nothing of it, as a provider nothing new may
+ * start on (`isExcluded` when the provider itself is not allowed, an empty
+ * `models` when none of its models is). The gateway refuses those two with
+ * the guardrail's own answer and still lets the key read back what it made
+ * there before. A provider `base` does not reach is never added, so the data
+ * policy's own refusals stay its own. The gateway rejects a list that repeats
+ * a name in another case, so the first spelling is kept.
  */
 export const accessForKey = (
   base: VirtualKeyAccess,
@@ -98,15 +102,15 @@ export const accessForKey = (
     : base.providers;
   return {
     allowAll: false,
-    providers: reach.flatMap((entry): ProviderAccess[] => {
+    providers: reach.map((entry): ProviderAccess => {
       if (
         lists.providers !== null &&
         !lists.providers.includes(entry.provider)
       ) {
-        return [];
+        return { ...entry, isExcluded: true };
       }
       if (lists.models === null) {
-        return [entry];
+        return entry;
       }
       const models = new Map<string, string>();
       for (const endpoint of catalog.endpoints) {
@@ -122,9 +126,7 @@ export const accessForKey = (
           models.set(name, endpoint.providerModel);
         }
       }
-      return models.size > 0
-        ? [{ ...entry, models: [...models.values()] }]
-        : [];
+      return { ...entry, models: [...models.values()] };
     }),
   };
 };

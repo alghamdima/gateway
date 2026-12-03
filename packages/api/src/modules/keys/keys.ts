@@ -8,7 +8,11 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
-import { accessForNewKey } from "../data-policy/policy";
+import {
+  accessForNewKey,
+  pushAccessToKeys,
+  withAccessLock,
+} from "../data-policy/policy";
 import { requireFeature } from "../plans/plans";
 import {
   defaultWorkspaceId,
@@ -157,56 +161,60 @@ export const createKey = async (
   // the gateway's key names are unique across every customer, so it gets our
   // id; the name the customer chose lives only here
   const id = generateId();
-  const virtualKey = await gateway.createVirtualKey({
-    name: id,
-    teamId,
-    expiresAt: expiry,
-    // the organization's data policy (ADR 0015) and the access policies of the key's
-    // workspace and maker, from the key's first request
-    access: await accessForNewKey(
-      organizationId,
-      { id, workspaceId: keyWorkspaceId, createdBy: userId },
-      gateway,
-    ),
-  });
-
-  try {
-    const [row] = await db
-      .insert(apiKey)
-      .values({
-        id,
+  // under the organization's lock: a policy changed meanwhile is pushed after the key is
+  // recorded, so the key cannot keep what it was given a moment too early
+  return withAccessLock(organizationId, async () => {
+    const virtualKey = await gateway.createVirtualKey({
+      name: id,
+      teamId,
+      expiresAt: expiry,
+      // the organization's data policy (ADR 0015) and the access policies of the key's
+      // workspace and maker, from the key's first request
+      access: await accessForNewKey(
         organizationId,
-        createdBy: userId,
-        createdByManagementKeyId: managementKeyId ?? null,
-        workspaceId: keyWorkspaceId,
-        gatewayTeamId: teamId,
-        name,
-        virtualKeyId: virtualKey.id,
-        prefix: keyPrefix(virtualKey.value),
-        valueHash: hashKey(virtualKey.value),
-        limitMicroSar: keyLimit?.limitMicroSar ?? null,
-        limitReset: keyLimit?.reset ?? null,
-        expiresAt: expiry,
-        createdAt: now,
-      })
-      .returning(publicColumns);
-    if (!row) {
-      throw new Error("api_key insert returned no row");
-    }
-    return { key: virtualKey.value, apiKey: row };
-  } catch (error) {
-    await gateway
-      .deleteVirtualKey(virtualKey.id)
-      .catch((cleanupError: unknown) =>
-        // the key exists in the gateway with no record here: an operator must delete it
-        logger.error("virtual key left behind after a failed create", {
+        { id, workspaceId: keyWorkspaceId, createdBy: userId },
+        gateway,
+      ),
+    });
+
+    try {
+      const [row] = await db
+        .insert(apiKey)
+        .values({
+          id,
           organizationId,
+          createdBy: userId,
+          createdByManagementKeyId: managementKeyId ?? null,
+          workspaceId: keyWorkspaceId,
+          gatewayTeamId: teamId,
+          name,
           virtualKeyId: virtualKey.id,
-          error: cleanupError,
-        }),
-      );
-    throw error;
-  }
+          prefix: keyPrefix(virtualKey.value),
+          valueHash: hashKey(virtualKey.value),
+          limitMicroSar: keyLimit?.limitMicroSar ?? null,
+          limitReset: keyLimit?.reset ?? null,
+          expiresAt: expiry,
+          createdAt: now,
+        })
+        .returning(publicColumns);
+      if (!row) {
+        throw new Error("api_key insert returned no row");
+      }
+      return { key: virtualKey.value, apiKey: row };
+    } catch (error) {
+      await gateway
+        .deleteVirtualKey(virtualKey.id)
+        .catch((cleanupError: unknown) =>
+          // the key exists in the gateway with no record here: an operator must delete it
+          logger.error("virtual key left behind after a failed create", {
+            organizationId,
+            virtualKeyId: virtualKey.id,
+            error: cleanupError,
+          }),
+        );
+      throw error;
+    }
+  });
 };
 
 /**
@@ -362,6 +370,11 @@ export const updateKey = async (
   }
   // the name lives only here (createKey): only disabling reaches the gateway
   if (input.disabled !== undefined) {
+    // a key enabled again gets what it may reach now: while it was disabled its maker may have
+    // left, or a push may have failed on it
+    if (!input.disabled) {
+      await pushAccessToKeys(organizationId, eq(apiKey.id, keyId), gateway);
+    }
     await gateway.updateVirtualKey(found.virtualKeyId, {
       isActive: !input.disabled,
     });

@@ -45,6 +45,9 @@ export type PlanId = (typeof PLAN_IDS)[number];
  *   /api/v1/keys and cannot call models (KEYS-07, ORG-10)
  * - advancedNotifications: the workspace budget, member budget, key spend and
  *   new model alerts, and Slack and webhook delivery (ORG-09)
+ * - guardrails: making, changing and assigning a workspace's access policies
+ *   (docs/platform/plans/governance-and-broadcast.md); policies already
+ *   assigned stay enforced without it, and can be taken off or deleted
  */
 export const PLAN_FEATURES = [
   "dataPolicy",
@@ -54,6 +57,7 @@ export const PLAN_FEATURES = [
   "keyLimits",
   "managementKeys",
   "advancedNotifications",
+  "guardrails",
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 

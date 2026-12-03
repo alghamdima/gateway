@@ -195,7 +195,7 @@ export const workspacesRouter = new Hono<{
         keyId: c.req.param("keyId"),
         workspaceId: c.req.valid("json").workspaceId,
         viewer: c.var.viewer,
-      });
+      }).catch(gatewayUnavailable);
       // a JSON answer, as every route here: the web client reads each one as JSON
       return c.json({ workspaceId: c.req.valid("json").workspaceId });
     },

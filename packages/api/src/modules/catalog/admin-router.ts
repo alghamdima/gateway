@@ -45,13 +45,14 @@ import type { User } from "@workspace/auth";
 
 /**
  * A provider's model now serves another catalog model, which changes the keys
- * under an access policy that names either: push them now. A failure is not
- * the staff's to fix; the workspaces stay marked and the scheduled job retries.
+ * under an access policy that names either: push them now. Staff's change
+ * stands either way; the answer says how many workspaces could not be pushed
+ * (their keys may still reach a detached endpoint until the scheduled job
+ * retries, within minutes).
  */
-const pushAccessPolicies = () =>
-  applyPendingAccess().catch((error: unknown) =>
-    logger.error("access policies: not pushed after an endpoint moved", error),
-  );
+const pushAccessPolicies = async () => ({
+  unappliedAccessPolicies: (await applyPendingAccess()).failed.length,
+});
 
 /**
  * The catalog settings (CAT-11), mounted under /api/admin/catalog-settings
@@ -117,8 +118,7 @@ export const catalogModelsAdminRouter = new Hono<{
         staffId: c.var.user.id,
       });
       c.set("auditChange", { before, after });
-      await pushAccessPolicies();
-      return c.json(result);
+      return c.json({ ...result, ...(await pushAccessPolicies()) });
     },
   )
   .post(
@@ -130,8 +130,7 @@ export const catalogModelsAdminRouter = new Hono<{
         staffId: c.var.user.id,
       });
       c.set("auditChange", { before, after });
-      await pushAccessPolicies();
-      return c.json(result);
+      return c.json({ ...result, ...(await pushAccessPolicies()) });
     },
   )
   // the most tokens of one image, for an image model priced by tokens (C8)

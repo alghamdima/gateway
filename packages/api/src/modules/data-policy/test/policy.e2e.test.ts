@@ -437,6 +437,8 @@ describe.skipIf(!adminUrl || !binary)(
 
     it("a key under an access policy is served the models it allows and refused the rest", async () => {
       await createOrganization("org_guarded");
+      // guardrails are in the Business plan and up
+      await sql`update account_plan set plan_id = 'business' where organization_id = 'org_guarded'`;
       const [workspace] = await sql<
         { id: string }[]
       >`select id from workspace where organization_id = 'org_guarded' and is_default`;
@@ -475,7 +477,7 @@ describe.skipIf(!adminUrl || !binary)(
       for (const { key } of [before, after]) {
         expect((await chat(key)).status).toBe(200);
         const refused = await chat(key, "openai/gpt-4o");
-        // the gateway's refusal as it is today: our error shape, but it names the data policy
+        // the error contract: 403, and it is the guardrail that refused, not the data policy
         expect(refused.status).toBe(403);
         expect(await refused.json()).toMatchObject({
           error: {
@@ -483,10 +485,10 @@ describe.skipIf(!adminUrl || !binary)(
             type: "model_blocked",
             message: expect.stringContaining("Model 'gpt-4o' is not allowed"),
             metadata: {
-              limit_source: "data_policy",
+              limit_source: "guardrail",
               reason: "model_not_allowed",
               remedy_hint:
-                "Your organization's data policy does not allow this model. Choose another model, or change the data policy in the dashboard.",
+                "A guardrail on this API key, its creator or its workspace does not allow this model. Choose another model, or ask an admin of your organization to change the guardrail.",
             },
           },
         });

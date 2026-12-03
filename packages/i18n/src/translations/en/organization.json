@@ -1101,7 +1101,14 @@
       "unknownModel": "One of the models is not in the catalog.",
       "unknownProvider": "One of the providers is not in the catalog.",
       "subjectNotFound": "Choose a member or a key of this workspace."
-    }
+    },
+    "delete": {
+      "title": "Delete access policy",
+      "confirm": "Delete \"{{name}}\"? Everyone it applies to stops being limited by it at once.",
+      "cta": "Delete policy",
+      "success": "Access policy deleted."
+    },
+    "lockedHint": "Policies already applied stay in force. You can take them off or delete them."
   },
   "plans": {
     "feature": {
@@ -1111,7 +1118,8 @@
       "memberBudgets": "Member budgets",
       "keyLimits": "A spending limit per key",
       "managementKeys": "Management keys",
-      "advancedNotifications": "Advanced notifications"
+      "advancedNotifications": "Advanced notifications",
+      "guardrails": "Guardrails"
     },
     "locked": {
       "title": "{{feature}} is not included in your {{plan}} plan.",
@@ -1137,7 +1145,8 @@
         "memberBudgets": "Your plan does not include member budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
         "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Change your plan on the Credits page (Enterprise through us).",
         "managementKeys": "Your plan does not include management keys. Change your plan on the Credits page.",
-        "advancedNotifications": "Your plan does not include advanced notifications. Change your plan on the Credits page."
+        "advancedNotifications": "Your plan does not include advanced notifications. Change your plan on the Credits page.",
+        "guardrails": "Your plan does not include guardrails. Policies you already applied stay in force, and you can still take them off or delete them. Change your plan on the Credits page (Enterprise through us)."
       },
       "throughUs": "Enterprise is arranged with us. Contact us to move to or from it.",
       "tooSoon": "Your plan was changed recently. You can change it again later.",

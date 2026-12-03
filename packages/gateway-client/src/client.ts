@@ -350,15 +350,23 @@ const MODEL_PAGE_SIZE = 500;
  * What a virtual key may reach (docs/platform/adr/0015-data-policy.md):
  * everything, or only the listed provider keys. An empty list reaches
  * nothing: the gateway refuses every request of the key. `keyIds` of `["*"]`
- * is every key of the provider. `models` narrows a provider to the models
- * named, as that provider names them (an access policy,
- * docs/platform/plans/governance-and-broadcast.md); never empty: a provider
- * with no model left is not listed at all.
+ * is every key of the provider.
+ *
+ * An access policy narrows a provider further
+ * (docs/platform/plans/governance-and-broadcast.md): `models` names the only
+ * models it may serve, as that provider names them, and an empty list is none
+ * of them; `isExcluded` is a provider the policy does not allow at all. A
+ * provider left with no model stays on the key with every model blacklisted:
+ * the gateway then starts nothing new on it, still lets the key read back
+ * what it made there before, and answers that a guardrail refused, where a
+ * provider missing from the list is the data policy's refusal
+ * (apps/gateway/plugins/governance/utils.go, guardrailRefusal).
  */
 export interface ProviderAccess {
   provider: string;
   keyIds: string[];
   models?: string[];
+  isExcluded?: boolean;
 }
 
 export type VirtualKeyAccess =
@@ -370,9 +378,11 @@ const accessBody = (access: VirtualKeyAccess) => ({
   // sent without ids: the gateway replaces the key's whole list with these
   provider_configs: access.allowAll
     ? []
-    : access.providers.map(({ provider, keyIds, models }) => ({
+    : access.providers.map(({ provider, keyIds, models, isExcluded }) => ({
         provider,
         allowed_models: models ?? ["*"],
+        // sent every time: a list the gateway is not told to empty would keep its last value
+        blacklisted_models: isExcluded || models?.length === 0 ? ["*"] : [],
         key_ids: keyIds,
       })),
 });
