@@ -352,13 +352,18 @@ describe.skipIf(!adminUrl)("daily reconciliation", () => {
     await sql`insert into credit_account (organization_id, balance) values (${org}, -6135)`;
     // a charge within its hold is not listed
     await charged(org, 0.0003, "2026-12-01T13:00:00Z");
+    // a failed attempt is not charged (SPEC D7): one the provider billed USD 0.0008 for
+    // (3,000 micro-SAR) above its hold of 1,000 is listed, one within its hold is not
+    await sql`insert into credit_reservation (id, organization_id, amount, expires_at, settled_at, created_at, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6, uncharged_cost_micro_usd)
+      values ('res_over', ${org}, 1000, '2026-12-01T14:10:00Z', '2026-12-01T14:00:01Z', '2026-12-01T14:00:00Z', 3750000, 0, 3750000, 800),
+             ('res_within', ${org}, 1000, '2026-12-01T15:10:00Z', '2026-12-01T15:00:01Z', '2026-12-01T15:00:00Z', 3750000, 0, 3750000, 200)`;
     sent.length = 0;
 
     const result = await daily.runDailyReconciliation({
       now: new Date("2026-12-02T00:30:00Z"),
       origin: "https://app.example.com",
       gateway: gatewayReporting([
-        { customerId: `cust_${org}`, requests: 2, costUsd: 0.001936 },
+        { customerId: `cust_${org}`, requests: 4, costUsd: 0.002936 },
       ]),
     });
     // the costs agree: the charge stands, and the day still needs a look
@@ -366,19 +371,35 @@ describe.skipIf(!adminUrl)("daily reconciliation", () => {
     expect(result.status).toBe("mismatch");
     expect(result.findings.overHold).toEqual([
       {
+        organizationId: org,
+        requestType: "failed attempt",
+        provider: "",
+        model: "",
+        attempts: 1,
+        heldMicroSar: 1000,
+        costMicroSar: 3000,
+        chargedMicroSar: 0,
+      },
+      {
+        organizationId: org,
         requestType: "responses",
         provider: "anthropic",
         model: "claude-opus-5-5",
         attempts: 1,
         heldMicroSar: 2716,
+        costMicroSar: 6135,
         chargedMicroSar: 6135,
       },
     ]);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.variables).toMatchObject({
       status: "mismatch",
-      overHold: 1,
+      overHold: 2,
     });
+    // the listing reads the entries through their own small index
+    const [index] = await sql<{ indexdef: string }[]>`
+      select indexdef from pg_indexes where indexname = 'credit_ledger_entry_usage_charged_over_hold_createdAt_idx'`;
+    expect(index?.indexdef).toContain("charged_over_hold");
   });
 
   it("runs from /api/internal/reconciliation only with the cron secret", async () => {

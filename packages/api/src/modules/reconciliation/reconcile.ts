@@ -62,17 +62,23 @@ export interface ReapedHolds {
 }
 
 /**
- * Charges above their hold, per request type, provider and model. Every limit
- * is checked against the hold, so its bound missed something the provider
- * billed (.agents/rules/billing.md); the gateway marks the entry
- * charged_over_hold and charges it in full.
+ * Attempts that cost more than their hold, per organization, request type,
+ * provider and model. Every limit is checked against the hold, so its bound
+ * missed something the provider billed (.agents/rules/billing.md). A charged
+ * one is charged in full and its entry marked charged_over_hold by the
+ * gateway; a failed one is not charged (SPEC D7), writes no entry, and is
+ * found by its hold's uncharged cost: its request type is "failed attempt"
+ * and its provider and model are not known here.
  */
 export interface OverHold {
+  organizationId: string;
   requestType: string;
   provider: string;
   model: string;
   attempts: number;
   heldMicroSar: number;
+  /** What the provider billed, at each hold's rate. */
+  costMicroSar: number;
   chargedMicroSar: number;
 }
 
@@ -219,28 +225,41 @@ const compare = async (
          AND r.settled_at < ${to.toISOString()}::timestamp
          AND r.uncharged_cost_micro_usd IS NOT NULL
        GROUP BY r.organization_id`),
-    // charges the gateway marked as above their hold
+    // attempts that cost more than their hold: the entries the gateway marked, and
+    // the failed attempts whose uncharged cost, at the hold's rate, is above the hold
     db.execute<{
+      organization_id: string;
       request_type: string;
       provider: string;
       model: string;
       attempts: string;
       held: string;
+      cost: string;
       charged: string;
     }>(sql`
-      SELECT coalesce(metadata->>'request_type', '') AS request_type,
+      SELECT organization_id,
+             coalesce(metadata->>'request_type', '') AS request_type,
              coalesce(metadata->>'provider', '') AS provider,
              coalesce(metadata->>'model', '') AS model,
              count(*) AS attempts,
              sum((metadata->>'held')::bigint) AS held,
+             sum(-amount) AS cost,
              sum(-amount) AS charged
         FROM credit_ledger_entry
        WHERE kind = 'usage'
          AND created_at >= ${from.toISOString()}::timestamp
          AND created_at < ${to.toISOString()}::timestamp
          AND metadata @> '{"charged_over_hold": true}'
-       GROUP BY 1, 2, 3
-       ORDER BY 1, 2, 3`),
+       GROUP BY 1, 2, 3, 4
+      UNION ALL
+      SELECT r.organization_id, 'failed attempt', '', '', count(*), sum(r.amount),
+             sum(round(r.uncharged_cost_micro_usd::numeric * r.effective_usd_to_sar_rate_e6 / 1000000)), 0
+        FROM credit_reservation r
+       WHERE r.settled_at >= ${from.toISOString()}::timestamp
+         AND r.settled_at < ${to.toISOString()}::timestamp
+         AND round(r.uncharged_cost_micro_usd::numeric * r.effective_usd_to_sar_rate_e6 / 1000000) > r.amount
+       GROUP BY 1
+       ORDER BY 1, 2, 3, 4`),
     checkLedgerInvariants(),
   ]);
 
@@ -322,11 +341,13 @@ const compare = async (
     })),
     carried,
     overHold: [...overHold].map((row) => ({
+      organizationId: row.organization_id,
       requestType: row.request_type,
       provider: row.provider,
       model: row.model,
       attempts: Number(row.attempts),
       heldMicroSar: Number(row.held),
+      costMicroSar: Number(row.cost),
       chargedMicroSar: Number(row.charged),
     })),
     checkedOrganizations: organizationIds.size,

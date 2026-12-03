@@ -124,7 +124,7 @@ func (p *Plugin) batchBoundOf(ctx *schemas.BifrostContext, req *schemas.BifrostR
 		if reason := unboundable(ctx, typed); reason != "" {
 			return batchBound{}, unboundableError{reason: reason}
 		}
-		input, output, err := p.tokenBound(typed)
+		input, output, _, err := p.tokenBound(typed)
 		if err != nil {
 			return batchBound{}, err
 		}
@@ -328,7 +328,7 @@ func (p *Plugin) ReportUsage(ctx context.Context, usage jobaccounting.UsageRepor
 			"models":            models,
 		},
 	}
-	p.markOverHold(&settlement)
+	p.markOverHold(&settlement, cost)
 	if _, err = p.ledger.Settle(ctx, settlement); err != nil {
 		return fmt.Errorf("credits: charge batch %s: %w", usage.JobID, err)
 	}

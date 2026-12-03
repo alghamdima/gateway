@@ -54,11 +54,14 @@ Before a change to any of these:
   something the provider bills lets a request past limits it should not pass. What a provider adds
   to the input without the request showing it is part of the bound: the system prompt Anthropic
   puts before a request with tools (`toolUsePromptTokens`, `bounds.go`; staging 2026-12-01: held
-  2,716 micro-SAR, charged 6,135).
-- **The safety net changes no charge.** A settlement that costs more than its hold is logged at
-  error level and its usage entry is marked `charged_over_hold` (`markOverHold`, `settle.go`); the
-  daily reconciliation lists such entries by request type, provider and model (`overHold`) and
-  emails staff. Each one is a bound to fix, not a charge to correct.
+  2,716 micro-SAR, charged 6,135). Such an allowance is held and never charged: an answer without
+  usage is charged for the input as measured (`tokenBound`'s `allowance`, `countMissingUsage`).
+- **The safety net changes no charge.** An attempt that cost more than its hold is logged at error
+  level and its settlement marked `charged_over_hold` (`markOverHold`, `settle.go`), by what the
+  provider billed, charged or not. The daily reconciliation lists them per organization, request
+  type, provider and model (`overHold`: the marked entries, read through their own index, migration
+  `0094`, and failed attempts whose uncharged cost is above their hold), shows them at
+  `/admin/reconciliation` and emails staff. Each one is a bound to fix, not a charge to correct.
 - **One hold per attempt.** Each fallback takes its own hold; the retry loop inside one attempt does
   not take another.
 - **Settlement is idempotent** on `usage:<reservation id>`; it charges a hold the reaper already

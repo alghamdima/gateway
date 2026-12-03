@@ -23,11 +23,11 @@ func TestTokenBound_CoversEveryTurnOfTheGatewaysToolSearch(t *testing.T) {
 		}}
 	}
 
-	oneIn, oneOut, err := plugin.tokenBound(request(false))
+	oneIn, oneOut, _, err := plugin.tokenBound(request(false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, out, err := plugin.tokenBound(request(true))
+	in, out, _, err := plugin.tokenBound(request(true))
 	if err != nil {
 		t.Fatal(err)
 	}

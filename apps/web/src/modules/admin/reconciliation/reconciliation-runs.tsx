@@ -32,6 +32,17 @@ interface Findings {
   unattributed?: { costUsd: number }[];
   /** Provider cost of failed attempts, never charged (SPEC D7): what the platform carried. */
   carried?: { costUsd: number }[];
+  /** Attempts that cost more than their hold: the hold's bound missed something. */
+  overHold?: {
+    organizationId: string;
+    requestType: string;
+    provider: string;
+    model: string;
+    attempts: number;
+    heldMicroSar: number;
+    costMicroSar: number;
+    chargedMicroSar: number;
+  }[];
   error?: string;
 }
 
@@ -52,6 +63,11 @@ export const ReconciliationRuns = () => {
   const usd = new Intl.NumberFormat(i18n.language, {
     style: "currency",
     currency: "USD",
+    maximumFractionDigits: 6,
+  });
+  const sar = new Intl.NumberFormat(i18n.language, {
+    style: "currency",
+    currency: "SAR",
     maximumFractionDigits: 6,
   });
 
@@ -88,6 +104,9 @@ export const ReconciliationRuns = () => {
                 <TableHead className="text-right">
                   {t("admin:reconciliation.carried")}
                 </TableHead>
+                <TableHead className="text-right">
+                  {t("admin:reconciliation.overHold.title")}
+                </TableHead>
                 <TableHead>
                   <span className="sr-only">
                     {t("admin:reconciliation.details")}
@@ -107,6 +126,7 @@ export const ReconciliationRuns = () => {
                   (sum, c) => sum + c.costUsd,
                   0,
                 );
+                const overHold = findings.overHold ?? [];
                 return (
                   <TableRow key={run.id} className="align-top">
                     <TableCell className="whitespace-nowrap">
@@ -136,6 +156,9 @@ export const ReconciliationRuns = () => {
                     <TableCell className="text-right tabular-nums">
                       {usd.format(carried)}
                     </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {overHold.reduce((sum, o) => sum + o.attempts, 0)}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button
                         variant="ghost"
@@ -146,6 +169,62 @@ export const ReconciliationRuns = () => {
                       >
                         {t("admin:reconciliation.details")}
                       </Button>
+                      {openId === run.id && overHold.length > 0 && (
+                        <div className="mt-2 max-w-xl overflow-x-auto text-left">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>
+                                  {t(
+                                    "admin:reconciliation.overHold.organization",
+                                  )}
+                                </TableHead>
+                                <TableHead>
+                                  {t("admin:reconciliation.overHold.request")}
+                                </TableHead>
+                                <TableHead className="text-right">
+                                  {t("admin:reconciliation.overHold.attempts")}
+                                </TableHead>
+                                <TableHead className="text-right">
+                                  {t("admin:reconciliation.overHold.held")}
+                                </TableHead>
+                                <TableHead className="text-right">
+                                  {t("admin:reconciliation.overHold.cost")}
+                                </TableHead>
+                                <TableHead className="text-right">
+                                  {t("admin:reconciliation.overHold.charged")}
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {overHold.map((o) => (
+                                <TableRow
+                                  key={`${o.organizationId}:${o.requestType}:${o.provider}:${o.model}`}
+                                >
+                                  <TableCell>{o.organizationId}</TableCell>
+                                  <TableCell>
+                                    {[o.requestType, o.provider, o.model]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {o.attempts}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {sar.format(o.heldMicroSar / 1_000_000)}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {sar.format(o.costMicroSar / 1_000_000)}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {sar.format(o.chargedMicroSar / 1_000_000)}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
                       {openId === run.id && (
                         <pre className="bg-muted mt-2 max-w-xl overflow-x-auto rounded p-3 text-left text-xs">
                           {JSON.stringify(findings, null, 2)}

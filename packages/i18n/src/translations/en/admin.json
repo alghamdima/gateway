@@ -661,7 +661,16 @@
       "counts": "Organizations differing: {{organizations}}. Charges lost to reaped holds: {{reapedHolds}}. Unattributed costs: {{unattributed}}. Charges above their hold: {{overHold}}.",
       "cta": "Open the report"
     },
-    "carried": "Cost carried (failed attempts)"
+    "carried": "Cost carried (failed attempts)",
+    "overHold": {
+      "title": "Cost above the hold",
+      "organization": "Organization",
+      "request": "Request type, provider, model",
+      "attempts": "Attempts",
+      "held": "Held",
+      "cost": "Provider's cost",
+      "charged": "Charged"
+    }
   },
   "requests": {
     "header": {

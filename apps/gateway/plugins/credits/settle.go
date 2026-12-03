@@ -75,18 +75,20 @@ func (p *Plugin) start(queueSize, workers int, reapInterval time.Duration) {
 }
 
 // markOverHold is the safety net under "the hold is the most the attempt can cost": every limit is
-// checked against the hold, so a charge above it passed limits it should not have. The charge
-// stands, since the customer pays what the provider billed; it is logged and marked on its entry
-// (charged_over_hold), which the daily reconciliation lists for staff, so the bound that missed
-// is found and fixed.
-func (p *Plugin) markOverHold(st *Settlement) {
+// checked against the hold, so an attempt that cost more passed limits it should not have. cost is
+// what the provider billed in micro-SAR, whether it is charged or the platform carries it (a failed
+// attempt). Nothing about the charge changes: the attempt is logged and its settlement marked
+// (charged_over_hold), which the daily reconciliation lists for staff, so the bound that missed is
+// found and fixed. A failed attempt writes no entry: reconciliation finds it by its hold's
+// uncharged cost.
+func (p *Plugin) markOverHold(st *Settlement, cost int64) {
 	held, _ := st.Metadata["held"].(int64)
-	if st.Cost <= held {
+	if cost <= held {
 		return
 	}
 	st.Metadata["charged_over_hold"] = true
-	p.logger.Error("credits: %v %v/%v was charged %d micro-SAR over a hold of %d (request %s, organization %s): the hold's bound missed something",
-		st.Metadata["request_type"], st.Metadata["provider"], st.Metadata["model"], st.Cost, held, st.Reference, st.OrganizationID)
+	p.logger.Error("credits: %v %v/%v cost %d micro-SAR over a hold of %d, charged %d (request %s, organization %s): the hold's bound missed something",
+		st.Metadata["request_type"], st.Metadata["provider"], st.Metadata["model"], cost, held, st.Cost, st.Reference, st.OrganizationID)
 }
 
 // settle hands a settlement to a worker. When the queue is full, the plugin is shutting down,

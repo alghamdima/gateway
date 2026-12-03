@@ -354,7 +354,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 
 	// the most tokens this request can use, reserved in the token limit as it is counted; a request
 	// whose size cannot be told reserves none, and is refused by the estimate below anyway
-	var inputTokens, outputTokens int
+	// allowance: the part of inputTokens held for what a provider adds, never charged (tokenBound)
+	var inputTokens, outputTokens, allowance int
 	var boundErr error
 	// images and speech are bounded by their own units (images.go, speech.go); the rest by tokens
 	var image imageBound
@@ -382,7 +383,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	case req.VideoGenerationRequest != nil:
 		video, boundErr = p.videoBoundOf(req, offered)
 	default:
-		inputTokens, outputTokens, boundErr = p.tokenBound(req)
+		inputTokens, outputTokens, allowance, boundErr = p.tokenBound(req)
 	}
 	reserve := int64(0)
 	// a batch runs over hours and takes no tokens from the per-minute limit (OpenRouter limits
@@ -494,7 +495,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 		amount:         amount,
 		fx:             fx,
 		request:        heldRequest(req),
-		inputTokens:    inputTokens,
+		inputTokens:    inputTokens - allowance,
 	}
 	if imageTokenPriced {
 		held.imageTokensPerImage = image.tokensPerImage
@@ -618,6 +619,8 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	// OpenRouter, what was received up to then is charged
 	notCharged := bifrostErr != nil && cost > 0 &&
 		schemas.ClassifyErrorType(bifrostErr, requestType) != schemas.ErrorTypeCallerCancelled
+	// what the attempt cost, charged or not: the safety net compares it with the hold
+	providerCost := cost
 	if notCharged {
 		cost = 0
 	}
@@ -646,7 +649,7 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 	if notCharged {
 		settlement.Metadata["provider_billed_not_charged"] = true
 	}
-	p.markOverHold(&settlement)
+	p.markOverHold(&settlement, providerCost)
 	// the provider reported no usage: the tokens were counted by the gateway, with this tokenizer
 	if estimated {
 		settlement.Metadata["usage_counted_by_gateway"] = true
@@ -717,18 +720,25 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 // tokenBound is the most tokens a request can use: its input, measured, and the most output it
 // may generate (the model's maximum, or the request's own lower limit, times the answers asked
 // for). It is what the rate limit reserves and what the estimate prices.
-func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTokens int, err error) {
+//
+// allowance is the part of inputTokens the request does not show: the prompt a provider adds to a
+// request with tools (toolUsePromptTokens). It is held, and never charged: an answer without
+// usage is charged for the input as measured (countMissingUsage).
+func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTokens, allowance int, err error) {
 	provider, model, _ := req.GetRequestFields()
 	if model == "" {
-		return 0, 0, errors.New("request names no model")
+		return 0, 0, 0, errors.New("request names no model")
 	}
 	body, outputLimit, generates, err := requestBody(req)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	inputTokens, shape, err := p.measureInput(body)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
+	}
+	if shape.tools {
+		allowance = toolUsePromptTokens
 	}
 	if generates {
 		outputTokens = p.pricer.GetMaxOutputTokens(model, provider)
@@ -736,7 +746,7 @@ func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTok
 			outputTokens = *outputLimit
 		}
 		if outputTokens == 0 {
-			return 0, 0, fmt.Errorf("%s/%s has no maximum output and the request sets none", provider, model)
+			return 0, 0, 0, fmt.Errorf("%s/%s has no maximum output and the request sets none", provider, model)
 		}
 		// n and best_of generate that many answers, each up to the limit
 		outputTokens *= shape.completions
@@ -750,9 +760,10 @@ func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTok
 			turns := toolsearch.MaxTurns
 			inputTokens = turns*inputTokens + turns*(turns-1)/2*outputTokens
 			outputTokens *= turns
+			allowance *= turns
 		}
 	}
-	return inputTokens, outputTokens, nil
+	return inputTokens + allowance, outputTokens, allowance, nil
 }
 
 // estimate returns the most this attempt can cost, in micro-SAR at the effective rate rateE6,
@@ -865,8 +876,7 @@ func requestBody(req *schemas.BifrostRequest) (body any, outputLimit *int, gener
 }
 
 // measureInput is the input tokens of a request body as the estimate counts them: its bytes over
-// the configured bytes per token, plus a fixed count per image part, plus the prompt a provider
-// adds to a request with tools.
+// the configured bytes per token, plus a fixed count per image part.
 func (p *Plugin) measureInput(body any) (int, requestShape, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
@@ -879,11 +889,7 @@ func (p *Plugin) measureInput(body any) (int, requestShape, error) {
 	if reason != "" {
 		return 0, requestShape{}, unboundableError{reason: reason}
 	}
-	tokens := (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens
-	if shape.tools {
-		tokens += toolUsePromptTokens
-	}
-	return tokens, shape, nil
+	return (len(encoded)+p.inputBytesPerToken-1)/p.inputBytesPerToken + shape.imageParts*imagePartTokens, shape, nil
 }
 
 // countsTextTokens reports whether a request type's answer is charged by text tokens, which the
