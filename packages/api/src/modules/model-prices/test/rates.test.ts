@@ -78,6 +78,19 @@ describe("model price rates (ADR 0018)", () => {
     expect(toPatch(taken)).toEqual({ output_cost_per_token: 0.0000025 });
   });
 
+  it("keeps a rate that truly has more digits, and an ordinary rate", () => {
+    // a rate per hour over 3,600 (gemini-3.1-flash-live-preview, staging): not noise, and
+    // 15 digits would cut it short
+    const repeating = floatToDecimal(0.000033333333333333335);
+    expect(repeating).toBe("0.000033333333333333335");
+    expect(Number(repeating)).toBe(0.000033333333333333335);
+    expect(floatToDecimal(8.33333333333333e-8)).toBe(
+      "0.0000000833333333333333",
+    );
+    expect(floatToDecimal(0.069504)).toBe("0.069504");
+    expect(floatToDecimal(0.0000003)).toBe("0.0000003");
+  });
+
   it("normalizes Postgres' padded numerics so equal prices compare equal", () => {
     expect(normalizeDecimal("0.000003000000000000000000000000")).toBe(
       "0.000003",
