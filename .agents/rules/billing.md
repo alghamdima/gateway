@@ -56,6 +56,16 @@ Before a change to any of these:
   puts before a request with tools (`toolUsePromptTokens`, `bounds.go`; staging 2026-12-01: held
   2,716 micro-SAR, charged 6,135). Such an allowance is held and never charged: an answer without
   usage is charged for the input as measured (`tokenBound`'s `allowance`, `countMissingUsage`).
+- **A bound comes from the provider's own documentation**, named with the page and the date read
+  beside the figure, never from a guess:
+  - an image inside a request is held for the most its model bills for one (`imagetokens.go`):
+    OpenAI by model and by the request's `detail` (up to 36,001 tokens at `auto` and `original` on
+    its current models, 48,169 on gpt-4o-mini), Claude 4,784, Gemini 3 and 4 2,240. A model with
+    no documented most refuses a request that sends it an image; a new model takes its figure here
+    before its images are served;
+  - a prompt whose bytes, at a token a byte, could be above a price tier whose rates are dearer is
+    held at that tier's rates, the whole of it (`estimate`, `priceTiers`). The measure stays at
+    `input_bytes_per_token`.
 - **The safety net changes no charge.** An attempt that cost more than its hold is logged at error
   level and its settlement marked `charged_over_hold` (`markOverHold`, `settle.go`), by what the
   provider billed, charged or not. The daily reconciliation lists them per organization, request
