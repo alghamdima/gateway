@@ -2427,3 +2427,52 @@ func TestBatchItemModels(t *testing.T) {
 		})
 	}
 }
+
+// A key's model list carries each provider's own model name, as the control plane's catalog records
+// it (catalog_model_endpoint.provider_model). For the provider kinds the product runs, that is the
+// name the model gate is asked about: the catalog's refinement rewrites nothing for them, a name
+// with slashes in it is matched whole, and the match is exact, so neither a longer nor a shorter
+// name gets through.
+func TestBudgetResolver_ModelListMatchesTheProvidersOwnName(t *testing.T) {
+	logger := NewMockLogger()
+	catalog := modelcatalog.NewTestCatalog(nil)
+	names := map[schemas.ModelProvider]string{
+		schemas.OpenAI:                       "gpt-4o-mini",
+		schemas.Anthropic:                    "claude-sonnet-4-20250514",
+		schemas.Gemini:                       "gemini-2.5-flash",
+		schemas.ModelProvider("our-gateway"): "meta/llama-3.3-70b", // a custom provider on the OpenAI base
+	}
+	providerConfigs := make([]configstoreTables.TableVirtualKeyProviderConfig, 0, len(names))
+	for provider, name := range names {
+		providerConfigs = append(providerConfigs, buildProviderConfig(string(provider), []string{name}))
+	}
+	vk := buildVirtualKeyWithProviders("vk1", "sk-bf-test", "Test VK", providerConfigs)
+	store, err := NewLocalGovernanceStore(context.Background(), logger, nil, &configstore.GovernanceConfig{
+		VirtualKeys: []configstoreTables.TableVirtualKey{*vk},
+	}, nil, nil)
+	require.NoError(t, err)
+	resolver := NewBudgetResolver(store, catalog, logger, nil)
+	// as the engine registers a custom provider when it is configured
+	schemas.RegisterKnownProvider("our-gateway")
+	t.Cleanup(func() { schemas.UnregisterKnownProvider("our-gateway") })
+
+	for provider, name := range names {
+		t.Run(string(provider), func(t *testing.T) {
+			// what a request for "<provider>/<name>" is evaluated as
+			parsedProvider, parsedModel := schemas.ParseModelString(string(provider)+"/"+name, "")
+			require.Equal(t, provider, parsedProvider)
+			refined, err := catalog.RefineModelForProvider(provider, parsedModel)
+			require.NoError(t, err)
+			require.Equal(t, name, refined, "the name is not rewritten on its way to the gate")
+
+			ctx := resolverCtx(store, "sk-bf-test")
+			assertDecision(t, DecisionAllow, evaluateVirtualKey(resolver, ctx, "sk-bf-test", provider, refined, schemas.ChatCompletionRequest, true, false))
+			for _, other := range []string{name + "-preview", name[:len(name)-1], strings.ToUpper(name) + "x"} {
+				result := evaluateVirtualKey(resolver, resolverCtx(store, "sk-bf-test"), "sk-bf-test", provider, other, schemas.ChatCompletionRequest, true, false)
+				assertDecision(t, DecisionModelBlocked, result)
+				require.NotNil(t, result.Refusal)
+				assert.Equal(t, schemas.LimitSourceGuardrail, result.Refusal.LimitSource)
+			}
+		})
+	}
+}

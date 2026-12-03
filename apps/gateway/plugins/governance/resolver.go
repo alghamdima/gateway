@@ -121,6 +121,14 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 			Reason:   denialReason(fmt.Sprintf("Provider '%s' is not allowed", provider), access.DeniedPermitsForModel(string(provider), "")),
 		}
 	}
+	// A provider an access policy left no model of stays on the key with every model blacklisted
+	// (see guardrailRefusal), so the status and results of what was made there before can still be
+	// read; nothing new may start on it. A request that must name a model is refused at the model
+	// gate below; one that need not is refused here unless it only reads back existing work. The
+	// permits are read only for those request types, never for a completion.
+	if !skipProviderCheck && !IsModelRequiredForRequest(requestType) && requestType != schemas.ListModelsRequest && !readsBackExistingWork(requestType) && blocksEveryModel(access, string(provider)) {
+		return guardrailBlocked(access, provider, model)
+	}
 	// Most request types always carry a model and are always checked. Passthrough forwards raw
 	// provider routes where a model may or may not be resolvable for some request types. Video
 	// edit's model is itself optional (e.g. OpenAI infers it from the source video ID), so it is
@@ -146,12 +154,14 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 			return &EvaluationResult{
 				Decision: DecisionModelBlocked,
 				Reason:   denialReason(fmt.Sprintf("File-based batch creation on provider '%s' requires an access that allows every model of the provider: its batch API runs the models named inside the uploaded input, not the model on the request", provider), access.DeniedPermitsForModel(string(provider), "")),
+				Refusal:  guardrailRefusal(access, string(provider)),
 			}
 		}
 		if model == "" {
 			return &EvaluationResult{
 				Decision: DecisionModelBlocked,
 				Reason:   denialReason(fmt.Sprintf("Batch creation on provider '%s' requires a model: this access restricts models, and a file-based batch names none on the request", provider), access.DeniedPermitsForModel(string(provider), "")),
+				Refusal:  guardrailRefusal(access, string(provider)),
 			}
 		}
 	}
@@ -164,6 +174,7 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 		return &EvaluationResult{
 			Decision: DecisionModelBlocked,
 			Reason:   denialReason(fmt.Sprintf("Passthrough on provider '%s' requires a model: this access restricts models, and the request names none that can be checked", provider), access.DeniedPermitsForModel(string(provider), "")),
+			Refusal:  guardrailRefusal(access, string(provider)),
 		}
 	}
 	if !skipModelCheck && !providerUnconfigured && (IsModelRequiredForRequest(requestType) || (checkModelIfPresent && model != "")) {
@@ -174,9 +185,13 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 			modelAccess = r.literalAccess(access)
 		}
 		if !modelAccess.IsModelAllowed(string(provider), model) {
+			if refusal := guardrailRefusal(access, string(provider)); refusal != nil && refusal.Reason == reasonProviderNotAllowed {
+				return guardrailBlocked(access, provider, model)
+			}
 			return &EvaluationResult{
 				Decision: DecisionModelBlocked,
 				Reason:   denialReason(fmt.Sprintf("Model '%s' is not allowed", model), modelAccess.DeniedPermitsForModel(string(provider), model)),
+				Refusal:  guardrailRefusal(access, string(provider)),
 			}
 		}
 	}
@@ -321,6 +336,24 @@ func reasonFromErr(err error, decision Decision) string {
 		return err.Error()
 	}
 	return fmt.Sprintf("policy violation (%s)", decision)
+}
+
+// guardrailBlocked is the refusal of a request on a provider an access policy left no model of:
+// the provider's, when the policy excluded the provider itself, else the model's.
+func guardrailBlocked(access schemas.Access, provider schemas.ModelProvider, model string) *EvaluationResult {
+	refusal := guardrailRefusal(access, string(provider))
+	if refusal != nil && refusal.Reason == reasonModelNotAllowed {
+		return &EvaluationResult{
+			Decision: DecisionModelBlocked,
+			Reason:   denialReason(fmt.Sprintf("No model of provider '%s' is allowed", provider), access.DeniedPermitsForModel(string(provider), model)),
+			Refusal:  refusal,
+		}
+	}
+	return &EvaluationResult{
+		Decision: DecisionProviderBlocked,
+		Reason:   denialReason(fmt.Sprintf("Provider '%s' is not allowed", provider), access.DeniedPermitsForModel(string(provider), model)),
+		Refusal:  refusal,
+	}
 }
 
 // literalAccess is access matched without key aliases, for a model that reaches the provider as

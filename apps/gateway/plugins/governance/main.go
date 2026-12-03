@@ -788,8 +788,10 @@ func refusal(result *EvaluationResult, statusCode int, errorType schemas.ErrorTy
 }
 
 // defaultRefusal is the limit source, reason and hint of each decision. In this product a virtual
-// key's provider and model allowlists are set only by the organization's data policy
-// (docs/platform/adr/0015-data-policy.md), so a request they refuse is refused by the data policy.
+// key's provider and model allowlists are written by the control plane from the organization's data
+// policy (docs/platform/adr/0015-data-policy.md) and the access policies on the key; a request an
+// access policy refuses carries its own refusal (guardrailRefusal), so what is left here for a
+// blocked provider or model is the data policy's.
 func defaultRefusal(decision Decision) schemas.Refusal {
 	switch decision {
 	case DecisionAccessNotFound:

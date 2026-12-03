@@ -45,6 +45,9 @@ const (
 	LimitSourceRateLimit = "rate_limit"
 	// LimitSourceDataPolicy: the organization's data policy allows no endpoint for the request.
 	LimitSourceDataPolicy = "data_policy"
+	// LimitSourceGuardrail: an access policy on the key, its maker or its workspace does not allow
+	// the request's model or provider (Lemru, docs/platform/plans/governance-and-broadcast.md).
+	LimitSourceGuardrail = "guardrail"
 	// LimitSourceRequestType: the kind of request is not switched on.
 	LimitSourceRequestType = "request_type"
 	// LimitSourceBudget: a gateway budget on the key or organization is spent.

@@ -87,3 +87,85 @@ func TestEachDecisionHasALimitSource(t *testing.T) {
 		assert.Nil(t, bifrostErr.Error.Refusal)
 	})
 }
+
+// A key the control plane narrowed with an access policy (a guardrail): a model list on one
+// provider, a provider the policy excluded (every model blacklisted under an allowlist of all), a
+// provider it left no model of (every model blacklisted under an empty allowlist), and a provider
+// the data policy took off the key altogether. The refusal names the guardrail for the first
+// three and the data policy for the last, and work already made at an excluded provider can still
+// be read back while nothing new starts there.
+func TestGuardrailRefusalNamesTheGuardrailAndReadingBackStaysOpen(t *testing.T) {
+	logger := NewMockLogger()
+	excluded := buildProviderConfig("anthropic", []string{"*"})
+	excluded.BlacklistedModels = []string{"*"}
+	noModelLeft := buildProviderConfig("gemini", []string{})
+	noModelLeft.BlacklistedModels = []string{"*"}
+	vk := buildVirtualKeyWithProviders("vk1", "sk-bf-test", "Test VK", []configstoreTables.TableVirtualKeyProviderConfig{
+		buildProviderConfig("openai", []string{"gpt-4o-mini"}),
+		excluded,
+		noModelLeft,
+	})
+	store, err := NewLocalGovernanceStore(context.Background(), logger, nil, &configstore.GovernanceConfig{
+		VirtualKeys: []configstoreTables.TableVirtualKey{*vk},
+	}, nil, nil)
+	require.NoError(t, err)
+	resolver := NewBudgetResolver(store, nil, logger, nil)
+	plugin := &GovernancePlugin{store: store, resolver: resolver}
+
+	cases := []struct {
+		name        string
+		requestType schemas.RequestType
+		provider    schemas.ModelProvider
+		model       string
+		decision    Decision
+		limitSource string
+		reason      string
+	}{
+		{"a listed model is served", schemas.ChatCompletionRequest, schemas.OpenAI, "gpt-4o-mini", DecisionAllow, "", ""},
+		{"a model the list lacks", schemas.ChatCompletionRequest, schemas.OpenAI, "gpt-4o", DecisionModelBlocked, schemas.LimitSourceGuardrail, "model_not_allowed"},
+		{"an excluded provider", schemas.ChatCompletionRequest, schemas.Anthropic, "claude-3-sonnet", DecisionProviderBlocked, schemas.LimitSourceGuardrail, "provider_not_allowed"},
+		{"a provider with no model left", schemas.ChatCompletionRequest, schemas.Gemini, "gemini-pro", DecisionModelBlocked, schemas.LimitSourceGuardrail, "model_not_allowed"},
+		{"a provider the data policy removed", schemas.ChatCompletionRequest, schemas.Bedrock, "claude-3-sonnet", DecisionProviderBlocked, schemas.LimitSourceDataPolicy, "provider_not_allowed"},
+		// reading back, or stopping, what was made before the provider was excluded
+		{"a batch's status", schemas.BatchRetrieveRequest, schemas.Anthropic, "", DecisionAllow, "", ""},
+		{"a batch's results", schemas.BatchResultsRequest, schemas.Anthropic, "", DecisionAllow, "", ""},
+		{"cancelling a batch", schemas.BatchCancelRequest, schemas.Anthropic, "", DecisionAllow, "", ""},
+		{"a video's status", schemas.VideoRetrieveRequest, schemas.Gemini, "", DecisionAllow, "", ""},
+		{"a video's content", schemas.VideoDownloadRequest, schemas.Gemini, "", DecisionAllow, "", ""},
+		{"a file", schemas.FileRetrieveRequest, schemas.Anthropic, "", DecisionAllow, "", ""},
+		{"a file's content", schemas.FileContentRequest, schemas.Anthropic, "", DecisionAllow, "", ""},
+		// nothing new starts there, model named or not
+		{"a new batch with a model", schemas.BatchCreateRequest, schemas.Anthropic, "claude-3-sonnet", DecisionProviderBlocked, schemas.LimitSourceGuardrail, "provider_not_allowed"},
+		{"a new batch without one", schemas.BatchCreateRequest, schemas.Anthropic, "", DecisionProviderBlocked, schemas.LimitSourceGuardrail, "provider_not_allowed"},
+		{"a file upload", schemas.FileUploadRequest, schemas.Anthropic, "", DecisionProviderBlocked, schemas.LimitSourceGuardrail, "provider_not_allowed"},
+		{"a video remix", schemas.VideoRemixRequest, schemas.Gemini, "", DecisionModelBlocked, schemas.LimitSourceGuardrail, "model_not_allowed"},
+		{"a batch list", schemas.BatchListRequest, schemas.Anthropic, "", DecisionProviderBlocked, schemas.LimitSourceGuardrail, "provider_not_allowed"},
+		// the data policy's removal is not opened for reading back
+		{"a batch's results where the data policy removed the provider", schemas.BatchResultsRequest, schemas.Bedrock, "", DecisionProviderBlocked, schemas.LimitSourceDataPolicy, "provider_not_allowed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := resolverCtx(store, "sk-bf-test")
+			result := evaluateVirtualKey(resolver, ctx, "sk-bf-test", tc.provider, tc.model, tc.requestType, true, false)
+			assertDecision(t, tc.decision, result)
+			_, bifrostErr := plugin.decide(ctx, result)
+			if tc.decision == DecisionAllow {
+				require.Nil(t, bifrostErr)
+				return
+			}
+			require.NotNil(t, bifrostErr)
+			assert.Equal(t, 403, *bifrostErr.StatusCode)
+			assert.Equal(t, string(tc.decision), *bifrostErr.Type, "the type stays the raw decision")
+			refusal := bifrostErr.Error.Refusal
+			require.NotNil(t, refusal)
+			assert.Equal(t, tc.limitSource, refusal.LimitSource)
+			assert.Equal(t, tc.reason, refusal.Reason)
+			if tc.limitSource == schemas.LimitSourceGuardrail {
+				assert.Contains(t, refusal.RemedyHint, "guardrail")
+				assert.NotContains(t, refusal.RemedyHint, "data policy")
+			} else {
+				assert.Contains(t, refusal.RemedyHint, "data policy")
+			}
+		})
+	}
+}

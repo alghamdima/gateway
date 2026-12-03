@@ -94,6 +94,77 @@ func batchBaseProvider(provider schemas.ModelProvider, configured InMemoryStore)
 	return configuredBaseProvider(configured, provider)
 }
 
+// readsBackExistingWork reports whether a request only reads the status or the result of a job or
+// file a key already made at a provider, or stops one: work already paid for, which a provider
+// excluded since then must not strand. Everything else that names no model is new work.
+func readsBackExistingWork(requestType schemas.RequestType) bool {
+	switch requestType {
+	case schemas.BatchRetrieveRequest, schemas.BatchResultsRequest, schemas.BatchCancelRequest,
+		schemas.VideoRetrieveRequest, schemas.VideoDownloadRequest,
+		schemas.FileRetrieveRequest, schemas.FileContentRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// blocksEveryModel reports whether a permit of the access blacklists every model of provider: the
+// provider is on the key only so that work made there before can be read back.
+func blocksEveryModel(access schemas.Access, provider string) bool {
+	for _, permit := range access.Bases() {
+		for _, pp := range permit.ProviderPermits() {
+			if pp.Provider == provider && pp.BlacklistedModels.IsBlockAll() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// The reasons of a guardrail refusal, as the data policy's own.
+const (
+	reasonModelNotAllowed    = "model_not_allowed"
+	reasonProviderNotAllowed = "provider_not_allowed"
+)
+
+// guardrailRefusal is the refusal to answer with when it is an access policy that keeps a request
+// off provider, nil when it is not. The control plane writes one list per key, and how it wrote
+// provider's entry says which policy narrowed it: the data policy only ever removes a provider's
+// entry or names its keys, with every model allowed, so an entry that restricts or blacklists
+// models is the work of an access policy
+// (packages/api/src/modules/access-policies/rule.ts). Every model blacklisted under an allowlist of
+// all is a provider the policy excluded; anything else is a model it does not list. Called only on
+// a refusal, or for a request that names no model: it copies the permits' provider entries.
+func guardrailRefusal(access schemas.Access, provider string) *schemas.Refusal {
+	if access == nil {
+		return nil
+	}
+	narrowed, excluded := false, false
+	for _, permit := range access.Bases() {
+		for _, pp := range permit.ProviderPermits() {
+			if pp.Provider != provider {
+				continue
+			}
+			if pp.BlacklistedModels.IsBlockAll() && pp.AllowedModels.IsUnrestricted() {
+				excluded = true
+			}
+			if len(pp.BlacklistedModels) > 0 || pp.AllowedModels.IsRestricted() {
+				narrowed = true
+			}
+		}
+	}
+	switch {
+	case excluded:
+		return &schemas.Refusal{LimitSource: schemas.LimitSourceGuardrail, Reason: reasonProviderNotAllowed,
+			RemedyHint: "A guardrail on this API key, its creator or its workspace does not allow this provider. Choose a model of another provider, or ask an admin of your organization to change the guardrail."}
+	case narrowed:
+		return &schemas.Refusal{LimitSource: schemas.LimitSourceGuardrail, Reason: reasonModelNotAllowed,
+			RemedyHint: "A guardrail on this API key, its creator or its workspace does not allow this model. Choose another model, or ask an admin of your organization to change the guardrail."}
+	default:
+		return nil
+	}
+}
+
 // IsModelCheckedWhenPresent reports whether a request type whose model is optional
 // should still be checked against the model allowlist when it does carry one.
 //
