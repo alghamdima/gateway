@@ -149,12 +149,13 @@ describe("gateway client", () => {
     });
   });
 
-  it("replaces what a key may reach: a list, nothing, or everything", async () => {
+  it("replaces what a key may reach: a list, with models when narrowed, nothing, or everything", async () => {
     await client().setVirtualKeyAccess("vk/1", {
       allowAll: false,
       providers: [
         { provider: "openai", keyIds: ["k1", "k2"] },
-        { provider: "humain", keyIds: ["k3"] },
+        // narrowed to models by an access policy, on every key of the provider
+        { provider: "humain", keyIds: ["*"], models: ["allam-34b"] },
       ],
     });
     await client().setVirtualKeyAccess("vk_1", {
@@ -171,7 +172,7 @@ describe("gateway client", () => {
         allow_all_providers: false,
         provider_configs: [
           { provider: "openai", allowed_models: ["*"], key_ids: ["k1", "k2"] },
-          { provider: "humain", allowed_models: ["*"], key_ids: ["k3"] },
+          { provider: "humain", allowed_models: ["allam-34b"], key_ids: ["*"] },
         ],
       },
       { allow_all_providers: false, provider_configs: [] },

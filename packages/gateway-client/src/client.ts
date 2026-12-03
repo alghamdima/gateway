@@ -349,20 +349,30 @@ const MODEL_PAGE_SIZE = 500;
 /**
  * What a virtual key may reach (docs/platform/adr/0015-data-policy.md):
  * everything, or only the listed provider keys. An empty list reaches
- * nothing: the gateway refuses every request of the key.
+ * nothing: the gateway refuses every request of the key. `keyIds` of `["*"]`
+ * is every key of the provider. `models` narrows a provider to the models
+ * named, as that provider names them (an access policy,
+ * docs/platform/plans/governance-and-broadcast.md); never empty: a provider
+ * with no model left is not listed at all.
  */
+export interface ProviderAccess {
+  provider: string;
+  keyIds: string[];
+  models?: string[];
+}
+
 export type VirtualKeyAccess =
   | { allowAll: true }
-  | { allowAll: false; providers: { provider: string; keyIds: string[] }[] };
+  | { allowAll: false; providers: ProviderAccess[] };
 
 const accessBody = (access: VirtualKeyAccess) => ({
   allow_all_providers: access.allowAll,
   // sent without ids: the gateway replaces the key's whole list with these
   provider_configs: access.allowAll
     ? []
-    : access.providers.map(({ provider, keyIds }) => ({
+    : access.providers.map(({ provider, keyIds, models }) => ({
         provider,
-        allowed_models: ["*"],
+        allowed_models: models ?? ["*"],
         key_ids: keyIds,
       })),
 });

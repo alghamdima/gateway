@@ -17,3 +17,4 @@ export * from "./plans";
 export * from "./members";
 export * from "./notifications";
 export * from "./batches";
+export * from "./access-policies";
