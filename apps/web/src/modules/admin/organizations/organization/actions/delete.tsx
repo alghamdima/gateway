@@ -78,6 +78,7 @@ const ConfirmModal = ({
         param: { id: organizationId },
       }),
   });
+  // no deletion before the warning could be shown: the button waits for this to have loaded
   const creditLeft = credit.data?.balance ?? 0;
 
   const deleteOrganization = useMutation({
@@ -128,6 +129,16 @@ const ConfirmModal = ({
             </Alert>
           </ModalBody>
         )}
+        {credit.isError && (
+          <ModalBody>
+            <Alert variant="destructive">
+              <Icons.AlertTriangle />
+              <AlertDescription>
+                {t("common:error.creditNotRead")}
+              </AlertDescription>
+            </Alert>
+          </ModalBody>
+        )}
         <ModalFooter>
           <ModalClose
             render={
@@ -139,7 +150,7 @@ const ConfirmModal = ({
           <Button
             onClick={handleDelete}
             variant="destructive"
-            disabled={isPending}
+            disabled={isPending || !credit.isSuccess}
           >
             {isPending ? <Spinner /> : t("delete")}
           </Button>

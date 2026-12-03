@@ -46,7 +46,7 @@ interface DeleteAccountProps {
 }
 
 export const DeleteAccount = ({ user }: DeleteAccountProps) => {
-  const { t, i18n } = useTranslation("auth");
+  const { t, i18n } = useTranslation(["auth", "common"]);
 
   // the personal account's credit goes with the account (ADR 0020): say how much
   const personal = useQuery(organization.queries.personal());
@@ -66,9 +66,13 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
     enabled: !!user.id,
   });
 
+  // no deletion before the credit warning could be shown: the button waits for it to have loaded
   const canDelete = useMemo(
-    () => !organizations.isLoading && !organizations.data?.length,
-    [organizations.isLoading, organizations.data?.length],
+    () =>
+      !organizations.isLoading &&
+      !organizations.data?.length &&
+      credit.isSuccess,
+    [organizations.isLoading, organizations.data?.length, credit.isSuccess],
   );
 
   return (
@@ -105,6 +109,17 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
               </Alert>
             </TurboLink>
           )}
+        </SettingsCardContent>
+      )}
+
+      {(personal.isError || credit.isError) && (
+        <SettingsCardContent>
+          <Alert variant="destructive">
+            <Icons.AlertTriangle />
+            <AlertDescription>
+              {t("common:error.creditNotRead")}
+            </AlertDescription>
+          </Alert>
         </SettingsCardContent>
       )}
 
