@@ -36,6 +36,7 @@ import { AUTH_ADMIN_ACTIONS, clientIp, recordStaffAction } from "./lib/audit";
 import { getUrl, trustedOrigins } from "./lib/utils";
 import {
   ac,
+  hasStaffPermission,
   isStaff,
   roles,
   STAFF_ROLE_NAMES,
@@ -199,15 +200,6 @@ export const auth = betterAuth({
       // Staff act on every customer's account and money (ADR 0011): their
       // admin actions need two-factor authentication turned on. Stopping an
       // impersonation runs as the customer, who is not staff, so it passes.
-      // a staff member removing a user: the same checks, before anything is
-      // deleted (see prepareAccountDeletion)
-      if (ctx.path === "/admin/remove-user") {
-        const userId: unknown = ctx.body?.userId;
-        if (typeof userId === "string") {
-          await prepareAccountDeletion(userId);
-        }
-      }
-
       if (ctx.path.startsWith("/admin/")) {
         const session = await getSessionFromCtx(ctx);
         // the hook context types the user loosely; read the two fields we need
@@ -221,6 +213,27 @@ export const auth = betterAuth({
           throw new APIError("FORBIDDEN", {
             message: "Turn on two-factor authentication to use admin actions",
           });
+        }
+      }
+
+      // a staff member removing a user: the same checks, before anything is
+      // deleted (see prepareAccountDeletion). This hook runs ahead of the
+      // route's own authorization, and the preparation takes the user's
+      // personal account out of the gateway: only for a caller the route
+      // will let delete users (staff with that permission and a second
+      // factor, checked above, removing someone else). Anyone else is refused
+      // by the route itself.
+      if (ctx.path === "/admin/remove-user") {
+        const userId: unknown = ctx.body?.userId;
+        const caller = (await getSessionFromCtx(ctx))?.user;
+        const role = typeof caller?.role === "string" ? caller.role : null;
+        if (
+          typeof userId === "string" &&
+          caller &&
+          userId !== caller.id &&
+          hasStaffPermission({ role }, { user: ["delete"] })
+        ) {
+          await prepareAccountDeletion(userId);
         }
       }
     }),
