@@ -7,6 +7,9 @@
     },
     "db:seed": {
       "cache": false
+    },
+    "test": {
+      "env": ["GATEWAY_URL", "GATEWAY_ADMIN_USERNAME", "GATEWAY_ADMIN_PASSWORD"]
     }
   }
 }

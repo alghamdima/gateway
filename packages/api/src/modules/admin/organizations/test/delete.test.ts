@@ -24,8 +24,16 @@ vi.mock("@workspace/auth/server", () => ({
   isPersonalOrganization: () => Promise.resolve(false),
 }));
 
-const removeOrganizationFromGateway = vi.fn<(id: string) => Promise<void>>();
+// what the deletion reads of an organization before it deletes it, and hands to the removal
+const resourcesOf = (id: string) => ({
+  virtualKeyIds: [`vk_${id}`],
+  teamIds: [],
+  customerIds: [],
+});
+const removeOrganizationFromGateway =
+  vi.fn<(resources: ReturnType<typeof resourcesOf>) => Promise<void>>();
 vi.mock("@workspace/gateway-client/server", () => ({
+  gatewayResourcesOf: async (id: string) => resourcesOf(id),
   removeOrganizationFromGateway,
 }));
 

@@ -9,8 +9,16 @@ import type postgres from "postgres";
 // one in DATABASE_URL and skips when it is not set.
 const adminUrl = process.env.DATABASE_URL;
 
-const removeOrganizationFromGateway = vi.fn<(id: string) => Promise<void>>();
+// what the deletion reads of an organization before it deletes it, and hands to the removal
+const resourcesOf = (id: string) => ({
+  virtualKeyIds: [`vk_${id}`],
+  teamIds: [],
+  customerIds: [],
+});
+const removeOrganizationFromGateway =
+  vi.fn<(resources: ReturnType<typeof resourcesOf>) => Promise<void>>();
 vi.mock("@workspace/gateway-client/server", () => ({
+  gatewayResourcesOf: async (id: string) => resourcesOf(id),
   removeOrganizationFromGateway,
 }));
 
@@ -121,7 +129,9 @@ describe.skipIf(!adminUrl)("personal accounts (ADR 0020)", () => {
 
     // before the user's row is deleted, so a refusal leaves the user whole
     await hooks.user.delete.before(user);
-    expect(removeOrganizationFromGateway).toHaveBeenCalledWith(organizationId);
+    expect(removeOrganizationFromGateway).toHaveBeenCalledWith(
+      resourcesOf(organizationId),
+    );
 
     expect(
       await sql`select 1 from organization where id = ${organizationId}`,

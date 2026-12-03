@@ -17,8 +17,16 @@ import type postgres from "postgres";
 // without DATABASE_URL.
 const adminUrl = process.env.DATABASE_URL;
 
-const removeOrganizationFromGateway = vi.fn<(id: string) => Promise<void>>();
+// what the deletion reads of an organization before it deletes it, and hands to the removal
+const resourcesOf = (id: string) => ({
+  virtualKeyIds: [`vk_${id}`],
+  teamIds: [],
+  customerIds: [],
+});
+const removeOrganizationFromGateway =
+  vi.fn<(resources: ReturnType<typeof resourcesOf>) => Promise<void>>();
 vi.mock("@workspace/gateway-client/server", () => ({
+  gatewayResourcesOf: async (id: string) => resourcesOf(id),
   removeOrganizationFromGateway,
 }));
 
@@ -112,7 +120,9 @@ describe.skipIf(!adminUrl)("a customer deletes what has credit left", () => {
 
       await deleteOrganization(id);
 
-      expect(removeOrganizationFromGateway).toHaveBeenCalledWith(id);
+      expect(removeOrganizationFromGateway).toHaveBeenCalledWith(
+        resourcesOf(id),
+      );
       expect(await gone(id)).toBe(true);
       expect(await entries(id)).toEqual([
         { kind: "adjustment", amount: String(balance), key: `e_${id}` },

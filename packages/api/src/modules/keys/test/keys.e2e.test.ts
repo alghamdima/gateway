@@ -57,6 +57,7 @@ describe.skipIf(!adminUrl || !binary)(
     let keys: typeof import("../keys");
     let ledger: typeof import("../../credits/ledger");
     let removeOrganizationFromGateway: (typeof import("@workspace/gateway-client/server"))["removeOrganizationFromGateway"];
+    let gatewayResourcesOf: (typeof import("@workspace/gateway-client/server"))["gatewayResourcesOf"];
 
     const chat = (key: string, maxTokens?: number) =>
       fetch(`${gatewayUrl}/v1/chat/completions`, {
@@ -286,7 +287,7 @@ describe.skipIf(!adminUrl || !binary)(
       process.env.SKIP_ENV_VALIDATION = "1";
       keys = await import("../keys");
       ledger = await import("../../credits/ledger");
-      ({ removeOrganizationFromGateway } =
+      ({ gatewayResourcesOf, removeOrganizationFromGateway } =
         await import("@workspace/gateway-client/server"));
     }, 120_000);
 
@@ -890,7 +891,7 @@ describe.skipIf(!adminUrl || !binary)(
       const [{ gateway_team_id: teamId = "" } = {}] =
         await sql`select gateway_team_id from workspace where organization_id = 'org_e2e' and is_default`;
       expect(teamId).not.toBe("");
-      await removeOrganizationFromGateway("org_e2e");
+      await removeOrganizationFromGateway(await gatewayResourcesOf("org_e2e"));
       await sql`delete from organization where id = 'org_e2e'`;
       expect((await chat(survivor)).status).toBe(401);
       // its workspace's team goes too: deleting the customer would only detach it

@@ -17,8 +17,16 @@ import type postgres from "postgres";
 // real Postgres; skips without DATABASE_URL.
 const adminUrl = process.env.DATABASE_URL;
 
-const removeOrganizationFromGateway = vi.fn<(id: string) => Promise<void>>();
+// what the deletion reads of an organization before it deletes it, and hands to the removal
+const resourcesOf = (id: string) => ({
+  virtualKeyIds: [`vk_${id}`],
+  teamIds: [],
+  customerIds: [],
+});
+const removeOrganizationFromGateway =
+  vi.fn<(resources: ReturnType<typeof resourcesOf>) => Promise<void>>();
 vi.mock("@workspace/gateway-client/server", () => ({
+  gatewayResourcesOf: async (id: string) => resourcesOf(id),
   removeOrganizationFromGateway,
 }));
 // the email templates and the i18n client are JSX, which this suite does not build; no test here
@@ -144,7 +152,7 @@ describe.skipIf(!adminUrl)("no effect before the caller is checked", () => {
 
     expect(response.status).toBe(200);
     expect(removeOrganizationFromGateway).toHaveBeenCalledWith(
-      victim.organizationId,
+      resourcesOf(victim.organizationId),
     );
     expect(await stateOf(victim)).toMatchObject({
       users: [],
@@ -196,7 +204,9 @@ describe.skipIf(!adminUrl)("no effect before the caller is checked", () => {
       );
 
       expect(response.status).toBe(200);
-      expect(removeOrganizationFromGateway).toHaveBeenCalledExactlyOnceWith(id);
+      expect(removeOrganizationFromGateway).toHaveBeenCalledExactlyOnceWith(
+        resourcesOf(id),
+      );
       expect(
         await sql`select 1 from organization where id = ${id}`,
       ).toHaveLength(0);
