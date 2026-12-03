@@ -73,22 +73,22 @@ export const ReconciliationRuns = () => {
               <TableRow>
                 <TableHead>{t("admin:reconciliation.period")}</TableHead>
                 <TableHead>{t("admin:reconciliation.status")}</TableHead>
-                <TableHead className="text-right">
+                <TableHead className="text-right whitespace-normal">
                   {t("admin:reconciliation.organizations")}
                 </TableHead>
-                <TableHead className="text-right">
+                <TableHead className="text-right whitespace-normal">
                   {t("admin:reconciliation.reaped")}
                 </TableHead>
-                <TableHead className="text-right">
+                <TableHead className="text-right whitespace-normal">
                   {t("admin:reconciliation.unattributed")}
                 </TableHead>
-                <TableHead className="text-right">
+                <TableHead className="text-right whitespace-normal">
                   {t("admin:reconciliation.carried")}
                 </TableHead>
-                <TableHead className="text-right">
+                <TableHead className="text-right whitespace-normal">
                   {t("admin:reconciliation.overHold.title")}
                 </TableHead>
-                <TableHead className="text-right">
+                <TableHead className="text-right whitespace-normal">
                   {t("admin:reconciliation.ledger")}
                 </TableHead>
                 <TableHead>
