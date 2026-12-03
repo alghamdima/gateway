@@ -110,7 +110,7 @@
         "90": "Last 90 days",
         "all": "All time"
       },
-      "unattributed": "{{amount}} was spent through keys that belong to no member: keys made with a management key for the organization, and keys deleted before each charge recorded its member. It is in your activity but not under any member."
+      "unattributed": "{{amount}} was spent under no member: by people who have left the organization, through keys made with a management key for the organization, and through keys deleted before each charge recorded its member. It is in your activity but not under any member."
     },
     "profile": {
       "title": "Member",

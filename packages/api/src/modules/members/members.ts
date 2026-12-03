@@ -175,7 +175,8 @@ export interface MemberFigures {
  * they have and what they spent over the last `days` days (all time when
  * null). The owner and admins get everyone's; a member gets only their own.
  * `unattributedSpend` is what no member can be named for: older charges of
- * keys since deleted, and the organization's own keys (managers only).
+ * keys since deleted, the organization's own keys, and the charges of people
+ * who have left (managers only). With it the rows add up to the activity's total.
  */
 export const memberFigures = async ({
   organizationId,
@@ -189,7 +190,11 @@ export const memberFigures = async ({
   now?: Date;
 }) => {
   await requireOrganization(organizationId);
-  const [keys, workspaces, spent] = await Promise.all([
+  const [current, keys, workspaces, spent] = await Promise.all([
+    db
+      .select({ userId: member.userId })
+      .from(member)
+      .where(eq(member.organizationId, organizationId)),
     db
       .select({ userId: apiKey.createdBy, keys: count() })
       .from(apiKey)
@@ -215,9 +220,14 @@ export const memberFigures = async ({
           spend: spent.byUser.get(userId) ?? 0,
         }
       : null;
+  // someone who has left has no row on the page: what they spent is under no member
+  const members = new Set(current.map((row) => row.userId));
+  const former = [...spent.byUser]
+    .filter(([userId]) => !members.has(userId))
+    .reduce((sum, [, amount]) => sum + amount, 0);
   return {
     days,
-    unattributedSpend: viewer.isManager ? spent.unattributed : null,
+    unattributedSpend: viewer.isManager ? spent.unattributed + former : null,
     of,
   };
 };

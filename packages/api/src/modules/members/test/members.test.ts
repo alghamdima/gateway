@@ -171,6 +171,33 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
     ).toBe(false);
   });
 
+  it("counts what someone who has left spent under no member, so the page adds up to the activity", async () => {
+    const org = await createOrganization();
+    await key(org.id, org.member.userId, "vk_former_1");
+    await key(org.id, org.admin.userId, "vk_former_2");
+    await charge(org.id, "vk_former_1", 30, org.member.userId);
+    // an older charge with no member, through the key of someone who then left
+    await charge(org.id, "vk_former_1", 20, null);
+    await charge(org.id, "vk_former_2", 5 * SAR, org.admin.userId);
+    await sql`delete from member where organization_id = ${org.id} and user_id = ${org.member.userId}`;
+
+    const page = await members.memberFigures({
+      organizationId: org.id,
+      viewer: org.owner,
+      days: 30,
+    });
+    expect(page.of(org.admin.userId)?.spend).toBe(5 * SAR);
+    expect(page.unattributedSpend).toBe(50);
+    const all = await activity.getActivity({
+      organizationId: org.id,
+      days: 30,
+      gateway: fakeGateway().client,
+    });
+    expect(all.totals.spend).toBe(5 * SAR + 50);
+    // the leavers job's test below counts its own leaver's keys only
+    await sql`delete from api_key where id = 'vk_former_1'`;
+  });
+
   it("shows a profile to the owner and admins, and to the member themselves only", async () => {
     const org = await createOrganization();
     await key(org.id, org.member.userId, "vk_p_1");
