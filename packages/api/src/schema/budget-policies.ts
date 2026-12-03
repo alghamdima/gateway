@@ -16,7 +16,8 @@ export {
 /**
  * A budget policy (docs/platform/plans/governance-and-broadcast.md, stage 2):
  * what each member or key it covers may spend in a window, a whole number of
- * halalas in micro-SAR. Zero lets nothing through. Who it is put on is an
+ * halalas in micro-SAR. Zero refuses every charged request; requests to free
+ * models take no hold and are not counted against a budget. Who it is put on is an
  * access policy's subject (accessPolicySubjectSchema).
  */
 export const budgetPolicySchema = z.object({

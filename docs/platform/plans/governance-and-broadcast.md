@@ -122,7 +122,8 @@ Decisions section, with the review's fixes; not yet on staging.**
   member (its creator, while a member of the workspace) a count of their own
   (`workspace_default_member`) and the key a count of its own (`workspace_default_key`); a member's
   policy counts that member (`member`), a key's policy the key (`key`). A member's count is what
-  their keys spent in that workspace; so a key's spend counts on the key and on its creator. A key
+  their keys spent in that workspace, a key's count what the key spent in that workspace (what it
+  spent before it was moved in is not counted); so a key's spend counts on the key and on its creator. A key
   nobody made, or whose creator left the organization or was taken out of the workspace, has the
   default as a key and its own only. Spend is the usage charged in the window plus open holds, as
   a key's limit counts it; the windows are the key limit's, cut in the platform's time zone.
@@ -157,7 +158,7 @@ Decisions section, with the review's fixes; not yet on staging.**
   has no `effective_budget`; no opt-out of the default per member or key, and no workspace-wide
   policies at the account.
 - **Open:** not on staging; the Budget section has not been opened in a browser. Management keys
-  have no routes for policies. Free requests take no hold and so count against no budget.
+  have no routes for policies. Free requests take no hold and so count against no budget, a limit of zero included.
 
 ### 2. Sensitive information on the way in (Size: L)
 

@@ -172,6 +172,8 @@ House rules that have caught real bugs here:
 - Staff should approve only public apps, never an internal address: the model page's examples tell customers the headers are optional and lead to a listing after review.
 - The gateway accepts a loopback address as a provider's base URL (it refuses link-local ones). Only an admin can add a provider.
 - A request cut off before its first chunk is charged nothing.
+- A charge is not capped at its hold: an attempt the provider bills for more than was held is charged in full, so a key limit, a budget or a budget policy can end a window over its limit by that difference (`settleSQL`, `plugins/credits/store.go`).
+- A hold opened before a window resets is charged in the new window: its usage entry is dated when it settles, so it counts against the new window of every limit and budget, not the one it was checked in.
 - On staging the edge strips the client's `x-request-id` and `x-bf-*` headers (Caddy, 2026-11-28; `DEPLOY.md`). The production edge must do the same (PLAN 8.1): the gateway itself still accepts them.
 - No browser test runs in CI.
 - Credit expiry is on by default (365 days) for credit bought from now on, while the published terms (template text) do not yet say credit expires: set "never" in `/admin/pricing` until they do (SPEC BILL-17 said "off until the terms say so").

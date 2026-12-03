@@ -1081,7 +1081,7 @@
       "form": {
         "description": "Raising a limit later does not start the count again.",
         "limit": "Limit (SAR)",
-        "limitHint": "What each member or key this is applied to may spend in one period. 0 lets nothing through.",
+        "limitHint": "What each member or key this is applied to may spend in one period. 0 refuses every charged request. Requests to free models are not counted.",
         "interval": "Starts again"
       },
       "error": {

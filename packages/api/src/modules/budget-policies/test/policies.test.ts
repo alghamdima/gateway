@@ -279,7 +279,7 @@ describe.skipIf(!adminUrl)("budget policies", () => {
     ]) {
       expect((await call("POST", org.base, { json })).status).toBe(422);
     }
-    // a limit of zero lets nothing through, and is allowed
+    // a limit of zero refuses every charged request, and is allowed
     await createPolicy(org.base, "Nothing", 0);
 
     await call("PATCH", `${org.base}/${policyId}`, {
