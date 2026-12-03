@@ -128,6 +128,20 @@ tooling/       oxfmt, oxlint, typescript, vitest, github, scripts
 
 Environment: create `.env.local` at repo root with `DATABASE_URL`, `PRODUCT_NAME`, `URL`, `DEFAULT_LOCALE`.
 
+## How every piece of work is done (owner, 2026-12-03)
+
+Every change or addition, a new feature or a request to check something, goes through the same steps, and none is skipped for a small change:
+
+1. **Check** what exists in the code first, and say what you found.
+2. **Build or fix**; a fix starts with a test that fails without it.
+3. **Independent review** by an agent that did not write it, asked how the change can fail or allow more than it should; a security review as well for money, permissions and keys.
+4. **Correct** what the review finds, and review again when the correction is not trivial.
+5. **Deploy** to staging.
+6. **Live test** on staging: a real request or a real screen, not the test suite.
+7. **Report** to the owner, saying what was verified live and what was not.
+
+A feature OpenRouter has is built as its docs state it (`docs/platform/research/openrouter/`), with nothing added of our own; where its docs are silent, take the plain safe default and tell the owner in one line. Tests create their own `test_*` database: `DATABASE_URL` in `.env.local` on the server is staging's, and a test that writes to it is a bug.
+
 ## Before you push (lessons from 2026-11-27)
 
 - Run the API tests **with the gateway binary**, or the end-to-end tests are skipped and breaks hide (it happened: `keys.e2e` expected USD after the SAR ledger). Build it with `(cd apps/gateway/transports && go build -o <scratch>/gateway-e2e ./bifrost-http)` (Go 1.27.4 toolchain), then `GATEWAY_E2E_BINARY=<scratch>/gateway-e2e env -u SKIP_ENV_VALIDATION pnpm with-env pnpm -F @workspace/api exec vitest run`: expect 0 skipped.
