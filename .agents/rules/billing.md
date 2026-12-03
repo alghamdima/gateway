@@ -124,14 +124,19 @@ Before a change to any of these:
   correction is a new entry.
 - An account with credit left can be deleted, after a warning that names the amount (ADR 0020,
   owner 2026-12-04), and its ledger closes: the trigger `credit_account_close_trigger` (migration
-  0095), before the row is deleted and in the same transaction, appends one `closure` entry for
-  minus the balance, keyed `closure:<organization id>` (credit left is forfeited, a debt written
-  off), so the entries that stay sum to zero. It names no lot: the attribution spends what was left
-  of the lots by it, as by any debit. It is the one rule for every path (owner, staff, a user's own
-  deletion, any cascade); no code writes a closure entry.
+  0095), before the row is deleted and in the same transaction, sums the organization's entries
+  under the row's lock and appends one `closure` entry for minus that sum, keyed
+  `closure:<organization id>` (credit left is forfeited, a debt written off), so the entries that
+  stay sum to zero. It names no lot: the attribution spends what was left of the lots by it, as by
+  any debit. A second closure of one organization fails on the key. It is the one rule for every
+  path (owner, staff, a user's own deletion, any cascade); no code writes a closure entry.
 - An account with a request in flight (a held amount or an open hold) is not deleted: the same
-  trigger raises. Each path asks first (`hasRequestInFlight`, `packages/auth/src/lib/credit.ts`) and
-  answers 409 before the gateway forgets the organization.
+  trigger raises SQLSTATE 23001, which every path answers as 409 (`isRequestInFlight`).
+- Every path deletes one way, `deleteOrganizationEverywhere` (`packages/auth/src/lib/credit.ts`):
+  the database delete first, then the gateway, in one transaction. A refusal has touched nothing; a
+  gateway failure takes the delete back. The owner's hook and a user's deletion (the personal
+  account, before anything of the user is deleted) call it; Better Auth's own delete then finds
+  nothing left.
 - A `closure` is not a refund, a purchase, a grant or revenue: nothing that sums by kind counts it.
 - Named check constraints, with a "ceiling against a typo" constant where a value has a sane maximum.
 - A down script per migration; migrations generated with the repository command.
