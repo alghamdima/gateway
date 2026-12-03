@@ -220,7 +220,7 @@ export const useColumns = (): ColumnDef<
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {new Date(row.original.createdAt).toLocaleString(i18n.language, {
+            {new Date(row.original.updatedAt).toLocaleString(i18n.language, {
               timeZone,
             })}
           </div>
