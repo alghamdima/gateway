@@ -1071,6 +1071,7 @@
       "title": "Applies to",
       "none": "Not applied to anyone yet.",
       "pick": "Choose the workspace, a member or a key",
+      "placeholder": "Apply to…",
       "add": "Apply",
       "remove": "Stop applying to {{name}}",
       "hint": "The workspace default covers every key in the workspace. A member's policy covers the keys they created here. Each holds one access policy: applying another replaces it."

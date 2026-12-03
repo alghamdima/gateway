@@ -40,6 +40,8 @@ import { TurboLink } from "~/modules/common/turbo-link";
 import { accessPolicies } from "~/modules/guardrails/lib/api";
 import { PolicyForm } from "~/modules/guardrails/policy-form";
 import { keys } from "~/modules/keys/lib/api";
+import { LockedFeature } from "~/modules/plans/locked-feature";
+import { usePlan } from "~/modules/plans/use-plan";
 import { workspaces } from "~/modules/workspaces/lib/api";
 import { useCanManageWorkspaces } from "~/modules/workspaces/workspaces-page";
 
@@ -119,6 +121,10 @@ export const GuardrailsPage = ({
     onSettled: refresh,
   });
   const paths = pathsConfig.dashboard.organization(organizationSlug);
+  // a plan without guardrails keeps the policies it applied: they are taken off or deleted, not
+  // made, changed or applied
+  const { plan, allows } = usePlan(organizationId);
+  const isAllowed = allows("guardrails");
 
   if (detail.isPending || (canManage && list.isPending)) {
     return <Skeleton className="h-64 w-full" />;
@@ -188,23 +194,37 @@ export const GuardrailsPage = ({
                 {t("organization:guardrails.access.description")}
               </CardDescription>
             </div>
-            <Button
-              className="w-full sm:w-auto"
-              onClick={() => setEditing("new")}
-            >
-              {t("organization:guardrails.create")}
-            </Button>
+            {isAllowed && (
+              <Button
+                className="w-full sm:w-auto"
+                onClick={() => setEditing("new")}
+              >
+                {t("organization:guardrails.create")}
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="space-y-4">
+            {!isAllowed && plan && (
+              <>
+                <LockedFeature plan={plan} feature="guardrails" />
+                {list.data.policies.length > 0 && (
+                  <p className="text-muted-foreground text-sm">
+                    {t("organization:guardrails.lockedHint")}
+                  </p>
+                )}
+              </>
+            )}
             {!list.data.isApplied && (
               <p role="alert" className="text-destructive text-sm">
                 {t("organization:guardrails.notApplied")}
               </p>
             )}
             {list.data.policies.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {t("organization:guardrails.empty")}
-              </p>
+              isAllowed && (
+                <p className="text-muted-foreground text-sm">
+                  {t("organization:guardrails.empty")}
+                </p>
+              )
             ) : (
               <ul className="space-y-3">
                 {list.data.policies.map((policy) => (
@@ -214,6 +234,7 @@ export const GuardrailsPage = ({
                     workspaceId={workspaceId}
                     policy={policy}
                     subjects={subjects}
+                    canChange={isAllowed}
                     onEdit={() => setEditing(policy)}
                     onChanged={refresh}
                   />
@@ -277,6 +298,8 @@ interface PolicyItemProps {
   readonly workspaceId: string;
   readonly policy: AccessPolicy;
   readonly subjects: SubjectOption[];
+  /** Whether the plan lets it be edited and applied; taking it off and deleting it always work. */
+  readonly canChange: boolean;
   readonly onEdit: () => void;
   readonly onChanged: () => Promise<unknown>;
 }
@@ -287,11 +310,13 @@ const PolicyItem = ({
   workspaceId,
   policy,
   subjects,
+  canChange,
   onEdit,
   onChanged,
 }: PolicyItemProps) => {
   const { t } = useTranslation(["common", "organization"]);
   const [picked, setPicked] = useState<string | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
   const assign = useMutation({
     ...accessPolicies.mutations.assign,
     onSettled: onChanged,
@@ -310,6 +335,15 @@ const PolicyItem = ({
   const labelOf = (value: string) =>
     subjects.find((subject) => subject.value === value)?.label ?? value;
   const isBusy = assign.isPending || unassign.isPending || remove.isPending;
+
+  const handleDelete = async () => {
+    await remove.mutateAsync(param);
+    setIsConfirming(false);
+    toast.add({
+      title: t("organization:guardrails.delete.success"),
+      type: "success",
+    });
+  };
 
   const handleAssign = async () => {
     if (!picked) return;
@@ -337,18 +371,20 @@ const PolicyItem = ({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            className="flex-1 sm:flex-none"
-            onClick={onEdit}
-          >
-            {t("common:edit")}
-          </Button>
+          {canChange && (
+            <Button
+              variant="outline"
+              className="flex-1 sm:flex-none"
+              onClick={onEdit}
+            >
+              {t("common:edit")}
+            </Button>
+          )}
           <Button
             variant="outline"
             className="flex-1 sm:flex-none"
             disabled={isBusy}
-            onClick={() => void remove.mutateAsync(param)}
+            onClick={() => setIsConfirming(true)}
           >
             {t("common:delete")}
           </Button>
@@ -396,40 +432,82 @@ const PolicyItem = ({
             })}
           </ul>
         )}
-        <div className="flex max-w-xl flex-col gap-2 sm:flex-row">
-          <Select
-            items={candidates}
-            value={picked}
-            onValueChange={(value) => setPicked(value)}
-          >
-            <SelectTrigger
-              className="w-full"
-              aria-label={t("organization:guardrails.assignments.pick")}
-            >
-              <SelectValue
-                placeholder={t("organization:guardrails.assignments.pick")}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {candidates.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="outline"
-            disabled={!picked || isBusy}
-            onClick={() => void handleAssign()}
-          >
-            {t("organization:guardrails.assignments.add")}
-          </Button>
-        </div>
-        <p className="text-muted-foreground text-xs">
-          {t("organization:guardrails.assignments.hint")}
-        </p>
+        {canChange && (
+          <>
+            <div className="flex max-w-xl flex-col gap-2 sm:flex-row">
+              <Select
+                items={candidates}
+                value={picked}
+                onValueChange={(value) => setPicked(value)}
+              >
+                <SelectTrigger
+                  className="w-full"
+                  aria-label={t("organization:guardrails.assignments.pick")}
+                >
+                  <SelectValue
+                    placeholder={t(
+                      "organization:guardrails.assignments.placeholder",
+                    )}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {candidates.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                variant="outline"
+                disabled={!picked || isBusy}
+                onClick={() => void handleAssign()}
+              >
+                {t("organization:guardrails.assignments.add")}
+              </Button>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {t("organization:guardrails.assignments.hint")}
+            </p>
+          </>
+        )}
       </div>
+      <Modal
+        open={isConfirming}
+        drawer={{ onOpenChange: setIsConfirming }}
+        dialog={{ onOpenChange: setIsConfirming }}
+      >
+        <ModalContent>
+          <ModalHeader>
+            <ModalTitle>{t("organization:guardrails.delete.title")}</ModalTitle>
+            <ModalDescription>
+              {t("organization:guardrails.delete.confirm", {
+                name: policy.name,
+              })}
+            </ModalDescription>
+          </ModalHeader>
+          <ModalFooter>
+            <ModalClose
+              render={
+                <Button variant="outline" type="button">
+                  {t("cancel")}
+                </Button>
+              }
+            />
+            <Button
+              variant="destructive"
+              disabled={remove.isPending}
+              onClick={() => void handleDelete()}
+            >
+              {remove.isPending ? (
+                <Spinner />
+              ) : (
+                t("organization:guardrails.delete.cta")
+              )}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </li>
   );
 };

@@ -55,6 +55,7 @@ export type RowKey =
   | "notifications"
   | "caching"
   | "managementKeys"
+  | "guardrails"
   | "adminControls"
   | "dataPolicy"
   | "saudiProcessing"
@@ -170,6 +171,10 @@ export const comparisonRows = (data: PlanComparison): Row[] => {
     {
       key: "managementKeys",
       cells: every((plan) => (plan.features.managementKeys ? yes : no)),
+    },
+    {
+      key: "guardrails",
+      cells: every((plan) => (plan.features.guardrails ? yes : no)),
     },
     { key: "adminControls", cells: ticked(FROM_STANDARD) },
     {

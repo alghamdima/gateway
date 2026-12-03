@@ -703,8 +703,18 @@ const ModelEndpoints = ({
   });
   const detach = useMutation({
     ...admin.mutations.catalogModels.detachEndpoint,
-    onSuccess: () =>
-      refresh(t("admin:catalog.models.detail.endpoints.detached")),
+    onSuccess: async (data) => {
+      await refresh(t("admin:catalog.models.detail.endpoints.detached"));
+      // keys under an access policy that named it may still reach it until the job's next run
+      if (data.unappliedAccessPolicies > 0) {
+        toast.add({
+          title: t("admin:catalog.models.detail.endpoints.notPushed", {
+            count: data.unappliedAccessPolicies,
+          }),
+          type: "error",
+        });
+      }
+    },
   });
   const providers = new Set(endpoints.map((e) => e.provider));
   // another provider's model, from any other catalog record
