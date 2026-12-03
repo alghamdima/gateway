@@ -399,9 +399,11 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         ]),
       );
 
+      // a model the gateway marks deprecated is still served, so it is listed
       expect(data.map((model) => model.id)).toEqual([
         "anthropic/claude-x",
         "openai/gpt-4o-mini",
+        "openai/old",
       ]);
       expect(data[1]).toEqual({
         id: "openai/gpt-4o-mini",

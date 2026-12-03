@@ -33,7 +33,7 @@ import {
   setEndpointVideoOptions,
   updateCatalogModel,
 } from "./models";
-import { whatModelNeeds } from "./offer";
+import { whatModelsNeed } from "./offer";
 import {
   getCatalogSettings,
   getCatalogSettingsChanges,
@@ -41,6 +41,7 @@ import {
 } from "./settings";
 
 import type { AuditChange } from "../admin/access-middleware";
+import type { OfferNeed } from "./offer";
 import type { User } from "@workspace/auth";
 
 /**
@@ -53,6 +54,13 @@ import type { User } from "@workspace/auth";
 const pushAccessPolicies = async () => ({
   unappliedAccessPolicies: (await applyPendingAccess()).failed.length,
 });
+
+// the gateway is asked what it serves: when it cannot answer, the records still open
+const whatIsNeeded = () =>
+  whatModelsNeed().catch((error: unknown) => {
+    logger.error(error, "catalog: what the models need is not known");
+    return (): OfferNeed[] => [];
+  });
 
 /**
  * The catalog settings (CAT-11), mounted under /api/admin/catalog-settings
@@ -83,21 +91,25 @@ export const catalogSettingsAdminRouter = new Hono<{
 export const catalogModelsAdminRouter = new Hono<{
   Variables: { user: User; auditChange?: AuditChange };
 }>()
-  .get("/", validate("query", listCatalogModelsQuerySchema), async (c) =>
-    c.json(await listCatalogModels(c.req.valid("query").status)),
-  )
-  // with what the model still needs before it can be offered, as the public lists decide it
+  // each with what it still needs before it can be offered, as the public lists decide it: a
+  // published model that stopped being offered shows on the list
+  .get("/", validate("query", listCatalogModelsQuerySchema), async (c) => {
+    const [models, needs] = await Promise.all([
+      listCatalogModels(c.req.valid("query").status),
+      whatIsNeeded(),
+    ]);
+    return c.json(
+      models.map((model) => ({
+        ...model,
+        missing: needs(model, model.endpoints),
+      })),
+    );
+  })
   .get("/detail", validate("query", getCatalogModelQuerySchema), async (c) => {
     const model = await getCatalogModel(c.req.valid("query").id);
     return c.json({
       ...model,
-      // the gateway is asked what it serves: when it cannot answer, the record still opens
-      missing: await whatModelNeeds(model, model.endpoints).catch(
-        (error: unknown) => {
-          logger.error(error, "catalog: what the model needs is not known");
-          return [];
-        },
-      ),
+      missing: (await whatIsNeeded())(model, model.endpoints),
     });
   })
   .patch("/", validate("json", updateCatalogModelSchema), async (c) => {

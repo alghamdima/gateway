@@ -117,6 +117,25 @@ const notFound = () =>
 /** Drafts first, as they are what staff have to act on, then by id. */
 const statusOrder = sql`case ${catalogModel.status} when 'draft' then 0 when 'published' then 1 else 2 end`;
 
+/** An endpoint as staff see it: the provider's model and the figures staff set for it. */
+const endpointColumns = {
+  provider: catalogModelEndpoint.provider,
+  providerModel: catalogModelEndpoint.providerModel,
+  imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
+  imageOutputTokensLow: catalogModelEndpoint.imageOutputTokensLow,
+  imageOutputTokensMedium: catalogModelEndpoint.imageOutputTokensMedium,
+  imageInputTokensMax: catalogModelEndpoint.imageInputTokensMax,
+  speechOutputTokensPer1kChars:
+    catalogModelEndpoint.speechOutputTokensPer1kChars,
+  speechSecondsPer1kChars: catalogModelEndpoint.speechSecondsPer1kChars,
+  transcriptionAudioTokensPerMinute:
+    catalogModelEndpoint.transcriptionAudioTokensPerMinute,
+  transcriptionOutputTokensPerMinute:
+    catalogModelEndpoint.transcriptionOutputTokensPerMinute,
+  videoDurations: catalogModelEndpoint.videoDurations,
+  videoSizes: catalogModelEndpoint.videoSizes,
+};
+
 export const listCatalogModels = async (status?: CatalogModelStatus) => {
   const models = await db
     .select(columns)
@@ -125,11 +144,7 @@ export const listCatalogModels = async (status?: CatalogModelStatus) => {
     .orderBy(statusOrder, asc(catalogModel.id));
   const endpoints = models.length
     ? await db
-        .select({
-          modelId: catalogModelEndpoint.modelId,
-          provider: catalogModelEndpoint.provider,
-          providerModel: catalogModelEndpoint.providerModel,
-        })
+        .select({ modelId: catalogModelEndpoint.modelId, ...endpointColumns })
         .from(catalogModelEndpoint)
         .where(
           inArray(
@@ -146,7 +161,7 @@ export const listCatalogModels = async (status?: CatalogModelStatus) => {
     ...model,
     endpoints: endpoints
       .filter((endpoint) => endpoint.modelId === model.id)
-      .map(({ provider, providerModel }) => ({ provider, providerModel })),
+      .map(({ modelId: _modelId, ...endpoint }) => endpoint),
   }));
 };
 
@@ -160,23 +175,7 @@ export const getCatalogModel = async (id: string) => {
   }
   const [endpoints, changes] = await Promise.all([
     db
-      .select({
-        provider: catalogModelEndpoint.provider,
-        providerModel: catalogModelEndpoint.providerModel,
-        imageOutputTokensMax: catalogModelEndpoint.imageOutputTokensMax,
-        imageOutputTokensLow: catalogModelEndpoint.imageOutputTokensLow,
-        imageOutputTokensMedium: catalogModelEndpoint.imageOutputTokensMedium,
-        imageInputTokensMax: catalogModelEndpoint.imageInputTokensMax,
-        speechOutputTokensPer1kChars:
-          catalogModelEndpoint.speechOutputTokensPer1kChars,
-        speechSecondsPer1kChars: catalogModelEndpoint.speechSecondsPer1kChars,
-        transcriptionAudioTokensPerMinute:
-          catalogModelEndpoint.transcriptionAudioTokensPerMinute,
-        transcriptionOutputTokensPerMinute:
-          catalogModelEndpoint.transcriptionOutputTokensPerMinute,
-        videoDurations: catalogModelEndpoint.videoDurations,
-        videoSizes: catalogModelEndpoint.videoSizes,
-      })
+      .select(endpointColumns)
       .from(catalogModelEndpoint)
       .where(eq(catalogModelEndpoint.modelId, id))
       .orderBy(asc(catalogModelEndpoint.provider)),

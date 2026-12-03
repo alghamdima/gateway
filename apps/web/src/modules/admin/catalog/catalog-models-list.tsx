@@ -247,9 +247,17 @@ export const CatalogModelsList = () => {
                       .join(", ")}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[model.status]}>
-                      {t(`admin:catalog.models.status.${model.status}`)}
-                    </Badge>
+                    <div className="flex flex-wrap gap-1">
+                      <Badge variant={STATUS_VARIANT[model.status]}>
+                        {t(`admin:catalog.models.status.${model.status}`)}
+                      </Badge>
+                      {model.status === "published" &&
+                        model.missing.length > 0 && (
+                          <Badge variant="destructive">
+                            {t("admin:catalog.models.list.notOffered")}
+                          </Badge>
+                        )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

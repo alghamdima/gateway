@@ -187,7 +187,6 @@ export const listAudioModels = async (
     const record = published.get(model.provider, model.name);
     const price = prices.get(model.provider, model.name);
     if (
-      model.is_deprecated ||
       !record ||
       !price ||
       (lists && !allows(lists, model.provider, record.id))

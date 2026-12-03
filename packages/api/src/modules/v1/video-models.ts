@@ -81,9 +81,8 @@ export const listVideoModels = async (
   const models = new Map<string, VideoModel>();
   for (const model of served) {
     if (
-      model.is_deprecated ||
-      (allowedKeys &&
-        !model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId)))
+      allowedKeys &&
+      !model.accessible_by_keys?.some((keyId) => allowedKeys.has(keyId))
     ) {
       continue;
     }

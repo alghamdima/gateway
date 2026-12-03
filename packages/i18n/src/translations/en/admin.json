@@ -1391,6 +1391,7 @@
         "model": "Model",
         "id": "Id customers send",
         "served": "Served by",
+        "notOffered": "Not offered",
         "empty": "No model here.",
         "search": "Search by name, id or provider"
       },

@@ -174,7 +174,6 @@ const listOffered = async (
     // a speech, transcription or video model is not a model of this list: OpenRouter lists them
     // apart, and so do we (v1/audio-models.ts, v1/video-models.ts)
     if (
-      model.is_deprecated ||
       !record ||
       !price ||
       kindOf(record, price) !== "general" ||

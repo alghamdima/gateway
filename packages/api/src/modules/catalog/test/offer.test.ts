@@ -62,7 +62,7 @@ describe.skipIf(!adminUrl)("what a model needs before it is offered", () => {
 
   const needs = async (id: string) => {
     const model = await catalog.getCatalogModel(id);
-    return offer.whatModelNeeds(model, model.endpoints, gateway);
+    return (await offer.whatModelsNeed(gateway))(model, model.endpoints);
   };
 
   /** Whether the model is on its public list: the general, speech, transcription or video one. */
@@ -129,6 +129,31 @@ describe.skipIf(!adminUrl)("what a model needs before it is offered", () => {
       needs: ["endpoint"],
       isOffered: false,
     });
+  });
+
+  it("a model the gateway marks deprecated is still served, so it is offered", async () => {
+    // the engine appends its datasheet's deprecated models to what it serves ("still callable",
+    // framework/modelcatalog/models.go) and the credits plugin serves every published pair
+    const id = await add("openai", ["text"]);
+    await price(id, "0.000001", "0.000002");
+    const served = listed.find((model) => `openai/${model.name}` === id);
+    if (served) served.is_deprecated = true;
+    expect(await stateOf(id)).toEqual({ needs: [], isOffered: true });
+  });
+
+  it("the catalog list names what each model needs, the gateway read once", async () => {
+    const offered = await add("openai", ["text"]);
+    await price(offered, "0.000001", "0.000002");
+    const unlisted = await add("openai", ["text"], { isListed: false });
+    await price(unlisted, "0.000001", "0.000002");
+    const needs = await offer.whatModelsNeed(gateway);
+    const models = await catalog.listCatalogModels("published");
+    const missing = (id: string) => {
+      const model = models.find((model) => model.id === id);
+      return model && needs(model, model.endpoints);
+    };
+    expect(missing(offered)).toEqual([]);
+    expect(missing(unlisted)).toEqual(["not_served"]);
   });
 
   it("a model priced 0 needs staff's free mark, with free models switched on", async () => {

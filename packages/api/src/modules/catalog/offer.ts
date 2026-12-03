@@ -11,7 +11,7 @@ import type { GatewayClient } from "@workspace/gateway-client/server";
  * credits plugin serves by (plugins/credits: images.go, speech.go, transcription.go, video.go,
  * free.go), decided once. The public lists (`v1/models.ts`, `v1/audio-models.ts`,
  * `v1/video-models.ts`) list an endpoint only when `whatEndpointNeeds` is empty, and the admin
- * model page shows staff the same answer (`whatModelNeeds`), so the two cannot disagree.
+ * catalog list and model page show staff the same answer (`whatModelsNeed`), so the two cannot disagree.
  */
 
 export type OfferNeed =
@@ -208,43 +208,50 @@ export const whatEndpointNeeds = (
   ];
 };
 
+type ModelPart = Pick<
+  OfferRecord,
+  "inputModalities" | "outputModalities" | "isFree"
+>;
+type EndpointPart = Omit<OfferRecord, keyof ModelPart> & {
+  providerModel: string;
+};
+
 /**
- * What one catalog model still needs before it can be offered, whatever its status: nothing when
- * any of its endpoints needs nothing, as one endpoint is enough to list it.
+ * Reads what the gateway serves, the prices and the settings once, and answers what a catalog
+ * model still needs before it can be offered, whatever its status: nothing when any of its
+ * endpoints needs nothing, as one endpoint is enough to list it. A model the gateway marks
+ * deprecated is served like any other (the engine keeps its datasheet's deprecated models
+ * callable, framework/modelcatalog/models.go), so it is offered until staff hide it.
  */
-export const whatModelNeeds = async (
-  model: Pick<OfferRecord, "inputModalities" | "outputModalities" | "isFree">,
-  endpoints: (Omit<OfferRecord, keyof typeof model> & {
-    providerModel: string;
-  })[],
-  gateway: GatewayClient = getGateway(),
-): Promise<OfferNeed[]> => {
-  if (endpoints.length === 0) {
-    return ["endpoint"];
-  }
+export const whatModelsNeed = async (gateway: GatewayClient = getGateway()) => {
   const [listed, prices, settings] = await Promise.all([
     gateway.listModels(),
     currentProviderPrices(),
     getCatalogSettings(),
   ]);
-  const needs = endpoints.map((endpoint): OfferNeed[] => {
-    const served = listed.find(
-      (served) =>
-        served.provider === endpoint.provider &&
-        served.name.toLowerCase() === endpoint.providerModel.toLowerCase(),
-    );
-    return !served || served.is_deprecated
-      ? ["not_served"]
-      : whatEndpointNeeds(
-          { ...model, ...endpoint },
-          prices.get(endpoint.provider, endpoint.providerModel),
-          {
-            maxOutputTokens: served.max_output_tokens,
-            isFreeModelsEnabled: settings.isFreeModelsEnabled,
-          },
-        );
-  });
-  return needs.some((need) => need.length === 0)
-    ? []
-    : [...new Set(needs.flat())];
+  return (model: ModelPart, endpoints: EndpointPart[]): OfferNeed[] => {
+    if (endpoints.length === 0) {
+      return ["endpoint"];
+    }
+    const needs = endpoints.map((endpoint): OfferNeed[] => {
+      const served = listed.find(
+        (served) =>
+          served.provider === endpoint.provider &&
+          served.name.toLowerCase() === endpoint.providerModel.toLowerCase(),
+      );
+      return served
+        ? whatEndpointNeeds(
+            { ...model, ...endpoint },
+            prices.get(endpoint.provider, endpoint.providerModel),
+            {
+              maxOutputTokens: served.max_output_tokens,
+              isFreeModelsEnabled: settings.isFreeModelsEnabled,
+            },
+          )
+        : ["not_served"];
+    });
+    return needs.some((need) => need.length === 0)
+      ? []
+      : [...new Set(needs.flat())];
+  };
 };
