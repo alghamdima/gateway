@@ -862,18 +862,19 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       const [row] =
         await sql`select input_usd, output_usd, other_rates, source from model_price where model = ${name}`;
       expect(row).toMatchObject({
-        input_usd: "0.000000050000000000000004000000",
+        // the price, without the noise of the float it came in
+        input_usd: "0.000000050000000000000000000000",
         output_usd: "0.000000080000000000000000000000",
         other_rates: { output_cost_per_image: "0.04" },
         source: "import",
       });
-      // the float the gateway is sent is the one it charges today
+      // the float the gateway is sent is the one nearest the price
       await push.pushDuePrices(fake.client);
       expect(
         [...fake.overrides.values()].find((item) => item.pattern === name)
           ?.patch,
       ).toEqual({
-        input_cost_per_token: 5.0000000000000004e-8,
+        input_cost_per_token: 5e-8,
         output_cost_per_token: 8e-8,
         output_cost_per_image: 0.04,
       });
@@ -1099,6 +1100,31 @@ describe.skipIf(!adminUrl)("our model price table (ADMIN-09)", () => {
       });
       expect(await count("model_price_suggestion")).toBe(proposals);
       expect(sent).toHaveLength(1);
+    });
+
+    it("a price stored with a float's noise is corrected to the provider's price, once", async () => {
+      const name = model("auto-noise");
+      // as imported before 2026-12-03: the datasheet's 2.5 x 1e-6, digit for digit
+      await create({
+        provider: "anthropic",
+        model: name,
+        rates: rates({
+          inputUsd: "0.0000003",
+          outputUsd: "0.0000024999999999999998",
+        }),
+      });
+      offer(name, 0.0000003, 0.0000024999999999999998);
+
+      expect(await daily()).toMatchObject({ created: 1, told: 1 });
+      expect(await inForce(name)).toMatchObject({
+        outputUsd: "0.0000025",
+        source: "suggestion",
+      });
+      expect(patchOf(name)).toEqual({
+        input_cost_per_token: 0.0000003,
+        output_cost_per_token: 0.0000025,
+      });
+      expect(await daily()).toMatchObject({ created: 0, told: 0 });
     });
 
     it("a key's own price is untouched by a provider's change", async () => {

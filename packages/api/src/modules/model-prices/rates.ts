@@ -206,8 +206,14 @@ export const normalizeDecimal = (value: string): string => {
   return trimmed.replace(/^0+(?=\d)/, "") || "0";
 };
 
-/** The exact decimal of a float rate as the gateway holds it: its shortest round-trip digits. */
-export const floatToDecimal = (value: number): string => marketPrice(value);
+/**
+ * The decimal a float rate stands for. A float carries 15 significant decimal digits exactly, and
+ * no price has more: digits past them are the noise of how the float was computed (the datasheet
+ * multiplies a price per million by 1e-6, and 2.5 becomes 0.0000024999999999999998), so the rate is
+ * read at 15 digits, then written as its shortest round-trip decimal.
+ */
+export const floatToDecimal = (value: number): string =>
+  marketPrice(Number(value.toPrecision(15)));
 
 /** A rate is at most the ceiling of its unit: per token for the typed five, per unit otherwise. */
 export const rateCeiling = (field: TypedRateColumn | OtherRateField) =>

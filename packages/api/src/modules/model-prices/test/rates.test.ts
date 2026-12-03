@@ -52,8 +52,7 @@ describe("model price rates (ADR 0018)", () => {
 
   it("keeps a rate exact: the datasheet's floats become their decimals and back", () => {
     for (const value of [
-      1.5e-7, 0.000003, 4.9999999999999996e-6, 2.86102294921875e-9,
-      8.33333333333333e-8, 5.0000000000000004e-8, 0.04, 1.5, 0,
+      1.5e-7, 0.000003, 2.86102294921875e-9, 8.33333333333333e-8, 0.04, 1.5, 0,
     ]) {
       const decimal = floatToDecimal(value);
       expect(isDecimalRate(decimal)).toBe(true);
@@ -61,6 +60,22 @@ describe("model price rates (ADR 0018)", () => {
       expect(Number(decimal)).toBe(value);
     }
     expect(floatToDecimal(1.5e-7)).toBe("0.00000015");
+  });
+
+  it("takes the price a float was computed from, not the noise of computing it", () => {
+    // the datasheet's rows for Gemini (staging, 2026-12-02): a price per million times 1e-6,
+    // one step of the float away from the price
+    expect(2.5 * 1e-6).toBe(0.0000024999999999999998);
+    expect(floatToDecimal(0.0000024999999999999998)).toBe("0.0000025");
+    expect(floatToDecimal(0.0000037499999999999997)).toBe("0.00000375");
+    expect(floatToDecimal(0.000019999999999999998)).toBe("0.00002");
+    expect(floatToDecimal(1.0000000000000002e-6)).toBe("0.000001");
+    const { rates: taken } = ratesFromGateway({
+      output_cost_per_token: 0.0000024999999999999998,
+    });
+    expect(taken.outputUsd).toBe("0.0000025");
+    // and the gateway is sent the float nearest the price
+    expect(toPatch(taken)).toEqual({ output_cost_per_token: 0.0000025 });
   });
 
   it("normalizes Postgres' padded numerics so equal prices compare equal", () => {
