@@ -34,6 +34,7 @@ import type { ApiKeyLimitReset } from "../../schema";
 import type { KeyLimit, KeyScope } from "../keys/keys";
 import type { CallingManagementKey } from "../management-keys/management-keys";
 import type { Viewer } from "../workspaces/workspaces";
+import type { KeyRefusal } from "./auth";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type * as z from "zod";
 
@@ -107,27 +108,47 @@ const asApiError = (error: unknown) => {
   throw error;
 };
 
+/** What to do when the key sent is not a management key. */
+export const MANAGEMENT_KEY_NEEDED_HINT =
+  "This route takes a management key, not an API key. An owner or admin makes one in the dashboard.";
+
+/** No key, or a header that does not carry one, on a route that takes a management key. */
+export const managementKeyNotSent = ({ message, reason }: KeyRefusal) =>
+  apiError(401, message, {
+    limit_source: "management_key",
+    reason,
+    remedy_hint: "Send a management key as Authorization: Bearer <key>.",
+  });
+
+/** A management key that was refused, as every route that takes one answers it. */
+export const managementKeyRefused = ({
+  status,
+  message,
+  reason,
+}: {
+  status: 401 | 403;
+  message: string;
+  reason: string;
+}) =>
+  apiError(status, message, {
+    limit_source: "management_key",
+    reason,
+    remedy_hint:
+      reason === "key_invalid"
+        ? MANAGEMENT_KEY_NEEDED_HINT
+        : "An owner or admin of the organization can make a new management key in the dashboard.",
+  });
+
 const enforceManagementKey = createMiddleware<{
   Variables: { managementKey: CallingManagementKey };
 }>(async (c, next) => {
   const sent = readKey({ authorization: c.req.header("authorization") });
   if ("message" in sent) {
-    return apiError(401, sent.message, {
-      limit_source: "management_key",
-      reason: sent.reason,
-      remedy_hint: "Send a management key as Authorization: Bearer <key>.",
-    });
+    return managementKeyNotSent(sent);
   }
   const result = await authenticateManagementKey(sent.key);
   if (!result.isAuthenticated) {
-    return apiError(result.status, result.message, {
-      limit_source: "management_key",
-      reason: result.reason,
-      remedy_hint:
-        result.reason === "key_invalid"
-          ? "This route takes a management key, not an API key. An owner or admin makes one in the dashboard."
-          : "An owner or admin of the organization can make a new management key in the dashboard.",
-    });
+    return managementKeyRefused(result);
   }
   // a read-only key reads, and nothing else (fixed when it was made)
   // a read-only key reads: GET, and HEAD, which answers as GET does

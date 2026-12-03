@@ -864,17 +864,45 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
   });
 
   describe("GET /credits", () => {
-    it("returns totals whose difference is the organization's balance", async () => {
+    // OpenRouter's reference: the route takes a management key (docs/platform/plans/openrouter-alignment.md, A3)
+    let managementSeq = 0;
+    const createManagementKey = async (
+      organizationId: string,
+      options: {
+        workspace?: boolean;
+        access?: "read_write" | "read_only";
+        disabled?: boolean;
+        expired?: boolean;
+      } = {},
+    ) => {
+      const n = ++managementSeq;
+      const userId = `manager_${n}`;
+      const value = `sk-bf-mgmt-v1-test-${n}-${"y".repeat(24)}`;
+      await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
+        values (${userId}, ${userId}, ${`${userId}@example.com`}, true, now(), now())`;
+      await sql`insert into member (id, organization_id, user_id, role, created_at)
+        values (${`member_${n}`}, ${organizationId}, ${userId}, 'owner', now())`;
+      await sql`insert into management_key (id, organization_id, workspace_id, name, prefix, value_hash, access, created_by, disabled_at, expires_at, created_at)
+        values (${`mk_${n}`}, ${organizationId},
+                ${options.workspace ? sql`(select id from workspace where organization_id = ${organizationId} and is_default)` : null},
+                'm', 'sk-bf-mgmt-v', ${hashKey(value)}, ${options.access ?? "read_write"}, ${userId},
+                ${options.disabled ? new Date() : null},
+                ${options.expired ? new Date(Date.now() - 1000) : null},
+                ${options.expired ? new Date(Date.now() - 3_600_000) : new Date()})`;
+      return value;
+    };
+    const credits = (key?: string) =>
+      get("/credits", key ? { Authorization: `Bearer ${key}` } : {});
+
+    it("returns totals whose difference is the organization's balance, to a management key of the organization", async () => {
       const org = await createOrganization();
-      const { value } = await createKey(org);
+      const key = await createManagementKey(org, { access: "read_only" });
       await entry(org, "top_up", 25 * SAR);
       await entry(org, "usage", -1_500_000);
       await entry(org, "refund", -5 * SAR);
       await entry(org, "adjustment", 2 * SAR);
 
-      const response = await get("/credits", {
-        Authorization: `Bearer ${value}`,
-      });
+      const response = await credits(key);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         data: { total_credits: 22, total_usage: 1.5, currency: "SAR" },
@@ -885,15 +913,91 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
     it("answers only for the key's own organization", async () => {
       const mine = await createOrganization();
       const theirs = await createOrganization();
-      const { value } = await createKey(mine);
+      const key = await createManagementKey(mine);
       await entry(theirs, "top_up", 99 * SAR);
-      expect(
-        await (
-          await get("/credits", { Authorization: `Bearer ${value}` })
-        ).json(),
-      ).toEqual({
+      expect(await (await credits(key)).json()).toEqual({
         data: { total_credits: 0, total_usage: 0, currency: "SAR" },
       });
+    });
+
+    it("403 for an API key: only a management key reads credits", async () => {
+      const org = await createOrganization();
+      const { value } = await createKey(org);
+      await entry(org, "top_up", 25 * SAR);
+
+      const response = await credits(value);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: {
+          code: 403,
+          message: "This route takes a management key.",
+          metadata: {
+            limit_source: "management_key",
+            reason: "management_key_required",
+            remedy_hint:
+              "This route takes a management key, not an API key. An owner or admin makes one in the dashboard.",
+          },
+        },
+      });
+    });
+
+    it("403 for a management key of one workspace: credits are the organization's", async () => {
+      const org = await createOrganization();
+      const key = await createManagementKey(org, { workspace: true });
+
+      const response = await credits(key);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: {
+          code: 403,
+          message:
+            "This management key is for one workspace; credits belong to the organization.",
+          metadata: {
+            limit_source: "management_key",
+            reason: "organization_key_needed",
+            remedy_hint:
+              "Use a management key made for the whole organization.",
+          },
+        },
+      });
+    });
+
+    it("401 without a key, for an unknown key, and for a disabled or expired management key", async () => {
+      const org = await createOrganization();
+      const disabled = await createManagementKey(org, { disabled: true });
+      const expired = await createManagementKey(org, { expired: true });
+      const answers = [];
+      for (const key of [undefined, "sk-bf-nobody", disabled, expired]) {
+        const response = await credits(key);
+        const body = (await response.json()) as {
+          error: {
+            message: string;
+            metadata: { limit_source: string; reason: string };
+          };
+        };
+        answers.push([
+          response.status,
+          body.error.message,
+          body.error.metadata.limit_source,
+          body.error.metadata.reason,
+        ]);
+      }
+      expect(answers).toEqual([
+        [401, "No auth credentials found", "management_key", "key_missing"],
+        [401, "Invalid management key", "management_key", "key_invalid"],
+        [
+          401,
+          "This management key is disabled",
+          "management_key",
+          "key_disabled",
+        ],
+        [
+          401,
+          "This management key has expired",
+          "management_key",
+          "key_expired",
+        ],
+      ]);
     });
   });
 });

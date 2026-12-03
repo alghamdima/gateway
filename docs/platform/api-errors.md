@@ -139,7 +139,22 @@ The routes for managing API keys (KEYS-07) take a management key and answer refu
 | 403    | `read_only`         | A read-only management key tried anything but reading                                      |
 | 404    | `key_not_found`     | No such API key within the management key's reach (its organization, or its one workspace) |
 
-A body that does not fit is a 400 naming the field; a `creator_user_id` who is not a member, or a key moved to a workspace its member does not belong to, is a 409, as OpenRouter's. A management key sent to `/api/v1/key`, `/api/v1/credits` or an inference route is refused there as an unknown API key.
+A body that does not fit is a 400 naming the field; a `creator_user_id` who is not a member, or a key moved to a workspace its member does not belong to, is a 409, as OpenRouter's. A management key sent to `/api/v1/key` or an inference route is refused there as an unknown API key.
+
+## Credits (`GET /api/v1/credits`)
+
+As OpenRouter's, the route takes a management key of the whole organization, read-only or not (since 2026-12-03; an API key was accepted before). It answers `{"data": {"total_credits", "total_usage", "currency": "SAR"}}`: `total_credits - total_usage` is the balance. Refusals carry `limit_source: "management_key"`:
+
+| Status | `reason`                           | When                                                              |
+| ------ | ---------------------------------- | ----------------------------------------------------------------- |
+| 401    | `key_missing`                      | No `Authorization: Bearer` header                                 |
+| 401    | `key_invalid`                      | The key is unknown                                                |
+| 401    | `key_disabled`, `key_expired`      | The management key is disabled or has expired                     |
+| 403    | `management_key_required`          | A valid API key: only a management key reads credits              |
+| 403    | `organization_key_needed`          | A management key of one workspace: credits are the organization's |
+| 403    | `creator_not_admin`, `not_in_plan` | As on `/api/v1/keys`                                              |
+
+A disabled or expired API key gets its own 401 (`limit_source: "key"`), as everywhere.
 
 ## Checking a key before calling
 

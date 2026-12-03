@@ -12,6 +12,7 @@ import { getGeneration } from "../activity/generations";
 import { batchesRouter } from "../batches/router";
 import { getModelPage } from "../catalog/model-page";
 import { accessForOrganization } from "../data-policy/policy";
+import { authenticateManagementKey } from "../management-keys/management-keys";
 import { videosRouter } from "../videos/router";
 import { listAudioModels } from "./audio-models";
 import {
@@ -21,7 +22,12 @@ import {
   readKey,
 } from "./auth";
 import { apiError } from "./errors";
-import { managementKeysApi } from "./keys";
+import {
+  MANAGEMENT_KEY_NEEDED_HINT,
+  managementKeyNotSent,
+  managementKeyRefused,
+  managementKeysApi,
+} from "./keys";
 import { listPublicModels } from "./models";
 import { describeCredits, describeKey } from "./queries";
 import { listVideoModels } from "./video-models";
@@ -317,12 +323,46 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
   .use("/videos/*", enforceKey)
   .route("/videos", videosRouter)
   .use("/key", enforceKey)
-  .use("/credits", enforceKey)
   .use("/generation", enforceKey)
   .get("/key", async (c) => c.json(await describeKey(c.var.key)))
-  .get("/credits", async (c) =>
-    c.json(await describeCredits(c.var.key.organizationId)),
-  )
+  // as OpenRouter's: a management key of the whole organization, read-only or not
+  // (docs/platform/plans/openrouter-alignment.md, A3)
+  .get("/credits", async (c) => {
+    const sent = readKey({ authorization: c.req.header("authorization") });
+    if ("message" in sent) {
+      return managementKeyNotSent(sent);
+    }
+    const result = await authenticateManagementKey(sent.key);
+    if (result.isAuthenticated) {
+      return result.key.workspaceId
+        ? apiError(
+            403,
+            "This management key is for one workspace; credits belong to the organization.",
+            {
+              limit_source: "management_key",
+              reason: "organization_key_needed",
+              remedy_hint:
+                "Use a management key made for the whole organization.",
+            },
+          )
+        : c.json(await describeCredits(result.key.organizationId));
+    }
+    if (result.reason !== "key_invalid") {
+      return managementKeyRefused(result);
+    }
+    // not a management key: an API key is told so, with 403 where no key at all is 401
+    const apiKey = await authenticateKey(sent.key);
+    if (apiKey.isAuthenticated) {
+      return apiError(403, "This route takes a management key.", {
+        limit_source: "management_key",
+        reason: "management_key_required",
+        remedy_hint: MANAGEMENT_KEY_NEEDED_HINT,
+      });
+    }
+    return apiKey.reason === "key_invalid"
+      ? managementKeyRefused(result)
+      : keyRefused(apiKey);
+  })
   // any key of the organization may read its requests, as OpenRouter's
   .get("/generation", async (c) => {
     const id = c.req.query("id")?.trim();
