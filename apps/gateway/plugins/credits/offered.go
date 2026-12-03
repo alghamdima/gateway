@@ -224,9 +224,11 @@ func (p *Plugin) refreshOffered(ctx context.Context) error {
 	return nil
 }
 
-// refuseNotOffered is the answer to a model staff have not published, or have hidden.
+// refuseNotOffered is the answer to a model staff have not published, or have hidden, or that does
+// not exist: 404, as OpenRouter's for a model that is not there
+// (docs/platform/plans/openrouter-alignment.md, A2).
 func refuseNotOffered() *schemas.LLMPluginShortCircuit {
-	return refuse(400, ErrorTypeNotOffered, "This model is not offered.", schemas.Refusal{
+	return refuse(404, ErrorTypeNotOffered, "This model is not offered.", schemas.Refusal{
 		LimitSource: schemas.LimitSourceCredits,
 		Reason:      ReasonModelNotOffered,
 		RemedyHint:  "Choose a model listed on /api/v1/models.",

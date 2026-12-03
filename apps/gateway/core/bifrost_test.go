@@ -10003,8 +10003,8 @@ func TestTryRequest_UnconfiguredProviderIsNotOffered(t *testing.T) {
 		RerankRequest: &schemas.BifrostRerankRequest{Provider: schemas.Cohere, Model: "rerank-x", Query: "q",
 			Documents: []schemas.RerankDocument{{Text: "a"}}},
 	})
-	if bifrostErr == nil || bifrostErr.StatusCode == nil || *bifrostErr.StatusCode != 400 {
-		t.Fatalf("error: %+v", bifrostErr)
+	if bifrostErr == nil || bifrostErr.StatusCode == nil || *bifrostErr.StatusCode != 404 {
+		t.Fatalf("error: %+v, want a 404 as for any model that is not offered", bifrostErr)
 	}
 	if bifrostErr.Error == nil || bifrostErr.Error.Message != "This model is not offered." || strings.Contains(bifrostErr.Error.Message, "config") {
 		t.Fatalf("message: %+v", bifrostErr.Error)

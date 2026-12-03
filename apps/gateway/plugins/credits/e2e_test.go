@@ -1255,8 +1255,8 @@ GRANT SELECT ON provider_markup TO gateway_ledger`); err != nil {
 		before := provider.chats.Load()
 		status, body := gw.post(t, "/v1/chat/completions", "sk-bf-e2e-"+funded, chatBody(false))
 		checkRefusal(t, status, body, "credits", ReasonModelNotOffered)
-		if status != 400 {
-			t.Fatalf("status %d, want 400: %s", status, body)
+		if status != 404 {
+			t.Fatalf("status %d, want 404: %s", status, body)
 		}
 		if provider.chats.Load() != before {
 			t.Fatal("the provider was called for a hidden model")

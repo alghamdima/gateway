@@ -2,6 +2,7 @@ package credits
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -49,8 +50,14 @@ func TestPreLLMHook_RefusesAModelThatIsNotPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, errorType := refusalOf(t, sc)
-	if status != 400 || errorType != ErrorTypeNotOffered {
-		t.Fatalf("refused with %d %s, want 400 %s", status, errorType, ErrorTypeNotOffered)
+	// 404, as OpenRouter's for a model that does not exist (docs/platform/plans/openrouter-alignment.md, A2)
+	if status != 404 || errorType != ErrorTypeNotOffered {
+		t.Fatalf("refused with %d %s, want 404 %s", status, errorType, ErrorTypeNotOffered)
+	}
+	errorObject, _ := metadataOf(t, sc)
+	body, _ := json.Marshal(errorObject)
+	if want := `{"code":404,"message":"This model is not offered.","metadata":{"limit_source":"credits","reason":"model_not_offered","remedy_hint":"Choose a model listed on /api/v1/models."},"type":"credits_model_not_offered"}`; string(body) != want {
+		t.Fatalf("body\n got %s\nwant %s", body, want)
 	}
 	refusal := sc.Error.Error.Refusal
 	if refusal == nil || refusal.LimitSource != schemas.LimitSourceCredits || refusal.Reason != ReasonModelNotOffered || refusal.RemedyHint == "" {

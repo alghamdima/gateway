@@ -5402,9 +5402,10 @@ func (bifrost *Bifrost) tryRequest(ctx *schemas.BifrostContext, req *schemas.Bif
 	if err != nil {
 		// A provider the gateway has no configuration for serves nothing (Lemru, 2026-12-01): the
 		// caller is told the model is not offered, in the error contract, not the engine's words
-		// about its configuration; the cause stays in the log.
+		// about its configuration; the cause stays in the log. 404, as the credits plugin answers
+		// a model that is not published (Lemru, 2026-12-03, as OpenRouter's).
 		bifrost.logger.Debug("no provider queue for %s: %v", provider, err)
-		bifrostErr := schemas.NewRefusalError(400, "model_not_offered", "This model is not offered.", schemas.Refusal{
+		bifrostErr := schemas.NewRefusalError(404, "model_not_offered", "This model is not offered.", schemas.Refusal{
 			LimitSource: schemas.LimitSourceCredits,
 			Reason:      "model_not_offered",
 			RemedyHint:  "Choose a model listed on /api/v1/models.",
