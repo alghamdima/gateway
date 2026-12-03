@@ -122,9 +122,15 @@ Before a change to any of these:
 
 - Append-only: `credit_ledger_entry` and the change tables are never updated or deleted; a
   correction is a new entry.
-- Staff cannot delete an organization that holds money (a balance that is not zero, a held amount or
-  an open hold): its credit account would cascade away under its ledger entries
-  (`refuseWhileItHoldsMoney`, `modules/admin/organizations/mutations.ts`, 409).
+- What holds money is not deleted (a balance that is not zero, a held amount or an open hold): its
+  credit account would cascade away under its ledger entries, the credit would be lost and the daily
+  reconciliation would report it for ever. One check, `getMoneyHeld` (`packages/auth/src/lib/credit.ts`,
+  imported as `@workspace/auth/credit`), refuses with 409 on every path: staff
+  (`modules/admin/organizations/mutations.ts`, in one transaction with the delete, the account's row
+  locked), the owner (`hooks/organization/delete.ts`) and an account's own deletion, by its user or
+  by staff, for its personal account (`prepareAccountDeletion`, `hooks/user/delete.ts`). The
+  customer's two paths check before Better Auth deletes in a transaction of its own, so credit
+  arriving in that instant is not seen.
 - Named check constraints, with a "ceiling against a typo" constant where a value has a sane maximum.
 - A down script per migration; migrations generated with the repository command.
 - Deploy order: the migrations before the gateway, because the plugin refuses every request while it

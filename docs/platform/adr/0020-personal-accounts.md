@@ -88,7 +88,7 @@ All five phases are approved.
 - Existing organizations stay organizations. Every existing user gets an empty personal account.
 - An invited user gets a personal account too.
 - A personal account counts as its own account for a promo code's "one use" rule and for a top-up fee override.
-- Deleting a user account removes the personal account; credit left in it is lost, after a warning that names the amount.
+- Deleting a user account removes the personal account. Amended 2026-12-03: it is refused (409) while the personal account holds money (a balance that is not zero, a held amount or an open hold), as an organization's deletion is; before, the credit left was lost after a warning that named the amount, and its ledger entries stayed without an account.
 - Workspaces (D1) stay as decided: none for now.
 
 ## Never in this work
