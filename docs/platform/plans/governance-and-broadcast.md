@@ -66,8 +66,9 @@ Decisions section, with the review's fixes; not yet on staging.**
   as the reference does.
 - Enforced by the engine's own allowlist. The data policy's sync (`data-policy/policy.ts`,
   `pushAccessToKeys`) computes each key's access and is the only writer, one push at a time per
-  organization (`withAccessLock`: a Postgres advisory lock held by a transaction, tried and not
-  waited for), and a key is made under the same lock. A provider config carries `allowed_models`
+  organization (`withAccessLock`: a Postgres advisory lock held by a transaction on a few
+  connections kept apart from the pool the work uses, `lockDb`, so any number of pushes at once
+  cannot starve each other; tried and not waited for), and a key is made under the same lock. A provider config carries `allowed_models`
   with the provider's own model names (the engine matches the bare name:
   `framework/modelcatalog/models.go`, `explicitListAllows`; nothing rewrites it for OpenAI,
   Anthropic, Gemini or a custom provider). A provider the lists leave nothing of stays on the key
@@ -96,10 +97,14 @@ Decisions section, with the review's fixes; not yet on staging.**
 - Plan (owner, 2026-12-03): making, changing and assigning need `guardrails` (Business and
   Enterprise). An account that leaves the plan keeps what it assigned enforced and can take it off
   or delete it.
-- **Open:** a video remix or edit that names no model, a file upload and a container are not held
-  to a list of models (the engine checks only the provider for them), and are refused only on a
-  provider with no model left; the credits plugin refuses all of them today, so the model check
-  has to come with whichever is switched on first. Reading back is not opened for a provider the
+- Under a model list or an excluded provider, a request that names no model is refused whatever
+  its type (a video remix or edit, a file upload, a container, a completion sent as `provider/`),
+  except reading back existing work and the model listing.
+- A provider or provider key added or removed only marks; the job pushes, so the change reaches the
+  keys within its five minutes. In between a removed provider cannot serve (the gateway no longer
+  has it), and an added one is not yet reachable by keys whose list names their providers. A
+  detach is pushed at once and reported.
+- **Open:** Reading back is not opened for a provider the
   data policy removed. Management keys have no routes for policies (they have none for workspaces
   or the data policy either). Not yet checked on staging with a live request.
 
