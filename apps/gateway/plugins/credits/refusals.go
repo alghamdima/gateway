@@ -160,7 +160,12 @@ func creditsRefusal(s Shortfall, known bool, amount int64, lower string) *schema
 	return refuse(402, ErrorTypeInsufficientCredits, message, refusal)
 }
 
+// keyLimitRefusal is 403 for a key whose limit cannot take the request in its window, and 402 for
+// one request that is larger than the key's whole limit, as OpenRouter's docs give the two (a
+// limit that is spent, and a limit that does not cover the request:
+// docs/platform/plans/openrouter-alignment.md, A1).
 func keyLimitRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
+	status := 403
 	refusal := schemas.Refusal{
 		LimitSource: schemas.LimitSourceKeyLimit,
 		Reason:      ReasonKeyLimitReached,
@@ -184,17 +189,18 @@ func keyLimitRefusal(s Shortfall, known bool, amount int64, lower string) *schem
 		}
 		refusal.Details = details
 		if amount > limit {
+			status = 402
 			refusal.Reason = ReasonRequestExceedsKeyLimit
 			refusal.RemedyHint = "The most this request can cost is more than this key's whole limit, so retrying will not help. Raise the key's limit, or " + lower + "."
 			message = "The most this request can cost is more than this API key's spending limit. Raise the limit, or " + lower + "."
 		}
 	}
-	return refuse(402, ErrorTypeKeyLimit, message, refusal)
+	return refuse(status, ErrorTypeKeyLimit, message, refusal)
 }
 
 func workspaceBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	return budgetRefusal(budgetWording{
-		status:         402,
+		status:         403,
 		source:         schemas.LimitSourceWorkspaceBudget,
 		errorType:      ErrorTypeWorkspaceBudget,
 		reached:        ReasonWorkspaceBudgetReached,
@@ -208,7 +214,7 @@ func workspaceBudgetRefusal(s Shortfall, known bool, amount int64, lower string)
 
 func memberBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	return budgetRefusal(budgetWording{
-		status:         402,
+		status:         403,
 		source:         schemas.LimitSourceMemberBudget,
 		errorType:      ErrorTypeMemberBudget,
 		reached:        ReasonMemberBudgetReached,
@@ -223,7 +229,7 @@ func memberBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *s
 // guardrailBudgetRefusal refuses for a budget policy, naming the one with the least room left and,
 // in scope, whose spend it counts: the key's member under the workspace default
 // (workspace_default_member) or under their own policy (member), or the key under the default
-// (workspace_default_key) or under its own policy (key). It is a 403, as every guardrail refusal.
+// (workspace_default_key) or under its own policy (key). It is a 403, as every budget refusal.
 func guardrailBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	wording := budgetWording{
 		status:         403,
@@ -254,7 +260,8 @@ type budgetWording struct {
 }
 
 // budgetRefusal refuses for a budget that cannot cover the hold, with its numbers when
-// they could be read (docs/platform/api-errors.md).
+// they could be read (docs/platform/api-errors.md). Every budget an admin set is a 403, as
+// OpenRouter's, whether it is used up or smaller than the one request.
 func budgetRefusal(w budgetWording, limitPtr *int64, spent int64, window string, resetsAt *time.Time, known bool, amount int64) *schemas.LLMPluginShortCircuit {
 	refusal := schemas.Refusal{LimitSource: w.source, Reason: w.reached, RemedyHint: w.hint}
 	message := w.message

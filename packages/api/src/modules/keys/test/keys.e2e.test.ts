@@ -348,7 +348,7 @@ describe.skipIf(!adminUrl || !binary)(
         name: "capped",
         limit: { limitMicroSar: 100, reset: "daily" },
       });
-      // 402, as OpenRouter's, with the numbers in SAR (SPEC API-08)
+      // 402, as OpenRouter's for a limit that does not cover the request, with the numbers in SAR (SPEC API-08)
       const { body, metadata } = await refusalOf(await chat(key), 402);
       expect(body.error.type).toBe("credits_key_limit");
       expect(metadata).toMatchObject({
@@ -372,7 +372,7 @@ describe.skipIf(!adminUrl || !binary)(
       expect(Number(metadata.required)).toBeGreaterThan(0.0001);
     }, 60_000);
 
-    it("a key that spent its limit gets 402 key_limit_reached with what it spent and what is left", async () => {
+    it("a key that spent its limit gets 403 key_limit_reached with what it spent and what is left, as OpenRouter's", async () => {
       // room for one request (its hold), not two: the second is refused on what the first spent
       const { key } = await keys.createKey({
         organizationId: "org_e2e",
@@ -385,7 +385,8 @@ describe.skipIf(!adminUrl || !binary)(
       expect(ok.status).toBe(200);
       await ok.text();
       await settled("org_e2e");
-      const { metadata } = await refusalOf(await chat(key, 1000), 402);
+      const { body, metadata } = await refusalOf(await chat(key, 1000), 403);
+      expect(body.error.code).toBe(403);
       expect(metadata).toMatchObject({
         limit_source: "key_limit",
         reason: "key_limit_reached",
@@ -729,7 +730,7 @@ describe.skipIf(!adminUrl || !binary)(
         await settled("org_windows");
 
         // at its limit for this window
-        const { metadata } = await refusalOf(await chat(key, 1000), 402);
+        const { metadata } = await refusalOf(await chat(key, 1000), 403);
         expect(metadata).toMatchObject({
           limit_source: "key_limit",
           reason: "key_limit_reached",

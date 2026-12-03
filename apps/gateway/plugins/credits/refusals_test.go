@@ -2,6 +2,7 @@ package credits
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -81,8 +82,8 @@ func TestKeyLimitRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	resetsAt := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC) // read from key_limit_window_end by Shortfall
 
 	sc := keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: 9_500_000, KeyReset: "daily", KeyResetsAt: &resetsAt}, true, 1_000_000, "lower max_tokens")
-	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeKeyLimit {
-		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeKeyLimit)
+	if *sc.Error.StatusCode != 403 || *sc.Error.Type != ErrorTypeKeyLimit {
+		t.Fatalf("refused with %d %s, want 403 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeKeyLimit)
 	}
 	errorObject, refusal := metadataOf(t, sc)
 	metadata, _ := errorObject["metadata"].(map[string]any)
@@ -120,8 +121,8 @@ func TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	resetsAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
 	sc := workspaceBudgetRefusal(Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: 49_000_000, WorkspaceWindow: "monthly", WorkspaceResetsAt: &resetsAt}, true, 2_000_000, "lower max_tokens")
-	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeWorkspaceBudget {
-		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeWorkspaceBudget)
+	if *sc.Error.StatusCode != 403 || *sc.Error.Type != ErrorTypeWorkspaceBudget {
+		t.Fatalf("refused with %d %s, want 403 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeWorkspaceBudget)
 	}
 	errorObject, refusal := metadataOf(t, sc)
 	metadata, _ := errorObject["metadata"].(map[string]any)
@@ -159,8 +160,8 @@ func TestMemberBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	resetsAt := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 
 	sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit, MemberSpent: 19_500_000, MemberWindow: "daily", MemberResetsAt: &resetsAt}, true, 1_000_000, "lower max_tokens")
-	if *sc.Error.StatusCode != 402 || *sc.Error.Type != ErrorTypeMemberBudget {
-		t.Fatalf("refused with %d %s, want 402 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeMemberBudget)
+	if *sc.Error.StatusCode != 403 || *sc.Error.Type != ErrorTypeMemberBudget {
+		t.Fatalf("refused with %d %s, want 403 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeMemberBudget)
 	}
 	errorObject, _ := metadataOf(t, sc)
 	metadata, _ := errorObject["metadata"].(map[string]any)
@@ -243,5 +244,71 @@ func TestKeyStoppingRefusal_IsTheGatewaysDisabledKey(t *testing.T) {
 	sc := keyStoppingRefusal()
 	if *sc.Error.StatusCode != 401 || sc.Error.Error.Refusal.LimitSource != "key" || sc.Error.Error.Refusal.Reason != "key_disabled" {
 		t.Fatalf("refusal %d %+v", *sc.Error.StatusCode, sc.Error.Error.Refusal)
+	}
+}
+
+// Each money refusal answers the status OpenRouter's docs give it
+// (docs/platform/plans/openrouter-alignment.md, A1): a budget an admin set, once it cannot take the
+// request, is 403; the balance, and one request larger than the key's whole limit, are 402. Only a
+// balance held by requests in flight says when to retry.
+func TestMoneyRefusals_StatusesAndBodies(t *testing.T) {
+	limit := int64(10_000_000) // SAR 10
+	resetsAt := time.Date(2026, 12, 6, 21, 0, 0, 0, time.UTC)
+	key := Shortfall{KeyLimit: &limit, KeySpent: 9_500_000, KeyReset: "weekly", KeyResetsAt: &resetsAt}
+	workspace := Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: 9_500_000, WorkspaceWindow: "weekly", WorkspaceResetsAt: &resetsAt}
+	member := Shortfall{MemberLimit: &limit, MemberSpent: 9_500_000, MemberWindow: "weekly", MemberResetsAt: &resetsAt}
+	guardrail := Shortfall{Guardrail: &policyBudget{scope: "member", budgetRoom: budgetRoom{limit: limit, spent: 9_500_000, window: "weekly", resetsAt: &resetsAt}}}
+	const (
+		reached = `"limit":10,"spent":9.5,"remaining":0.5,"required":1,"limit_reset":"weekly","resets_at":"2026-12-06T21:00:00Z","currency":"SAR"`
+		exceeds = `"limit":10,"spent":9.5,"remaining":0.5,"required":11,"limit_reset":"weekly","resets_at":"2026-12-06T21:00:00Z","currency":"SAR"`
+	)
+	cases := []struct {
+		reason     string
+		sc         *schemas.LLMPluginShortCircuit
+		status     int
+		retryAfter int64
+		body       string
+	}{
+		{ReasonInsufficientBalance, creditsRefusal(Shortfall{HasAccount: true}, true, 1_000_000, "lower max_tokens"), 402, 0,
+			`{"code":402,"type":"insufficient_credits","message":"Insufficient credits. Add credits to continue.","metadata":{"limit_source":"credits","reason":"insufficient_balance","remedy_hint":"Add credits to continue.","balance":0,"held":0,"available":0,"required":1,"currency":"SAR"}}`},
+		{ReasonRequestExceedsBalance, creditsRefusal(Shortfall{HasAccount: true, Balance: 500_000}, true, 1_000_000, "lower max_tokens"), 402, 0,
+			`{"code":402,"type":"insufficient_credits","message":"Insufficient credits: the most this request can cost is more than your balance. Add credits, or lower max_tokens.","metadata":{"limit_source":"credits","reason":"request_exceeds_balance","remedy_hint":"The most this request can cost is more than your whole balance, so retrying will not help. Add credits, or lower max_tokens.","balance":0.5,"held":0,"available":0.5,"required":1,"currency":"SAR"}}`},
+		{ReasonBalanceHeldInFlight, creditsRefusal(Shortfall{HasAccount: true, Balance: 5_000_000, Held: 4_500_000}, true, 1_000_000, "lower max_tokens"), 402, 5,
+			`{"code":402,"type":"insufficient_credits","message":"Insufficient credits right now: your balance is held by requests still running.","metadata":{"limit_source":"credits","reason":"balance_held_by_requests_in_flight","remedy_hint":"Your balance is held by requests still running. Retry after the number of seconds in Retry-After, or add credits.","retry_after_seconds":5,"balance":5,"held":4.5,"available":0.5,"required":1,"currency":"SAR"}}`},
+		{ReasonKeyLimitReached, keyLimitRefusal(key, true, 1_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_key_limit","message":"This API key has reached its spending limit. Raise the limit, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"key_limit","reason":"key_limit_reached","remedy_hint":"Raise this key's spending limit in the dashboard, or wait for it to reset.",` + reached + `}}`},
+		{ReasonRequestExceedsKeyLimit, keyLimitRefusal(key, true, 11_000_000, "lower max_tokens"), 402, 0,
+			`{"code":402,"type":"credits_key_limit","message":"The most this request can cost is more than this API key's spending limit. Raise the limit, or lower max_tokens.","metadata":{"limit_source":"key_limit","reason":"request_exceeds_key_limit","remedy_hint":"The most this request can cost is more than this key's whole limit, so retrying will not help. Raise the key's limit, or lower max_tokens.",` + exceeds + `}}`},
+		{ReasonWorkspaceBudgetReached, workspaceBudgetRefusal(workspace, true, 1_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_workspace_budget","message":"This key's workspace has reached its budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"workspace_budget","reason":"workspace_budget_reached","remedy_hint":"This key's workspace has reached its budget. An admin can raise it in the dashboard, or wait for it to reset.",` + reached + `}}`},
+		{ReasonRequestExceedsWorkspaceBudget, workspaceBudgetRefusal(workspace, true, 11_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_workspace_budget","message":"The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or lower max_tokens.","metadata":{"limit_source":"workspace_budget","reason":"request_exceeds_workspace_budget","remedy_hint":"The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",` + exceeds + `}}`},
+		{ReasonMemberBudgetReached, memberBudgetRefusal(member, true, 1_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_member_budget","message":"The member who made this key has reached their budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"member_budget","reason":"member_budget_reached","remedy_hint":"The member who made this key has reached their budget. An admin can raise it in the dashboard, or wait for it to reset.",` + reached + `}}`},
+		{ReasonRequestExceedsMemberBudget, memberBudgetRefusal(member, true, 11_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_member_budget","message":"The most this request can cost is more than the budget of the member who made this key. Ask an admin to raise it, or lower max_tokens.","metadata":{"limit_source":"member_budget","reason":"request_exceeds_member_budget","remedy_hint":"The most this request can cost is more than the member's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",` + exceeds + `}}`},
+		{ReasonGuardrailBudgetReached, guardrailBudgetRefusal(guardrail, true, 1_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_guardrail_budget","message":"A budget guardrail on this key is used up. Ask an admin to raise it, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"guardrail_budget","reason":"guardrail_budget_reached","remedy_hint":"A budget guardrail on this key, its creator or its workspace is used up. An admin can raise it on the workspace's Guardrails page, or wait for it to reset.","scope":"member",` + reached + `}}`},
+		{ReasonRequestExceedsGuardrailBudget, guardrailBudgetRefusal(guardrail, true, 11_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_guardrail_budget","message":"The most this request can cost is more than a budget guardrail on this key. Ask an admin to raise it, or lower max_tokens.","metadata":{"limit_source":"guardrail_budget","reason":"request_exceeds_guardrail_budget","remedy_hint":"The most this request can cost is more than the budget guardrail's whole limit, so retrying will not help. An admin can raise it, or lower max_tokens.","scope":"member",` + exceeds + `}}`},
+	}
+	for _, c := range cases {
+		t.Run(c.reason, func(t *testing.T) {
+			if got := *c.sc.Error.StatusCode; got != c.status {
+				t.Errorf("status %d, want %d", got, c.status)
+			}
+			if got := c.sc.Error.Error.Refusal.RetryAfterSeconds(); got != c.retryAfter {
+				t.Errorf("Retry-After %d seconds, want %d", got, c.retryAfter)
+			}
+			errorObject, _ := metadataOf(t, c.sc)
+			var want map[string]any
+			if err := json.Unmarshal([]byte(c.body), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(errorObject, want) {
+				got, _ := json.Marshal(errorObject)
+				t.Errorf("body\n got %s\nwant %s", got, c.body)
+			}
+		})
 	}
 }

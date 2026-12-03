@@ -6,7 +6,7 @@ SPEC rows: ORG-15 (budgets per member; per workspace was built in B2), ORG-06 (m
 
 ## What exists (gateway first)
 
-- **Workspace budgets** (B2): `workspace_budget`, enforced by the credits plugin at hold time under a per-workspace advisory lock, after the key's own limit (`plugins/credits/store.go`). Windows daily, weekly, monthly (in the platform's time zone, Saudi time to start: `key_limit_window_start`, migration `0068`) and lifetime; several per workspace, each must hold. Refusal 402 `workspace_budget_reached`.
+- **Workspace budgets** (B2): `workspace_budget`, enforced by the credits plugin at hold time under a per-workspace advisory lock, after the key's own limit (`plugins/credits/store.go`). Windows daily, weekly, monthly (in the platform's time zone, Saudi time to start: `key_limit_window_start`, migration `0068`) and lifetime; several per workspace, each must hold. Refusal 402 `workspace_budget_reached` (403 since 2026-12-03, as OpenRouter's; `plans/openrouter-alignment.md`).
 - **The engine has no member budget**: a gateway key belongs to a team and a customer, never a user. The member behind a request is the control plane's: the key's creator (`api_key.created_by`).
 - **A member's spend today** is found through the keys they made (`modules/activity/scope.ts`, `keysMadeBy`). A key is deleted outright (`api_key` row removed), so **a deleted key's spend drops out of its member's history**: the SPEC's "kept for good" does not hold today.
 - **Members page**: the template's table (name, email, role, joined) from Better Auth.
@@ -15,7 +15,7 @@ SPEC rows: ORG-15 (budgets per member; per workspace was built in B2), ORG-06 (m
 ## Proposed shape
 
 1. **The member on each charge** (expand): `member_user_id` on `credit_reservation` and `credit_ledger_entry`, written by the credits plugin from the key's `created_by` at hold time, as `workspace_id` is. History no longer depends on the key still existing. A migration fills existing entries from the keys that still exist; entries of keys already deleted stay without a member (said on the page). Activity's member scope moves to the column.
-2. **Member budgets** (`member_budget`: organization, user, window, limit in micro-SAR; audited in `member_budget_change` with before and after): the credits plugin checks them after the key limit and the workspace budgets, under a per-member lock, same windows and rules. Refusal 402 `member_budget_reached` / `request_exceeds_member_budget` (source `member_budget`), in `api-errors.md`.
+2. **Member budgets** (`member_budget`: organization, user, window, limit in micro-SAR; audited in `member_budget_change` with before and after): the credits plugin checks them after the key limit and the workspace budgets, under a per-member lock, same windows and rules. Refusal 402 (403 since 2026-12-03, as OpenRouter's; `plans/openrouter-alignment.md`) `member_budget_reached` / `request_exceeds_member_budget` (source `member_budget`), in `api-errors.md`.
 3. **Members page** (ORG-06): role, keys count, workspaces count, spend (from the column), search, role filter, sort.
 4. **Member profile** (ORG-07): usage chart (tokens, spend, requests), top models, their keys, their workspaces, their budgets, and model access per layer.
 

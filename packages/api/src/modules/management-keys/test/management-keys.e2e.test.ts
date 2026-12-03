@@ -545,7 +545,7 @@ describe.skipIf(!adminUrl || !binary)(
       const response = await chat(key);
       const text = await response.text();
       expect({ status: response.status, body: text }).toMatchObject({
-        status: 402,
+        status: 403,
       });
       expect(text).toContain("member_budget");
       await sql`delete from member_budget where organization_id = ${ORG} and user_id = 'u_member'`;

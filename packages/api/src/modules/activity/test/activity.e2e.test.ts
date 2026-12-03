@@ -780,7 +780,8 @@ describe.skipIf(!adminUrl || !binary)(
             messages: [{ role: "user", content: "hi" }],
           }),
         });
-        expect(response.status).toBe(402);
+        // a budget an admin set is 403, as OpenRouter's
+        expect(response.status).toBe(403);
         const body = (await response.json()) as {
           error: { metadata?: Record<string, unknown>; message: string };
         };

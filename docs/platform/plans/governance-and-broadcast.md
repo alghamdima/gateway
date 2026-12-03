@@ -152,7 +152,7 @@ Decisions section, with the review's fixes; not yet on staging.**
   the workspace and a key moved out of it lose their assignment, with its history. The page is
   the Budget section of a workspace's Guardrails.
 - Where ours differs from the reference, knowingly: SAR, not USD; windows in the platform's time
-  zone, not UTC; the HTTP status is 403 as theirs while our older budget refusals stay 402; our
+  zone, not UTC; the HTTP status is 403 as theirs (our older budget refusals too, since 2026-12-03); our
   own budgets and the key's limit are checked before the policies (their docs give two orders);
   BYOK spend is not counted (`include_byok_in_budgets`: the product has no BYOK); `GET /api/v1/key`
   has no `effective_budget`; no opt-out of the default per member or key, and no workspace-wide
