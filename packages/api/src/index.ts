@@ -14,6 +14,7 @@ import { activityRouter } from "./modules/activity/router";
 import { adminRouter } from "./modules/admin/router";
 import { authRouter } from "./modules/auth/router";
 import { billingRouter } from "./modules/billing/router";
+import { budgetPoliciesRouter } from "./modules/budget-policies/router";
 import { catalogRouter } from "./modules/catalog/router";
 import { creditsRouter } from "./modules/credits/router";
 import { dataPolicyRouter } from "./modules/data-policy/router";
@@ -57,6 +58,7 @@ const appRouter = new Hono()
   .use(monitor.middleware)
   .route("/status", monitor.routes)
   .route("/access-policies", accessPoliciesRouter)
+  .route("/budget-policies", budgetPoliciesRouter)
   .route("/activity", activityRouter)
   .route("/admin", adminRouter)
   .route("/auth", authRouter)

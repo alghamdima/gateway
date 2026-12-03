@@ -27,6 +27,7 @@ import { HttpException } from "@workspace/shared/utils";
 import { markAccessChanged } from "../access-policies/applied";
 import { dropAssignment } from "../access-policies/policies";
 import { pushWorkspaceChange } from "../access-policies/sync";
+import { dropBudgetAssignment } from "../budget-policies/policies";
 import { ensureGatewayCustomer } from "../keys/customer";
 import { requireFeature } from "../plans/plans";
 import { workspaceLimitInForce } from "./limit";
@@ -539,6 +540,13 @@ export const removeWorkspaceMember = async (
     const marked = dropped
       ? await markAccessChanged(tx, workspaceId)
       : undefined;
+    // their budget policy too: their keys here are no longer counted as a member's
+    await dropBudgetAssignment(tx, {
+      organizationId,
+      workspaceId,
+      changedBy: viewer.userId,
+      subject: { type: "member", userId: memberUserId },
+    });
     const removed = await tx
       .delete(workspaceMember)
       .where(
@@ -775,9 +783,15 @@ export const moveKeyToWorkspace = async (
     if (key.workspaceId === target.id) {
       return undefined;
     }
-    // the key's own access policy belongs to the workspace it leaves; it now follows the
-    // policies of the one it enters
+    // the key's own access and budget policies belong to the workspace it leaves; it now
+    // follows the policies of the one it enters
     await dropAssignment(tx, {
+      organizationId,
+      workspaceId: key.workspaceId,
+      changedBy: viewer.userId,
+      subject: { type: "key", keyId },
+    });
+    await dropBudgetAssignment(tx, {
       organizationId,
       workspaceId: key.workspaceId,
       changedBy: viewer.userId,

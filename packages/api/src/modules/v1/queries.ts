@@ -25,10 +25,30 @@ export const toSar = (microSar: number) => microSar / MICRO_SAR;
  * window's usage, minus open holds. limit_resets_at is when the window starts
  * again (null for a limit that never resets). The figures are the key page's
  * (keys/usage.ts), with the windows the plugin enforces. Amounts are SAR.
+ *
+ * budgets are the budget policies (guardrails) that apply to the key, as the
+ * credits plugin checks them at each hold: the database's
+ * budget_policies_of_key (migration 0093) answers both. scope says whose
+ * spend one counts: the key's creator under the workspace default
+ * (workspace_default_member) or their own policy (member), or the key under
+ * the default (workspace_default_key) or its own policy (key). Empty when
+ * none applies.
  */
 export const describeKey = async (key: CallingKey) => {
   const reset = isReset(key.limitReset) ? key.limitReset : null;
-  const usage = await getKeyUsage(key.virtualKeyId, reset);
+  const [usage, budgets] = await Promise.all([
+    getKeyUsage(key.virtualKeyId, reset),
+    db.execute<{
+      scope: string;
+      limit: string;
+      reset: string;
+      spent: string;
+      resets_at: string;
+    }>(sql`select scope, limit_micro_sar as "limit", reset_interval as reset, spent_micro_sar as spent,
+                  to_char(resets_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as resets_at
+             from budget_policies_of_key(${key.virtualKeyId})
+            order by array_position(array['workspace_default_member', 'workspace_default_key', 'member', 'key'], scope)`),
+  ]);
 
   return {
     data: {
@@ -45,6 +65,16 @@ export const describeKey = async (key: CallingKey) => {
       usage_daily: toSar(usage.daily),
       usage_weekly: toSar(usage.weekly),
       usage_monthly: toSar(usage.monthly),
+      budgets: budgets.map((budget) => ({
+        scope: budget.scope,
+        limit: toSar(Number(budget.limit)),
+        spent: toSar(Number(budget.spent)),
+        remaining: toSar(
+          Math.max(0, Number(budget.limit) - Number(budget.spent)),
+        ),
+        limit_reset: budget.reset,
+        resets_at: budget.resets_at,
+      })),
       currency: CURRENCY,
       is_management_key: false,
       disabled: false,
