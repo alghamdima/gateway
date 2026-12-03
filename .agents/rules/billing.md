@@ -122,15 +122,17 @@ Before a change to any of these:
 
 - Append-only: `credit_ledger_entry` and the change tables are never updated or deleted; a
   correction is a new entry.
-- What holds money is not deleted (a balance that is not zero, a held amount or an open hold): its
-  credit account would cascade away under its ledger entries, the credit would be lost and the daily
-  reconciliation would report it for ever. One check, `getMoneyHeld` (`packages/auth/src/lib/credit.ts`,
-  imported as `@workspace/auth/credit`), refuses with 409 on every path: staff
-  (`modules/admin/organizations/mutations.ts`, in one transaction with the delete, the account's row
-  locked), the owner (`hooks/organization/delete.ts`) and an account's own deletion, by its user or
-  by staff, for its personal account (`prepareAccountDeletion`, `hooks/user/delete.ts`). The
-  customer's two paths check before Better Auth deletes in a transaction of its own, so credit
-  arriving in that instant is not seen.
+- An account with credit left can be deleted, after a warning that names the amount (ADR 0020,
+  owner 2026-12-04), and its ledger closes: the trigger `credit_account_close_trigger` (migration
+  0095), before the row is deleted and in the same transaction, appends one `closure` entry for
+  minus the balance, keyed `closure:<organization id>` (credit left is forfeited, a debt written
+  off), so the entries that stay sum to zero. It names no lot: the attribution spends what was left
+  of the lots by it, as by any debit. It is the one rule for every path (owner, staff, a user's own
+  deletion, any cascade); no code writes a closure entry.
+- An account with a request in flight (a held amount or an open hold) is not deleted: the same
+  trigger raises. Each path asks first (`hasRequestInFlight`, `packages/auth/src/lib/credit.ts`) and
+  answers 409 before the gateway forgets the organization.
+- A `closure` is not a refund, a purchase, a grant or revenue: nothing that sums by kind counts it.
 - Named check constraints, with a "ceiling against a typo" constant where a value has a sane maximum.
 - A down script per migration; migrations generated with the repository command.
 - Deploy order: the migrations before the gateway, because the plugin refuses every request while it

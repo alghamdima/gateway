@@ -89,6 +89,7 @@ All five phases are approved.
 - An invited user gets a personal account too.
 - A personal account counts as its own account for a promo code's "one use" rule and for a top-up fee override.
 - Deleting a user account removes the personal account; credit left in it is lost, after a warning that names the amount.
+- Amended 2026-12-04 (owner): the rule stands, for an organization as for a personal account, by its owner or by staff, and the ledger now closes. The database writes one `closure` entry for minus the balance in the same transaction as the delete (trigger `credit_account_close_trigger`, migration 0095), so the entries left behind sum to zero and the daily reconciliation reports nothing. A deletion is refused (409) only while a request is in flight: a held amount or an open hold. Every confirmation names the amount that will be lost.
 - Workspaces (D1) stay as decided: none for now.
 
 ## Never in this work
