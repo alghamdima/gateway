@@ -122,6 +122,9 @@ Before a change to any of these:
 
 - Append-only: `credit_ledger_entry` and the change tables are never updated or deleted; a
   correction is a new entry.
+- Staff cannot delete an organization that holds money (a balance that is not zero, a held amount or
+  an open hold): its credit account would cascade away under its ledger entries
+  (`refuseWhileItHoldsMoney`, `modules/admin/organizations/mutations.ts`, 409).
 - Named check constraints, with a "ceiling against a typo" constant where a value has a sane maximum.
 - A down script per migration; migrations generated with the repository command.
 - Deploy order: the migrations before the gateway, because the plugin refuses every request while it
