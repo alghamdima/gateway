@@ -52,40 +52,56 @@ and so waits for the owner's decision D1; 4 can run before or after 3 (it carrie
   on staging with a live request allowed and one refused.
 
 **Progress (2026-12-03, branch `feat/access-policies`): built as the access policy type of the
-Decisions section, not yet on staging.**
+Decisions section, with the review's fixes; not yet on staging.**
 
 - Data (migration `0092`): `access_policy` (a workspace's; a null list allows all),
   `access_policy_assignment` (one per subject: the workspace, a member of it, a key; gone with its
-  policy or subject), `access_policy_change` (append-only) and `access_policy_sync` (whether the
-  workspace's keys carry its policies, as the data policy's version pair).
+  policy or subject, and a trigger writes the history row when a member or a key goes),
+  `access_policy_change` (append-only), `access_policy_sync` (whether the workspace's keys carry
+  its policies, as the data policy's version pair) and the plan feature `guardrails`.
 - The rule is one pure function, `packages/api/src/modules/access-policies/rule.ts`: `listsFor`
-  intersects the workspace default's, the maker's (not for a key nobody made or whose maker left)
-  and the key's own; `accessForKey` narrows what the data policy allows (`accessFor`) by them.
+  intersects the workspace default's, the maker's and the key's own; `accessForKey` narrows what
+  the data policy allows (`accessFor`) by them. A key nobody made, or whose maker left the
+  organization or was taken out of the workspace, falls back to the workspace default and its own,
+  as the reference does.
 - Enforced by the engine's own allowlist. The data policy's sync (`data-policy/policy.ts`,
-  `pushAccessToKeys`) computes each key's access and is the only writer; a provider config now
-  carries `allowed_models` with the provider's own model names (the engine matches the bare name:
-  `framework/modelcatalog/models.go`, `explicitListAllows`), and a provider with no model left is
-  not sent, so "nothing allowed" refuses. A change marks its workspace and pushes the keys it
-  touches: a policy edited or deleted, an assignment added or removed, a member taken out of the
-  workspace or leaving the organization, a key moved, a provider's model attached to or detached
-  from a catalog model. A new key is made under its policies. Publishing or hiding a model needs no
-  push: a list names every endpoint of its models and the credits plugin serves published ones only.
-  After a gateway failure the `/api/internal/data-policy` job finishes it.
-- `GET /api/v1/models` with a key lists only what the key may use. The API is
-  `/api/access-policies/:organizationId/:workspaceId` (owner and admins; this product has no
-  workspace admin role), with a preview of what a policy leaves under the data policy. The page is
-  a workspace's Guardrails (`apps/web/src/modules/guardrails`).
-- **Open, in the engine (not changed here):** the refusal is a 403 in our error shape, but it names
-  the data policy: `limit_source: "data_policy"`, `reason: "model_not_allowed"` or
-  `provider_not_allowed`, and a hint about the data policy (`plugins/governance/main.go`,
-  `defaultRefusal`). Naming the access policy needs the engine to know which of the two narrowed the
-  key: a mark on the virtual key that the control plane sets, read in `defaultRefusal`, and a new
-  `LimitSource`.
-- **Open:** a file-based batch on OpenAI or Azure is refused for a key with a model list (the engine
-  cannot read the models inside the file: `plugins/governance/resolver.go`); the public
-  `/api/v1/videos/models` and `/api/v1/audio/speech/models` take no key, so they are not narrowed;
-  management keys have no routes for policies (they have none for workspaces or the data policy
-  either); the phone audit of the page and the check on staging with a live request.
+  `pushAccessToKeys`) computes each key's access and is the only writer, one push at a time per
+  organization (`withAccessLock`: a Postgres advisory lock held by a transaction, tried and not
+  waited for), and a key is made under the same lock. A provider config carries `allowed_models`
+  with the provider's own model names (the engine matches the bare name:
+  `framework/modelcatalog/models.go`, `explicitListAllows`; nothing rewrites it for OpenAI,
+  Anthropic, Gemini or a custom provider). A provider the lists leave nothing of stays on the key
+  with every model blacklisted: nothing new starts on it, and what the key made there before can
+  be read back (a batch's status, results and cancel, a video's status and content, a file).
+- What re-syncs: a policy edited or deleted, an assignment added or removed, a member taken out of
+  the workspace or leaving the organization, a key moved or enabled again, a provider's model
+  attached to or detached from a catalog model, a provider or provider key added or removed. A new
+  key is made under its policies. Publishing or hiding a model needs no push: a list names every
+  endpoint of its models and the credits plugin serves published ones only. A push the gateway did
+  not take is answered 503 (a policy change, a key move) or counted in the answer (an endpoint
+  attach or detach, a provider change), and the `/api/internal/data-policy` job finishes it.
+- The refusal is 403 `limit_source: "guardrail"`, `reason: "model_not_allowed"` or
+  `provider_not_allowed` (`plugins/governance/utils.go`, `guardrailRefusal`;
+  `docs/platform/api-errors.md`). The data policy's own refusals are unchanged.
+- Batches: an inline batch runs the model its request names, which the governance plugin checks
+  for the request and for each line (`plugins/governance/main.go`, the batch pass of `PreLLMHook`)
+  and the credits plugin checks again line by line before the hold (`plugins/credits/batch.go`,
+  `batchBoundOf`). A batch read from an uploaded file is refused by the credits plugin for every
+  key, with or without a guardrail, so no line of it is ever unchecked.
+- `GET /api/v1/models`, `/api/v1/videos/models` and `/api/v1/audio/speech/models` with a key list
+  only what the key may use. The API is `/api/access-policies/:organizationId/:workspaceId` (owner
+  and admins; this product has no workspace admin role), with a preview of what a policy leaves
+  under the data policy. The page is a workspace's Guardrails (`apps/web/src/modules/guardrails`),
+  audited on a phone (light and dark) and at 1280px on a private copy of the site.
+- Plan (owner, 2026-12-03): making, changing and assigning need `guardrails` (Business and
+  Enterprise). An account that leaves the plan keeps what it assigned enforced and can take it off
+  or delete it.
+- **Open:** a video remix or edit that names no model, a file upload and a container are not held
+  to a list of models (the engine checks only the provider for them), and are refused only on a
+  provider with no model left; the credits plugin refuses all of them today, so the model check
+  has to come with whichever is switched on first. Reading back is not opened for a provider the
+  data policy removed. Management keys have no routes for policies (they have none for workspaces
+  or the data policy either). Not yet checked on staging with a live request.
 
 ### 2. Sensitive information on the way in (Size: L)
 
@@ -174,8 +190,10 @@ The owner's answer to the four questions asked: "do as OpenRouter does". So:
   beats redact beats flag, every budget is checked on its own. Content checks read the input only,
   before the provider. A refusal is a 403 in our error shape with their fields (`limit_source`,
   `scope`, limit, spend, `resets_at` for a budget; the rule's label for content).
-- **Plans:** as theirs: guardrails, logging and broadcast are not held back by plan (their docs name
-  a plan only for data regions).
+- **Plans:** guardrails are for the Business and Enterprise plans only (owner, 2026-12-03, in place
+  of "not held back by plan"): the plan feature `guardrails`, staff-set at `/admin/plans`. An account
+  that leaves the plan keeps its assigned policies enforced. Logging and broadcast are not held
+  back by plan.
 - **Broadcast** and **classifiers:** as described in the stages; from the control plane (ours to
   choose: their docs do not say where it runs, only that it is after the request, from a queue).
 - **Order:** 1 access policies, 2 budget policies (on the budgets that exist), 3 content policies
