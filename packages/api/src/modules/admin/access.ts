@@ -26,6 +26,12 @@ export const ADMIN_ACCESS_RULES: readonly AccessRule[] = [
   { method: "GET", path: /^\/summary$/, needs: "any-staff" },
 
   { method: "GET", path: /^\/users$/, needs: { user: ["list"] } },
+  // money, as the organization's credits below: ahead of the rule for the rest of a user
+  {
+    method: "GET",
+    path: new RegExp(`^/users/${ID}/personal-credit$`),
+    needs: { credits: ["read"] },
+  },
   {
     method: "GET",
     path: new RegExp(`^/users/${ID}(/.*)?$`),

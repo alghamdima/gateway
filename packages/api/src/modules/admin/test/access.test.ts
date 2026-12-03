@@ -21,6 +21,7 @@ const ROUTES = {
   getOrganization: ["GET", "/organizations/o1"],
   organizationMembers: ["GET", "/organizations/o1/members"],
   readCredits: ["GET", "/organizations/o1/credits"],
+  readPersonalCredit: ["GET", "/users/u1/personal-credit"],
   readDataPolicy: ["GET", "/organizations/o1/data-policy"],
   adjustCredits: ["POST", "/organizations/o1/credits"],
   updateOrganization: ["PATCH", "/organizations/o1"],
@@ -88,6 +89,7 @@ const READ_ONLY: Route[] = [
   "getOrganization",
   "organizationMembers",
   "readCredits",
+  "readPersonalCredit",
   "readDataPolicy",
   "readTopupFee",
   "topupFeeChanges",
@@ -150,6 +152,15 @@ describe("admin route access", () => {
       expect(canAccessAdminRoute({ role }, method, path)).toBe(isAllowed);
     },
   );
+
+  it("asks for the right to read credits, not only users, to read a user's personal credit", () => {
+    expect(findAccessRule("GET", "/users/u1/personal-credit")?.needs).toEqual({
+      credits: ["read"],
+    });
+    expect(findAccessRule("GET", "/users/u1/accounts")?.needs).toEqual({
+      user: ["get"],
+    });
+  });
 
   it("treats several roles as the union of what each allows", () => {
     expect(
