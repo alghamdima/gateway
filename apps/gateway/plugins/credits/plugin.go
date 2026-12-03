@@ -390,7 +390,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	// a batch runs over hours and takes no tokens from the per-minute limit (OpenRouter limits
 	// batches by their number in progress); it counts as one request
 	if boundErr == nil && req.BatchCreateRequest == nil && req.VideoGenerationRequest == nil {
-		reserve = int64(inputTokens + outputTokens)
+		// as measured: what is held beyond it for a provider's own additions is no token of the limit
+		reserve = int64(inputTokens - allowance + outputTokens)
 	}
 	// the rate limit before anything is priced or held: a request over it costs the ledger one statement
 	if refusal := p.countRequest(ctx, req, organizationID, reserve); refusal != nil {

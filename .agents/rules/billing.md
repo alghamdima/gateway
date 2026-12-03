@@ -70,13 +70,14 @@ Before a change to any of these:
     other model, 2,000. The family is the model's name or the provider serving it. The measured
     input counts every image at 2,000, as before the figures: that is what a free request's input
     is capped by and what an answer without usage is charged for; the rest of a model's figure is
-    an allowance, held and never charged (a hold may be padded, a charge may not).
+    an allowance, held and never charged (a hold may be padded, a charge may not), and no part
+    of the tokens the rate limit reserves.
   - A document inside a request (a PDF) is held by its bytes, as text is. A provider may bill each
     page as an image as well: not bounded, see `docs/platform/STATE.md`.
   - A prompt whose bytes, at a token a byte, could be above a price tier whose rates are dearer is
     held at that tier's rates, the whole of it, a batch's requests too (`tierCost`,
-    `priceTiers`). An inline image's bytes are not text for this: an image is the tokens it is
-    held for. The measure stays at `input_bytes_per_token`.
+    `priceTiers`). Only a `data:image/` URL on an image part of a message is taken out of that
+    text, an image being the tokens it is held for; nothing under `tools` ever is. The measure stays at `input_bytes_per_token`.
 - **The safety net changes no charge.** An attempt that cost more than its hold is logged at error
   level and its settlement marked `charged_over_hold` (`markOverHold`, `settle.go`), by what the
   provider billed, charged or not. The daily reconciliation lists them per organization, request

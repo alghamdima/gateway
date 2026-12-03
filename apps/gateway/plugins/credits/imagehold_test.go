@@ -151,8 +151,8 @@ func TestPreLLMHook_AnImagesDetailLowersItsHold(t *testing.T) {
 	if _, sc, err := plugin.PreLLMHook(testContext(testOrg), imagePartRequest("gpt-4o-mini", schemas.Ptr("low"))); err != nil || sc != nil {
 		t.Fatalf("PreLLMHook: sc=%+v err=%v", sc, err)
 	}
-	// the body's bytes, with the detail it names, are 86 tokens
-	if want := int64(86 + 2833 + 200); len(ledger.reserved) != 1 || ledger.reserved[0] != want {
+	// the body's bytes, with the detail it names, are 85 tokens (and the float a hair over, rounded up)
+	if want := int64(85 + 2833 + 200 + 1); len(ledger.reserved) != 1 || ledger.reserved[0] != want {
 		t.Fatalf("held %v micro-USD, want %d", ledger.reserved, want)
 	}
 }

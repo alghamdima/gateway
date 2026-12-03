@@ -28,8 +28,8 @@ type requestShape struct {
 	// images is the detail each image part asks for ("" for none): each counts otherImageTokens
 	// in the measured input, and is held for its model's figure (imageTokens).
 	images []string
-	// inlineImageBytes are the bytes of the images the body carries inline (base64): an image is
-	// a fixed number of tokens, so they are no text for the price tier (ceiling).
+	// inlineImageBytes are the bytes of the images the messages carry inline (data:image/ URLs):
+	// an image is a fixed number of tokens, so they are no text for the price tier (ceiling).
 	inlineImageBytes int
 	// imageAllowance is what the images are held for above their count in the measured input.
 	imageAllowance int
@@ -111,6 +111,23 @@ func shapeOf(encoded []byte) (requestShape, refusal, error) {
 		return requestShape{}, "", fmt.Errorf("read measured request: %w", err)
 	}
 	shape := requestShape{completions: 1}
+	// Inline images are read in the messages only (a request's input), and only as a data:image/
+	// URL on an image part: anything else, and anything under tools, is text the provider may
+	// read, whatever it is dressed as.
+	if request, ok := body.(map[string]any); ok {
+		walk(request["input"], "", func(_ string, node map[string]any) {
+			if kind, _ := node["type"].(string); !imageParts[kind] {
+				return
+			}
+			url, _ := node["image_url"].(string)
+			if inner, ok := node["image_url"].(map[string]any); ok {
+				url, _ = inner["url"].(string)
+			}
+			if strings.HasPrefix(url, "data:image/") {
+				shape.inlineImageBytes += len(url)
+			}
+		})
+	}
 	var reason refusal
 	walk(body, "", func(key string, node map[string]any) {
 		if reason != "" {
@@ -202,13 +219,6 @@ func checkNode(key string, node map[string]any, shape *requestShape) refusal {
 			detail, _ = inner["detail"].(string)
 		}
 		shape.images = append(shape.images, detail)
-		walk(node, "", func(_ string, part map[string]any) {
-			for _, field := range []string{"url", "image_url", "data"} {
-				if value, ok := part[field].(string); ok && (field == "data" || strings.HasPrefix(value, "data:")) {
-					shape.inlineImageBytes += len(value)
-				}
-			}
-		})
 	}
 	if referencedParts[kind] && !inlined(node) {
 		return refusal(fmt.Sprintf("Content of type %q must be sent inline.", kind))
