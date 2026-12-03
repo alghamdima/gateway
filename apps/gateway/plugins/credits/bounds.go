@@ -25,8 +25,8 @@ const toolUsePromptTokens = 804
 type requestShape struct {
 	// completions is how many answers one attempt generates (n, best_of).
 	completions int
-	// images is the detail each image part asks for ("" for none), counted at the most its model
-	// bills for one (imageTokens).
+	// images is the detail each image part asks for ("" for none), counted at what its model is
+	// held for one (imageTokens).
 	images []string
 	// tools: the request carries tools, counted at toolUsePromptTokens once.
 	tools bool

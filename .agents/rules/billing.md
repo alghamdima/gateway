@@ -56,14 +56,21 @@ Before a change to any of these:
   puts before a request with tools (`toolUsePromptTokens`, `bounds.go`; staging 2026-12-01: held
   2,716 micro-SAR, charged 6,135). Such an allowance is held and never charged: an answer without
   usage is charged for the input as measured (`tokenBound`'s `allowance`, `countMissingUsage`).
-- **A bound comes from the provider's own documentation**, named with the page and the date read
-  beside the figure, never from a guess:
-  - an image inside a request is held for the most its model bills for one (`imagetokens.go`):
-    OpenAI by model and by the request's `detail` (up to 36,001 tokens at `auto` and `original` on
-    its current models, 48,169 on gpt-4o-mini), Claude 4,784, Gemini 3 and 4 2,240. A model with
-    no documented most refuses a request that sends it an image; a new model takes its figure here
-    before its images are served;
-  - a prompt whose bytes, at a token a byte, could be above a price tier whose rates are dearer is
+- **The hold is our best upper bound from the providers' documented figures**, each named with its
+  page and the date read beside the figure. It is never a reason to refuse an image or a document
+  (owner, 2026-12-03, as OpenRouter: the cost is estimated up front, the charge is the actual cost,
+  the balance may end below zero, and then every hold is refused until credit is added:
+  `reserveSQL`'s `balance - held >= $3`, `store.go`). A charge above its hold is reported to staff
+  (the safety net below).
+  - An image inside a request is held, per image (`imagetokens.go`): the most its model's provider
+    documents (OpenAI by model and by the request's `detail`, up to 36,001 tokens at `auto` and
+    `original` on its current models and 48,169 on gpt-4o-mini; Claude 4,784; Gemini 3 and 4
+    2,240); for a model of those families the page does not size, the family's largest documented
+    figure (OpenAI: the gpt-6-astra row; Gemini: 2,240), which is not the model's own; for any
+    other model, 2,000.
+  - A document inside a request (a PDF) is held by its bytes, as text is. A provider may bill each
+    page as an image as well: not bounded, see `docs/platform/STATE.md`.
+  - A prompt whose bytes, at a token a byte, could be above a price tier whose rates are dearer is
     held at that tier's rates, the whole of it (`estimate`, `priceTiers`). The measure stays at
     `input_bytes_per_token`.
 - **The safety net changes no charge.** An attempt that cost more than its hold is logged at error

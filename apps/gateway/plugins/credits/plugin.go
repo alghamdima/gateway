@@ -907,8 +907,8 @@ func requestBody(req *schemas.BifrostRequest) (body any, outputLimit *int, gener
 }
 
 // measureInput is the input tokens of a request body as the estimate counts them: its bytes over
-// the configured bytes per token, plus for each image part the most its model bills for one. An
-// image for a model with no documented most is refused.
+// the configured bytes per token, plus for each image part what its model is held for one
+// (imageTokens).
 func (p *Plugin) measureInput(model string, body any) (int, requestShape, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
@@ -924,11 +924,7 @@ func (p *Plugin) measureInput(model string, body any) (int, requestShape, error)
 	tokens := (len(encoded) + p.inputBytesPerToken - 1) / p.inputBytesPerToken
 	shape.ceiling = len(encoded) - tokens
 	for _, detail := range shape.images {
-		most, ok := imageTokens(model, detail)
-		if !ok {
-			return 0, requestShape{}, unboundableError{reason: refusal(fmt.Sprintf("Images are not available for %s: the most an image costs on it is not documented.", model))}
-		}
-		tokens += most
+		tokens += imageTokens(model, detail)
 	}
 	shape.ceiling += tokens
 	return tokens, shape, nil

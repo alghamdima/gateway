@@ -1,7 +1,7 @@
 package credits
 
 import (
-	"strings"
+	"encoding/json"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -58,44 +58,81 @@ func TestImageTokens_AreEachProvidersDocumentedMost(t *testing.T) {
 		// Gemini 3 and 4: 2,240 at the highest media resolution
 		{"gemini-4-neon", "", 2240}, {"gemini-3.8-flash", "high", 2240},
 	} {
-		if got, ok := imageTokens(tc.model, tc.detail); !ok || got != tc.want {
-			t.Errorf("%s at detail %q: %d tokens (known: %v), want %d", tc.model, tc.detail, got, ok, tc.want)
-		}
-	}
-	// no documented most: a model the pages do not list, a variant that may differ, Gemini before 3
-	for _, model := range []string{"gpt-6.1-terra", "gpt-5.4-pro", "gpt-4.1-nano", "o4-mini", "gpt-5", "gemini-2.5-flash-lite", "gemini-flash-latest", "glm-5.3", ""} {
-		if got, ok := imageTokens(model, ""); ok {
-			t.Errorf("%s: %d tokens, want no documented bound", model, got)
+		if got := imageTokens(tc.model, tc.detail); got != tc.want {
+			t.Errorf("%s at detail %q: %d tokens, want %d", tc.model, tc.detail, got, tc.want)
 		}
 	}
 }
 
-// An image on a model whose provider documents no most for one is refused, not guessed; the same
-// model without an image is served.
-func TestPreLLMHook_RefusesAnImageOnAModelWithNoDocumentedMost(t *testing.T) {
-	ledger := &fakeLedger{balance: 10 * usd}
-	plugin := testPlugin(ledger, testPricer())
-	offered := newOfferedModels([][2]string{{string(schemas.OpenAI), "gpt-6.1-terra"}})
-	plugin.offers = staticOffers{offered}
-	plugin.offered.Store(&offered)
-	_, sc, err := plugin.PreLLMHook(testContext(testOrg), imagePartRequest("gpt-6.1-terra", nil))
-	if err != nil {
-		t.Fatal(err)
+// A model its provider's page does not size takes the largest figure the page documents for the
+// provider's current models; a model of any other family, what every image was held for before.
+func TestImageTokens_AModelWithoutAFigureTakesItsFamilysLargest(t *testing.T) {
+	for _, tc := range []struct {
+		model, detail string
+		want          int
+	}{
+		// OpenAI: the gpt-6-astra and gpt-5.6 row
+		{"gpt-6.2-astra", "", 36001}, {"gpt-6.1-terra", "auto", 36001}, {"gpt-6.2-sol", "original", 36001},
+		{"gpt-5.4-pro", "low", 309}, {"gpt-5.1-codex", "high", 3001}, {"gpt-5", "", 36001}, {"gpt-4.1-nano", "", 36001},
+		{"o4-mini", "", 36001}, {"o3-2025-04-16", "high", 3001}, {"chatgpt-image-latest", "", 36001},
+		// Gemini before 3 and the aliases: 2,240
+		{"gemini-2.5-flash-lite", "", 2240}, {"gemini-flash-latest", "low", 2240}, {"gemini-pro-latest", "", 2240},
+		// any other family: 2,000, as before
+		{"glm-5.3", "", 2000}, {"kimi-k3.1-pro", "high", 2000}, {"deepseek-v4-flash-0731", "low", 2000}, {"", "", 2000},
+	} {
+		if got := imageTokens(tc.model, tc.detail); got != tc.want {
+			t.Errorf("%s at detail %q: %d tokens, want %d", tc.model, tc.detail, got, tc.want)
+		}
 	}
-	if status, kind := refusalOf(t, sc); status != 400 || kind != ErrorTypeUnsupportedRequest || !strings.Contains(sc.Error.Error.Message, "Images are not available for gpt-6.1-terra") {
-		t.Fatalf("refusal: %d %s %q", status, kind, sc.Error.Error.Message)
-	}
-	if len(ledger.reserved) != 0 {
-		t.Fatalf("held %v for a refused request", ledger.reserved)
-	}
-	// its text is served, held exactly as before: 43 input tokens, 100 output at 2 micro-USD
-	plain := chatRequest(schemas.ChatCompletionRequest, schemas.Ptr(100))
-	plain.ChatRequest.Model = "gpt-6.1-terra"
-	if _, sc, err := plugin.PreLLMHook(testContext(testOrg), plain); err != nil || sc != nil {
-		t.Fatalf("PreLLMHook: sc=%+v err=%v", sc, err)
-	}
-	if len(ledger.reserved) != 1 || ledger.reserved[0] != 243 {
-		t.Fatalf("held %v micro-USD for text alone, want 243", ledger.reserved)
+}
+
+// No image is refused for lack of a figure: a chat and a Responses request carrying one are held,
+// exactly, for a model of every family the catalog publishes.
+func TestPreLLMHook_NoImageIsRefusedOnAnyModelFamily(t *testing.T) {
+	text := "what is in this picture?"
+	for model, image := range map[string]int64{
+		"gpt-6-astra": 36001, "gpt-5.5": 12001, "gpt-4o": 1445, "gpt-6.2-astra": 36001, "gpt-5.4-pro": 36001, "o3": 36001,
+		"claude-fable-5-2": 4784, "claude-opus-4-6": 4784,
+		"gemini-4-neon": 2240, "gemini-2.5-flash-lite": 2240, "gemini-flash-latest": 2240,
+		"glm-5.3": 2000, "gemma-4-31b": 2000,
+	} {
+		chat := imagePartRequest(model, nil)
+		responses := &schemas.BifrostRequest{RequestType: schemas.ResponsesRequest, ResponsesRequest: &schemas.BifrostResponsesRequest{
+			Provider: schemas.OpenAI, Model: model,
+			Input: []schemas.ResponsesMessage{{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+				{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: &text},
+				{Type: schemas.ResponsesInputMessageContentBlockTypeImage, ResponsesInputMessageContentBlockImage: &schemas.ResponsesInputMessageContentBlockImage{ImageURL: schemas.Ptr("https://example.com/a.png")}},
+			}}}},
+			Params: &schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(100)},
+		}}
+		for kind, req := range map[string]*schemas.BifrostRequest{"chat": chat, "responses": responses} {
+			ledger := &fakeLedger{balance: 10 * usd}
+			plugin := testPlugin(ledger, testPricer())
+			offered := newOfferedModels([][2]string{{string(schemas.OpenAI), model}})
+			plugin.offers = staticOffers{offered}
+			plugin.offered.Store(&offered)
+			body := any(req.ChatRequest)
+			if req.ResponsesRequest != nil {
+				body = req.ResponsesRequest
+			}
+			encoded, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, sc, err := plugin.PreLLMHook(testContext(testOrg), req); err != nil || sc != nil {
+				t.Fatalf("%s to %s: PreLLMHook: sc=%+v err=%v", kind, model, sc, err)
+			}
+			// the body at 3 bytes a token, the image, and 100 output tokens at 2 micro-USD (the hold
+			// rounds up, so a float a hair over the exact amount holds one more micro-unit)
+			tokens := (len(encoded)+2)/3 + int(image)
+			want, err := plugin.estimate(testContext(testOrg), req, atParity, tokens, 100, 0, nil)
+			if exact := int64(tokens + 200); err != nil || want < exact || want > exact+1 {
+				t.Fatalf("%s to %s: the hold of %d input tokens: %d (err %v), want %d", kind, model, tokens, want, err, exact)
+			}
+			if len(ledger.reserved) != 1 || ledger.reserved[0] != want {
+				t.Errorf("%s to %s: held %v micro-USD, want %d", kind, model, ledger.reserved, want)
+			}
+		}
 	}
 }
 
