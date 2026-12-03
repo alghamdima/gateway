@@ -9,7 +9,8 @@ export const preset = {
   id: "posthog",
   clientPrefix: "NEXT_PUBLIC_",
   client: {
-    NEXT_PUBLIC_POSTHOG_KEY: z.string(),
+    // without a key PostHog is off: no client is made and nothing is requested
+    NEXT_PUBLIC_POSTHOG_KEY: z.string().optional(),
     NEXT_PUBLIC_POSTHOG_HOST: z
       .string()
       .optional()

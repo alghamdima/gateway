@@ -28,10 +28,12 @@ const reset = () => {
 
 export const strategy = {
   captureException: (exception) => {
-    posthog.captureException(exception);
+    if (posthog.__loaded) {
+      posthog.captureException(exception);
+    }
   },
   identify: <T extends { id: string }>(user: T | null) => {
-    if (user) {
+    if (user && posthog.__loaded) {
       posthog.identify(user.id);
     } else {
       reset();
@@ -40,6 +42,10 @@ export const strategy = {
   initialize: () => {
     if (posthog.__loaded) {
       posthog.startExceptionAutocapture(exceptionAutocapture);
+      return;
+    }
+    // without a key PostHog is off: no client is made and nothing is requested
+    if (!env.NEXT_PUBLIC_POSTHOG_KEY) {
       return;
     }
 

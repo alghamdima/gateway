@@ -22,12 +22,17 @@ const getInitOptions = () => ({
   },
 });
 
+/** Makes the client once, and says whether there is one: never on the server or without a key. */
 export const initPostHog = () => {
-  if (typeof window === "undefined" || posthog.__loaded) {
-    return;
+  const key = env.NEXT_PUBLIC_POSTHOG_KEY;
+  if (typeof window === "undefined" || !key) {
+    return false;
   }
 
-  posthog.init(env.NEXT_PUBLIC_POSTHOG_KEY, getInitOptions());
+  if (!posthog.__loaded) {
+    posthog.init(key, getInitOptions());
+  }
+  return true;
 };
 
 export const resetPostHog = () => {
@@ -64,7 +69,7 @@ export const schedulePostHogInit = () => {
 };
 
 export const onPostHogReady = (callback: () => void) => {
-  if (typeof window === "undefined") {
+  if (typeof window === "undefined" || !env.NEXT_PUBLIC_POSTHOG_KEY) {
     return;
   }
 
