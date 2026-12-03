@@ -139,6 +139,9 @@ const pathsConfig = {
       notifications: `${DASHBOARD_PREFIX}/${slug}/notifications`,
       workspaces: `${DASHBOARD_PREFIX}/${slug}/workspaces`,
       workspace: (id: string) => `${DASHBOARD_PREFIX}/${slug}/workspaces/${id}`,
+      /** A workspace's access policies: owners and admins. */
+      guardrails: (id: string) =>
+        `${DASHBOARD_PREFIX}/${slug}/workspaces/${id}/guardrails`,
       credits: `${DASHBOARD_PREFIX}/${slug}/credits`,
       activity: `${DASHBOARD_PREFIX}/${slug}/activity`,
       dataPolicy: `${DASHBOARD_PREFIX}/${slug}/data-policy`,

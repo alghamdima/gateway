@@ -1041,6 +1041,68 @@
       "limitReached": "Your plan's workspace limit is reached, Default included. Delete a workspace, or change your plan for more."
     }
   },
+  "guardrails": {
+    "title": "Guardrails",
+    "description": "Limit which models and providers this workspace's members and keys may use. A policy does nothing until you put it on the workspace, a member or a key.",
+    "open": "Manage guardrails",
+    "readOnly": "Owners and admins manage guardrails.",
+    "unavailable": "The guardrails could not be loaded. Try again shortly.",
+    "notApplied": "A change is not on every key yet. It is retried on its own within a few minutes.",
+    "empty": "No access policy yet. Every model and provider your data policy allows can be used.",
+    "create": "New access policy",
+    "edit": "Edit access policy",
+    "saved": "Access policy saved.",
+    "allModels": "All models",
+    "models_one": "{{count}} model",
+    "models_other": "{{count}} models",
+    "allProviders": "All providers",
+    "providers_one": "{{count}} provider",
+    "providers_other": "{{count}} providers",
+    "access": {
+      "title": "Model and provider access",
+      "description": "When several policies apply to a key (the workspace default, its creator's and its own), only what all of them allow can be used, within your data policy."
+    },
+    "subject": {
+      "workspace": "Workspace default",
+      "member": "Member: {{name}}",
+      "key": "Key: {{name}}"
+    },
+    "assignments": {
+      "title": "Applies to",
+      "none": "Not applied to anyone yet.",
+      "pick": "Choose the workspace, a member or a key",
+      "add": "Apply",
+      "remove": "Stop applying to {{name}}",
+      "hint": "The workspace default covers every key in the workspace. A member's policy covers the keys they created here. Each holds one access policy: applying another replaces it."
+    },
+    "form": {
+      "description": "Choose what is allowed. A list with nothing chosen allows everything.",
+      "name": "Name",
+      "unavailable": "The models and providers could not be loaded. Try again shortly.",
+      "picked": " ({{count}} chosen)",
+      "filter": "Filter",
+      "noMatch": "Nothing matches.",
+      "models": {
+        "label": "Allowed models",
+        "hint": "Only these models can be used. Choose none to allow every model."
+      },
+      "providers": {
+        "label": "Allowed providers",
+        "hint": "Only these providers serve requests. Choose none to allow every provider."
+      },
+      "preview": {
+        "title": "With your data policy, this leaves {{models}} models from {{providers}} providers.",
+        "nothing": "Nothing is left: every request under this policy would be refused."
+      }
+    },
+    "error": {
+      "notFound": "This access policy no longer exists.",
+      "nameTaken": "This workspace already has an access policy with this name.",
+      "unknownModel": "One of the models is not in the catalog.",
+      "unknownProvider": "One of the providers is not in the catalog.",
+      "subjectNotFound": "Choose a member or a key of this workspace."
+    }
+  },
   "plans": {
     "feature": {
       "dataPolicy": "Data policy",

@@ -8,7 +8,7 @@ import { WORKSPACE_BUDGET_WINDOWS } from "@workspace/api/schema";
 import { useTranslation } from "@workspace/i18n";
 import { MICRO_SAR_PER_HALALA } from "@workspace/shared/utils";
 import { Badge } from "@workspace/ui-web/badge";
-import { Button } from "@workspace/ui-web/button";
+import { Button, buttonVariants } from "@workspace/ui-web/button";
 import {
   Card,
   CardContent,
@@ -127,6 +127,27 @@ export const WorkspacePage = ({
         </p>
       </div>
       <BudgetsCard {...props} />
+      {canManage && (
+        <Card>
+          <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1.5">
+              <CardTitle>{t("organization:guardrails.title")}</CardTitle>
+              <CardDescription>
+                {t("organization:guardrails.description")}
+              </CardDescription>
+            </div>
+            <TurboLink
+              href={paths.guardrails(workspace.id)}
+              className={buttonVariants({
+                variant: "outline",
+                className: "w-full sm:w-auto",
+              })}
+            >
+              {t("organization:guardrails.open")}
+            </TurboLink>
+          </CardHeader>
+        </Card>
+      )}
       <MembersCard {...props} />
       {canManage && (
         <>
