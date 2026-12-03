@@ -1043,7 +1043,7 @@
   },
   "guardrails": {
     "title": "Guardrails",
-    "description": "Limit which models and providers this workspace's members and keys may use. A policy does nothing until you put it on the workspace, a member or a key.",
+    "description": "Cap what this workspace's members and keys may spend, and limit which models and providers they may use. A policy does nothing until you put it on the workspace, a member or a key.",
     "open": "Manage guardrails",
     "readOnly": "Owners and admins manage guardrails.",
     "unavailable": "The guardrails could not be loaded. Try again shortly.",
@@ -1061,6 +1061,40 @@
     "access": {
       "title": "Model and provider access",
       "description": "When several policies apply to a key (the workspace default, its creator's and its own), only what all of them allow can be used, within your data policy."
+    },
+    "budget": {
+      "title": "Budget",
+      "description": "A limit in SAR on what each member and each key may spend in a period. It is never shared: the workspace default gives every member and every key a count of their own, and a key's spend also counts for the member who created it. Every budget that applies is checked on its own, beside the workspace's and members' own budgets and each key's limit. Periods start again at midnight {{zone}}.",
+      "empty": "No budget policy yet.",
+      "create": "New budget policy",
+      "edit": "Edit budget policy",
+      "saved": "Budget policy saved.",
+      "summary": "{{limit}} for each member and key, {{interval}}",
+      "interval": {
+        "daily": "daily",
+        "weekly": "weekly",
+        "monthly": "monthly"
+      },
+      "assignments": {
+        "hint": "The workspace default gives each member and each key in the workspace this budget. A member's policy caps what the keys they created here spend together. Each holds one budget policy: applying another replaces it."
+      },
+      "form": {
+        "description": "Raising a limit later does not start the count again.",
+        "limit": "Limit (SAR)",
+        "limitHint": "What each member or key this is applied to may spend in one period. 0 lets nothing through.",
+        "interval": "Starts again"
+      },
+      "error": {
+        "notFound": "This budget policy no longer exists.",
+        "nameTaken": "This workspace already has a budget policy with this name.",
+        "subjectNotFound": "Choose a member or a key of this workspace."
+      },
+      "delete": {
+        "title": "Delete budget policy",
+        "confirm": "Delete \"{{name}}\"? Everyone it applies to stops being capped by it at once.",
+        "cta": "Delete policy",
+        "success": "Budget policy deleted."
+      }
     },
     "subject": {
       "workspace": "Workspace default",
