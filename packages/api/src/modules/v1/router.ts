@@ -7,6 +7,7 @@ import {
 } from "@workspace/gateway-client/server";
 import { logger } from "@workspace/shared/logger";
 
+import { listsOfKey } from "../access-policies/applied";
 import { getGeneration } from "../activity/generations";
 import { batchesRouter } from "../batches/router";
 import { getModelPage } from "../catalog/model-page";
@@ -93,7 +94,18 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
       const access = caller
         ? await accessForOrganization(caller.key.organizationId)
         : undefined;
-      const general = await listPublicModels(undefined, undefined, access);
+      // and under the access policies on the key, its maker and its workspace
+      const keyLists = caller
+        ? await listsOfKey(caller.key.organizationId, caller.key)
+        : undefined;
+      const lists =
+        keyLists?.models || keyLists?.providers ? keyLists : undefined;
+      const general = await listPublicModels(
+        undefined,
+        undefined,
+        access,
+        lists,
+      );
       // OpenRouter's filter: speech and transcription models are listed only when asked for
       // (C8); any other value keeps the models whose output includes it
       const wanted = c.req
@@ -104,7 +116,7 @@ export const v1Router = new Hono<{ Variables: { key: CallingKey } }>()
         return c.json(general);
       }
       // the speech and transcription models under the same data policy as the rest
-      const audio = await listAudioModels(undefined, undefined, access);
+      const audio = await listAudioModels(undefined, undefined, access, lists);
       const all = wanted.includes("all");
       return c.json({
         data: [

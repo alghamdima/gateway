@@ -15,13 +15,17 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
+import { catalogEndpoints, policiesOfKeys } from "../access-policies/applied";
+import { accessForKey } from "../access-policies/rule";
 import { requireFeature } from "../plans/plans";
 import { getProviderCatalog } from "../providers";
 import { listOfferedWithKeys } from "../v1/models";
 import { accessFor, isOpen, OPEN_POLICY, satisfies } from "./eligibility";
 
+import type { KeyRow } from "../access-policies/applied";
 import type { ProviderCatalogEntry } from "../providers";
 import type { DataPolicy } from "./eligibility";
+import type { SQL } from "@workspace/db";
 import type {
   GatewayClient,
   VirtualKeyAccess,
@@ -181,10 +185,92 @@ export const getDataPolicy = async (
 };
 
 /**
- * Writes the allowlist the policy implies to every key of the organization,
- * then records that the keys carry this version. If the gateway fails
- * partway, the version stays unapplied and the next call starts over: each
- * write replaces a key's whole list, so repeating it is safe.
+ * What each of these keys may reach: what the organization's data policy
+ * allows, narrowed by the access policies on the key, its maker and its
+ * workspace (access-policies/rule.ts). The one place a key's access is
+ * computed: a new key, the push to the gateway and every re-sync read it
+ * here. The catalogs are only read when something restricts.
+ */
+const accessOfKeys = async (
+  organizationId: string,
+  keys: KeyRow[],
+  gateway: GatewayClient,
+  loaded?: { policy: DataPolicy; catalog: ProviderCatalogEntry[] },
+): Promise<VirtualKeyAccess[]> => {
+  const [policy, policies] = await Promise.all([
+    loaded?.policy ?? storedPolicy(organizationId),
+    policiesOfKeys(organizationId, keys),
+  ]);
+  if (isOpen(policy) && policies.size === 0) {
+    return keys.map(() => ({ allowAll: true }));
+  }
+  const catalog = loaded?.catalog ?? (await getProviderCatalog(gateway));
+  const base = accessFor(policy, catalog);
+  if (policies.size === 0) {
+    return keys.map(() => base);
+  }
+  const narrowing = {
+    providers: [
+      ...new Set(
+        catalog
+          .filter((entry) => entry.isInGateway)
+          .map((entry) => entry.provider),
+      ),
+    ],
+    endpoints: await catalogEndpoints(),
+  };
+  return keys.map((key) => accessForKey(base, policies.get(key.id), narrowing));
+};
+
+/** What a key about to be made may reach, from its first request. */
+export const accessForNewKey = async (
+  organizationId: string,
+  key: KeyRow,
+  gateway: GatewayClient = getGateway(),
+): Promise<VirtualKeyAccess> => {
+  const [access] = await accessOfKeys(organizationId, [key], gateway);
+  if (!access) {
+    throw new Error("no access computed for the new key");
+  }
+  return access;
+};
+
+/**
+ * Writes to each of the organization's keys (or only those `only` selects)
+ * what it may reach. Each write replaces a key's whole list, so repeating it
+ * after a failure partway is safe.
+ */
+export const pushAccessToKeys = async (
+  organizationId: string,
+  only?: SQL,
+  gateway: GatewayClient = getGateway(),
+  loaded?: { policy: DataPolicy; catalog: ProviderCatalogEntry[] },
+) => {
+  const keys = await db
+    .select({
+      id: apiKey.id,
+      virtualKeyId: apiKey.virtualKeyId,
+      workspaceId: apiKey.workspaceId,
+      createdBy: apiKey.createdBy,
+    })
+    .from(apiKey)
+    .where(and(eq(apiKey.organizationId, organizationId), only));
+  if (keys.length === 0) {
+    return;
+  }
+  const access = await accessOfKeys(organizationId, keys, gateway, loaded);
+  for (const [index, key] of keys.entries()) {
+    await gateway.setVirtualKeyAccess(
+      key.virtualKeyId,
+      access[index] ?? { allowAll: false, providers: [] },
+    );
+  }
+};
+
+/**
+ * Writes what the policy implies to every key of the organization, then
+ * records that the keys carry this version. If the gateway fails partway, the
+ * version stays unapplied and the next call starts over.
  */
 const pushToKeys = async (
   organizationId: string,
@@ -192,14 +278,10 @@ const pushToKeys = async (
   catalog: ProviderCatalogEntry[],
   gateway: GatewayClient,
 ) => {
-  const access = accessFor(policy, catalog);
-  const keys = await db
-    .select({ virtualKeyId: apiKey.virtualKeyId })
-    .from(apiKey)
-    .where(eq(apiKey.organizationId, organizationId));
-  for (const key of keys) {
-    await gateway.setVirtualKeyAccess(key.virtualKeyId, access);
-  }
+  await pushAccessToKeys(organizationId, undefined, gateway, {
+    policy,
+    catalog,
+  });
   // only if the policy has not changed meanwhile: a newer version is pushed by its own call
   await db
     .update(organizationDataPolicy)

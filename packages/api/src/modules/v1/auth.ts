@@ -13,6 +13,8 @@ import { hashKey } from "../keys/keys";
 export interface CallingKey {
   id: string;
   organizationId: string;
+  workspaceId: string;
+  createdBy: string | null;
   virtualKeyId: string;
   name: string;
   prefix: string;
@@ -87,6 +89,8 @@ export const authenticateKey = async (
     .select({
       id: apiKey.id,
       organizationId: apiKey.organizationId,
+      workspaceId: apiKey.workspaceId,
+      createdBy: apiKey.createdBy,
       virtualKeyId: apiKey.virtualKeyId,
       name: apiKey.name,
       prefix: apiKey.prefix,

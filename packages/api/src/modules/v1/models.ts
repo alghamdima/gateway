@@ -1,6 +1,7 @@
 import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
+import { allows } from "../access-policies/rule";
 import { getPublishedByPair } from "../catalog/models";
 import { isZeroPrice, kindOf, whatEndpointNeeds } from "../catalog/offer";
 import { getCatalogSettings } from "../catalog/settings";
@@ -8,6 +9,7 @@ import { currentProviderPrices } from "../model-prices/catalog";
 import { usdToSar } from "../model-prices/rates";
 import { getPricingSettings } from "../pricing/pricing";
 
+import type { AccessLists } from "../access-policies/rule";
 import type { getPublishedByPair as PublishedLookup } from "../catalog/models";
 import type { ModelPriceVersion } from "../model-prices/prices";
 import type {
@@ -102,14 +104,17 @@ let cached: { at: number; catalog: OfferedCatalog } | undefined;
  * The models on offer. With an `access` that names provider keys (an
  * organization with a data policy, ADR 0015), only the models those keys
  * serve: a model is listed when the gateway says one of them serves it, so a
- * policy nothing satisfies lists nothing. Only the full catalog is cached.
+ * policy nothing satisfies lists nothing. With `lists` (a key's access
+ * policies, access-policies/rule.ts), only the models they allow, as the
+ * providers they allow serve them. Only the full catalog is cached.
  */
 export const listPublicModels = async (
   gateway: GatewayClient = getGateway(),
   now = Date.now(),
   access: VirtualKeyAccess = { allowAll: true },
+  lists?: AccessLists,
 ): Promise<{ data: PublicModel[] }> => {
-  const { models } = await listOffered(gateway, now, access);
+  const { models } = await listOffered(gateway, now, access, lists);
   return { data: models };
 };
 
@@ -127,8 +132,10 @@ const listOffered = async (
   gateway: GatewayClient,
   now: number,
   access: VirtualKeyAccess,
+  lists?: AccessLists,
 ): Promise<OfferedCatalog> => {
-  if (access.allowAll && cached && now - cached.at < CACHE_MS) {
+  const isFull = access.allowAll && !lists;
+  if (isFull && cached && now - cached.at < CACHE_MS) {
     return cached.catalog;
   }
   const allowedKeys = access.allowAll
@@ -171,7 +178,8 @@ const listOffered = async (
       !record ||
       !price ||
       kindOf(record, price) !== "general" ||
-      whatEndpointNeeds(record, price, catalogSettings).length > 0
+      whatEndpointNeeds(record, price, catalogSettings).length > 0 ||
+      (lists && !allows(lists, model.provider, record.id))
     ) {
       continue;
     }
@@ -202,7 +210,7 @@ const listOffered = async (
     .sort(newestFirst);
 
   const catalog = { models: publicModels, keysById, endpointsById };
-  if (access.allowAll) {
+  if (isFull) {
     cached = { at: now, catalog };
   }
   return catalog;

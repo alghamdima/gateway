@@ -3,6 +3,7 @@ import { db } from "@workspace/db/server";
 import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
+import { allows } from "../access-policies/rule";
 import { getPublishedByPair } from "../catalog/models";
 import { kindOf, rateOf, whatEndpointNeeds } from "../catalog/offer";
 import { currentProviderPrices } from "../model-prices/catalog";
@@ -10,6 +11,7 @@ import { usdToSar } from "../model-prices/rates";
 import { getPricingSettings } from "../pricing/pricing";
 import { CACHE_MS } from "./models";
 
+import type { AccessLists } from "../access-policies/rule";
 import type { ModelPriceVersion } from "../model-prices/prices";
 import type { PublishedModel } from "./models";
 import type {
@@ -144,14 +146,17 @@ const newestFirst = (
 /**
  * The speech and transcription models the gateway serves, each once, newest first. With an access
  * that names provider keys (an organization's data policy, ADR 0015), only those its keys serve,
- * as the general list does; only the full list is cached.
+ * as the general list does, and with `lists` only what a key's access policies allow; only the
+ * full list is cached.
  */
 export const listAudioModels = async (
   gateway: GatewayClient = getGateway(),
   now = Date.now(),
   access: VirtualKeyAccess = { allowAll: true },
+  lists?: AccessLists,
 ): Promise<AudioCatalog> => {
-  if (access.allowAll && cached && now - cached.at < CACHE_MS) {
+  const isFull = access.allowAll && !lists;
+  if (isFull && cached && now - cached.at < CACHE_MS) {
     return cached.catalog;
   }
   const allowedKeys = access.allowAll
@@ -181,7 +186,12 @@ export const listAudioModels = async (
   for (const model of listed) {
     const record = published.get(model.provider, model.name);
     const price = prices.get(model.provider, model.name);
-    if (model.is_deprecated || !record || !price) {
+    if (
+      model.is_deprecated ||
+      !record ||
+      !price ||
+      (lists && !allows(lists, model.provider, record.id))
+    ) {
       continue;
     }
     const endpoint = {
@@ -240,7 +250,7 @@ export const listAudioModels = async (
     speech: [...speech.values()].sort(newestFirst),
     transcription: [...transcription.values()].sort(newestFirst),
   };
-  if (access.allowAll) {
+  if (isFull) {
     cached = { at: now, catalog };
   }
   return catalog;

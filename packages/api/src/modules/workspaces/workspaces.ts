@@ -24,6 +24,9 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
+import { markAccessChanged } from "../access-policies/applied";
+import { dropAssignment } from "../access-policies/policies";
+import { pushWorkspaceChange } from "../access-policies/sync";
 import { ensureGatewayCustomer } from "../keys/customer";
 import { requireFeature } from "../plans/plans";
 import { workspaceLimitInForce } from "./limit";
@@ -76,6 +79,10 @@ const error = (status: HttpStatusCode, reason: string) =>
   });
 
 const notFound = () => error(HttpStatusCode.NOT_FOUND, "notFound");
+
+/** The change is saved and the workspace marked: the scheduled job pushes its keys. */
+const notPushedYet = (cause: unknown) =>
+  logger.error("access policies: keys not pushed to the gateway yet", cause);
 
 const record = (
   tx: Transaction,
@@ -505,20 +512,33 @@ export const addWorkspaceMember = async ({
   });
 };
 
-export const removeWorkspaceMember = async ({
-  organizationId,
-  workspaceId,
-  memberUserId,
-  viewer,
-}: {
-  organizationId: string;
-  workspaceId: string;
-  memberUserId: string;
-  viewer: Viewer;
-}) => {
+export const removeWorkspaceMember = async (
+  {
+    organizationId,
+    workspaceId,
+    memberUserId,
+    viewer,
+  }: {
+    organizationId: string;
+    workspaceId: string;
+    memberUserId: string;
+    viewer: Viewer;
+  },
+  gateway: GatewayClient = getGateway(),
+) => {
   requireManager(viewer);
   await reachableWorkspace(organizationId, workspaceId, viewer);
-  await db.transaction(async (tx) => {
+  const version = await db.transaction(async (tx) => {
+    // the access policy on the member goes with them, and their keys here stop following it
+    const dropped = await dropAssignment(tx, {
+      organizationId,
+      workspaceId,
+      changedBy: viewer.userId,
+      subject: { type: "member", userId: memberUserId },
+    });
+    const marked = dropped
+      ? await markAccessChanged(tx, workspaceId)
+      : undefined;
     const removed = await tx
       .delete(workspaceMember)
       .where(
@@ -537,7 +557,19 @@ export const removeWorkspaceMember = async ({
         changedBy: viewer.userId,
       });
     }
+    return marked;
   });
+  if (version !== undefined) {
+    await pushWorkspaceChange(
+      {
+        organizationId,
+        workspaceId,
+        version,
+        only: eq(apiKey.createdBy, memberUserId),
+      },
+      gateway,
+    ).catch(notPushedYet);
+  }
 };
 
 /** Sets, or replaces, the workspace's budget for one window. */
@@ -743,6 +775,15 @@ export const moveKeyToWorkspace = async (
     if (key.workspaceId === target.id) {
       return undefined;
     }
+    // the key's own access policy belongs to the workspace it leaves; it now follows the
+    // policies of the one it enters
+    await dropAssignment(tx, {
+      organizationId,
+      workspaceId: key.workspaceId,
+      changedBy: viewer.userId,
+      subject: { type: "key", keyId },
+    });
+    const version = await markAccessChanged(tx, target.id);
     await tx
       .update(apiKey)
       .set({ workspaceId: target.id })
@@ -759,9 +800,19 @@ export const moveKeyToWorkspace = async (
       id: key.id,
       virtualKeyId: key.virtualKeyId,
       workspaceId: target.id,
+      version,
     };
   });
   if (moved) {
+    await pushWorkspaceChange(
+      {
+        organizationId,
+        workspaceId: target.id,
+        version: moved.version,
+        only: eq(apiKey.id, keyId),
+      },
+      gateway,
+    ).catch(notPushedYet);
     // the budgets follow the row at once; the gateway's team is put right now, or by the job
     await placeKey(moved, gateway).catch((cause: unknown) =>
       logger.error("key moved here but not yet in the gateway", {

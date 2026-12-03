@@ -13,6 +13,7 @@ import { getGateway } from "@workspace/gateway-client/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import { markAllAccessChanged } from "../access-policies/applied";
 import { isFreeAtProvider } from "./free";
 import { catalogModelDescription, catalogModelName } from "./naming";
 
@@ -629,6 +630,8 @@ const moveEndpoint = async (
   staffId: string,
 ) => {
   const fromId = endpoint.modelId;
+  // a key's list names models by their endpoints: every workspace with access policies is pushed again
+  await markAllAccessChanged(tx);
   const [beforeFrom, beforeTo] = await Promise.all([
     endpointsOf(tx, fromId),
     endpointsOf(tx, toId),

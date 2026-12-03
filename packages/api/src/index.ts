@@ -9,6 +9,7 @@ import { matchesPattern } from "@workspace/shared/utils";
 import { refuseImpersonatedWrites } from "./impersonation";
 import { csrfGuard } from "./lib/csrf";
 import { localize, delay } from "./middleware";
+import { accessPoliciesRouter } from "./modules/access-policies/router";
 import { activityRouter } from "./modules/activity/router";
 import { adminRouter } from "./modules/admin/router";
 import { authRouter } from "./modules/auth/router";
@@ -55,6 +56,7 @@ const appRouter = new Hono()
   .use(localize)
   .use(monitor.middleware)
   .route("/status", monitor.routes)
+  .route("/access-policies", accessPoliciesRouter)
   .route("/activity", activityRouter)
   .route("/admin", adminRouter)
   .route("/auth", authRouter)

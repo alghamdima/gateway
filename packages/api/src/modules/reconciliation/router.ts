@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { timingSafeEqual } from "node:crypto";
 
 import { publicOrigin } from "../../lib/public-origin";
+import { applyPendingAccess } from "../access-policies/sync";
 import { deleteExpiredBatches } from "../batches/batches";
 import { runEndpointStatsJob } from "../catalog/stats-job";
 import { runCreditExpiryJob } from "../credits/expiry";
@@ -104,7 +105,10 @@ const dataPolicies = async (c: Context) => {
   if (!isAuthorized(c.req.header("authorization"))) {
     return c.json({ error: "unauthorized" }, 401);
   }
-  return c.json(await applyPendingPolicies());
+  return c.json({
+    ...(await applyPendingPolicies()),
+    accessPolicies: await applyPendingAccess(),
+  });
 };
 
 const modelPrices = async (c: Context) => {
@@ -193,7 +197,8 @@ const endpointStats = async (c: Context) => {
  *   a provider is nearly used up or a provider refuses our account (ADR 0023)
  * - /price-drops: daily; the digest of price drops on endpoints in recent use
  * - /data-policy: every few minutes; pushes data policies whose keys do not
- *   carry them yet, after a gateway failure (step D2)
+ *   carry them yet, after a gateway failure (step D2), and the same for the
+ *   access policies of a workspace
  * - /model-prices: every minute; pushes model prices whose time has come or
  *   that the gateway lacks, and mends drift (ADMIN-09, ADR 0018)
  * - /model-price-suggestions: daily, after the gateway's own 24 h price sync;

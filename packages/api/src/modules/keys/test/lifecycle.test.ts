@@ -705,6 +705,8 @@ describe.skipIf(!adminUrl)("the key lifecycle", () => {
       const { data } = await describeKey({
         id: body.apiKey.id,
         organizationId: org,
+        workspaceId: "ws_unused",
+        createdBy: null,
         virtualKeyId: vk,
         name: "spender",
         prefix: body.apiKey.prefix,

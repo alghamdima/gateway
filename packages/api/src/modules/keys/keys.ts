@@ -8,7 +8,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
-import { accessForOrganization } from "../data-policy/policy";
+import { accessForNewKey } from "../data-policy/policy";
 import { requireFeature } from "../plans/plans";
 import {
   defaultWorkspaceId,
@@ -161,8 +161,13 @@ export const createKey = async (
     name: id,
     teamId,
     expiresAt: expiry,
-    // the organization's data policy, from the key's first request (ADR 0015)
-    access: await accessForOrganization(organizationId, gateway),
+    // the organization's data policy (ADR 0015) and the access policies of the key's
+    // workspace and maker, from the key's first request
+    access: await accessForNewKey(
+      organizationId,
+      { id, workspaceId: keyWorkspaceId, createdBy: userId },
+      gateway,
+    ),
   });
 
   try {

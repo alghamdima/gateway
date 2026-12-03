@@ -1,6 +1,7 @@
 import { getGateway } from "@workspace/gateway-client/server";
 import { formatRateE6 } from "@workspace/shared/utils";
 
+import { allows } from "../access-policies/rule";
 import { getPublishedByPair } from "../catalog/models";
 import { kindOf, videoSkus, whatEndpointNeeds } from "../catalog/offer";
 import { currentProviderPrices } from "../model-prices/catalog";
@@ -8,6 +9,7 @@ import { usdToSar } from "../model-prices/rates";
 import { getPricingSettings } from "../pricing/pricing";
 import { CACHE_MS } from "./models";
 
+import type { AccessLists } from "../access-policies/rule";
 import type {
   GatewayClient,
   VirtualKeyAccess,
@@ -57,8 +59,10 @@ export const listVideoModels = async (
   gateway: GatewayClient = getGateway(),
   now = Date.now(),
   access: VirtualKeyAccess = { allowAll: true },
+  lists?: AccessLists,
 ): Promise<VideoModel[]> => {
-  if (access.allowAll && cached && now - cached.at < CACHE_MS) {
+  const isFull = access.allowAll && !lists;
+  if (isFull && cached && now - cached.at < CACHE_MS) {
     return cached.models;
   }
   const allowedKeys = access.allowAll
@@ -92,7 +96,8 @@ export const listVideoModels = async (
       !record.videoSizes ||
       kindOf(record, price) !== "video" ||
       whatEndpointNeeds(record, price).length > 0 ||
-      models.has(record.id)
+      models.has(record.id) ||
+      (lists && !allows(lists, model.provider, record.id))
     ) {
       continue;
     }
@@ -118,7 +123,7 @@ export const listVideoModels = async (
     });
   }
   const list = [...models.values()].sort((a, b) => a.id.localeCompare(b.id));
-  if (access.allowAll) {
+  if (isFull) {
     cached = { at: now, models: list };
   }
   return list;

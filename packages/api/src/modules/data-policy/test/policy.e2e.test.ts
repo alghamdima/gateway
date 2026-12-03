@@ -80,7 +80,7 @@ describe.skipIf(!adminUrl || !binary)(
         )
       ).data.map((model) => model.id);
 
-    const chat = (key: string) =>
+    const chat = (key: string, model = "openai/gpt-4o-mini") =>
       fetch(`${gatewayUrl}/v1/chat/completions`, {
         method: "POST",
         headers: {
@@ -88,7 +88,7 @@ describe.skipIf(!adminUrl || !binary)(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "openai/gpt-4o-mini",
+          model,
           messages: [{ role: "user", content: "hi" }],
         }),
       });
@@ -140,6 +140,8 @@ describe.skipIf(!adminUrl || !binary)(
       await liftPlanRateLimits(database.url);
       // the model the requests name: the gateway serves published models only
       await publishCatalogModel(database.url, "openai", "gpt-4o-mini");
+      // a second one, for a key an access policy keeps from it
+      await publishCatalogModel(database.url, "openai", "gpt-4o");
       sql = (await import("postgres")).default(database.url, { max: 2 });
 
       provider = createServer((req, res) => {
@@ -148,7 +150,10 @@ describe.skipIf(!adminUrl || !binary)(
           res.end(
             JSON.stringify({
               object: "list",
-              data: [{ id: "gpt-4o-mini", object: "model" }],
+              data: [
+                { id: "gpt-4o-mini", object: "model" },
+                { id: "gpt-4o", object: "model" },
+              ],
             }),
           );
           return;
@@ -275,7 +280,8 @@ describe.skipIf(!adminUrl || !binary)(
       await localTerms(0);
       // the catalog offers models we price (ADMIN-09): the local pricing file's price
       await sql`insert into model_price (provider, model, effective_from, input_usd, output_usd, source, created_by)
-        values ('openai', 'gpt-4o-mini', now(), '0.00000015', '0.0000006', 'manual', 'staff_e2e')`;
+        values ('openai', 'gpt-4o-mini', now(), '0.00000015', '0.0000006', 'manual', 'staff_e2e'),
+               ('openai', 'gpt-4o', now(), '0.0000025', '0.00001', 'manual', 'staff_e2e')`;
     }, 120_000);
 
     afterAll(async () => {
@@ -427,6 +433,77 @@ describe.skipIf(!adminUrl || !binary)(
       const result = await send(key, 24);
       expect(result.statuses).toEqual([200]);
       expect(result.served[ABROAD]).toBeGreaterThan(0);
+    }, 60_000);
+
+    it("a key under an access policy is served the models it allows and refused the rest", async () => {
+      await createOrganization("org_guarded");
+      const [workspace] = await sql<
+        { id: string }[]
+      >`select id from workspace where organization_id = 'org_guarded' and is_default`;
+      const scope = {
+        organizationId: "org_guarded",
+        workspaceId: workspace?.id ?? "",
+        viewer: { userId: "user_e2e", isManager: true },
+      };
+      const before = await keys.createKey({
+        organizationId: "org_guarded",
+        userId: "user_e2e",
+        name: "created before the policy",
+      });
+      expect((await chat(before.key, "openai/gpt-4o")).status).toBe(200);
+
+      const accessPolicies = await import("../../access-policies/policies");
+      const created = await accessPolicies.createAccessPolicy({
+        ...scope,
+        fields: {
+          name: "Mini only",
+          allowedModels: ["openai/gpt-4o-mini"],
+          allowedProviders: null,
+        },
+      });
+      await accessPolicies.assignAccessPolicy({
+        ...scope,
+        policyId: created.id,
+        subject: { type: "workspace" },
+      });
+      const after = await keys.createKey({
+        organizationId: "org_guarded",
+        userId: "user_e2e",
+        name: "created after the policy",
+      });
+
+      for (const { key } of [before, after]) {
+        expect((await chat(key)).status).toBe(200);
+        const refused = await chat(key, "openai/gpt-4o");
+        // the gateway's refusal as it is today: our error shape, but it names the data policy
+        expect(refused.status).toBe(403);
+        expect(await refused.json()).toMatchObject({
+          error: {
+            code: 403,
+            type: "model_blocked",
+            message: expect.stringContaining("Model 'gpt-4o' is not allowed"),
+            metadata: {
+              limit_source: "data_policy",
+              reason: "model_not_allowed",
+              remedy_hint:
+                "Your organization's data policy does not allow this model. Choose another model, or change the data policy in the dashboard.",
+            },
+          },
+        });
+        expect(await modelsRoute(key)).toEqual({
+          status: 200,
+          ids: ["openai/gpt-4o-mini"],
+        });
+      }
+      // nothing is held for a refused request
+      expect((await ledger.getBalance("org_guarded")).held).toBe(0);
+
+      // the policy taken off: both models again
+      await accessPolicies.deleteAccessPolicy({
+        ...scope,
+        policyId: created.id,
+      });
+      expect((await chat(before.key, "openai/gpt-4o")).status).toBe(200);
     }, 60_000);
   },
 );

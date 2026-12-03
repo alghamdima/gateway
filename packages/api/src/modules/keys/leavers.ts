@@ -4,6 +4,8 @@ import { db } from "@workspace/db/server";
 import { getGateway } from "@workspace/gateway-client/server";
 import { logger } from "@workspace/shared/logger";
 
+import { pushAccessToKeys } from "../data-policy/policy";
+
 import type { GatewayClient } from "@workspace/gateway-client/server";
 
 /**
@@ -38,7 +40,10 @@ export const disableKeysOfLeavers = async (
     const outcome = await db
       .transaction(async (tx) => {
         const [key] = await tx
-          .select({ virtualKeyId: apiKey.virtualKeyId })
+          .select({
+            virtualKeyId: apiKey.virtualKeyId,
+            organizationId: apiKey.organizationId,
+          })
           .from(apiKey)
           .where(and(eq(apiKey.id, id), isNotNull(apiKey.stopRequestedAt)))
           .for("update", { skipLocked: true });
@@ -46,6 +51,8 @@ export const disableKeysOfLeavers = async (
           return "skipped";
         }
         await gateway.updateVirtualKey(key.virtualKeyId, { isActive: false });
+        // the leaver's access policy no longer applies to the key: only its workspace's and its own
+        await pushAccessToKeys(key.organizationId, eq(apiKey.id, id), gateway);
         await tx
           .update(apiKey)
           .set({ disabledAt: new Date(), stopRequestedAt: null })

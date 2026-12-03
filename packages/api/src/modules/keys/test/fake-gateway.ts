@@ -2,7 +2,10 @@ import { fakeGatewayClient } from "@workspace/gateway-client/testing";
 
 import type {
   CreateVirtualKeyInput,
+  GatewayModel,
+  GatewayProviderKey,
   UpdateVirtualKeyInput,
+  VirtualKeyAccess,
 } from "@workspace/gateway-client/server";
 
 // ids stay unique across tests, like a real gateway's
@@ -20,6 +23,14 @@ export const fakeGateway = () => {
     deletedTeams: [] as string[],
     keys: new Map<string, CreateVirtualKeyInput & { isActive: boolean }>(),
     updates: [] as [string, UpdateVirtualKeyInput][],
+    /** The provider keys the gateway holds. */
+    providerKeys: [] as GatewayProviderKey[],
+    /** The models the gateway lists. */
+    models: [] as GatewayModel[],
+    /** Every write of what a key may reach, in order. */
+    access: [] as [string, VirtualKeyAccess][],
+    /** When set, writing what a key may reach fails, as a gateway that is down. */
+    failAccess: false,
     deletedKeys: [] as string[],
     deletedCustomers: [] as string[],
     failCreateKey: false,
@@ -32,7 +43,16 @@ export const fakeGateway = () => {
   };
   let waiting: (() => void)[] = [];
   const client = fakeGatewayClient({
-    listProviderKeys: async () => [],
+    listProviderKeys: async () => state.providerKeys,
+    listModels: async () => state.models,
+    setVirtualKeyAccess: async (id, access) => {
+      if (state.failAccess) {
+        const { GatewayError } =
+          await import("@workspace/gateway-client/server");
+        throw new GatewayError("gateway down");
+      }
+      state.access.push([id, access]);
+    },
     createCustomer: async () => {
       if (state.customerBarrier > 0) {
         await new Promise<void>((resolve) => {
