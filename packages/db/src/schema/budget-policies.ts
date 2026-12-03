@@ -52,7 +52,7 @@ export const budgetPolicy = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text().notNull(),
-    /** What each member or key it covers may spend in a window. Zero lets nothing through. */
+    /** What each member or key it covers may spend in a window. Zero refuses every charged request; free models take no hold and are not counted. */
     limitMicroSar: bigint({ mode: "number" }).notNull(),
     resetInterval: text().$type<BudgetPolicyResetInterval>().notNull(),
     createdBy: text().notNull(),

@@ -99,7 +99,8 @@ EXECUTE FUNCTION "public"."budget_policy_unassigned_with_key"();--> statement-br
 -- cannot disagree. A budget is never a pool. The workspace default gives the key's member (its creator,
 -- while they are a member of the workspace) a count of their own and the key a count of its own; the
 -- member's policy counts the member, the key's policy counts the key. A member's count is what their keys
--- spent in this workspace; a key's count is what the key spent. Spend is the usage charged in the
+-- spent in this workspace; a key's count is what the key spent in this workspace too (a policy is a
+-- workspace's, so what a key spent before it was moved here is not counted). Spend is the usage charged in the
 -- policy's current window (key_limit_window_start, cut in the platform's time zone) plus what open holds
 -- may still spend, as a key's limit counts it. resets_at is a UTC wall-clock time, as created_at holds.
 CREATE OR REPLACE FUNCTION "public"."budget_policies_of_key"(text)
@@ -139,10 +140,11 @@ AS $$
                            AND r.workspace_id = b.workspace_id AND r.settled_at IS NULL), 0)
           ELSE
             coalesce((SELECT -sum(e.amount) FROM public.credit_ledger_entry e
-                       WHERE e.virtual_key_id = b.virtual_key_id AND e.kind = 'usage'
-                         AND e.created_at >= b.window_start), 0)
+                       WHERE e.virtual_key_id = b.virtual_key_id AND e.workspace_id = b.workspace_id
+                         AND e.kind = 'usage' AND e.created_at >= b.window_start), 0)
             + coalesce((SELECT sum(r.amount) FROM public.credit_reservation r
-                         WHERE r.virtual_key_id = b.virtual_key_id AND r.settled_at IS NULL), 0)
+                         WHERE r.virtual_key_id = b.virtual_key_id AND r.workspace_id = b.workspace_id
+                           AND r.settled_at IS NULL), 0)
           END)::bigint,
          public.key_limit_window_end(b.reset_interval, now() AT TIME ZONE 'UTC')
     FROM b

@@ -211,6 +211,10 @@ func TestGuardrailBudgetRefusal_Is403WithTheScopeTheNumbersAndTheReset(t *testin
 				t.Errorf("%s: metadata[%s] = %v, want %v", scope, k, metadata[k], v)
 			}
 		}
+		// a fallback is a new attempt under the same budget: the refusal ends the request
+		if sc.Error.AllowFallbacks == nil || *sc.Error.AllowFallbacks {
+			t.Errorf("%s: a budget refusal allows fallbacks", scope)
+		}
 		// as every budget refusal of ours: waiting out a window is not a retry, so no Retry-After
 		if refusal.RetryAfter != 0 || metadata["retry_after_seconds"] != nil {
 			t.Errorf("%s: a budget refusal carries Retry-After", scope)

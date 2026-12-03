@@ -251,6 +251,180 @@ func TestReserve_AKeyWhoseCreatorLeftKeepsTheDefaultAsAKeyAndItsOwn(t *testing.T
 	}
 }
 
+// secondWorkspace makes another workspace in the organization with the users as its members.
+func (db *testDB) secondWorkspace(t *testing.T, organizationID string, userIDs ...string) string {
+	t.Helper()
+	id := "ws_second_" + organizationID
+	if _, err := db.admin.Exec(context.Background(),
+		`INSERT INTO workspace (id, organization_id, name, slug) VALUES ($1, $2, 'Second', 'second')`, id, organizationID); err != nil {
+		t.Fatalf("workspace: %v", err)
+	}
+	for _, userID := range userIDs {
+		if _, err := db.admin.Exec(context.Background(),
+			`INSERT INTO workspace_member (workspace_id, user_id) VALUES ($1, $2)`, id, userID); err != nil {
+			t.Fatalf("workspace member: %v", err)
+		}
+	}
+	return id
+}
+
+// moveKey moves a key to another workspace, as the dashboard does.
+func (db *testDB) moveKey(t *testing.T, virtualKeyID, workspaceID string) {
+	t.Helper()
+	if _, err := db.admin.Exec(context.Background(), `UPDATE api_key SET workspace_id = $2 WHERE id = $1`, virtualKeyID, workspaceID); err != nil {
+		t.Fatalf("move key: %v", err)
+	}
+}
+
+// budgetsOf reads budget_policies_of_key as the gateway's role: spent by scope.
+func (db *testDB) budgetsOf(t *testing.T, virtualKeyID string) map[string]int64 {
+	t.Helper()
+	budgets, err := NewStore(db.ledger).policyBudgets(context.Background(), db.ledger, virtualKeyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spent := map[string]int64{}
+	for _, budget := range budgets {
+		spent[budget.scope] = budget.spent
+	}
+	return spent
+}
+
+// A policy is a workspace's: the counts under it are what was spent in that workspace, by the
+// member and by the key alike.
+func TestReserve_ABudgetPolicyCountsOnlyWhatWasSpentInItsWorkspace(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 1000*usd)
+	first := db.workspaceOf(t, org)
+	db.member(t, org, "u_amal")
+	second := db.secondWorkspace(t, org, "u_amal")
+	db.keyBy(t, org, "u_amal", "vk_moved", nil, nil)
+	db.keyBy(t, org, "u_amal", "vk_first", nil, nil)
+	db.keyBy(t, org, "u_amal", "vk_second", nil, nil)
+	db.moveKey(t, "vk_second", second)
+
+	// the key charges 10 today in the first workspace, which has no policy, then moves to the
+	// second, whose default is 5 a day: there it has spent nothing, as its member has
+	hold := wantHold(t, store, org, "vk_moved", 10*usd, Reserved, "no policy in the first workspace")
+	must[SettleResult](t)(store.Settle(ctx, Settlement{ReservationID: hold, OrganizationID: org, Cost: 10 * usd, FX: testFX, IdempotencyKey: "usage:" + hold}))
+	db.assignBudget(t, second, db.budgetPolicy(t, second, "second", "daily", 5*usd), nil, nil)
+	db.moveKey(t, "vk_moved", second)
+	if got := db.budgetsOf(t, "vk_moved"); len(got) != 2 || got["workspace_default_key"] != 0 || got["workspace_default_member"] != 0 {
+		t.Fatalf("counts after the move: %v", got)
+	}
+	wantHold(t, store, org, "vk_moved", 3*usd, Reserved, "the moved key, within the second workspace's default")
+	if got := db.budgetsOf(t, "vk_moved"); got["workspace_default_key"] != 3*usd || got["workspace_default_member"] != 3*usd {
+		t.Fatalf("counts after a hold of 3: %v", got)
+	}
+	wantHold(t, store, org, "vk_moved", 2*usd+1, GuardrailBudgetReached, "the moved key, over its room of 2")
+
+	// the same member has a count in each workspace: a default of 12 in the first, where
+	// today's 10 were spent by a key that has since left, and still count on the member there
+	db.assignBudget(t, first, db.budgetPolicy(t, first, "first", "daily", 12*usd), nil, nil)
+	if got := db.budgetsOf(t, "vk_first"); got["workspace_default_member"] != 10*usd || got["workspace_default_key"] != 0 {
+		t.Fatalf("counts in the first workspace: %v", got)
+	}
+	wantHold(t, store, org, "vk_first", 2*usd+1, GuardrailBudgetReached, "the first workspace: 12 - 10")
+	wantHold(t, store, org, "vk_first", 2*usd, Reserved, "the first workspace's room")
+	// spending the first workspace's count out leaves the second's as it was: 5 - 3
+	wantHold(t, store, org, "vk_second", 2*usd+1, GuardrailBudgetReached, "the second workspace: 5 - 3")
+	wantHold(t, store, org, "vk_second", 2*usd, Reserved, "the second workspace's room")
+	if got := db.budgetsOf(t, "vk_second"); got["workspace_default_member"] != 5*usd || got["workspace_default_key"] != 2*usd {
+		t.Fatalf("counts in the second workspace: %v", got)
+	}
+}
+
+// A batch's or a video's hold stays open until its job is accounted for: it counts against a
+// policy for as long as it is open, and stops when it is released.
+func TestReserve_AJobsOpenHoldCountsAgainstABudgetPolicyUntilItIsReleased(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 1000*usd)
+	workspace := db.workspaceOf(t, org)
+	db.member(t, org, "u_amal")
+	db.keyBy(t, org, "u_amal", "vk_batch", nil, nil)
+	db.keyBy(t, org, "u_amal", "vk_chat", nil, nil)
+	db.assignBudget(t, workspace, db.budgetPolicy(t, workspace, "amal", "daily", 5*usd), ptr("u_amal"), nil)
+
+	job := wantHold(t, store, org, "vk_batch", 4*usd, Reserved, "the batch's hold")
+	if err := store.MarkJob(ctx, job, "req_batch"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := store.Extend(ctx, job, 24*time.Hour); err != nil || !ok {
+		t.Fatalf("extend: %v %v", ok, err)
+	}
+	wantHold(t, store, org, "vk_chat", usd+1, GuardrailBudgetReached, "while the batch's hold is open: 5 - 4")
+	if got := db.budgetsOf(t, "vk_chat"); got["member"] != 4*usd {
+		t.Fatalf("counts while open: %v", got)
+	}
+	// the batch ran for 1.5: its hold is released and only its charge counts
+	must[SettleResult](t)(store.Settle(ctx, Settlement{ReservationID: job, OrganizationID: org, Cost: usd + usd/2, FX: testFX, IdempotencyKey: "usage:" + job}))
+	if got := db.budgetsOf(t, "vk_chat"); got["member"] != usd+usd/2 {
+		t.Fatalf("counts after the charge: %v", got)
+	}
+	wantHold(t, store, org, "vk_chat", 3*usd+usd/2+1, GuardrailBudgetReached, "after the charge: 5 - 1.5")
+	released := wantHold(t, store, org, "vk_chat", 3*usd+usd/2, Reserved, "the room the batch gave back")
+	// a hold released with no charge gives all of its room back
+	must[SettleResult](t)(store.Settle(ctx, Settlement{ReservationID: released, OrganizationID: org, Cost: 0, FX: testFX, IdempotencyKey: "usage:" + released}))
+	if got := db.budgetsOf(t, "vk_chat"); got["member"] != usd+usd/2 {
+		t.Fatalf("counts after a release: %v", got)
+	}
+}
+
+// A policy's window is cut in the platform's time zone (Saudi time to start): what was spent a
+// second before it started is not counted, and resets_at is the next midnight there.
+func TestReserve_ABudgetPolicysWindowStartsAndEndsAtThePlatformBoundary(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 1000*usd)
+	workspace := db.workspaceOf(t, org)
+	db.member(t, org, "u_amal")
+	for interval, unit := range map[string]string{"daily": "day", "weekly": "week", "monthly": "month"} {
+		t.Run(interval, func(t *testing.T) {
+			key := "vk_edge_" + interval
+			db.keyBy(t, org, "u_amal", key, nil, nil)
+			db.assignBudget(t, workspace, db.budgetPolicy(t, workspace, interval, interval, 5*usd), nil, ptr(key))
+			start := `(date_trunc('` + unit + `', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC'`
+			for id, at := range map[string]string{"before": start + ` - interval '1 second'`, "inside": start} {
+				amount := usd
+				if id == "before" {
+					amount = 4 * usd
+				}
+				if _, err := db.admin.Exec(ctx, `
+INSERT INTO credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, virtual_key_id, workspace_id, member_user_id, created_at,
+                                 cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+VALUES ($1, $2, $3, 'usage', $1, $4, $5, 'u_amal', `+at+`, 0, 3750000, 0, 3750000)`, key+"_"+id, org, -amount, key, workspace); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// only the 1 spent at the window's first moment counts: 4 are left
+			if got := db.budgetsOf(t, key); got["key"] != usd {
+				t.Fatalf("spent in the window: %v", got)
+			}
+			wantHold(t, store, org, key, 4*usd+1, GuardrailBudgetReached, "over the window's room")
+			wantHold(t, store, org, key, 4*usd, Reserved, "the window's room")
+
+			var want time.Time
+			if err := db.admin.QueryRow(ctx, `SELECT ((date_trunc('`+unit+`', now() AT TIME ZONE 'Asia/Riyadh') + interval '1 `+unit+`') AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'UTC'`).Scan(&want); err != nil {
+				t.Fatal(err)
+			}
+			shortfall, err := store.Shortfall(ctx, org, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := shortfall.Guardrail
+			// midnight in Saudi time (UTC+3 all year) is 21:00 UTC
+			if g == nil || g.resetsAt == nil || !g.resetsAt.Equal(want) || g.resetsAt.UTC().Hour() != 21 || g.resetsAt.UTC().Minute() != 0 {
+				t.Fatalf("resets_at %v, want %v", g, want)
+			}
+		})
+	}
+}
+
 // Two requests at once cannot both pass a budget that fits one: the member's count is checked and
 // the hold taken under the member's lock, the key's under the key's, across all the member's keys.
 func TestReserve_ConcurrentHoldsNeverExceedABudgetPolicy(t *testing.T) {
