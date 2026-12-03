@@ -108,6 +108,57 @@ Decisions section, with the review's fixes; not yet on staging.**
   data policy removed. Management keys have no routes for policies (they have none for workspaces
   or the data policy either). Not yet checked on staging with a live request.
 
+### Budget policies (the Decisions' second policy type; built before the content policies)
+
+**Progress (2026-12-03, branch `feat/budget-policies`): built; not yet on staging.**
+
+- Data (migration `0093`): `budget_policy` (a workspace's: a name, a limit in micro-SAR, 0 to the
+  key limit's ceiling, and `reset_interval` daily, weekly or monthly), `budget_policy_assignment`
+  (one per subject, as an access policy's), `budget_policy_change` (append-only; a trigger writes
+  the row when a member or a key goes), and the function `budget_policies_of_key(virtual key id)`:
+  the budgets that apply to a key, each with its `scope`, limit, interval, what is spent against
+  it and when it resets. The gateway's role is granted only the columns the function reads.
+- The rule is that one function. A budget is never a pool: the workspace default gives the key's
+  member (its creator, while a member of the workspace) a count of their own
+  (`workspace_default_member`) and the key a count of its own (`workspace_default_key`); a member's
+  policy counts that member (`member`), a key's policy the key (`key`). A member's count is what
+  their keys spent in that workspace; so a key's spend counts on the key and on its creator. A key
+  nobody made, or whose creator left the organization or was taken out of the workspace, has the
+  default as a key and its own only. Spend is the usage charged in the window plus open holds, as
+  a key's limit counts it; the windows are the key limit's, cut in the platform's time zone.
+- Enforced in the credits plugin's hold (`plugins/credits/store.go`, `Reserve`), for every request
+  type, since all take their hold there. The one read of the key says whether a policy applies
+  (`keyLimitSQL`, one probe of the assignments' index): a key under none holds exactly as before,
+  with no other statement. A key under one takes its key lock and its member's lock (the advisory
+  locks the key limit and the member budgets already use, in the same order: key, workspace,
+  member), reads the budgets under them, checks each on its own (`spent + hold > limit` refuses)
+  and holds in the same transaction, so two requests cannot both pass a budget that fits one. The
+  key's own limit, the workspace's budgets and the member's own budgets are checked as before,
+  first; nothing is compiled into them. A policy that cannot be read refuses (503), and so does a
+  gateway run before the migration.
+- The refusal is 403 `limit_source: "guardrail_budget"`, `reason: "guardrail_budget_reached"` or
+  `request_exceeds_guardrail_budget`, with `scope`, `limit`, `spent`, `remaining`, `required`,
+  `limit_reset` and `resets_at` in SAR (`plugins/credits/refusals.go`, `guardrailBudgetRefusal`;
+  `docs/platform/api-errors.md`); the budget with the least room left is the one named. No
+  `Retry-After`, as our other budget refusals and as OpenRouter's.
+- Raising a limit does not reset the count (nothing is stored but the limit); there is no reset
+  by hand. A change is in force for the next request: nothing is pushed to the gateway.
+- `GET /api/v1/key` lists them in `budgets` (`scope`, `limit`, `spent`, `remaining`, `limit_reset`,
+  `resets_at`), read through the same function.
+- The API is `/api/budget-policies/:organizationId/:workspaceId`, the access policies' routes
+  without the preview (`packages/api/src/modules/budget-policies`); owner and admins; making,
+  changing and assigning need `guardrails`, taking off and deleting do not. A member taken out of
+  the workspace and a key moved out of it lose their assignment, with its history. The page is
+  the Budget section of a workspace's Guardrails.
+- Where ours differs from the reference, knowingly: SAR, not USD; windows in the platform's time
+  zone, not UTC; the HTTP status is 403 as theirs while our older budget refusals stay 402; our
+  own budgets and the key's limit are checked before the policies (their docs give two orders);
+  BYOK spend is not counted (`include_byok_in_budgets`: the product has no BYOK); `GET /api/v1/key`
+  has no `effective_budget`; no opt-out of the default per member or key, and no workspace-wide
+  policies at the account.
+- **Open:** not on staging; the Budget section has not been opened in a browser. Management keys
+  have no routes for policies. Free requests take no hold and so count against no budget.
+
 ### 2. Sensitive information on the way in (Size: L)
 
 - A new engine plugin, `plugins/guardrails` (the engine has the hooks and helpers, no detector).

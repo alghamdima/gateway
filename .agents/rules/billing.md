@@ -17,10 +17,12 @@ Before a change to any of these:
 - `apps/gateway/core/streamusage/**`, and any provider code that fills `Usage` or `BilledUsage`.
 - Anything that adds a request type, or changes which request types `classify` in
   `plugins/credits/plugin.go` allows.
-- `packages/api/src/modules/{credits,payments,pricing,model-prices,promo-codes,reconciliation,batches,videos,plans,catalog,keys,workspaces,members}`.
-- `packages/db/src/schema/{credits,pricing,model-prices,payments,promo-codes,plans,limits,keys,batches,catalog,workspaces,members}.ts`
+- `packages/api/src/modules/{credits,payments,pricing,model-prices,promo-codes,reconciliation,batches,videos,plans,catalog,keys,workspaces,members,budget-policies}`.
+- `packages/db/src/schema/{credits,pricing,model-prices,payments,promo-codes,plans,limits,keys,batches,catalog,workspaces,members,budget-policies}.ts`
   and any migration that touches their tables (the plugin reads `catalog_model_endpoint`,
-  `catalog_settings`, `workspace_budget`, `member_budget`, among others).
+  `catalog_settings`, `workspace_budget`, `member_budget`, `budget_policy`,
+  `budget_policy_assignment`, `workspace_member`, among others) or the function
+  `budget_policies_of_key` (migration 0093).
 
 ## The unit and the conversion (ADR 0017)
 
@@ -53,6 +55,12 @@ Before a change to any of these:
   that fails after billable usage (`BilledUsage`) is charged for it.
 - **Key limits, workspace and member budgets** count usage entries plus open holds, under per-key,
   per-workspace and per-member advisory locks (ADR 0013).
+- **Budget policies** (guardrails, `docs/platform/plans/governance-and-broadcast.md`): never a
+  pool, and never compiled into a key's limit or a member's budget. Which apply to a key and what
+  each has spent is one definition, the database's `budget_policies_of_key`; the hold reads it
+  under the key's and the member's advisory locks (taken in the order key, workspace, member) and
+  checks each budget on its own before it holds, in the same transaction. A key under no policy
+  must keep paying no statement for them. A limit that is raised does not reset the count.
 - **Jobs (batches, videos)** keep their hold, named by the request id (`MarkJob`), until the job's
   accounting reports what ran; the job is charged what it cost at the hold's rate. A batch cannot be
   deleted before it is charged (409, commit 0839efc3).
