@@ -48,6 +48,7 @@ import { api } from "~/lib/api/client";
 import { admin } from "~/modules/admin/lib/api";
 import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 import {
+  isMultiplier,
   isNamed,
   isTokenField,
   perMillion,
@@ -287,9 +288,11 @@ export const ModelPrices = () => {
                                   ? t(RATE_NAMES[rate.field])
                                   : rate.field}
                                 :{" "}
-                                {isTokenField(rate.field)
-                                  ? `$${perMillion(rate.usd)} · SAR ${perMillion(rate.sar)} / 1M`
-                                  : `$${rate.usd} · SAR ${rate.sar}`}
+                                {isMultiplier(rate.field)
+                                  ? rate.usd
+                                  : isTokenField(rate.field)
+                                    ? `$${perMillion(rate.usd)} · SAR ${perMillion(rate.sar)} / 1M`
+                                    : `$${rate.usd} · SAR ${rate.sar}`}
                               </div>
                             ))}
                             {more > 0 && (

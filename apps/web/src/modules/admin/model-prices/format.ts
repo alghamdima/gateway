@@ -72,6 +72,16 @@ export const ratesToShow = <T extends { field: string }>(rates: T[]) => {
   return { shown, more: rates.length - shown.length };
 };
 
-/** A USD rate as staff read it: per million tokens for a token rate, per unit otherwise. */
-export const usdRate = (field: string, usd: string) =>
-  isTokenField(field) ? "$" + perMillion(usd) + " / 1M" : "$" + usd;
+/** Whether a gateway field is a multiplier of other rates: a plain number, in no currency. */
+export const isMultiplier = (field: string) => field.endsWith("_multiplier");
+
+/**
+ * A rate as staff read it: a multiplier as its number, a token rate in USD per million tokens,
+ * any other in USD per unit.
+ */
+export const usdRate = (field: string, usd: string) => {
+  if (isMultiplier(field)) {
+    return usd;
+  }
+  return isTokenField(field) ? "$" + perMillion(usd) + " / 1M" : "$" + usd;
+};

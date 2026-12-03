@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { perMillion, perToken, ratesToShow, usdRate } from "./format";
+import {
+  isMultiplier,
+  isTokenField,
+  perMillion,
+  perToken,
+  ratesToShow,
+  usdRate,
+} from "./format";
 
 const rate = (field: string) => ({ field });
 
@@ -57,5 +64,20 @@ describe("token rates per million tokens", () => {
     expect(usdRate("output_cost_per_video_per_second_720p", "0.069504")).toBe(
       "$0.069504",
     );
+    expect(usdRate("output_cost_per_image", "0.04")).toBe("$0.04");
+    // a cost per session is per session, not per million tokens
+    expect(usdRate("code_interpreter_cost_per_session", "0.03")).toBe("$0.03");
+  });
+
+  it("a multiplier is a plain number: no currency, and not per million tokens", () => {
+    expect(isMultiplier("inference_geo_us_multiplier")).toBe(true);
+    expect(isMultiplier("off_peak_cost_multiplier")).toBe(true);
+    expect(isMultiplier("output_cost_per_token")).toBe(false);
+    expect(usdRate("inference_geo_us_multiplier", "1.1")).toBe("1.1");
+    expect(usdRate("off_peak_cost_multiplier", "0.5")).toBe("0.5");
+    expect(isTokenField("inference_geo_us_multiplier")).toBe(false);
+    expect(isTokenField("code_interpreter_cost_per_session")).toBe(false);
+    expect(isTokenField("output_cost_per_token")).toBe(true);
+    expect(isTokenField("output_cost_per_image")).toBe(false);
   });
 });
