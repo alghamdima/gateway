@@ -124,7 +124,7 @@ func (p *Plugin) batchBoundOf(ctx *schemas.BifrostContext, req *schemas.BifrostR
 		if reason := unboundable(ctx, typed); reason != "" {
 			return batchBound{}, unboundableError{reason: reason}
 		}
-		input, output, _, err := p.tokenBound(typed)
+		input, output, _, _, err := p.tokenBound(typed)
 		if err != nil {
 			return batchBound{}, err
 		}

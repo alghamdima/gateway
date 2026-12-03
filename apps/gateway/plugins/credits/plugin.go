@@ -355,7 +355,8 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	// the most tokens this request can use, reserved in the token limit as it is counted; a request
 	// whose size cannot be told reserves none, and is refused by the estimate below anyway
 	// allowance: the part of inputTokens held for what a provider adds, never charged (tokenBound)
-	var inputTokens, outputTokens, allowance int
+	// ceiling: the most input tokens of a text request at a token for every byte (tokenBound)
+	var inputTokens, outputTokens, allowance, ceiling int
 	var boundErr error
 	// images and speech are bounded by their own units (images.go, speech.go); the rest by tokens
 	var image imageBound
@@ -383,7 +384,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	case req.VideoGenerationRequest != nil:
 		video, boundErr = p.videoBoundOf(req, offered)
 	default:
-		inputTokens, outputTokens, allowance, boundErr = p.tokenBound(req)
+		inputTokens, outputTokens, allowance, ceiling, boundErr = p.tokenBound(req)
 	}
 	reserve := int64(0)
 	// a batch runs over hours and takes no tokens from the per-minute limit (OpenRouter limits
@@ -423,7 +424,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 	case req.VideoGenerationRequest != nil:
 		amount, err = p.estimateVideo(ctx, req, fx.effectiveE6, video)
 	default:
-		amount, err = p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, boundErr)
+		amount, err = p.estimate(ctx, req, fx.effectiveE6, inputTokens, outputTokens, ceiling, boundErr)
 	}
 	var cannotBound unboundableError
 	if errors.As(err, &cannotBound) {
@@ -724,29 +725,33 @@ func (p *Plugin) PostLLMHook(ctx *schemas.BifrostContext, resp *schemas.BifrostR
 // allowance is the part of inputTokens the request does not show: the prompt a provider adds to a
 // request with tools (toolUsePromptTokens). It is held, and never charged: an answer without
 // usage is charged for the input as measured (countMissingUsage).
-func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTokens, allowance int, err error) {
+//
+// ceiling is the most input tokens the request can be at a token for every byte, the hard limit of
+// any tokenizer: the hold is priced at the tier it could reach (estimate).
+func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTokens, allowance, ceiling int, err error) {
 	provider, model, _ := req.GetRequestFields()
 	if model == "" {
-		return 0, 0, 0, errors.New("request names no model")
+		return 0, 0, 0, 0, errors.New("request names no model")
 	}
 	body, outputLimit, generates, err := requestBody(req)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
 	inputTokens, shape, err := p.measureInput(model, body)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
 	if shape.tools {
 		allowance = toolUsePromptTokens
 	}
+	ceiling = shape.ceiling
 	if generates {
 		outputTokens = p.pricer.GetMaxOutputTokens(model, provider)
 		if outputLimit != nil && *outputLimit > 0 && (outputTokens == 0 || *outputLimit < outputTokens) {
 			outputTokens = *outputLimit
 		}
 		if outputTokens == 0 {
-			return 0, 0, 0, fmt.Errorf("%s/%s has no maximum output and the request sets none", provider, model)
+			return 0, 0, 0, 0, fmt.Errorf("%s/%s has no maximum output and the request sets none", provider, model)
 		}
 		// n and best_of generate that many answers, each up to the limit
 		outputTokens *= shape.completions
@@ -759,16 +764,25 @@ func (p *Plugin) tokenBound(req *schemas.BifrostRequest) (inputTokens, outputTok
 		if toolsearch.Candidate(req.ResponsesRequest) && !toolsearch.NativeSupport(provider, model) {
 			turns := toolsearch.MaxTurns
 			inputTokens = turns*inputTokens + turns*(turns-1)/2*outputTokens
+			ceiling = turns*ceiling + turns*(turns-1)/2*outputTokens
 			outputTokens *= turns
 			allowance *= turns
 		}
 	}
-	return inputTokens + allowance, outputTokens, allowance, nil
+	return inputTokens + allowance, outputTokens, allowance, ceiling + allowance, nil
 }
+
+// priceTiers are the prompt sizes above which a price may carry dearer rates for the whole prompt
+// and its output (the engine's long-context tiers, framework/modelcatalog/datasheet/types.go).
+var priceTiers = []int{100_000, 128_000, 200_000, 272_000}
 
 // estimate returns the most this attempt can cost, in micro-SAR at the effective rate rateE6,
 // rounded up, from the request's token bound (tokenBound, measured once per attempt).
-func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, rateE6 int64, inputTokens, outputTokens int, boundErr error) (int64, error) {
+//
+// The input is measured at inputBytesPerToken, and a tokenizer can make a token of every byte, so a
+// prompt measured under a tier can be billed above it. When ceiling, the input at a token a byte,
+// is above a tier whose rates are dearer, the whole hold is priced at that tier's rates.
+func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostRequest, rateE6 int64, inputTokens, outputTokens, ceiling int, boundErr error) (int64, error) {
 	provider, model, _ := req.GetRequestFields()
 	if model == "" {
 		return 0, errors.New("request names no model")
@@ -780,17 +794,34 @@ func (p *Plugin) estimate(ctx *schemas.BifrostContext, req *schemas.BifrostReque
 		return 0, boundErr
 	}
 
-	usage := &schemas.BifrostLLMUsage{PromptTokens: inputTokens, CompletionTokens: outputTokens, TotalTokens: inputTokens + outputTokens}
 	scopes := modelcatalog.PricingLookupScopesFromContext(ctx, string(provider))
-	cost := p.pricer.CalculateCostForUsage(usage, provider, model, req.RequestType, scopes)
 	// The input may be written to the provider's prompt cache, dearer than plain input (Anthropic:
 	// 1.25x for five minutes, 2x for an hour; OpenAI's 12-hour retention), whether the caller or
 	// the gateway asked for it: the hold covers the dearest write. A model without a 1-hour or a
 	// 12-hour rate prices that write at its five-minute rate, so that rate is covered too.
-	for _, ttl := range []schemas.ChatCachedWriteTokenDetails{{CachedWriteTokens1h: inputTokens}, {CachedWriteTokens12h: inputTokens}} {
-		written := *usage
-		written.PromptTokensDetails = &schemas.ChatPromptTokensDetails{CachedWriteTokens: inputTokens, CachedWriteTokenDetails: &ttl}
-		cost = max(cost, p.pricer.CalculateCostForUsage(&written, provider, model, req.RequestType, scopes))
+	dearest := func(input, output int) float64 {
+		usage := &schemas.BifrostLLMUsage{PromptTokens: input, CompletionTokens: output, TotalTokens: input + output}
+		cost := p.pricer.CalculateCostForUsage(usage, provider, model, req.RequestType, scopes)
+		for _, ttl := range []schemas.ChatCachedWriteTokenDetails{{CachedWriteTokens1h: input}, {CachedWriteTokens12h: input}} {
+			written := *usage
+			written.PromptTokensDetails = &schemas.ChatPromptTokensDetails{CachedWriteTokens: input, CachedWriteTokenDetails: &ttl}
+			cost = max(cost, p.pricer.CalculateCostForUsage(&written, provider, model, req.RequestType, scopes))
+		}
+		return cost
+	}
+	cost := dearest(inputTokens, outputTokens)
+	for _, tier := range priceTiers {
+		if inputTokens > tier || ceiling <= tier {
+			continue
+		}
+		// the price is dearer above the tier when its first token costs more than a token does
+		above := dearest(tier+1, outputTokens)
+		if at := dearest(tier, outputTokens); above-at <= 2*(at-dearest(tier-1, outputTokens)) {
+			continue
+		}
+		// the tier's rates for this hold: its output, and its input at the tier's price a token
+		input := dearest(tier+1, 0)
+		cost = max(cost, above-input+input*float64(inputTokens)/float64(tier+1))
 	}
 	return ceilMicroSAR(cost, rateE6)
 }
@@ -891,6 +922,7 @@ func (p *Plugin) measureInput(model string, body any) (int, requestShape, error)
 		return 0, requestShape{}, unboundableError{reason: reason}
 	}
 	tokens := (len(encoded) + p.inputBytesPerToken - 1) / p.inputBytesPerToken
+	shape.ceiling = len(encoded) - tokens
 	for _, detail := range shape.images {
 		most, ok := imageTokens(model, detail)
 		if !ok {
@@ -898,6 +930,7 @@ func (p *Plugin) measureInput(model string, body any) (int, requestShape, error)
 		}
 		tokens += most
 	}
+	shape.ceiling += tokens
 	return tokens, shape, nil
 }
 

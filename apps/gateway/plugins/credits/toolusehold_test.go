@@ -24,7 +24,7 @@ func TestEstimate_CoversTheToolUsePromptTheProviderAdds(t *testing.T) {
 	}
 	held := func(req *schemas.BifrostRequest, in, out int) int64 {
 		t.Helper()
-		amount, err := plugin.estimate(testContext(testOrg), req, pegRate, in, out, nil)
+		amount, err := plugin.estimate(testContext(testOrg), req, pegRate, in, out, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -35,7 +35,7 @@ func TestEstimate_CoversTheToolUsePromptTheProviderAdds(t *testing.T) {
 		Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("get_weather"),
 		Description: schemas.Ptr("Get the current weather of a city, in degrees Celsius, with the wind and the chance of rain for the day ahead."),
 	}})
-	in, out, allowance, err := plugin.tokenBound(withTool)
+	in, out, allowance, _, err := plugin.tokenBound(withTool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestEstimate_CoversTheToolUsePromptTheProviderAdds(t *testing.T) {
 
 	// a request without tools is held as it was: 42 input tokens measured, 488 micro-USD
 	plain := request(nil)
-	in, out, allowance, err = plugin.tokenBound(plain)
+	in, out, allowance, _, err = plugin.tokenBound(plain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestPostLLMHook_TheToolUseAllowanceIsHeldAndNeverCharged(t *testing.T) {
 	}
 	// held: the measured input and the allowance at 1 micro-USD, 100 output tokens at 2 (the hold
 	// rounds up, so a float a hair over the exact amount holds one more micro-unit)
-	want, err := plugin.estimate(ctx, req, atParity, measured+toolUsePromptTokens, 100, nil)
+	want, err := plugin.estimate(ctx, req, atParity, measured+toolUsePromptTokens, 100, 0, nil)
 	if exact := int64(measured + toolUsePromptTokens + 200); err != nil || want < exact || want > exact+1 {
 		t.Fatalf("the hold of %d input tokens: %d (err %v), want %d", measured+toolUsePromptTokens, want, err, exact)
 	}

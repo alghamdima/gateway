@@ -30,6 +30,9 @@ type requestShape struct {
 	images []string
 	// tools: the request carries tools, counted at toolUsePromptTokens once.
 	tools bool
+	// ceiling is the most input tokens the body can be, whatever the tokenizer: a token for every
+	// byte, and its images (measureInput). It decides the price tier the hold is priced at.
+	ceiling int
 }
 
 // refusal is why a request cannot be bounded; empty when it can.
