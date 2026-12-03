@@ -193,7 +193,9 @@
     "disclaimer": "You are about to delete this organization. \n\nAfter deleting it, all organization data (including members and teams) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
     "success": "Organization deleted successfully!",
     "blocker": {
-      "missingPermission": "You need additional permissions to delete this organization."
+      "missingPermission": "You need additional permissions to delete this organization.",
+      "credit": "This organization still has {{amount}} of credit, so it cannot be deleted yet. Spend it, or refund a recent top-up on the Credits page while its refund is still offered.",
+      "unsettled": "This organization cannot be deleted yet: its balance is {{amount}}, or requests are still in progress. It can be deleted once its balance is zero and its requests have finished."
     }
   },
   "error": {

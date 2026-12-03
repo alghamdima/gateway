@@ -70,6 +70,20 @@ describe.skipIf(!adminUrl)("staff delete an organization", () => {
     expect(await exists(open)).toBe(true);
   });
 
+  it("is refused when credit arrives while it is being deleted", async () => {
+    const id = await createOrganization(0);
+    let deletion: Promise<unknown> = Promise.resolve();
+    await sql.begin(async (tx) => {
+      await tx`update credit_account set balance = 5000000 where organization_id = ${id}`;
+      deletion = mutations.deleteOrganization({ id });
+      deletion.catch(() => undefined);
+      // long enough for the deletion to have read the account, were it not waiting for this credit
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await expect(deletion).rejects.toMatchObject(refusal);
+    expect(await exists(id)).toBe(true);
+  });
+
   it("is allowed at zero, and for an organization that never had an account", async () => {
     const zero = await createOrganization(0);
     await sql`insert into credit_reservation (id, organization_id, amount, expires_at, settled_at, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)

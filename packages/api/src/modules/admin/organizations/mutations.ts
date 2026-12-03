@@ -1,17 +1,11 @@
+import { getMoneyHeld } from "@workspace/auth/credit";
 import { auth, isPersonalOrganization } from "@workspace/auth/server";
-import { and, eq, isNull } from "@workspace/db";
-import {
-  creditReservation,
-  invitation,
-  member,
-  organization,
-} from "@workspace/db/schema";
+import { and, eq } from "@workspace/db";
+import { invitation, member, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { removeOrganizationFromGateway } from "@workspace/gateway-client/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
-
-import { getBalance } from "../../credits/ledger";
 
 import type {
   UpdateMemberPayload,
@@ -35,21 +29,10 @@ const refusePersonalAccount = async (organizationId: string) => {
  * ledger entries stay (they are never deleted), and the daily reconciliation would report it for
  * ever. Staff bring it to zero first, with an adjustment or a refund, each audited.
  */
-const refuseWhileItHoldsMoney = async (organizationId: string) => {
-  const [{ balance, held }, [openHold]] = await Promise.all([
-    getBalance(organizationId),
-    db
-      .select({ id: creditReservation.id })
-      .from(creditReservation)
-      .where(
-        and(
-          eq(creditReservation.organizationId, organizationId),
-          isNull(creditReservation.settledAt),
-        ),
-      )
-      .limit(1),
-  ]);
-  if (balance !== 0 || held !== 0 || openHold) {
+const refuseWhileItHoldsMoney = async (
+  ...check: Parameters<typeof getMoneyHeld>
+) => {
+  if (await getMoneyHeld(...check)) {
     throw new HttpException(HttpStatusCode.CONFLICT, {
       message:
         "This organization still has a balance or an open hold. Bring its balance to zero with a credit adjustment or a refund, wait for its open requests to settle, then delete it.",
@@ -57,12 +40,18 @@ const refuseWhileItHoldsMoney = async (organizationId: string) => {
   }
 };
 
-/** Its keys and customer leave the gateway first (ADR 0004); a gateway failure stops the deletion. */
+/**
+ * Its keys and customer leave the gateway first (ADR 0004); a gateway failure stops the deletion.
+ * One transaction: the account's row stays locked from the check to the delete, so no credit
+ * arrives in between.
+ */
 export const deleteOrganization = async ({ id }: { id: string }) => {
   await refusePersonalAccount(id);
-  await refuseWhileItHoldsMoney(id);
-  await removeOrganizationFromGateway(id);
-  return db.delete(organization).where(eq(organization.id, id));
+  return db.transaction(async (tx) => {
+    await refuseWhileItHoldsMoney(id, tx);
+    await removeOrganizationFromGateway(id);
+    return tx.delete(organization).where(eq(organization.id, id));
+  });
 };
 
 export const updateOrganization = async ({

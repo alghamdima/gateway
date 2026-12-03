@@ -2,12 +2,16 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
+import { Alert, AlertDescription } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
+import { Icons } from "@workspace/ui-web/icons";
 import {
   Modal,
+  ModalBody,
   ModalClose,
   ModalContent,
   ModalDescription,
@@ -91,9 +95,12 @@ const ConfirmModal = ({
 }) => {
   const { t } = useTranslation(["common", "organization"]);
   const router = useRouter();
+  // why the deletion was refused (credit left, requests in progress), in the server's words
+  const [refusal, setRefusal] = useState<string>();
 
   const deleteOrganization = useMutation({
     ...organization.mutations.delete,
+    onError: (error) => setRefusal(refusalOf(error)),
     onSuccess: () => {
       toast.add({ title: t("delete.success"), type: "success" });
       router.replace(pathsConfig.dashboard.user.index);
@@ -114,6 +121,14 @@ const ConfirmModal = ({
             {t("delete.disclaimer")}
           </ModalDescription>
         </ModalHeader>
+        {refusal && (
+          <ModalBody>
+            <Alert variant="destructive">
+              <Icons.AlertTriangle />
+              <AlertDescription>{refusal}</AlertDescription>
+            </Alert>
+          </ModalBody>
+        )}
         <ModalFooter>
           <ModalClose
             render={<Button variant="outline">{t("cancel")}</Button>}
@@ -129,4 +144,14 @@ const ConfirmModal = ({
       </ModalContent>
     </Modal>
   );
+};
+
+/** The reason the server gave: Better Auth's client keeps the answer's body on the error. */
+const refusalOf = (error: Error) => {
+  const body: unknown = "error" in error ? error.error : undefined;
+  return body instanceof Object &&
+    "message" in body &&
+    typeof body.message === "string"
+    ? body.message
+    : error.message;
 };
