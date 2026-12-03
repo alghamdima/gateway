@@ -48,6 +48,9 @@ const (
 	// LimitSourceGuardrail: an access policy on the key, its maker or its workspace does not allow
 	// the request's model or provider (Lemru, docs/platform/plans/governance-and-broadcast.md).
 	LimitSourceGuardrail = "guardrail"
+	// LimitSourceGuardrailBudget: a budget policy on the key, its maker or its workspace cannot cover
+	// the request (Lemru, docs/platform/plans/governance-and-broadcast.md stage 2).
+	LimitSourceGuardrailBudget = "guardrail_budget"
 	// LimitSourceRequestType: the kind of request is not switched on.
 	LimitSourceRequestType = "request_type"
 	// LimitSourceBudget: a gateway budget on the key or organization is spent.

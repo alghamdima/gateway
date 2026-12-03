@@ -46,9 +46,14 @@ const (
 	ReasonMemberBudgetReached = "member_budget_reached"
 	// ReasonRequestExceedsMemberBudget: the most the request can cost is more than the member budget's whole limit.
 	ReasonRequestExceedsMemberBudget = "request_exceeds_member_budget"
-	ReasonKeyHasNoOrganization       = "key_has_no_organization"
-	ReasonLedgerUnavailable          = "ledger_unavailable"
-	ReasonCreditsNotConfigured       = "credits_not_configured"
+	// ReasonGuardrailBudgetReached: a budget policy that applies to the key is used up for its window
+	// (docs/platform/plans/governance-and-broadcast.md, stage 2).
+	ReasonGuardrailBudgetReached = "guardrail_budget_reached"
+	// ReasonRequestExceedsGuardrailBudget: the most the request can cost is more than the policy's whole limit.
+	ReasonRequestExceedsGuardrailBudget = "request_exceeds_guardrail_budget"
+	ReasonKeyHasNoOrganization          = "key_has_no_organization"
+	ReasonLedgerUnavailable             = "ledger_unavailable"
+	ReasonCreditsNotConfigured          = "credits_not_configured"
 )
 
 func refuse(status int, errorType, message string, refusal schemas.Refusal) *schemas.LLMPluginShortCircuit {
@@ -101,6 +106,8 @@ func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome Reserve
 		return workspaceBudgetRefusal(shortfall, known, amount, lower)
 	case MemberBudgetReached:
 		return memberBudgetRefusal(shortfall, known, amount, lower)
+	case GuardrailBudgetReached:
+		return guardrailBudgetRefusal(shortfall, known, amount, lower)
 	case KeyStopping:
 		return keyStoppingRefusal()
 	case FreePlanOnly:
@@ -187,6 +194,7 @@ func keyLimitRefusal(s Shortfall, known bool, amount int64, lower string) *schem
 
 func workspaceBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	return budgetRefusal(budgetWording{
+		status:         402,
 		source:         schemas.LimitSourceWorkspaceBudget,
 		errorType:      ErrorTypeWorkspaceBudget,
 		reached:        ReasonWorkspaceBudgetReached,
@@ -200,6 +208,7 @@ func workspaceBudgetRefusal(s Shortfall, known bool, amount int64, lower string)
 
 func memberBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	return budgetRefusal(budgetWording{
+		status:         402,
 		source:         schemas.LimitSourceMemberBudget,
 		errorType:      ErrorTypeMemberBudget,
 		reached:        ReasonMemberBudgetReached,
@@ -211,13 +220,40 @@ func memberBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *s
 	}, s.MemberLimit, s.MemberSpent, s.MemberWindow, s.MemberResetsAt, known, amount)
 }
 
+// guardrailBudgetRefusal refuses for a budget policy, naming the one with the least room left and,
+// in scope, whose spend it counts: the key's member under the workspace default
+// (workspace_default_member) or under their own policy (member), or the key under the default
+// (workspace_default_key) or under its own policy (key). It is a 403, as every guardrail refusal.
+func guardrailBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
+	wording := budgetWording{
+		status:         403,
+		source:         schemas.LimitSourceGuardrailBudget,
+		errorType:      ErrorTypeGuardrailBudget,
+		reached:        ReasonGuardrailBudgetReached,
+		exceeds:        ReasonRequestExceedsGuardrailBudget,
+		hint:           "A budget guardrail on this key, its creator or its workspace is used up. An admin can raise it on the workspace's Guardrails page, or wait for it to reset.",
+		message:        "A budget guardrail on this key is used up. Ask an admin to raise it, wait for it to reset, or " + lower + ".",
+		exceedsHint:    "The most this request can cost is more than the budget guardrail's whole limit, so retrying will not help. An admin can raise it, or " + lower + ".",
+		exceedsMessage: "The most this request can cost is more than a budget guardrail on this key. Ask an admin to raise it, or " + lower + ".",
+	}
+	if s.Guardrail == nil {
+		return budgetRefusal(wording, nil, 0, "", nil, known, amount)
+	}
+	sc := budgetRefusal(wording, &s.Guardrail.limit, s.Guardrail.spent, s.Guardrail.window, s.Guardrail.resetsAt, known, amount)
+	if details := sc.Error.Error.Refusal.Details; details != nil {
+		details["scope"] = s.Guardrail.scope
+	}
+	return sc
+}
+
 // budgetWording is what a budget refusal says, per kind of budget.
 type budgetWording struct {
+	status                                     int
 	source, errorType, reached, exceeds        string
 	hint, message, exceedsHint, exceedsMessage string
 }
 
-// budgetRefusal refuses with 402 for a budget that cannot cover the hold, with its numbers when
+// budgetRefusal refuses for a budget that cannot cover the hold, with its numbers when
 // they could be read (docs/platform/api-errors.md).
 func budgetRefusal(w budgetWording, limitPtr *int64, spent int64, window string, resetsAt *time.Time, known bool, amount int64) *schemas.LLMPluginShortCircuit {
 	refusal := schemas.Refusal{LimitSource: w.source, Reason: w.reached, RemedyHint: w.hint}
@@ -241,7 +277,7 @@ func budgetRefusal(w budgetWording, limitPtr *int64, spent int64, window string,
 			refusal.Reason, refusal.RemedyHint, message = w.exceeds, w.exceedsHint, w.exceedsMessage
 		}
 	}
-	return refuse(402, w.errorType, message, refusal)
+	return refuse(w.status, w.errorType, message, refusal)
 }
 
 // sar turns micro-SAR into SAR, as the public API writes amounts (packages/api/src/modules/v1/queries.ts).

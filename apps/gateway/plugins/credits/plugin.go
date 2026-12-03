@@ -47,6 +47,7 @@ const (
 	ErrorTypeKeyLimit            = "credits_key_limit"
 	ErrorTypeWorkspaceBudget     = "credits_workspace_budget"
 	ErrorTypeMemberBudget        = "credits_member_budget"
+	ErrorTypeGuardrailBudget     = "credits_guardrail_budget"
 	ErrorTypeKeyDisabled         = "credits_key_disabled"
 )
 

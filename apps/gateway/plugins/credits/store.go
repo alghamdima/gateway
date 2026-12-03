@@ -51,6 +51,9 @@ const (
 	KeyStopping
 	// FreePlanOnly means the account is on the Free plan, which uses free models only (SPEC C3).
 	FreePlanOnly
+	// GuardrailBudgetReached means a budget policy on the key, on its member or on its workspace as
+	// the default does not cover it (docs/platform/plans/governance-and-broadcast.md, stage 2).
+	GuardrailBudgetReached
 )
 
 // reserveSQL raises held only if the spendable balance covers the amount, and records
@@ -76,14 +79,19 @@ RETURNING id`
 // row: the key was not made by the control plane, and only the balance applies. stopping is true
 // while the key of a member who left waits to be disabled. The budgets of the key's workspace and
 // of its member come in the same round trip, so a hold with none pays one read for all of them;
-// a hold that must check them reads them again under their locks.
+// a hold that must check them reads them again under their locks. The last column says whether a
+// budget policy applies to the key (its own, its creator's, or the workspace's default): one probe
+// of the assignments' index, so a workspace with no policy pays no other read for them.
 const keyLimitSQL = `
 SELECT k.limit_micro_sar, k.limit_reset, k.workspace_id, k.created_by, k.stop_requested_at IS NOT NULL,
        coalesce((SELECT plan_id = 'free' FROM account_plan WHERE organization_id = k.organization_id), false),
        ARRAY(SELECT "window" FROM workspace_budget WHERE workspace_id = k.workspace_id ORDER BY "window"),
        ARRAY(SELECT limit_micro_sar FROM workspace_budget WHERE workspace_id = k.workspace_id ORDER BY "window"),
        ARRAY(SELECT "window" FROM member_budget WHERE organization_id = k.organization_id AND user_id = k.created_by ORDER BY "window"),
-       ARRAY(SELECT limit_micro_sar FROM member_budget WHERE organization_id = k.organization_id AND user_id = k.created_by ORDER BY "window")
+       ARRAY(SELECT limit_micro_sar FROM member_budget WHERE organization_id = k.organization_id AND user_id = k.created_by ORDER BY "window"),
+       EXISTS (SELECT 1 FROM budget_policy_assignment a
+                WHERE a.workspace_id = k.workspace_id
+                  AND (a.key_id = k.id OR a.member_user_id = k.created_by OR num_nonnulls(a.member_user_id, a.key_id) = 0))
   FROM api_key k WHERE k.virtual_key_id = $1`
 
 // keyRow is what keyLimitSQL reads of a key.
@@ -94,6 +102,8 @@ type keyRow struct {
 	onFreePlan                bool
 	workspaceBudgets          []windowBudget
 	memberBudgets             []windowBudget
+	// hasBudgetPolicies: a budget policy applies to the key
+	hasBudgetPolicies bool
 }
 
 func (s *Store) readKey(ctx context.Context, virtualKeyID string) (keyRow, bool, error) {
@@ -101,7 +111,7 @@ func (s *Store) readKey(ctx context.Context, virtualKeyID string) (keyRow, bool,
 	var workspaceWindows, memberWindows []string
 	var workspaceLimits, memberLimits []int64
 	err := s.pool.QueryRow(ctx, keyLimitSQL, virtualKeyID).Scan(&row.limit, &row.reset, &row.workspace, &row.creator,
-		&row.stopping, &row.onFreePlan, &workspaceWindows, &workspaceLimits, &memberWindows, &memberLimits)
+		&row.stopping, &row.onFreePlan, &workspaceWindows, &workspaceLimits, &memberWindows, &memberLimits, &row.hasBudgetPolicies)
 	if err == pgx.ErrNoRows {
 		return row, false, nil
 	}
@@ -223,9 +233,43 @@ SELECT coalesce((
 // 0040): null for a limit that never resets.
 const keyWindowEndSQL = `SELECT key_limit_window_end($1::text, now() AT TIME ZONE 'UTC')`
 
+// policyBudgetsSQL reads the budget policies that apply to a key, each with what its member or the
+// key has spent against it in its window and when that window ends: the control plane's
+// budget_policies_of_key (migration 0093), the one definition GET /api/v1/key shows too.
+const policyBudgetsSQL = `SELECT scope, limit_micro_sar, reset_interval, spent_micro_sar, resets_at FROM budget_policies_of_key($1)`
+
+// policyBudget is one budget policy as it applies to a key. scope says whose spend it counts:
+// workspace_default_member and member count the keys of the key's member in the workspace,
+// workspace_default_key and key count the key.
+type policyBudget struct {
+	scope string
+	budgetRoom
+}
+
+func (s *Store) policyBudgets(ctx context.Context, q querier, virtualKeyID string) ([]policyBudget, error) {
+	rows, err := q.Query(ctx, policyBudgetsSQL, virtualKeyID)
+	if err != nil {
+		return nil, fmt.Errorf("credits: read budget policies: %w", err)
+	}
+	defer rows.Close()
+	var budgets []policyBudget
+	for rows.Next() {
+		var budget policyBudget
+		if err := rows.Scan(&budget.scope, &budget.limit, &budget.window, &budget.spent, &budget.resetsAt); err != nil {
+			return nil, fmt.Errorf("credits: scan budget policy: %w", err)
+		}
+		budgets = append(budgets, budget)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("credits: read budget policies: %w", err)
+	}
+	return budgets, nil
+}
+
 // Reserve holds amount (micro-SAR) against the organization's balance and, when virtualKeyID
 // names a key with a spending limit, against that limit too, against every budget of the key's
-// workspace and against every budget of the member who made the key. The hold records the
+// workspace, against every budget of the member who made the key, and against every budget
+// policy that applies to the key, each on its own. The hold records the
 // workspace and the member, so its charge counts there even if the key moves or is deleted
 // later. amount must be positive.
 // fx is the rate the amount was converted at; the hold keeps it, so its charge is converted
@@ -263,8 +307,8 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 		memberID = *key.creator
 	}
 	budgets, memberBudgets := key.workspaceBudgets, key.memberBudgets
-	if limit == nil && len(budgets) == 0 && len(memberBudgets) == 0 {
-		// no limit and no budget: the common case pays one read of the key and the balance check
+	if limit == nil && len(budgets) == 0 && len(memberBudgets) == 0 && !key.hasBudgetPolicies {
+		// no limit, no budget and no policy: the common case pays one read of the key and the balance check
 		return s.hold(ctx, s.pool, id, organizationID, virtualKeyID, workspaceID, memberID, amount, fx, ttl)
 	}
 
@@ -273,10 +317,14 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 		return "", InsufficientCredits, fmt.Errorf("credits: reserve: %w", err)
 	}
 	defer tx.Rollback(context.Background()) //nolint:errcheck // a committed transaction ignores it
-	if limit != nil {
+	// a budget policy counts the key's spend and its member's: both locks are held before it is
+	// read, so no other hold of the key or of the member can pass between its check and this hold
+	if limit != nil || key.hasBudgetPolicies {
 		if _, err := tx.Exec(ctx, keyLockSQL, virtualKeyID); err != nil {
 			return "", InsufficientCredits, fmt.Errorf("credits: lock key: %w", err)
 		}
+	}
+	if limit != nil {
 		// read after the lock, so holds committed by the previous holder are counted
 		var spent int64
 		if err := tx.QueryRow(ctx, keySpendSQL, virtualKeyID, reset).Scan(&spent); err != nil {
@@ -304,10 +352,12 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 			}
 		}
 	}
-	if len(memberBudgets) > 0 {
+	if len(memberBudgets) > 0 || (key.hasBudgetPolicies && memberID != "") {
 		if _, err := tx.Exec(ctx, memberLockSQL, organizationID, memberID); err != nil {
 			return "", InsufficientCredits, fmt.Errorf("credits: lock member: %w", err)
 		}
+	}
+	if len(memberBudgets) > 0 {
 		// read again under the lock: a budget an admin changed meanwhile applies to this hold
 		if memberBudgets, err = s.memberBudgets(ctx, tx, organizationID, memberID); err != nil {
 			return "", InsufficientCredits, err
@@ -319,6 +369,18 @@ func (s *Store) Reserve(ctx context.Context, organizationID, virtualKeyID string
 			}
 			if spent+amount > budget.limit {
 				return "", MemberBudgetReached, nil
+			}
+		}
+	}
+	if key.hasBudgetPolicies {
+		// read under the locks: the policies as they are now, with every hold committed before
+		policies, err := s.policyBudgets(ctx, tx, virtualKeyID)
+		if err != nil {
+			return "", InsufficientCredits, err
+		}
+		for _, budget := range policies {
+			if budget.spent+amount > budget.limit {
+				return "", GuardrailBudgetReached, nil
 			}
 		}
 	}
@@ -364,6 +426,8 @@ type Shortfall struct {
 	MemberWindow   string
 	MemberSpent    int64
 	MemberResetsAt *time.Time
+	// Guardrail is the budget policy applying to the key with the least room left; nil when none applies.
+	Guardrail *policyBudget
 }
 
 const accountSQL = `SELECT balance, held FROM credit_account WHERE organization_id = $1`
@@ -395,6 +459,17 @@ func (s *Store) Shortfall(ctx context.Context, organizationID, virtualKeyID stri
 	if creator != nil {
 		if err := s.memberShortfall(ctx, organizationID, *creator, &out); err != nil {
 			return out, err
+		}
+	}
+	if key.hasBudgetPolicies {
+		policies, err := s.policyBudgets(ctx, s.pool, virtualKeyID)
+		if err != nil {
+			return out, err
+		}
+		for i, budget := range policies {
+			if out.Guardrail == nil || budget.limit-budget.spent < out.Guardrail.limit-out.Guardrail.spent {
+				out.Guardrail = &policies[i]
+			}
 		}
 	}
 	if out.KeyLimit == nil {

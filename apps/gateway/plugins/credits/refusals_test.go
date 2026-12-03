@@ -192,6 +192,49 @@ func TestMemberBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	})
 }
 
+func TestGuardrailBudgetRefusal_Is403WithTheScopeTheNumbersAndTheReset(t *testing.T) {
+	resetsAt := time.Date(2026, 12, 6, 21, 0, 0, 0, time.UTC)
+	for _, scope := range []string{"workspace_default_member", "workspace_default_key", "member", "key"} {
+		budget := &policyBudget{scope: scope, budgetRoom: budgetRoom{limit: 50_000_000, spent: 49_250_000, window: "weekly", resetsAt: &resetsAt}}
+		sc := guardrailBudgetRefusal(Shortfall{Guardrail: budget}, true, 1_000_000, "lower max_tokens")
+		if *sc.Error.StatusCode != 403 || *sc.Error.Type != ErrorTypeGuardrailBudget {
+			t.Fatalf("refused with %d %s, want 403 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeGuardrailBudget)
+		}
+		errorObject, refusal := metadataOf(t, sc)
+		metadata, _ := errorObject["metadata"].(map[string]any)
+		want := map[string]any{
+			"limit_source": "guardrail_budget", "reason": ReasonGuardrailBudgetReached, "scope": scope, "limit": 50.0, "spent": 49.25,
+			"remaining": 0.75, "required": 1.0, "limit_reset": "weekly", "resets_at": "2026-12-06T21:00:00Z", "currency": "SAR",
+		}
+		for k, v := range want {
+			if metadata[k] != v {
+				t.Errorf("%s: metadata[%s] = %v, want %v", scope, k, metadata[k], v)
+			}
+		}
+		// as every budget refusal of ours: waiting out a window is not a retry, so no Retry-After
+		if refusal.RetryAfter != 0 || metadata["retry_after_seconds"] != nil {
+			t.Errorf("%s: a budget refusal carries Retry-After", scope)
+		}
+	}
+
+	t.Run("one request bigger than the whole budget says retrying will not help", func(t *testing.T) {
+		budget := &policyBudget{scope: "key", budgetRoom: budgetRoom{limit: 5, window: "daily"}}
+		sc := guardrailBudgetRefusal(Shortfall{Guardrail: budget}, true, 6, "lower max_tokens")
+		if reason := sc.Error.Error.Refusal.Reason; reason != ReasonRequestExceedsGuardrailBudget {
+			t.Fatalf("reason %s", reason)
+		}
+	})
+
+	t.Run("without the numbers it still refuses with 403 and the guardrail's source", func(t *testing.T) {
+		for _, s := range []Shortfall{{}, {Guardrail: &policyBudget{scope: "key"}}} {
+			sc := guardrailBudgetRefusal(s, s.Guardrail == nil, 1, "lower max_tokens")
+			if *sc.Error.StatusCode != 403 || sc.Error.Error.Refusal.LimitSource != "guardrail_budget" || sc.Error.Error.Refusal.Details != nil {
+				t.Fatalf("refusal %+v", sc.Error.Error.Refusal)
+			}
+		}
+	})
+}
+
 func TestKeyStoppingRefusal_IsTheGatewaysDisabledKey(t *testing.T) {
 	sc := keyStoppingRefusal()
 	if *sc.Error.StatusCode != 401 || sc.Error.Error.Refusal.LimitSource != "key" || sc.Error.Error.Refusal.Reason != "key_disabled" {

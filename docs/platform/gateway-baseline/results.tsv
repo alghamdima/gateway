@@ -7558,6 +7558,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_TheS
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCreditsRefusal_SaysWhetherRetryingCanHelp	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchIsHeldThenChargedWhatItCost	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchThatAllFailedSaysWhy	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABudgetPolicyRefusesBeforeTheProvider	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AVideoIsHeldThenChargedWhatItCost	skip
@@ -7577,6 +7578,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestExtend_KeepsAnOpe
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_CannotMintCredit	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_TheControlPlaneStillCredits	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGuardrailBudgetRefusal_Is403WithTheScopeTheNumbersAndTheReset	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHeldRequest_OutlivesThePooledRequest	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_ARateOrSpreadChangeDuringAnAttemptDoesNotChangeItsPrice	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestHooks_AgainstTheRealLedger	skip
@@ -7661,6 +7663,11 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRefusingPlugin_Re
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRerank_ChargedWhatIsReportedOrCountedWhenNothingIs	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRerank_PriorityAndUnknownParametersAreRefused	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestRerank_SearchesAndTokensAreBounded	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ABudgetPolicyThatCannotBeReadRefuses	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_AKeyWhoseCreatorLeftKeepsTheDefaultAsAKeyAndItsOwn	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_AKeysBudgetPolicyCountsTheKeyBesideItsMembersAndTheBudgetsWeHad	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_AMembersBudgetPolicyIsCheckedBesideTheDefault	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentHoldsNeverExceedABudgetPolicy	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentHoldsNeverExceedTheKeyLimit	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentHoldsNeverExceedTheMemberBudget	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_ConcurrentHoldsNeverExceedTheWorkspaceBudget	skip
@@ -7676,12 +7683,14 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_MemberBud
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_MemberBudgetIsPerOrganization	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_RefusesAnOrganizationWithoutAnAccount	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_RefusesWhatTheBalanceDoesNotCover	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheDefaultBudgetGivesEachMemberAndEachKeyACountOfTheirOwn	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheFreePlanHasNoPaidRequest	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewayRoleCannotReadKeyHashes	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewayRoleReadsOnlyTheBudgetColumnsItNeeds	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheGatewayRoleReadsOnlyTheMemberColumnsItNeeds	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheKeyOfAMemberWhoLeftIsRefusedUntilItIsDisabled	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheOrganizationsOwnKeyCountsAgainstNoMember	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_WithoutABudgetPolicyNothingChanges	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_WorkspaceBudgetCountsEveryKeyOfTheWorkspace	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AFullQueueIsWrittenByTheCallerNotDropped	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AnUnchargedAttemptKeepsWhatTheProviderBilled	skip
