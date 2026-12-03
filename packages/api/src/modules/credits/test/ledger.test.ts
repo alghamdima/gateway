@@ -192,7 +192,7 @@ describe.skipIf(!adminUrl)("credits ledger", () => {
       expect(await sumOfEntries(organizationId)).toBe(USD);
     });
 
-    it("keeps the entries when the organization is deleted", async () => {
+    it("keeps the entries when the organization is deleted, closed at zero", async () => {
       const organizationId = await createOrganization();
       await ledger.applyEntry({
         organizationId,
@@ -203,7 +203,15 @@ describe.skipIf(!adminUrl)("credits ledger", () => {
 
       await sql`delete from organization where id = ${organizationId}`;
 
-      expect(await sumOfEntries(organizationId)).toBe(USD);
+      // the top-up stays, and the closure entry beside it (migration 0095)
+      expect(
+        await sql`select kind::text as kind, amount::text as amount from credit_ledger_entry
+          where organization_id = ${organizationId} order by amount desc`,
+      ).toEqual([
+        { kind: "top_up", amount: String(USD) },
+        { kind: "closure", amount: String(-USD) },
+      ]);
+      expect(await sumOfEntries(organizationId)).toBe(0);
       expect(await ledger.getBalance(organizationId)).toEqual({
         balance: 0,
         held: 0,

@@ -1,4 +1,4 @@
-import { getMoneyHeld } from "@workspace/auth/credit";
+import { hasRequestInFlight } from "@workspace/auth/credit";
 import { auth, isPersonalOrganization } from "@workspace/auth/server";
 import { and, eq } from "@workspace/db";
 import { invitation, member, organization } from "@workspace/db/schema";
@@ -25,33 +25,20 @@ const refusePersonalAccount = async (organizationId: string) => {
 };
 
 /**
- * An organization that holds money is not deleted: its credit account would go with it while its
- * ledger entries stay (they are never deleted), and the daily reconciliation would report it for
- * ever. Staff bring it to zero first, with an adjustment or a refund, each audited.
- */
-const refuseWhileItHoldsMoney = async (
-  ...check: Parameters<typeof getMoneyHeld>
-) => {
-  if (await getMoneyHeld(...check)) {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      message:
-        "This organization still has a balance or an open hold. Bring its balance to zero with a credit adjustment or a refund, wait for its open requests to settle, then delete it.",
-    });
-  }
-};
-
-/**
  * Its keys and customer leave the gateway first (ADR 0004); a gateway failure stops the deletion.
- * One transaction: the account's row stays locked from the check to the delete, so no credit
- * arrives in between.
+ * Refused while a request is in flight, which has yet to be charged. Credit left is forfeited, as
+ * the confirmation says: the database closes the ledger with the delete (migration 0095).
  */
 export const deleteOrganization = async ({ id }: { id: string }) => {
   await refusePersonalAccount(id);
-  return db.transaction(async (tx) => {
-    await refuseWhileItHoldsMoney(id, tx);
-    await removeOrganizationFromGateway(id);
-    return tx.delete(organization).where(eq(organization.id, id));
-  });
+  if (await hasRequestInFlight(id)) {
+    throw new HttpException(HttpStatusCode.CONFLICT, {
+      message:
+        "A request of this organization is still running. Try again shortly.",
+    });
+  }
+  await removeOrganizationFromGateway(id);
+  return db.delete(organization).where(eq(organization.id, id));
 };
 
 export const updateOrganization = async ({

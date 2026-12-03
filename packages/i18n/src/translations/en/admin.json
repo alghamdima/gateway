@@ -46,6 +46,10 @@
       "delete": {
         "title": "Delete {{name}}",
         "disclaimer": "You are about to delete this user. \n\nAfter deleting it, all user data (including sessions and permissions) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
+        "credit": {
+          "title": "The user will lose {{amount}} of credit",
+          "description": "Deleting this user removes their personal account and the credit left in it. It is not paid out."
+        },
         "success": "User deleted successfully!"
       },
       "accounts": {
@@ -160,6 +164,10 @@
       "delete": {
         "title": "Delete {{name}}",
         "disclaimer": "You are about to delete this organization. \n\nAfter deleting it, all organization data (including members and teams) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
+        "credit": {
+          "title": "The organization will lose {{amount}} of credit",
+          "description": "Deleting this organization removes the credit left in it. It is not paid out."
+        },
         "success": "Organization deleted successfully!"
       },
       "details": {

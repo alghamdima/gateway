@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 
+import { getPersonalOrganizationId } from "@workspace/auth/server";
+
 import { validate } from "../../../middleware";
 import {
   getUserAccountsInputSchema,
@@ -7,6 +9,7 @@ import {
   getUserMembershipsInputSchema,
   getUserInvitationsInputSchema,
 } from "../../../schema";
+import { getBalance } from "../../credits/ledger";
 import { deleteAccount } from "./mutations";
 import {
   getUsers,
@@ -52,6 +55,11 @@ export const usersRouter = new Hono()
         }),
       ),
   )
+  // what deleting the user forfeits (ADR 0020): the confirmation names the amount
+  .get("/:id/personal-credit", async (c) => {
+    const organizationId = await getPersonalOrganizationId(c.req.param("id"));
+    return c.json(await getBalance(organizationId ?? ""));
+  })
   .delete("/:id/accounts/:accountId", async (c) =>
     c.json(
       await deleteAccount({

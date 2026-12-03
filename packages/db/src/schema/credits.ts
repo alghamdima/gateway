@@ -61,6 +61,9 @@ export const creditEntryKindEnum = pgEnum("credit_entry_kind", [
   // debit names the lot it leaves, the credit opens a lot with the same expiry
   "transfer_out",
   "transfer_in",
+  // what an account still held when it was deleted, taken to zero by the trigger on
+  // credit_account (migration 0095, ADR 0020): credit forfeited, or a debt written off
+  "closure",
 ]);
 
 /**

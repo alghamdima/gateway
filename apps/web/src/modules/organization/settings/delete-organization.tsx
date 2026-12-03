@@ -2,11 +2,11 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 
+import { handle } from "@workspace/api/utils";
 import { MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertDescription } from "@workspace/ui-web/alert";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
@@ -24,6 +24,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
+import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
 import {
   SettingsCard,
@@ -32,6 +33,7 @@ import {
   SettingsCardDescription,
   SettingsCardFooter,
 } from "~/modules/common/layout/dashboard/settings-card";
+import { formatMicroSar } from "~/modules/keys/money";
 import { organization } from "~/modules/organization/lib/api";
 
 import { useActiveOrganization } from "../hooks/use-active-organization";
@@ -93,14 +95,20 @@ const ConfirmModal = ({
   render: React.ReactElement;
   organizationId: string;
 }) => {
-  const { t } = useTranslation(["common", "organization"]);
+  const { t, i18n } = useTranslation(["common", "organization"]);
   const router = useRouter();
-  // why the deletion was refused (credit left, requests in progress), in the server's words
-  const [refusal, setRefusal] = useState<string>();
+  // the credit left goes with the organization (ADR 0020): say how much
+  const credit = useQuery({
+    queryKey: ["credits", organizationId, "balance"],
+    queryFn: () =>
+      handle(api.credits[":organizationId"].$get)({
+        param: { organizationId },
+      }),
+  });
+  const creditLeft = credit.data?.balance ?? 0;
 
   const deleteOrganization = useMutation({
     ...organization.mutations.delete,
-    onError: (error) => setRefusal(refusalOf(error)),
     onSuccess: () => {
       toast.add({ title: t("delete.success"), type: "success" });
       router.replace(pathsConfig.dashboard.user.index);
@@ -121,11 +129,18 @@ const ConfirmModal = ({
             {t("delete.disclaimer")}
           </ModalDescription>
         </ModalHeader>
-        {refusal && (
+        {creditLeft > 0 && (
           <ModalBody>
             <Alert variant="destructive">
               <Icons.AlertTriangle />
-              <AlertDescription>{refusal}</AlertDescription>
+              <AlertTitle>
+                {t("organization:delete.credit.title", {
+                  amount: formatMicroSar(creditLeft, i18n.language),
+                })}
+              </AlertTitle>
+              <AlertDescription>
+                {t("organization:delete.credit.description")}
+              </AlertDescription>
             </Alert>
           </ModalBody>
         )}
@@ -144,14 +159,4 @@ const ConfirmModal = ({
       </ModalContent>
     </Modal>
   );
-};
-
-/** The reason the server gave: Better Auth's client keeps the answer's body on the error. */
-const refusalOf = (error: Error) => {
-  const body: unknown = "error" in error ? error.error : undefined;
-  return body instanceof Object &&
-    "message" in body &&
-    typeof body.message === "string"
-    ? body.message
-    : error.message;
 };

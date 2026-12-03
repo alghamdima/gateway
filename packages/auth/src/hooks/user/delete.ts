@@ -5,7 +5,7 @@ import { organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { removeOrganizationFromGateway } from "@workspace/gateway-client/server";
 
-import { refuseDeletionWithMoney } from "../../lib/credit";
+import { refuseDeletionInFlight } from "../../lib/credit";
 import { getPersonalOrganizationId } from "../../lib/personal";
 import { getOrganizationsBlockingAccountDeletion } from "../../lib/server";
 import { DatabaseHooks } from "../types";
@@ -30,12 +30,12 @@ export const prepareAccountDeletion = async (userId: string) => {
     });
   }
 
-  // the personal account goes with its user, once it holds no money: its keys
-  // and customer leave the gateway first, and a gateway failure stops the
-  // deletion, as it does for an organization
+  // the personal account goes with its user, unless a request of it is in
+  // flight: its keys and customer leave the gateway first, and a gateway
+  // failure stops the deletion, as it does for an organization
   const personalOrganizationId = await getPersonalOrganizationId(userId);
   if (personalOrganizationId) {
-    await refuseDeletionWithMoney(personalOrganizationId, "account");
+    await refuseDeletionInFlight(personalOrganizationId);
     await removeOrganizationFromGateway(personalOrganizationId);
   }
   return { personalOrganizationId };

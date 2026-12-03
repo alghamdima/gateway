@@ -48,7 +48,7 @@ interface DeleteAccountProps {
 export const DeleteAccount = ({ user }: DeleteAccountProps) => {
   const { t, i18n } = useTranslation("auth");
 
-  // an account is not deleted while its personal account holds credit: say how much
+  // the personal account's credit goes with the account (ADR 0020): say how much
   const personal = useQuery(organization.queries.personal());
   const personalId = personal.data?.id;
   const credit = useQuery({
@@ -67,11 +67,8 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
   });
 
   const canDelete = useMemo(
-    () =>
-      !organizations.isLoading &&
-      !organizations.data?.length &&
-      creditLeft <= 0,
-    [organizations.isLoading, organizations.data?.length, creditLeft],
+    () => !organizations.isLoading && !organizations.data?.length,
+    [organizations.isLoading, organizations.data?.length],
   );
 
   return (
