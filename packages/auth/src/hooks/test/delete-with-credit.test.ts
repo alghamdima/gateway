@@ -62,20 +62,16 @@ describe.skipIf(!adminUrl)("a customer deletes what has credit left", () => {
   const gone = async (organizationId: string) =>
     (await sql`select 1 from organization where id = ${organizationId}`)
       .length === 0;
-  /** The owner's deletion: the hook, then the delete Better Auth makes. */
-  const deleteOrganization = async (id: string) => {
-    await hooks.organization.beforeDeleteOrganization({
+  /** The owner's deletion: the hook deletes, and Better Auth's own delete then finds nothing. */
+  const deleteOrganization = (id: string) =>
+    hooks.organization.beforeDeleteOrganization({
       organization: { id },
     } as never);
-    await sql`delete from organization where id = ${id}`;
-  };
-  /** A user's deletion, by themselves or by staff: the checks, the user's row, then the hooks. */
+  /** A user's deletion, by themselves or by staff: the preparation, then the user's row and its hook. */
   const deleteUser = async (id: string) => {
     await prepareAccountDeletion(id);
-    const user = { id } as never;
-    await hooks.user.delete.before(user);
+    await hooks.user.delete.before({ id } as never);
     await sql`delete from "user" where id = ${id}`;
-    await hooks.user.delete.after(user);
   };
   const refusal = {
     statusCode: 409,
@@ -137,6 +133,20 @@ describe.skipIf(!adminUrl)("a customer deletes what has credit left", () => {
     expect(await entries(id)).toHaveLength(1);
   });
 
+  it("takes the deletion back when the gateway cannot be reached, so a retry is clean", async () => {
+    const id = await createOrganization();
+    await account(id, 12_500_000);
+    removeOrganizationFromGateway.mockRejectedValueOnce(new Error("down"));
+
+    await expect(deleteOrganization(id)).rejects.toThrow("down");
+    expect(await gone(id)).toBe(false);
+    expect(await entries(id)).toHaveLength(1);
+
+    await deleteOrganization(id);
+    expect(await gone(id)).toBe(true);
+    expect(await entries(id)).toHaveLength(2);
+  });
+
   it("writes nothing for an organization at zero, or with no account", async () => {
     const zero = await createOrganization();
     await sql`insert into credit_account (organization_id) values (${zero})`;
@@ -189,6 +199,7 @@ describe.skipIf(!adminUrl)("a customer deletes what has credit left", () => {
     expect(await sql`select 1 from "user" where id = ${user.id}`).toHaveLength(
       1,
     );
+    expect(await gone(user.organizationId)).toBe(false);
     expect(await entries(user.organizationId)).toHaveLength(1);
   });
 

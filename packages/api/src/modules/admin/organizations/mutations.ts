@@ -1,9 +1,11 @@
-import { hasRequestInFlight } from "@workspace/auth/credit";
+import {
+  deleteOrganizationEverywhere,
+  isRequestInFlight,
+} from "@workspace/auth/credit";
 import { auth, isPersonalOrganization } from "@workspace/auth/server";
 import { and, eq } from "@workspace/db";
 import { invitation, member, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { removeOrganizationFromGateway } from "@workspace/gateway-client/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
@@ -25,20 +27,22 @@ const refusePersonalAccount = async (organizationId: string) => {
 };
 
 /**
- * Its keys and customer leave the gateway first (ADR 0004); a gateway failure stops the deletion.
- * Refused while a request is in flight, which has yet to be charged. Credit left is forfeited, as
- * the confirmation says: the database closes the ledger with the delete (migration 0095).
+ * The database first, then the gateway, in one transaction (deleteOrganizationEverywhere). Credit
+ * left is forfeited, as the confirmation says, and the ledger closes; refused while a request is
+ * in flight, which has yet to be charged.
  */
 export const deleteOrganization = async ({ id }: { id: string }) => {
   await refusePersonalAccount(id);
-  if (await hasRequestInFlight(id)) {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      message:
-        "A request of this organization is still running. Try again shortly.",
-    });
+  try {
+    await deleteOrganizationEverywhere(id);
+  } catch (error) {
+    throw isRequestInFlight(error)
+      ? new HttpException(HttpStatusCode.CONFLICT, {
+          message:
+            "A request of this organization is still running. Try again shortly.",
+        })
+      : error;
   }
-  await removeOrganizationFromGateway(id);
-  return db.delete(organization).where(eq(organization.id, id));
 };
 
 export const updateOrganization = async ({

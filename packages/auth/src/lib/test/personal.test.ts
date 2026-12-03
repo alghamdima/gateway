@@ -119,10 +119,9 @@ describe.skipIf(!adminUrl)("personal accounts (ADR 0020)", () => {
       await server.getOrganizationsBlockingAccountDeletion({ userId }),
     ).toEqual([]);
 
+    // before the user's row is deleted, so a refusal leaves the user whole
     await hooks.user.delete.before(user);
     expect(removeOrganizationFromGateway).toHaveBeenCalledWith(organizationId);
-    await sql`delete from "user" where id = ${userId}`;
-    await hooks.user.delete.after(user);
 
     expect(
       await sql`select 1 from organization where id = ${organizationId}`,

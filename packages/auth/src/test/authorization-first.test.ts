@@ -47,6 +47,7 @@ describe.skipIf(!adminUrl)("no effect before the caller is checked", () => {
     await sql`insert into member (id, organization_id, user_id, role, created_at) values (${`m_${id}`}, ${organizationId}, ${id}, 'owner', now())`;
     await sql`insert into personal_account (user_id, organization_id) values (${id}, ${organizationId})`;
     await sql`insert into credit_account (organization_id, balance) values (${organizationId}, 5000000)`;
+    await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key) values (${`e_${id}`}, ${organizationId}, 5000000, 'adjustment', ${`e_${id}`})`;
 
     const context = await auth.$context;
     const session = await context.internalAdapter.createSession(id);
@@ -149,7 +150,81 @@ describe.skipIf(!adminUrl)("no effect before the caller is checked", () => {
       users: [],
       organizations: [],
       accounts: [],
-      entries: [{ n: 1 }],
+      entries: [{ n: 2 }],
+    });
+  });
+
+  it("refuses staff while the user's personal account has a request in flight, and the user stays whole", async () => {
+    const victim = await createUser("user");
+    const staff = await createUser("admin", true);
+    await sql`insert into credit_reservation (id, organization_id, amount, expires_at, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+      values (${`res_${victim.id}`}, ${victim.organizationId}, 1500, now() + interval '5 minutes', 3750000, 0, 3750000)`;
+    await sql`update credit_account set held = 1500 where organization_id = ${victim.organizationId}`;
+    const before = await stateOf(victim);
+
+    const response = await removeUser(victim.id, staff.cookie);
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      message:
+        "A request is still running, so this cannot be deleted yet. Try again shortly.",
+    });
+    expect(removeOrganizationFromGateway).not.toHaveBeenCalled();
+    expect(await stateOf(victim)).toEqual(before);
+  });
+
+  describe("an owner deletes their organization, through Better Auth's route", () => {
+    const createOwned = async () => {
+      const owner = await createUser("user");
+      const id = `org_${++seq}`;
+      await sql`insert into organization (id, name, slug, created_at) values (${id}, ${id}, ${id}, now())`;
+      await sql`insert into member (id, organization_id, user_id, role, created_at) values (${`mo_${id}`}, ${id}, ${owner.id}, 'owner', now())`;
+      await sql`insert into credit_account (organization_id, balance) values (${id}, 7500000)`;
+      await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key) values (${`e_${id}`}, ${id}, 7500000, 'adjustment', ${`e_${id}`})`;
+      return { owner, id };
+    };
+    const closures = (id: string) =>
+      sql`select amount::text as amount from credit_ledger_entry where organization_id = ${id} and kind::text = 'closure'`;
+
+    it("with credit left: deleted, and the ledger closes", async () => {
+      const { owner, id } = await createOwned();
+
+      const response = await post(
+        "/organization/delete",
+        { organizationId: id },
+        owner.cookie,
+      );
+
+      expect(response.status).toBe(200);
+      expect(removeOrganizationFromGateway).toHaveBeenCalledExactlyOnceWith(id);
+      expect(
+        await sql`select 1 from organization where id = ${id}`,
+      ).toHaveLength(0);
+      expect(await closures(id)).toEqual([{ amount: "-7500000" }]);
+    });
+
+    it("with a request in flight: 409, and nothing has changed", async () => {
+      const { owner, id } = await createOwned();
+      await sql`insert into credit_reservation (id, organization_id, amount, expires_at, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+        values (${`res_${id}`}, ${id}, 1500, now() + interval '5 minutes', 3750000, 0, 3750000)`;
+      await sql`update credit_account set held = 1500 where organization_id = ${id}`;
+
+      const response = await post(
+        "/organization/delete",
+        { organizationId: id },
+        owner.cookie,
+      );
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        message:
+          "A request is still running, so this cannot be deleted yet. Try again shortly.",
+      });
+      expect(removeOrganizationFromGateway).not.toHaveBeenCalled();
+      expect(
+        await sql`select count(*)::int as n from member where organization_id = ${id}`,
+      ).toEqual([{ n: 1 }]);
+      expect(await closures(id)).toHaveLength(0);
     });
   });
 

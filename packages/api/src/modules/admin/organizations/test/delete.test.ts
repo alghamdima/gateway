@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { TestDatabase } from "@workspace/db/testing";
 import type postgres from "postgres";
@@ -14,6 +22,11 @@ const adminUrl = process.env.DATABASE_URL;
 vi.mock("@workspace/auth/server", () => ({
   auth: {},
   isPersonalOrganization: () => Promise.resolve(false),
+}));
+
+const removeOrganizationFromGateway = vi.fn<(id: string) => Promise<void>>();
+vi.mock("@workspace/gateway-client/server", () => ({
+  removeOrganizationFromGateway,
 }));
 
 const SAR = 1_000_000;
@@ -96,6 +109,10 @@ describe.skipIf(!adminUrl)("deleting an organization closes its ledger", () => {
     invariants = await import("../../../reconciliation/invariants");
   });
 
+  beforeEach(() => {
+    removeOrganizationFromGateway.mockClear();
+  });
+
   afterAll(async () => {
     const { db } = await import("@workspace/db/server");
     await db.$client.end();
@@ -173,11 +190,56 @@ describe.skipIf(!adminUrl)("deleting an organization closes its ledger", () => {
         "A request of this organization is still running. Try again shortly.",
     });
 
+    // refused by the database, before the gateway has forgotten anything
+    expect(removeOrganizationFromGateway).not.toHaveBeenCalled();
     expect(await exists(id)).toBe(true);
     expect(await entries(id)).toHaveLength(1);
     expect(
       await sql`select balance::text, held::text from credit_account where organization_id = ${id}`,
     ).toEqual([{ balance: "5000000", held: "1500" }]);
+  });
+
+  it("by staff when the gateway cannot be reached: the deletion is taken back, and a retry is clean", async () => {
+    const id = await createOrganization();
+    await fund(id, 5 * SAR);
+    removeOrganizationFromGateway.mockRejectedValueOnce(new Error("down"));
+
+    await expect(mutations.deleteOrganization({ id })).rejects.toThrow("down");
+    expect(await exists(id)).toBe(true);
+    expect(await closures(id)).toHaveLength(0);
+
+    await mutations.deleteOrganization({ id });
+    expect(await exists(id)).toBe(false);
+    expect(await closures(id)).toMatchObject([{ amount: "-5000000" }]);
+  });
+
+  it("by staff, a request cannot start once the deletion has: no hold opens while the gateway is told", async () => {
+    const id = await createOrganization();
+    await fund(id, 5 * SAR);
+    let held: Promise<{ count: number }> | undefined;
+    removeOrganizationFromGateway.mockImplementationOnce(async () => {
+      // what the gateway's hold does to the account, tried while the deletion is under way
+      held = sql`update credit_account set held = 1500 where organization_id = ${id}`;
+      held.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    await mutations.deleteOrganization({ id });
+
+    expect((await held)?.count).toBe(0);
+    expect(await exists(id)).toBe(false);
+    expect(await closures(id)).toMatchObject([{ amount: "-5000000" }]);
+  });
+
+  it("closes the ledger itself, not the cached balance", async () => {
+    const id = await createOrganization();
+    await fund(id, 5 * SAR);
+    await sql`update credit_account set balance = ${SAR} where organization_id = ${id}`;
+
+    await mutations.deleteOrganization({ id });
+
+    expect(await closures(id)).toMatchObject([{ amount: "-5000000" }]);
+    expect(await sum(id)).toBe(0);
   });
 
   it("by the cascade with a request in flight: the database refuses, whoever asks", async () => {
@@ -216,16 +278,26 @@ describe.skipIf(!adminUrl)("deleting an organization closes its ledger", () => {
     expect(await sum(id)).toBe(0);
   });
 
-  it("closes an account once: a second deletion cannot write a second entry", async () => {
+  it("writes one closure per organization: a second one fails, loudly", async () => {
     const id = await createOrganization();
     await fund(id, 5 * SAR);
 
     await sql`delete from credit_account where organization_id = ${id}`;
-    await sql`insert into credit_account (organization_id, balance) values (${id}, ${3 * SAR})`;
-    await sql`delete from credit_account where organization_id = ${id}`;
-
     expect(await closures(id)).toMatchObject([{ amount: "-5000000" }]);
-    await sql`delete from organization where id = ${id}`;
+
+    // an account made again for the same organization, with credit: it cannot be closed twice
+    await sql`insert into credit_account (organization_id, balance) values (${id}, ${3 * SAR})`;
+    await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key)
+      values (${`again_${id}`}, ${id}, ${3 * SAR}, 'adjustment', ${`again_${id}`})`;
+    await expect(
+      sql`delete from credit_account where organization_id = ${id}`,
+    ).rejects.toMatchObject({ code: "23505" });
+    expect(await closures(id)).toHaveLength(1);
+
+    // left consistent for the tests that read the invariants: the credit is taken out again
+    await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key)
+      values (${`out_${id}`}, ${id}, ${-3 * SAR}, 'adjustment', ${`out_${id}`})`;
+    await sql`update credit_account set balance = 0 where organization_id = ${id}`;
   });
 
   it("leaves every sum by kind as it was: a closure is not a refund, a purchase or revenue", async () => {
