@@ -203,8 +203,13 @@ func TestGuardrailBudgetRefusal_Is403WithTheScopeTheNumbersAndTheReset(t *testin
 		}
 		errorObject, refusal := metadataOf(t, sc)
 		metadata, _ := errorObject["metadata"].(map[string]any)
+		wantScope := scope
+		if scope == "key" {
+			wantScope = "api_key"
+		}
 		want := map[string]any{
-			"limit_source": "guardrail_budget", "reason": ReasonGuardrailBudgetReached, "scope": scope, "limit": 50.0, "spent": 49.25,
+			// the key's own policy is named api_key, as OpenRouter's GET /api/v1/key names it
+			"limit_source": "guardrail_budget", "reason": ReasonGuardrailBudgetReached, "scope": wantScope, "limit": 50.0, "spent": 49.25,
 			"remaining": 0.75, "required": 1.0, "limit_reset": "weekly", "resets_at": "2026-12-06T21:00:00Z", "currency": "SAR",
 		}
 		for k, v := range want {

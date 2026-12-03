@@ -229,7 +229,7 @@ func memberBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *s
 // guardrailBudgetRefusal refuses for a budget policy, naming the one with the least room left and,
 // in scope, whose spend it counts: the key's member under the workspace default
 // (workspace_default_member) or under their own policy (member), or the key under the default
-// (workspace_default_key) or under its own policy (key). It is a 403, as every budget refusal.
+// (workspace_default_key) or under its own policy (api_key). It is a 403, as every budget refusal.
 func guardrailBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	wording := budgetWording{
 		status:         403,
@@ -247,9 +247,18 @@ func guardrailBudgetRefusal(s Shortfall, known bool, amount int64, lower string)
 	}
 	sc := budgetRefusal(wording, &s.Guardrail.limit, s.Guardrail.spent, s.Guardrail.window, s.Guardrail.resetsAt, known, amount)
 	if details := sc.Error.Error.Refusal.Details; details != nil {
-		details["scope"] = s.Guardrail.scope
+		details["scope"] = publicScope(s.Guardrail.scope)
 	}
 	return sc
+}
+
+// publicScope is a budget policy's scope as the API names it: the key's own policy is api_key, as
+// in OpenRouter's GET /api/v1/key, where the database's budget_policies_of_key says key.
+func publicScope(scope string) string {
+	if scope == "key" {
+		return "api_key"
+	}
+	return scope
 }
 
 // budgetWording is what a budget refusal says, per kind of budget.

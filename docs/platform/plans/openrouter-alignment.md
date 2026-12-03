@@ -154,6 +154,7 @@ For the owner. Each is read as the API reference reads.
 1. **A key's limit: 402 or 403.** `api_reference/limits` puts "per-key credit caps" under credit limits (402) and says, under "Handling 402 errors", that their key-limit source means the key's limit is exhausted. The same page, under "Budget limits", and `api_reference/errors-and-debugging` ("Budget errors") say the key's own limit, once spent, is 403 with the same source. `guides/best-practices/capping-shared-agent-keys` says 403. Taken: spent is 403; a limit that does not cover the request is 402.
 2. **The plan that may assign workspace roles.** `guides/features/workspaces` says "Pro or Enterprise". The pricing page has no Pro plan. Group C asks the owner which plans.
 3. **What a member sees.** `guides/features/workspaces` says a member sees every request's metadata in their workspaces. `batch-quickstart` speaks of "a member who is limited to their own activity in that workspace", a setting no other page describes. Group C builds the first and asks the owner about the second.
+4. **A key that is not a management key, on a route that needs one.** `guides/overview/auth/management-api-keys` ("Errors") says 401. `api/api-reference/credits/get-remaining-credits` says 403. Taken for `/api/v1/credits`: 403. Our `/api/v1/keys` still answers 401 to an API key, as the guide; for the owner.
 
 ## Group A: errors and the API
 
@@ -182,7 +183,7 @@ Done when: the Go tests assert each status with its body; the credits e2e and th
 
 ### A2. An unknown model answers 404
 
-A model that is unknown, not published yet, hidden or retired answers 404 with our envelope, `limit_source: "credits"`, `reason: "model_not_offered"`. It is decided in one place, `refuseNotOffered` (`plugins/credits/offered.go`). The control plane's own model routes already answered 404 (`/api/v1/models/{author}/{slug}/endpoints`, `/api/v1/audio/speech/models/{author}/{slug}`: `reason: "model_not_found"`), and the model page shows the app's not-found page.
+A model that is unknown, not published yet, hidden or retired answers 404 with our envelope, `limit_source: "credits"`, `reason: "model_not_offered"`. It is decided in two places, which answer the same: `refuseNotOffered` (`plugins/credits/offered.go`), and the engine for a provider it has no configuration for (`tryRequest`, `core/bifrost.go`). The control plane's own model routes already answered 404 (`/api/v1/models/{author}/{slug}/endpoints`, `/api/v1/audio/speech/models/{author}/{slug}`: `reason: "model_not_found"`), and the model page shows the app's not-found page.
 
 Done when: a Go test asserts the 404 and its body, and the e2e that asks for an unpublished model gets 404.
 
@@ -205,19 +206,20 @@ Done when: a test asserts each row with its body.
 
 Added, in their names, SAR for USD:
 
-- `budgets`: every budget enforced for the key, in the order the credits plugin checks them: the key's own limit (`key_limit`), each budget of its workspace (`workspace`, with `budget_id`), each budget of its member, then the budget policies (`workspace_default_member`, `workspace_default_key`, `member`, `api_key`, with `guardrail_id`). Each has `scope`, `guardrail_id`, `budget_id`, `limit_sar`, `spend_sar`, `remaining_sar`, `reset_interval`, `resets_at`. `remaining_sar` is the limit minus the spend and may be negative, as theirs.
+- `budgets`: every budget enforced for the key, in the order the credits plugin checks them: the key's own limit (`key_limit`), each budget of its workspace (`workspace`, with `budget_id`), each budget of its member, then the budget policies (`workspace_default_member`, `workspace_default_key`, `member`, `api_key`). Each has `scope`, `budget_id`, `limit_sar`, `spend_sar`, `remaining_sar`, `reset_interval`, `resets_at`. `remaining_sar` is the limit minus the spend and may be negative, as theirs.
 - `effective_budget`: the one that blocks first. When one is spent, the first spent in that order (among a workspace's, the broadest window). Otherwise the one with the least left. `null` when the key has none.
 - `free_model_daily_requests`: `used`, `limit`, `remaining`, for today in the platform's time zone.
-- `is_free_tier`: the account has never bought credit.
+- `is_free_tier`: the account has bought no credit.
 - `is_management_key` and `is_provisioning_key`: `false`. A management key is still refused on this route.
 - `creator_user_id`, `organization_id`, `workspace_id`.
 
 A budget policy on the key itself is now scope `api_key`, their name, in this answer and in the `guardrail_budget` refusal (it was `key`).
 
-A member's own budget (`member_budget`) has no scope of its own in their list. It is shown with scope `member` and no `guardrail_id`. Group B (row 6) makes it per workspace.
+A member's own budget (`member_budget`) has no scope of its own in their list. It is shown with scope `member` and its `budget_id`; a budget policy on the member is scope `member` with no `budget_id`. Group B (row 6) makes the member's budget per workspace.
 
-Left out, because we cannot answer them truthfully:
+Left out, because we cannot answer them truthfully from what exists:
 
+- `guardrail_id` on a budget: `budget_policies_of_key`, the one definition of which policies apply, does not return the policy's id. It needs a migration.
 - `include_byok_in_limit`, `include_byok` on a budget, `byok_usage` and its three windows: the product has no customer provider keys yet (C7).
 - `allowed_data_regions`: ours is the data policy, which has no such list per key.
 - `rate_limit`: deprecated in theirs.
@@ -227,7 +229,7 @@ Kept from before, not in theirs: `name`, `limit_resets_at`, `currency`, `disable
 
 Not changed: a budget refusal's metadata keeps our names (`limit`, `spent`, `remaining`, `required`, `limit_reset`, `currency`); theirs are `limit_usd`, `spend_usd`. For the owner.
 
-Done when: a test asserts the whole body for a key with a limit, a workspace budget, a member budget and a budget policy.
+Done when: a test asserts the whole body for a key with a limit, two workspace budgets and a member budget (`v1.test`), and the budget policies with the effective one (`budget-policies` test).
 
 ### A5. Two money leftovers of the last review
 

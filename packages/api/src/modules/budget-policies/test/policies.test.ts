@@ -560,40 +560,29 @@ describe.skipIf(!adminUrl)("budget policies", () => {
              to_char(key_limit_window_end('weekly', now() at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as weekly,
              to_char(key_limit_window_end('monthly', now() at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as monthly`;
     const data = await describe();
+    const policy = (
+      scope: string,
+      limit: number,
+      spend: number,
+      interval: "daily" | "weekly" | "monthly",
+    ) => ({
+      scope,
+      budget_id: null,
+      limit_sar: limit,
+      spend_sar: spend,
+      remaining_sar: limit - spend,
+      reset_interval: interval,
+      resets_at: ends?.[interval],
+    });
     expect(data.budgets).toEqual([
-      {
-        scope: "workspace_default_member",
-        limit: 50,
-        spent: 7,
-        remaining: 43,
-        limit_reset: "daily",
-        resets_at: ends?.daily,
-      },
-      {
-        scope: "workspace_default_key",
-        limit: 50,
-        spent: 3,
-        remaining: 47,
-        limit_reset: "daily",
-        resets_at: ends?.daily,
-      },
-      {
-        scope: "member",
-        limit: 20,
-        spent: 7,
-        remaining: 13,
-        limit_reset: "weekly",
-        resets_at: ends?.weekly,
-      },
-      {
-        scope: "key",
-        limit: 5,
-        spent: 3,
-        remaining: 2,
-        limit_reset: "monthly",
-        resets_at: ends?.monthly,
-      },
+      policy("workspace_default_member", 50, 7, "daily"),
+      policy("workspace_default_key", 50, 3, "daily"),
+      policy("member", 20, 7, "weekly"),
+      // the key's own policy, under OpenRouter's name for it
+      policy("api_key", 5, 3, "monthly"),
     ]);
+    // none is spent: the one with the least left blocks first
+    expect(data.effective_budget).toEqual(policy("api_key", 5, 3, "monthly"));
     // the same moment the key's own limit names for the same window
     expect(new Date(String(ends?.daily)).toISOString()).toBe(ends?.daily);
     expect(data.currency).toBe("SAR");

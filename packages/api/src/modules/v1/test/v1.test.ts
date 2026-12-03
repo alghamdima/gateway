@@ -266,6 +266,137 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
       expect(JSON.stringify(data)).not.toContain(virtualKeyId);
     });
 
+    it("lists every budget the key is held to, the one that blocks first, and the free requests of today, in OpenRouter's shape", async () => {
+      const org = await createOrganization();
+      const { value, virtualKeyId } = await createKey(org, {
+        limit: 10 * SAR,
+        reset: "monthly",
+      });
+      const other = await createKey(org);
+      const [{ id: workspaceId } = { id: "" }] = await sql<{ id: string }[]>`
+        select id from workspace where organization_id = ${org} and is_default`;
+      await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
+        values ('user_1', 'user_1', 'user_1@example.com', true, now(), now()) on conflict do nothing`;
+      // this key charged 2 and holds 1; the member's other key in the workspace charged 4
+      for (const [id, vk, amount] of [
+        ["a", virtualKeyId, 2 * SAR],
+        ["b", other.virtualKeyId, 4 * SAR],
+      ] as const) {
+        await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, virtual_key_id, workspace_id, member_user_id,
+                                                   cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+          values (${`${org}_${id}`}, ${org}, ${-amount}, 'usage', ${`${org}_${id}`}, ${vk}, ${workspaceId}, 'user_1', 0, 3750000, 0, 3750000)`;
+      }
+      await sql`insert into credit_reservation (id, organization_id, amount, expires_at, virtual_key_id, workspace_id, member_user_id,
+                                                usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+        values (${`${org}_hold`}, ${org}, ${SAR}, now() + interval '1 minute', ${virtualKeyId}, ${workspaceId}, 'user_1', 3750000, 0, 3750000)`;
+      const budgetIds = await sql<{ id: string }[]>`
+        insert into workspace_budget (workspace_id, "window", limit_micro_sar)
+        values (${workspaceId}, 'daily', ${5 * SAR}), (${workspaceId}, 'lifetime', ${100 * SAR})
+        returning id::text as id`;
+      const [{ id: memberBudgetId } = { id: "" }] = await sql<{ id: string }[]>`
+        insert into member_budget (organization_id, user_id, "window", limit_micro_sar)
+        values (${org}, 'user_1', 'weekly', ${20 * SAR}) returning id::text as id`;
+      await sql`insert into free_request_day (organization_id, day, requests)
+        values (${org}, (now() at time zone platform_time_zone())::date, 3)`;
+      const [ends] = await sql<
+        { daily: string; weekly: string; monthly: string }[]
+      >`
+        select to_char(key_limit_window_end('daily', now() at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as daily,
+               to_char(key_limit_window_end('weekly', now() at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as weekly,
+               to_char(key_limit_window_end('monthly', now() at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as monthly`;
+
+      const response = await get("/key", { Authorization: `Bearer ${value}` });
+      const { data } = (await response.json()) as {
+        data: { created_at: string };
+      };
+      const workspaceDaily = {
+        scope: "workspace",
+        budget_id: budgetIds[0]?.id,
+        limit_sar: 5,
+        spend_sar: 7,
+        // spent: what is left is below zero, as OpenRouter's
+        remaining_sar: -2,
+        reset_interval: "daily",
+        resets_at: ends?.daily,
+      };
+      expect(data).toEqual({
+        label: "sk-bf-v1-tes…",
+        name: expect.any(String),
+        limit: 10,
+        limit_remaining: 7,
+        limit_reset: "monthly",
+        limit_resets_at: ends?.monthly,
+        usage: 2,
+        usage_daily: 2,
+        usage_weekly: 2,
+        usage_monthly: 2,
+        // in the order the credits plugin checks them
+        budgets: [
+          {
+            scope: "key_limit",
+            budget_id: null,
+            limit_sar: 10,
+            spend_sar: 3,
+            remaining_sar: 7,
+            reset_interval: "monthly",
+            resets_at: ends?.monthly,
+          },
+          workspaceDaily,
+          {
+            scope: "workspace",
+            budget_id: budgetIds[1]?.id,
+            limit_sar: 100,
+            spend_sar: 7,
+            remaining_sar: 93,
+            reset_interval: null,
+            resets_at: null,
+          },
+          {
+            scope: "member",
+            budget_id: memberBudgetId,
+            limit_sar: 20,
+            spend_sar: 7,
+            remaining_sar: 13,
+            reset_interval: "weekly",
+            resets_at: ends?.weekly,
+          },
+        ],
+        // the one that is spent blocks first
+        effective_budget: workspaceDaily,
+        is_free_tier: true,
+        free_model_daily_requests: { used: 3, limit: 50, remaining: 47 },
+        currency: "SAR",
+        is_management_key: false,
+        is_provisioning_key: false,
+        creator_user_id: "user_1",
+        organization_id: org,
+        workspace_id: workspaceId,
+        disabled: false,
+        expires_at: null,
+        created_at: data.created_at,
+      });
+
+      // with no budget spent, the one with the least left; an account that bought credit is not on the free tier
+      await sql`delete from workspace_budget where workspace_id = ${workspaceId} and "window" = 'daily'`;
+      await entry(org, "top_up", 100 * SAR);
+      const after = (await (
+        await get("/key", { Authorization: `Bearer ${value}` })
+      ).json()) as {
+        data: {
+          effective_budget: { scope: string };
+          is_free_tier: boolean;
+          free_model_daily_requests: unknown;
+        };
+      };
+      expect(after.data.effective_budget.scope).toBe("key_limit");
+      expect(after.data.is_free_tier).toBe(false);
+      expect(after.data.free_model_daily_requests).toEqual({
+        used: 3,
+        limit: 1000,
+        remaining: 997,
+      });
+    });
+
     it("has no limit fields for a key without a limit", async () => {
       const org = await createOrganization();
       const { value } = await createKey(org);
@@ -278,6 +409,10 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         limit_reset: null,
         limit_resets_at: null,
         usage: 0,
+        budgets: [],
+        effective_budget: null,
+        is_free_tier: true,
+        free_model_daily_requests: { used: 0, limit: 50, remaining: 50 },
       });
     });
 
