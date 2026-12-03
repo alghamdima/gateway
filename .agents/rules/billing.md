@@ -87,8 +87,10 @@ Before a change to any of these:
 - **One hold per attempt.** Each fallback takes its own hold; the retry loop inside one attempt does
   not take another.
 - **Settlement is idempotent** on `usage:<reservation id>`; it charges a hold the reaper already
-  released. An attempt that fails without billable usage releases its hold and writes no entry; one
-  that fails after billable usage (`BilledUsage`) is charged for it.
+  released. An attempt that fails is never charged, even when the provider billed tokens before it
+  failed (owner 2026-11-29, as OpenRouter): it releases its hold and writes no entry, and the
+  provider's cost is kept on the hold (`uncharged_cost_micro_usd`) for reconciliation. A reply the
+  caller stopped is not a failure: what was received (`BilledUsage`) is charged.
 - **Key limits, workspace and member budgets** count usage entries plus open holds, under per-key,
   per-workspace and per-member advisory locks (ADR 0013).
 - **Budget policies** (guardrails, `docs/platform/plans/governance-and-broadcast.md`): never a

@@ -49,3 +49,7 @@ The gateway's governance API does not accept a customer id: it generates one (a 
 - The control plane is the only writer of customers and virtual keys. The Bifrost admin UI is not exposed to customers (ADR 0007), so there is one source of truth.
 - Deleting an organization must delete its virtual keys and customer in Bifrost. This is part of the organization deletion hook.
 - Multi-instance consistency of newly created keys depends on ADR 0006.
+
+## Amendment (2026-12-03): a disabled key is answered 401
+
+The amendment of 2026-11-23 said a disabled key gets 403 `policy_access_denied`. It gets 401, with `limit_source: "key"` and `reason: "key_disabled"`, as the error contract says (`docs/platform/api-errors.md`) and as OpenRouter's docs do (a disabled key is among its 401s). The governance plugin answers it (`apps/gateway/plugins/governance/main.go`), and the control plane's `/api/v1` the same (`packages/api/src/modules/v1/auth.ts`).

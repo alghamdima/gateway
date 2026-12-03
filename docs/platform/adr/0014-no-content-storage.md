@@ -23,3 +23,7 @@ OpenRouter stores no prompt or completion text by default; customers may opt in 
 - Phase 9 (activity and generation detail) is built on metadata only.
 - An opt-in for customers who want their content stored, if the owner wants one, can use the gateway's per-key `disable_content_logging`, which overrides the global setting for that key.
 - `pnpm gateway:dev` starts the gateway with no config file, so a developer's local gateway still stores content. It never sees customer traffic.
+
+## Amendment (2026-12-03): a workspace may switch content logging on
+
+Decision 2 said customers cannot turn content storage back on. The owner decided later that content logging is as OpenRouter's: off by default, and switched on per workspace by its admins. The design, and what is built of it, is in `docs/platform/plans/governance-and-broadcast.md` (content logging). Decision 1 stands: nothing is stored unless a workspace asked for it. Decision 2 still holds per request: no header of a request turns it on.

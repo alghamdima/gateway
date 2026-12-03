@@ -30,3 +30,9 @@ The windows were written twice, as `date_trunc` in the plugin's SQL and in TypeS
 - A key that reaches its limit gets 403 before the provider is called, like an empty balance gets 402.
 - The spend sum reads the key's entries in the window. For a key with very many requests a month this grows; a per-key counter maintained in the settlement statement is the change to make if measurements show it.
 - Virtual keys created before this change keep the gateway budget they were given. There is no production data yet; in a running system they would be cleared with one update per key.
+
+## Amendment (2026-12-03): the windows are in the platform's time zone
+
+Decision 3 said the windows are UTC calendar periods. The owner chose the platform's time zone, Saudi time to start (`platform_time_zone()`, a staff setting, migration `0068`): the day, the ISO week and the month start at midnight there. `key_limit_window_start` and `key_limit_window_end` are still the one definition. This is a choice of the owner's that stays where OpenRouter's windows are UTC (`docs/platform/plans/openrouter-alignment.md`).
+
+A key that has used up its limit is answered 403, as the consequences above say and as OpenRouter's; a request larger than the key's whole limit is answered 402 (`docs/platform/api-errors.md`).

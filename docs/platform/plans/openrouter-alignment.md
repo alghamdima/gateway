@@ -1,0 +1,261 @@
+# Plan: the product behaves as OpenRouter does
+
+Status: **plan written 2026-12-03; group A is being built** on branch `feat/openrouter-alignment-a` (not on staging). Groups B, C and D are planned here and not built.
+
+## The rule
+
+Owner, 2026-12-04: the product behaves as OpenRouter does. Where an older plan, decision record or SPEC row of ours says otherwise, OpenRouter's behaviour wins and our document is changed. Nothing of our own is added on top.
+
+His own business choices stay: money in SAR and SAR in the API's fields, limit windows in the platform's time zone (Saudi time), the data policy features, guardrails for Business and Enterprise only, revenue as a top-up fee with no markup, manual publishing, per-plan rate limits.
+
+OpenRouter is a competitor. Its public docs are the reference for behaviour. Its text is never copied into the product and its data is never pulled.
+
+## How the rows were checked
+
+An audit listed 20 conflicts. Each was a claim. Each was checked against OpenRouter's public docs, read 2026-12-03, and against our code on `feat/ai-gateway` at `f0a9db16`. A page is named by its path under `https://openrouter.ai/docs/`. "Pricing page" is `https://openrouter.ai/pricing`.
+
+## The rows
+
+### 1. A failed attempt the provider billed (documents only)
+
+- **Ours:** not charged. `apps/gateway/plugins/credits/plugin.go:614-620`: a failed attempt is never charged, except a reply the caller stopped. Three documents still said it is charged: `SPEC.md` ROUTE-04, CHARGE-06 and CHARGE-09, and `.agents/rules/billing.md` ("one that fails after billable usage is charged for it"). `STATE.md` line 179 listed "a request cut off before its first chunk is charged nothing" as a weak spot.
+- **Theirs:** `guides/features/zero-completion-insurance`: an answer that ends in an error is not charged for its tokens, even when the provider charged for the prompt.
+- **Change:** the documents, in this plan's first commit. No code.
+
+### 2. Workspace budget refused
+
+- **Ours:** 402, both reasons (`plugins/credits/refusals.go:197`).
+- **Theirs:** 403. `guides/features/workspaces/workspace-budgets` ("How It Works"): when any budget is met or exceeded the request is refused with 403. `api_reference/limits` ("Budget limits", "Handling 403 budget errors"): `limit_source` is their workspace budget, and there is no `Retry-After`, because the wait is hours or days.
+- **Change:** 403 for `workspace_budget_reached` and `request_exceeds_workspace_budget`. Group A1.
+
+### 3. Member budget refused
+
+- **Ours:** 402, both reasons (`refusals.go:211`).
+- **Theirs:** 403. A member's budget is a guardrail budget with scope `member` (`api_reference/limits`, "Budget limits"; `api_reference/errors-and-debugging`, "Budget errors").
+- **Change:** 403 for `member_budget_reached` and `request_exceeds_member_budget`. Group A1.
+
+### 4. Key limit refused
+
+- **Ours:** 402 for `key_limit_reached` and `request_exceeds_key_limit` (`refusals.go:192`).
+- **Theirs:** their docs say two things (see "Their docs contradict themselves", 1). Spent: 403. Not enough for the request: 402.
+- **Change:** `key_limit_reached` answers 403. `request_exceeds_key_limit` stays 402. Group A1.
+
+### 5. The hold (group D, plan only)
+
+- **Ours:** every paid request is held at the most it can cost, and a request whose most cannot be known is refused (`.agents/rules/billing.md`, "Holds and settlement"; `refuseUnbounded`, `refusals.go:83`). Every account, whatever its balance.
+- **Theirs:** `api_reference/limits` ("In-flight spending budget"): an estimate, the input plus the output `max_tokens` allows up to a fixed cap per request (the cap when `max_tokens` is not set). It is held only for prepaid accounts whose balance is under a threshold, and for newer accounts while the mechanism is rolled out. The budget is a share of the balance up to a ceiling. A request that does not fit gets 402, with `Retry-After` when waiting helps.
+- **Change:** group D, last. It changes what every limit rests on, so it gets its own plan and review before any code.
+
+### 6. What a member budget counts
+
+- **Ours:** all the member's keys in the organization (`plugins/credits/store.go:165-172`, `memberSpendSQL` filters by organization and member). The owner chose this on 2026-11-29 "as OpenRouter" (`plans/members.md`).
+- **Theirs:** per workspace. `guides/features/guardrails` ("Spend windows and workspace scope"): a member budget is measured per workspace; a member with keys in several workspaces gets the allowance once in each.
+- **Change:** group B. The audit was right and our earlier reading was wrong.
+
+### 7. `GET /api/v1/credits`
+
+- **Ours:** any API key of the organization (`packages/api/src/modules/v1/router.ts:320`).
+- **Theirs:** a management key. `api/api-reference/credits/get-remaining-credits`: 401 without credentials, 403 "only management keys" for any other key. `guides/overview/auth/management-api-keys`: credits need an organization-scoped management key, a workspace-scoped one gets 403; a read-only key may read.
+- **Change:** group A3.
+
+### 8. Workspaces per plan
+
+- **Ours:** Free 1, Standard 5, Business 1,000, Enterprise no limit (`packages/db/migrations/0060_plan_fee_and_workspaces.sql:16`). Staff change it at `/admin/plans`.
+- **Theirs:** pricing page, "Workspace limit": Free 5, Standard 5, Business 1,000, Enterprise custom.
+- **Change:** group B: a migration sets Free to 5 where staff have not changed it. Standard and Business already match.
+
+### 9. Free models with a balance below zero
+
+- **Ours:** served. A free request takes no hold and reads no balance (`plugins/credits/free.go`, `allowFree`; `countFreeSQL`, `store.go:782`).
+- **Theirs:** `api_reference/limits` ("Credit limits", 1): an account with a negative balance may get 402, free models included, until it is above zero again.
+- **Change:** group B.
+
+### 10. Free models: requests a minute
+
+- **Ours:** a daily count only (`free.go`, `freeDailyLimitRefusal`); no `X-RateLimit-*` header anywhere.
+- **Theirs:** `api_reference/limits` ("Rate limits", 1): 20 requests a minute on free models for every account, beside the daily 50 or 1,000. Their 429 for a free-model limit carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. A successful answer carries none.
+- **Change:** group B.
+
+### 11. What a member sees in activity
+
+- **Ours:** only what their own keys did (`packages/api/src/modules/activity/router.ts:57-59`).
+- **Theirs:** `guides/features/workspaces` (the question "What can my workspace members see"): the metadata of every request in the workspaces they belong to, other members' included; prompt and response content only for their own. The export is ours for owner and admins already (`activity/router.ts:86-93`); their docs do not say who may export (`guides/features/activity`, "Exporting"), so that part of the audit's row is not shown by their docs and ours stays.
+- **Change:** group C. One open point for the owner: see "Their docs contradict themselves", 3.
+
+### 12. Who reads a batch or a video
+
+- **Ours:** only the key that made it (`packages/api/src/modules/batches/batches.ts:296` and `:371`; `videos/videos.ts:268`).
+- **Theirs:** `batch-quickstart` (list section): every API key of a workspace sees the same batches. A key whose maker left the organization, or is limited to their own activity, sees only its maker's. `api_reference/videos` (errors): 404 for a job from a workspace the key is not of.
+- **Change:** group C.
+
+### 13. Cancelling a batch
+
+- **Ours:** none (`packages/api/src/modules/batches/router.ts`: create, list, get, results, delete).
+- **Theirs:** `POST /api/v1/batches/{id}/cancel` (`api/api-reference/batch/cancel-a-batch`), for OpenAI and Google Vertex batches, switched on one organization at a time; 403 where it is not (`guides/features/batch-api`).
+- **Change:** group C. The engine has a batch cancel request type already; the credits plugin lets it through without a hold (`plugin.go:289`).
+
+### 14. `GET /api/v1/key`
+
+- **Ours:** label, name, limit, remaining, reset, usage, the budget policies, expiry (`packages/api/src/modules/v1/queries.ts:38`).
+- **Theirs:** `api_reference/limits` ("Checking your limits") and `api/api-reference/api-keys/get-current-api-key`: also `budgets` with every budget that applies (guardrail, workspace, the key's own limit), `effective_budget`, `free_model_daily_requests`, `is_free_tier`, `is_management_key`, the key's creator, organization and workspace.
+- **Change:** group A4. The fields left out are listed under A4.
+
+### 15. Workspace budgets
+
+- **Ours:** one per window already (`workspace_budget_window_unique`, `packages/db/src/schema/workspaces.ts:160`), so "several per workspace" was not a difference. Two differences are real: budgets are a plan feature (`workspaces/workspaces.ts:600`, `requireFeature(..., "workspaceBudgets")`), and any amounts are taken.
+- **Theirs:** `guides/features/workspaces/workspace-budgets`: on every plan; the limits must fall strictly as the window narrows (lifetime above monthly above weekly above daily, among those set).
+- **Change:** group B: every plan, and the ordering rule on save.
+
+### 16. A workspace admin
+
+- **Ours:** none. `workspace_member` has no role (`packages/db/src/schema/workspaces.ts:87`); the organization's owner and admins manage every workspace.
+- **Theirs:** `guides/features/workspaces` ("Roles"): a workspace admin manages members and settings of their workspace, with a member's read access.
+- **Change:** group C.
+
+### 17. The keys of a member who left
+
+- **Ours:** disabled (`packages/api/src/modules/keys/leavers.ts`, the trigger of migration 0059, the every-minute job).
+- **Theirs:** `guides/features/guardrails/policies`: a key follows its maker's policy; when the maker leaves the organization the key falls back to the workspace's default. Keys are deactivated only by SCIM (`guides/features/sso`, "User Deactivation and Deletion").
+- **Change:** group C. The owner decided: as OpenRouter.
+
+### 18. A disabled key (document only)
+
+- **Ours:** 401 `key_disabled` (`api-errors.md`; governance plugin). ADR 0004 said 403.
+- **Theirs:** `api_reference/errors-and-debugging` ("Error codes"): 401 covers a disabled key.
+- **Change:** ADR 0004 gets a dated amendment, in this plan's first commit.
+
+### 19. An unknown model
+
+- **Ours:** 400 `model_not_offered` (`plugins/credits/offered.go:229`).
+- **Theirs:** 404. `api_reference/errors-and-debugging` ("Typed error codes", request validation): the model does not exist, 404, typed `not_found`. `api/api-reference/chat/create-a-chat-completion` lists 404. Their docs do not say what a deprecated model answers.
+- **Change:** group A2. The reason stays `model_not_offered`: their name, `not_found`, is a value of `error_type`, a field our contract does not have.
+
+### 20. Content logging (document only)
+
+- **Ours:** decided earlier as theirs: off by default, a workspace may switch it on (`plans/governance-and-broadcast.md`). ADR 0014 still said customers can never turn it on.
+- **Theirs:** `guides/features/input-output-logging`: off by default, switched on per workspace by an admin.
+- **Change:** ADR 0014 gets a dated amendment, in this plan's first commit.
+
+### Limit windows (documents only)
+
+The owner chose the platform's time zone, Saudi time to start (`platform_time_zone()`, migration 0068). SPEC section 2 and KEYS-02, ADR 0013 and `plans/members.md` still said UTC. Corrected in this plan's first commit. This is one of the owner's kept choices: theirs are UTC.
+
+## Checked, no conflict
+
+- **Row 15, "several budgets per workspace".** Ours is one per window, as theirs. The row stays for the plan feature and the ordering rule.
+- **Row 11, "only organization admins export".** Their docs do not say who may export. Ours stays.
+- **Retry-After.** Theirs: none on a 403 budget refusal; on a 402 only when requests in flight fill the budget. Ours already sends it only for `balance_held_by_requests_in_flight`. Nothing to change.
+- **What counts the old statuses.** The endpoint statistics, the provider alerts and the activity's refusal list read `limit_source` or the attempt trail, never the status (`framework/logstore/endpointstats.go`, `plugins/providerlimits/plugin.go`, `packages/api/src/modules/activity/queries.ts`). The dashboard, `packages/gateway-client` and the emails branch on no refusal status. So A1 changes tests and documents only, outside the plugin.
+
+## Their docs contradict themselves
+
+For the owner. Each is read as the API reference reads.
+
+1. **A key's limit: 402 or 403.** `api_reference/limits` puts "per-key credit caps" under credit limits (402) and says, under "Handling 402 errors", that their key-limit source means the key's limit is exhausted. The same page, under "Budget limits", and `api_reference/errors-and-debugging` ("Budget errors") say the key's own limit, once spent, is 403 with the same source. `guides/best-practices/capping-shared-agent-keys` says 403. Taken: spent is 403; a limit that does not cover the request is 402.
+2. **The plan that may assign workspace roles.** `guides/features/workspaces` says "Pro or Enterprise". The pricing page has no Pro plan. Group C asks the owner which plans.
+3. **What a member sees.** `guides/features/workspaces` says a member sees every request's metadata in their workspaces. `batch-quickstart` speaks of "a member who is limited to their own activity in that workspace", a setting no other page describes. Group C builds the first and asks the owner about the second.
+
+## Group A: errors and the API
+
+### A1. Refusal statuses
+
+| `reason`                             | Before | After | `Retry-After` | Their page                                                                                  |
+| ------------------------------------ | ------ | ----- | ------------- | ------------------------------------------------------------------------------------------- |
+| `insufficient_balance`               | 402    | 402   | no            | `api_reference/limits`, "Credit limits" (the balance)                                       |
+| `request_exceeds_balance`            | 402    | 402   | no            | `api_reference/limits`, "In-flight spending budget" (one request larger than the whole)     |
+| `balance_held_by_requests_in_flight` | 402    | 402   | yes           | the same section (requests in flight fill it); `errors-and-debugging`, "Retry-After header" |
+| `key_limit_reached`                  | 402    | 403   | no            | `api_reference/limits`, "Budget limits" 3; `errors-and-debugging`, "Budget errors"          |
+| `request_exceeds_key_limit`          | 402    | 402   | no            | `api_reference/limits`, "Credit limits" 2 and "Handling 402 errors"                         |
+| `workspace_budget_reached`           | 402    | 403   | no            | `guides/features/workspaces/workspace-budgets`; `api_reference/limits`, "Budget limits" 2   |
+| `request_exceeds_workspace_budget`   | 402    | 403   | no            | the same: their docs have no 402 for a workspace budget                                     |
+| `member_budget_reached`              | 402    | 403   | no            | `api_reference/limits`, "Budget limits" 1 (a guardrail budget, scope `member`)              |
+| `request_exceeds_member_budget`      | 402    | 403   | no            | the same: their docs have no 402 for a guardrail budget                                     |
+| `guardrail_budget_reached`           | 403    | 403   | no            | `api_reference/limits`, "Handling 403 budget errors"                                        |
+| `request_exceeds_guardrail_budget`   | 403    | 403   | no            | the same                                                                                    |
+
+Two readings to know:
+
+- Their 402 names three sources only: the balance, the in-flight budget and the key's limit. A workspace or guardrail budget is 403 in every passage. So a request larger than a whole budget is 403 here, and only a request larger than the key's whole limit keeps 402.
+- `key_limit_reached` also covers a limit that is not spent yet but cannot take this request's hold. It is 403 with the rest of the reason. Their docs do not have this case: they refuse once the limit is spent. It goes away with group D.
+
+Done when: the Go tests assert each status with its body; the credits e2e and the API suite pass with a fresh binary; `api-errors.md` has the table.
+
+### A2. An unknown model answers 404
+
+A model that is unknown, not published yet, hidden or retired answers 404 with our envelope, `limit_source: "credits"`, `reason: "model_not_offered"`. It is decided in one place, `refuseNotOffered` (`plugins/credits/offered.go`). The control plane's own model routes already answered 404 (`/api/v1/models/{author}/{slug}/endpoints`, `/api/v1/audio/speech/models/{author}/{slug}`: `reason: "model_not_found"`), and the model page shows the app's not-found page.
+
+Done when: a Go test asserts the 404 and its body, and the e2e that asks for an unpublished model gets 404.
+
+### A3. `GET /api/v1/credits` takes a management key
+
+| Caller                                          | Status | `reason`                      |
+| ----------------------------------------------- | ------ | ----------------------------- |
+| No `Authorization` header                       | 401    | `key_missing`                 |
+| An unknown key                                  | 401    | `key_invalid`                 |
+| A management key, organization-wide, any access | 200    |                               |
+| A management key of one workspace               | 403    | `organization_key_needed`     |
+| A valid API key                                 | 403    | `management_key_required`     |
+| A disabled or expired key, of either kind       | 401    | `key_disabled`, `key_expired` |
+
+The answer keeps their shape, `{data: {total_credits, total_usage}}`, in SAR, with `currency`. Nothing of ours called the route with an API key: the dashboard reads the ledger directly.
+
+Done when: a test asserts each row with its body.
+
+### A4. `GET /api/v1/key` in their shape
+
+Added, in their names, SAR for USD:
+
+- `budgets`: every budget enforced for the key, in the order the credits plugin checks them: the key's own limit (`key_limit`), each budget of its workspace (`workspace`, with `budget_id`), each budget of its member, then the budget policies (`workspace_default_member`, `workspace_default_key`, `member`, `api_key`, with `guardrail_id`). Each has `scope`, `guardrail_id`, `budget_id`, `limit_sar`, `spend_sar`, `remaining_sar`, `reset_interval`, `resets_at`. `remaining_sar` is the limit minus the spend and may be negative, as theirs.
+- `effective_budget`: the one that blocks first. When one is spent, the first spent in that order (among a workspace's, the broadest window). Otherwise the one with the least left. `null` when the key has none.
+- `free_model_daily_requests`: `used`, `limit`, `remaining`, for today in the platform's time zone.
+- `is_free_tier`: the account has never bought credit.
+- `is_management_key` and `is_provisioning_key`: `false`. A management key is still refused on this route.
+- `creator_user_id`, `organization_id`, `workspace_id`.
+
+A budget policy on the key itself is now scope `api_key`, their name, in this answer and in the `guardrail_budget` refusal (it was `key`).
+
+A member's own budget (`member_budget`) has no scope of its own in their list. It is shown with scope `member` and no `guardrail_id`. Group B (row 6) makes it per workspace.
+
+Left out, because we cannot answer them truthfully:
+
+- `include_byok_in_limit`, `include_byok` on a budget, `byok_usage` and its three windows: the product has no customer provider keys yet (C7).
+- `allowed_data_regions`: ours is the data policy, which has no such list per key.
+- `rate_limit`: deprecated in theirs.
+- A management key calling `/api/v1/key` (theirs answers with `is_management_key: true`).
+
+Kept from before, not in theirs: `name`, `limit_resets_at`, `currency`, `disabled`, `created_at`.
+
+Not changed: a budget refusal's metadata keeps our names (`limit`, `spent`, `remaining`, `required`, `limit_reset`, `currency`); theirs are `limit_usd`, `spend_usd`. For the owner.
+
+Done when: a test asserts the whole body for a key with a limit, a workspace budget, a member budget and a budget policy.
+
+### A5. Two money leftovers of the last review
+
+1. **A late settlement after the account is closed writes nothing.** `settleSQL` (`plugins/credits/store.go`) inserted the usage entry without looking at the account, so an attempt settled after `credit_account` was deleted left an entry after the `closure` one, and the ledger no longer summed to zero. The entry is now written only where the account's row exists, read through the statement's own update of it.
+2. **`removeOrganizationFromGateway` is told what to remove.** It read the keys, teams and customer through a second connection, outside the deleting transaction, and saw them only for that reason. The ids are read before the delete, in the transaction, and passed in (`packages/auth/src/lib/credit.ts`).
+
+Done when: a Go test settles after closure and finds no entry and no error; a test runs the real function against the fake gateway.
+
+## Group B: money and limits (next)
+
+Rows 6, 8, 9, 10, 15. In this order:
+
+1. Row 9: a free request is refused with 402 while the balance is below zero.
+2. Row 10: 20 free requests a minute for every account, and the three `X-RateLimit-*` headers on a free-model 429.
+3. Row 15: workspace budgets on every plan, and the ordering rule.
+4. Row 8: Free plan, 5 workspaces.
+5. Row 6: a member budget per workspace. It needs the owner's word on what happens to budgets set today (one per member for the whole organization).
+
+Done when: each has a failing test first and exact bodies; the credits tests with the race detector and the binary pass; `api-errors.md`, SPEC and STATE say the same as the code.
+
+## Group C: access and visibility
+
+Rows 11, 12, 13, 16, 17. In this order: 12 (batches and videos per workspace), 11 (activity per workspace), 17 (a leaver's keys fall back to the workspace default; the trigger, the job and its timer are removed with no trace), 13 (batch cancel), 16 (workspace admin).
+
+Done when: each has tests for who may and who may not, a security review, and the owner's answers to contradictions 2 and 3.
+
+## Group D: the hold
+
+Row 5, last. Its own plan first: which accounts are held, the estimate and its cap, what the key limit and budgets are checked against when there is no hold, and what stops a balance from going far below zero. Reviewed for money before any code.
+
+Done when: that plan is approved by the owner.

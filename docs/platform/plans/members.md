@@ -6,7 +6,7 @@ SPEC rows: ORG-15 (budgets per member; per workspace was built in B2), ORG-06 (m
 
 ## What exists (gateway first)
 
-- **Workspace budgets** (B2): `workspace_budget`, enforced by the credits plugin at hold time under a per-workspace advisory lock, after the key's own limit (`plugins/credits/store.go`). Windows daily, weekly, monthly (UTC, `key_limit_window_start`) and lifetime; several per workspace, each must hold. Refusal 402 `workspace_budget_reached`.
+- **Workspace budgets** (B2): `workspace_budget`, enforced by the credits plugin at hold time under a per-workspace advisory lock, after the key's own limit (`plugins/credits/store.go`). Windows daily, weekly, monthly (in the platform's time zone, Saudi time to start: `key_limit_window_start`, migration `0068`) and lifetime; several per workspace, each must hold. Refusal 402 `workspace_budget_reached`.
 - **The engine has no member budget**: a gateway key belongs to a team and a customer, never a user. The member behind a request is the control plane's: the key's creator (`api_key.created_by`).
 - **A member's spend today** is found through the keys they made (`modules/activity/scope.ts`, `keysMadeBy`). A key is deleted outright (`api_key` row removed), so **a deleted key's spend drops out of its member's history**: the SPEC's "kept for good" does not hold today.
 - **Members page**: the template's table (name, email, role, joined) from Better Auth.
