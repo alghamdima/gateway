@@ -87,7 +87,8 @@ Before a change to any of these:
 - **One hold per attempt.** Each fallback takes its own hold; the retry loop inside one attempt does
   not take another.
 - **Settlement is idempotent** on `usage:<reservation id>`; it charges a hold the reaper already
-  released. An attempt that fails is never charged, even when the provider billed tokens before it
+  released, unless the account was closed since (its organization deleted): the entry is written
+  only under the account's row lock (`settleSQL`'s `live`), so nothing lands after a `closure`. An attempt that fails is never charged, even when the provider billed tokens before it
   failed (owner 2026-11-29, as OpenRouter): it releases its hold and writes no entry, and the
   provider's cost is kept on the hold (`uncharged_cost_micro_usd`) for reconciliation. A reply the
   caller stopped is not a failure: what was received (`BilledUsage`) is charged.
@@ -135,7 +136,8 @@ Before a change to any of these:
 - An account with a request in flight (a held amount or an open hold) is not deleted: the same
   trigger raises SQLSTATE 23001, which every path answers as 409 (`isRequestInFlight`).
 - Every path deletes one way, `deleteOrganizationEverywhere` (`packages/auth/src/lib/credit.ts`):
-  the database delete first, then the gateway, in one transaction. A refusal has touched nothing; a
+  what the organization has in the gateway is read first, under a lock on its row, then the
+  database delete, then the gateway, in one transaction. A refusal has touched nothing; a
   gateway failure takes the delete back. The owner's hook and a user's deletion (the personal
   account, before anything of the user is deleted) call it; Better Auth's own delete then finds
   nothing left.

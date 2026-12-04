@@ -456,14 +456,20 @@ describe.skipIf(!adminUrl || !binary)(
       // an API key is not a management key
       const refused = await errorOf(await api(key, ""), 401);
       expect(refused.metadata?.reason).toBe("key_invalid");
-      // a management key is not an API key: not for the API keys' routes, not for a model
-      for (const path of ["/key", "/credits"]) {
-        const response = await v1.request(path, {
-          headers: { Authorization: `Bearer ${mk}` },
-        });
-        expect(response.status).toBe(401);
-      }
+      // a management key is not an API key: not for the key's own route, not for a model
+      const asApiKey = await v1.request("/key", {
+        headers: { Authorization: `Bearer ${mk}` },
+      });
+      expect(asApiKey.status).toBe(401);
       expect((await chat(mk)).status).toBe(401);
+      // credits are the management key's to read, and not the API key's, as OpenRouter's
+      const credits = (value: string) =>
+        v1.request("/credits", {
+          headers: { Authorization: `Bearer ${value}` },
+        });
+      expect((await credits(mk)).status).toBe(200);
+      const refusedCredits = await errorOf(await credits(key), 403);
+      expect(refusedCredits.metadata?.reason).toBe("management_key_required");
     });
 
     it("a read-only management key reads and nothing else", async () => {

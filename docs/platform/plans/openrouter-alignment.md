@@ -1,6 +1,6 @@
 # Plan: the product behaves as OpenRouter does
 
-Status: **plan written 2026-12-03; group A is being built** on branch `feat/openrouter-alignment-a` (not on staging). Groups B, C and D are planned here and not built.
+Status: **group A built 2026-12-03** on branch `feat/openrouter-alignment-a` (reviewed by no second agent yet, not on staging). Groups B, C and D are planned here and not built.
 
 ## The rule
 
@@ -156,7 +156,9 @@ For the owner. Each is read as the API reference reads.
 3. **What a member sees.** `guides/features/workspaces` says a member sees every request's metadata in their workspaces. `batch-quickstart` speaks of "a member who is limited to their own activity in that workspace", a setting no other page describes. Group C builds the first and asks the owner about the second.
 4. **A key that is not a management key, on a route that needs one.** `guides/overview/auth/management-api-keys` ("Errors") says 401. `api/api-reference/credits/get-remaining-credits` says 403. Taken for `/api/v1/credits`: 403. Our `/api/v1/keys` still answers 401 to an API key, as the guide; for the owner.
 
-## Group A: errors and the API
+## Group A: errors and the API (built 2026-12-03)
+
+Deploy: no migration. The gateway carries A1, A2 and the late-settlement fix; the web app carries A3, A4 and the deletion. Either may go first. Before staging: the independent review and the security review the owner's steps ask for (money and keys), then a live request for each new status.
 
 ### A1. Refusal statuses
 
