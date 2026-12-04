@@ -55,6 +55,8 @@ const ALL_OFF = {
   advancedNotifications: false,
   guardrails: false,
 };
+/** What Free starts with: workspaces (five, as OpenRouter's), and no other switched feature. */
+const FREE_FEATURES = { ...ALL_OFF, workspaces: true };
 
 /** What requireFeature throws for a feature outside the plan. */
 const refusedFor = (feature: string) => ({
@@ -134,12 +136,13 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
     await database.drop();
   });
 
-  it("has the four plans, Free without the switched features, and puts a new account on Standard", async () => {
+  it("has the four plans, Free with workspaces only among the switched features, and puts a new account on Standard", async () => {
     const list = await plans.listPlans();
     expect(
       list.map(({ id, isDefault, features }) => ({ id, isDefault, features })),
     ).toEqual([
-      { id: "free", isDefault: false, features: ALL_OFF },
+      // Free has workspaces, five as OpenRouter's (migration 0098), and nothing else switched on
+      { id: "free", isDefault: false, features: FREE_FEATURES },
       // advanced notifications start on Business and up (OpenRouter's plans)
       {
         id: "standard",
@@ -230,7 +233,7 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
         p.maxWorkspaces,
       ]),
     ).toEqual([
-      ["free", null, 1],
+      ["free", null, 5],
       ["standard", null, 5],
       ["business", 700, 50],
       ["enterprise", null, null],
@@ -308,41 +311,110 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
     ).resolves.toBeDefined();
   });
 
-  it("workspaces: Free cannot make a workspace beyond Default; Standard can, and deleting always works", async () => {
+  it("workspaces: Free starts with five, Default included, as OpenRouter's; a plan staff switch them off on makes none, and deleting always works", async () => {
     const free = await onPlan("free");
-    await expect(
+    const make = (organization: typeof free, slug: string) =>
       workspaces.createWorkspace({
-        organizationId: free.id,
-        viewer: free.owner,
-        name: "Research",
-        slug: "research",
+        organizationId: organization.id,
+        viewer: organization.owner,
+        name: slug,
+        slug,
         description: "",
-      }),
-    ).rejects.toMatchObject(refusedFor("workspaces"));
+      });
+    // what a new database starts with (migrations 0060 and 0098)
+    expect(
+      await sql`select id, max_workspaces from plan where id in ('free', 'standard') order by sort_order`,
+    ).toEqual([
+      { id: "free", max_workspaces: 5 },
+      { id: "standard", max_workspaces: 5 },
+    ]);
+    for (const slug of ["two", "three", "four", "five"]) {
+      await make(free, slug);
+    }
+    await expect(make(free, "six")).rejects.toMatchObject({
+      status: 403,
+      code: "organization:workspaces.error.limitReached",
+    });
 
     const standard = await onPlan("standard");
-    const made = await workspaces.createWorkspace({
-      organizationId: standard.id,
-      viewer: standard.owner,
-      name: "Research",
-      slug: "research",
-      description: "",
-    });
-    // moved to Free, the workspace it made can still be deleted
-    await plans.setAccountPlan({
-      organizationId: standard.id,
-      planId: "free",
-      note: "",
-      staffId: "staff_1",
-    });
-    await workspaces.deleteWorkspace(
-      {
-        organizationId: standard.id,
-        workspaceId: made.id,
-        viewer: standard.owner,
-      },
-      gateway.client,
+    const made = await make(standard, "research");
+    // staff switch workspaces beyond Default off on Standard
+    await sql`update plan_feature set is_enabled = false where plan_id = 'standard' and feature = 'workspaces'`;
+    try {
+      await expect(make(standard, "more")).rejects.toMatchObject(
+        refusedFor("workspaces"),
+      );
+      // the workspace it made can still be deleted
+      await workspaces.deleteWorkspace(
+        {
+          organizationId: standard.id,
+          workspaceId: made.id,
+          viewer: standard.owner,
+        },
+        gateway.client,
+      );
+    } finally {
+      await sql`update plan_feature set is_enabled = true where plan_id = 'standard' and feature = 'workspaces'`;
+    }
+  });
+
+  it("migration 0098 moves Free to five workspaces only where staff left the starting value", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const migration = await readFile(
+      new URL(
+        "../../../../../db/migrations/0098_free_plan_five_workspaces.sql",
+        import.meta.url,
+      ),
+      "utf8",
     );
+    const apply = async () => {
+      for (const statement of migration.split("--> statement-breakpoint")) {
+        await sql.unsafe(statement);
+      }
+    };
+    const free = async () => {
+      const [row] = await sql<
+        { max_workspaces: number | null; is_enabled: boolean }[]
+      >`select p.max_workspaces, f.is_enabled from plan p
+          join plan_feature f on f.plan_id = p.id and f.feature = 'workspaces'
+         where p.id = 'free'`;
+      return row;
+    };
+    const changes = async () => {
+      const [row] = await sql<{ n: number }[]>`
+        select count(*)::int as n from plan_change where after ->> 'source' = 'migration 0098'`;
+      return row?.n;
+    };
+    const before = await changes();
+    try {
+      // a value staff changed is kept, with their switch, and nothing is written
+      await sql`update plan set max_workspaces = 3 where id = 'free'`;
+      await sql`update plan_feature set is_enabled = false where plan_id = 'free' and feature = 'workspaces'`;
+      await apply();
+      expect(await free()).toEqual({ max_workspaces: 3, is_enabled: false });
+      expect(await changes()).toBe(before);
+      // the old starting value is moved, with before and after in the history
+      await sql`update plan set max_workspaces = 1 where id = 'free'`;
+      await apply();
+      expect(await free()).toEqual({ max_workspaces: 5, is_enabled: true });
+      const [change] = await sql<
+        { before: unknown; after: unknown }[]
+      >`select before, after from plan_change where after ->> 'source' = 'migration 0098' order by id desc limit 1`;
+      expect(change).toEqual({
+        before: { maxWorkspaces: 1, features: { workspaces: false } },
+        after: {
+          maxWorkspaces: 5,
+          features: { workspaces: true },
+          source: "migration 0098",
+        },
+      });
+      // applied again, it changes nothing
+      await apply();
+      expect(await changes()).toBe((before ?? 0) + 1);
+    } finally {
+      await sql`update plan set max_workspaces = 5 where id = 'free'`;
+      await sql`update plan_feature set is_enabled = true where plan_id = 'free' and feature = 'workspaces'`;
+    }
   });
 
   it("workspace budgets are on every plan, as OpenRouter's: Free sets one", async () => {
@@ -501,7 +573,7 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
       "business",
       "enterprise",
     ]);
-    expect(body.plans[0]?.features).toEqual(ALL_OFF);
+    expect(body.plans[0]?.features).toEqual(FREE_FEATURES);
     expect(body.fee).toEqual({ bps: 550, minMicroSar: 3_000_000 });
     expect(body.creditTerms).toEqual({
       refundWindowHours: 24,
