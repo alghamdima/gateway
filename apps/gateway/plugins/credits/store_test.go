@@ -135,7 +135,7 @@ func TestSettle_ChargesOnceAndReleasesTheHold(t *testing.T) {
 	// the same attempt delivered again: after a crash, a retry, or by another instance
 	for range 3 {
 		again := must[SettleResult](t)(store.Settle(ctx, st))
-		if again.Charged || again.Released {
+		if again.Charged || again.Released || again.AccountClosed {
 			t.Fatalf("replay changed something: %+v", again)
 		}
 	}
@@ -561,6 +561,10 @@ func TestSettle_AfterTheAccountIsClosedWritesNothing(t *testing.T) {
 		}
 		if res.Charged || res.Released {
 			t.Fatalf("a settlement after closure changed something: %+v", res)
+		}
+		// the caller is told, so the charge that was lost is written to the log
+		if !res.AccountClosed {
+			t.Fatalf("a settlement after closure must say the account is closed: %+v", res)
 		}
 	}
 	if entries, sum, kinds := ledger(); entries != 2 || sum != 0 {

@@ -206,6 +206,7 @@ type fakeLedger struct {
 	lookupErr error
 	lookups   int
 
+	accountClosed  bool          // Settle finds no account: the organization was deleted
 	settleFailures int           // fail this many Settle calls before succeeding
 	settleGate     chan struct{} // when set, Settle waits until it is closed
 	settleCall     atomic.Int64
@@ -355,6 +356,9 @@ func (f *fakeLedger) Settle(_ context.Context, st Settlement) (SettleResult, err
 	}
 	if f.settleErr != nil {
 		return SettleResult{}, f.settleErr
+	}
+	if f.accountClosed {
+		return SettleResult{AccountClosed: st.Cost > 0}, nil
 	}
 	f.settled = append(f.settled, st)
 	return SettleResult{Charged: st.Cost > 0, Released: true}, nil

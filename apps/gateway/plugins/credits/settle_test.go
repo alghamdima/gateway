@@ -363,3 +363,38 @@ func TestConcurrent_FiftyRequestsOnABalanceForTenAdmitExactlyTen(t *testing.T) {
 func (bg *background) flush() {
 	bg.pending.Wait()
 }
+
+// errorLog keeps the error lines a plugin logs.
+type errorLog struct {
+	schemas.Logger
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *errorLog) Error(msg string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, fmt.Sprintf(msg, args...))
+}
+
+// A charge that arrives after its account was closed is written nowhere in the ledger, and its
+// hold went with the account: the log line is its only trace, written once, with what
+// reconciliation needs to find it. It is not retried: the account will not come back.
+func TestWrite_AChargeLostToAClosedAccountIsLoggedOnce(t *testing.T) {
+	ledger := &fakeLedger{accountClosed: true}
+	log := &errorLog{Logger: bifrost.NewNoOpLogger()}
+	plugin := newPlugin(ledger, testPricer(), log, &Config{})
+	plugin.settleBackoff = time.Millisecond
+
+	plugin.write(Settlement{ReservationID: "res_late", OrganizationID: testOrg, Cost: 1_250_000, CostMicroUSD: 333_333, Reference: "req_late", IdempotencyKey: "usage:res_late"})
+	// a settlement that cost nothing lost nothing
+	plugin.write(Settlement{ReservationID: "res_free", OrganizationID: testOrg, IdempotencyKey: "usage:res_free"})
+
+	if calls := ledger.settleCall.Load(); calls != 2 {
+		t.Fatalf("Settle was called %d times, want once per settlement: a closed account is not retried", calls)
+	}
+	want := "credits: a charge was lost: the account of organization org_test was closed before attempt res_late (request req_late) settled; 333333 micro-USD (1250000 micro-SAR) were not charged"
+	if len(log.lines) != 1 || log.lines[0] != want {
+		t.Fatalf("error log:\n got %q\nwant %q", log.lines, []string{want})
+	}
+}

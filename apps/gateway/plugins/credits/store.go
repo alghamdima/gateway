@@ -619,6 +619,9 @@ type SettleResult struct {
 	Charged bool
 	// Released is true when this call released the hold.
 	Released bool
+	// AccountClosed is true when a charge was not written because the account no longer exists:
+	// its organization was deleted and its ledger closed. The charge is lost; the caller logs it.
+	AccountClosed bool
 }
 
 // settleSQL closes the reservation, appends the usage entry and moves the account, in one
@@ -630,7 +633,8 @@ type SettleResult struct {
 // account is deleted with its organization and its ledger closed at zero in that transaction
 // (migration 0095), which the lock waits for: a settlement arriving later finds no row and writes
 // nothing, where an entry would leave the closed ledger off zero for good. It then changes
-// nothing and returns no error, so nothing retries it.
+// nothing and returns no error, so nothing retries it; the last column says so (AccountClosed),
+// and the caller writes the lost charge to the log (write, settle.go).
 //
 // Lock order: the reservation's row, then the account's, as the reaper (reapSQL). live reads
 // released in its condition, which is always true, so the reservation is closed before the
@@ -671,7 +675,8 @@ WITH released AS (
      AND (EXISTS (SELECT 1 FROM charged) OR EXISTS (SELECT 1 FROM released))
   RETURNING 1
 )
-SELECT (SELECT count(*) FROM charged) > 0, (SELECT count(*) FROM released) > 0, (SELECT count(*) FROM account)`
+SELECT (SELECT count(*) FROM charged) > 0, (SELECT count(*) FROM released) > 0, (SELECT count(*) FROM account),
+       $4::bigint > 0 AND NOT EXISTS (SELECT 1 FROM live)`
 
 // Settle charges an attempt and releases its hold. It is idempotent on IdempotencyKey.
 func (s *Store) Settle(ctx context.Context, st Settlement) (SettleResult, error) {
@@ -704,7 +709,7 @@ func (s *Store) Settle(ctx context.Context, st Settlement) (SettleResult, error)
 		st.ReservationID, st.OrganizationID, uuid.NewString(), st.Cost, st.IdempotencyKey, st.Reference, string(metadata),
 		st.CostMicroUSD, st.FX.officialE6, st.FX.spreadBps, st.FX.effectiveE6,
 		cached, cacheWrite, reasoning,
-	).Scan(&res.Charged, &res.Released, &accounts)
+	).Scan(&res.Charged, &res.Released, &accounts, &res.AccountClosed)
 	if err != nil {
 		return SettleResult{}, fmt.Errorf("credits: settle: %w", err)
 	}

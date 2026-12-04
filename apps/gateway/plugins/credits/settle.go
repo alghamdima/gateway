@@ -124,9 +124,16 @@ func (p *Plugin) write(st Settlement) {
 	delay := p.settleBackoff
 	for attempt := 1; attempt <= settleAttempts; attempt++ {
 		ctx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
-		_, err = p.ledger.Settle(ctx, st)
+		var res SettleResult
+		res, err = p.ledger.Settle(ctx, st)
 		cancel()
 		if err == nil {
+			if res.AccountClosed {
+				// nothing in the ledger records this charge and its hold went with the account:
+				// this line is its only trace. Not retried: the account will not come back
+				p.logger.Error("credits: a charge was lost: the account of organization %s was closed before attempt %s (request %s) settled; %d micro-USD (%d micro-SAR) were not charged",
+					st.OrganizationID, st.ReservationID, st.Reference, st.CostMicroUSD, st.Cost)
+			}
 			return
 		}
 		if attempt < settleAttempts {
