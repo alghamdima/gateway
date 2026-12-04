@@ -3,7 +3,8 @@
 -- A new database never made any of this (0057 and 0058 no longer do); this takes it out of an older one: the two
 -- tables with their grants and their history, the plan feature, and the alert about it.
 --
--- DEPLOY ORDER. The gateway that no longer reads member_budget goes FIRST, then this migration with the web app.
+-- DEPLOY ORDER. The gateway that no longer reads member_budget goes FIRST, then the web app, then this migration
+-- LAST (a web app from before reads the table too: /api/v1/key, the member's profile, the spend alerts job).
 -- A gateway from before 2026-12-04 reads member_budget in the statement every hold starts with: run this before
 -- that gateway is replaced and it refuses every paid request (503) until it is. Nothing in SQL can tell which
 -- gateway is running, so this file cannot guard against it.
