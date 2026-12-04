@@ -408,6 +408,11 @@ func startGatewayWithCredits(t *testing.T, binary string, provider *mockProvider
 	return bootGateway(t, binary, provider, creditsConfig, shippedEnv(""), organizations)
 }
 
+// e2eKeyAccess is what the key of an organization may reach, where a test narrows it as the
+// control plane does for a data policy or a guardrail; every other key reaches every model of
+// every provider. The package's tests do not run in parallel.
+var e2eKeyAccess = map[string][]map[string]any{}
+
 func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsConfig map[string]any, env []string, organizations []string) *e2eGateway {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -433,9 +438,13 @@ func bootGateway(t *testing.T, binary string, provider *mockProvider, creditsCon
 	}}
 	for _, org := range organizations {
 		customers = append(customers, map[string]any{"id": org, "name": org})
+		configs := providerConfigs
+		if narrowed, ok := e2eKeyAccess[org]; ok {
+			configs = narrowed
+		}
 		keys = append(keys, map[string]any{
 			"id": "vk-" + org, "name": org, "value": "sk-bf-e2e-" + org, "is_active": true, "customer_id": org,
-			"provider_configs": providerConfigs,
+			"provider_configs": configs,
 		})
 	}
 	config := shippedConfig(t, migrations)

@@ -803,6 +803,10 @@ func defaultRefusal(decision Decision) schemas.Refusal {
 	case DecisionModelBlocked:
 		return schemas.Refusal{LimitSource: schemas.LimitSourceDataPolicy, Reason: "model_not_allowed",
 			RemedyHint: "Your organization's data policy does not allow this model. Choose another model, or change the data policy in the dashboard."}
+	case DecisionModelNotOffered:
+		// the same answer as the credits plugin's and core's for a model that is not offered
+		return schemas.Refusal{LimitSource: schemas.LimitSourceCredits, Reason: string(DecisionModelNotOffered),
+			RemedyHint: "Choose a model listed on /api/v1/models."}
 	case DecisionRateLimited:
 		return schemas.Refusal{LimitSource: schemas.LimitSourceRateLimit, Reason: "rate_limited",
 			RemedyHint: "Your organization sent more than its rate limit allows. Retry after the number of seconds in Retry-After."}
@@ -859,6 +863,9 @@ func (p *GovernancePlugin) decide(ctx *schemas.BifrostContext, result *Evaluatio
 
 	case DecisionProviderBlocked:
 		return result, refusal(result, 403, schemas.ErrorTypePolicyProviderBlocked)
+
+	case DecisionModelNotOffered:
+		return result, refusal(result, 404, schemas.ErrorTypeCallerModelUnknown)
 
 	case DecisionRateLimited, DecisionTokenLimited, DecisionRequestLimited:
 		return result, refusal(result, 429, schemas.ErrorTypePolicyRateLimited)

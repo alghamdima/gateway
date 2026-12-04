@@ -76,6 +76,7 @@ func TestEachDecisionHasALimitSource(t *testing.T) {
 		DecisionAccessNotFound:  {schemas.LimitSourceKey, "key_invalid"},
 		DecisionProviderBlocked: {schemas.LimitSourceDataPolicy, "provider_not_allowed"},
 		DecisionModelBlocked:    {schemas.LimitSourceDataPolicy, "model_not_allowed"},
+		DecisionModelNotOffered: {schemas.LimitSourceCredits, "model_not_offered"},
 		DecisionRateLimited:     {schemas.LimitSourceRateLimit, "rate_limited"},
 		DecisionRequestLimited:  {schemas.LimitSourceRateLimit, "request_limit_reached"},
 		DecisionBudgetExceeded:  {schemas.LimitSourceBudget, "budget_exceeded"},

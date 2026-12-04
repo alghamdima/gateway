@@ -42,13 +42,15 @@ const (
 	ErrorTypeNoOrganization      = "credits_no_organization"
 	ErrorTypeUnsupportedRequest  = "credits_unsupported_request"
 	ErrorTypeUnpriced            = "credits_unpriced_model"
-	ErrorTypeNotOffered          = "credits_model_not_offered"
-	ErrorTypeLedgerUnavailable   = "credits_ledger_unavailable"
-	ErrorTypeKeyLimit            = "credits_key_limit"
-	ErrorTypeWorkspaceBudget     = "credits_workspace_budget"
-	ErrorTypeMemberBudget        = "credits_member_budget"
-	ErrorTypeGuardrailBudget     = "credits_guardrail_budget"
-	ErrorTypeKeyDisabled         = "credits_key_disabled"
+	// the one type of a model that is not offered, whichever check answers it: core's for a
+	// provider it has no configuration for, governance's for a model the catalog does not know
+	ErrorTypeNotOffered        = "model_not_offered"
+	ErrorTypeLedgerUnavailable = "credits_ledger_unavailable"
+	ErrorTypeKeyLimit          = "credits_key_limit"
+	ErrorTypeWorkspaceBudget   = "credits_workspace_budget"
+	ErrorTypeMemberBudget      = "credits_member_budget"
+	ErrorTypeGuardrailBudget   = "credits_guardrail_budget"
+	ErrorTypeKeyDisabled       = "credits_key_disabled"
 )
 
 // Config is the plugin's entry in the gateway config.

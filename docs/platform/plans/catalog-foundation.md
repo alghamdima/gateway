@@ -36,7 +36,7 @@ Verified when: the migration applies on a fresh and an existing database; the ta
 
 ### 2. Publication enforced in the gateway (M)
 
-- The credits plugin loads the published pairs every 30 seconds and refuses a request for any other (`credits_model_not_offered`), and refuses every billable request until its first load, as it does for the rate.
+- The credits plugin loads the published pairs every 30 seconds and refuses a request for any other (`model_not_offered`), and refuses every billable request until its first load, as it does for the rate.
 - A model the gateway lists that has no record gets a `draft` record (the "new models" list in the admin), by the existing per-minute job (`/api/internal/model-prices`).
 - `/api/v1/models` lists published models only.
 

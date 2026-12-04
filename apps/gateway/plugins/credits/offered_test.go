@@ -57,7 +57,7 @@ func TestPreLLMHook_RefusesAModelThatIsNotPublished(t *testing.T) {
 	}
 	errorObject, _ := metadataOf(t, sc)
 	body, _ := json.Marshal(errorObject)
-	if want := `{"code":404,"message":"This model is not offered.","metadata":{"limit_source":"credits","reason":"model_not_offered","remedy_hint":"Choose a model listed on /api/v1/models."},"type":"credits_model_not_offered"}`; string(body) != want {
+	if want := `{"code":404,"message":"This model is not offered.","metadata":{"limit_source":"credits","reason":"model_not_offered","remedy_hint":"Choose a model listed on /api/v1/models."},"type":"model_not_offered"}`; string(body) != want {
 		t.Fatalf("body\n got %s\nwant %s", body, want)
 	}
 	refusal := sc.Error.Error.Refusal

@@ -27,6 +27,11 @@ const (
 	DecisionRequestLimited  Decision = "request_limited"
 	DecisionModelBlocked    Decision = "model_blocked"
 	DecisionProviderBlocked Decision = "provider_blocked"
+	// DecisionModelNotOffered refuses a model no restriction of the access is behind: the access
+	// allows every model of the provider, and the catalog knows no such model there. It is the 404
+	// the credits plugin and core answer for a model that is not offered (Lemru, 2026-12-04), and
+	// its value is that answer's type.
+	DecisionModelNotOffered Decision = "model_not_offered"
 	// DecisionModelLimitsUnattributable refuses a passthrough body naming models whose own limits
 	// one request cannot be charged against (a mixed task array).
 	DecisionModelLimitsUnattributable Decision = "model_limits_unattributable"
@@ -210,8 +215,19 @@ func (r *BudgetResolver) evaluateAccess(ctx *schemas.BifrostContext, evaluationR
 			modelAccess = r.literalAccess(access)
 		}
 		if !modelAccess.IsModelAllowed(string(provider), model) {
-			if refusal := guardrailRefusal(access, string(provider)); refusal != nil && refusal.Reason == reasonProviderNotAllowed {
+			guardrail := guardrailRefusal(access, string(provider))
+			if guardrail != nil && guardrail.Reason == reasonProviderNotAllowed {
 				return guardrailBlocked(access, provider, model)
+			}
+			if guardrail == nil {
+				// The access lists the provider and narrows none of its models (no list, no
+				// blacklist), so no policy refused this: the catalog knows no such model at the
+				// provider. It is a model that is not offered, never "your data policy does not
+				// allow this model" (Lemru, 2026-12-04; seen on staging for a key whose policy
+				// forbids nothing). A real restriction always has a guardrail refusal here, and a
+				// provider the data policy took off the key was refused above, so nothing a
+				// policy forbids changes its answer.
+				return &EvaluationResult{Decision: DecisionModelNotOffered, Reason: "This model is not offered."}
 			}
 			return &EvaluationResult{
 				Decision: DecisionModelBlocked,

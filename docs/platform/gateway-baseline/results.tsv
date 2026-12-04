@@ -7758,6 +7758,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestMoneyRefusals_Sta
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AfterTheAccountIsClosedWritesNothing	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_EveryRequestTypeRefusesAModelThatIsNotOffered	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWrite_AChargeLostToAClosedAccountIsLoggedOnce	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AModelThatIsNotOfferedIsNeverAPolicyRefusal	skip
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	-	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestARequestIsChargedOnlyToTheProviderConfigItUsed	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestAccounting_ChargesExactlyWhatWasChecked	pass

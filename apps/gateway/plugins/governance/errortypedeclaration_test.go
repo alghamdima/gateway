@@ -13,6 +13,7 @@ var allRefusalDecisions = []Decision{
 	DecisionAccessBlocked,
 	DecisionAccessUnresolved,
 	DecisionModelBlocked,
+	DecisionModelNotOffered,
 	DecisionProviderBlocked,
 	DecisionRateLimited,
 	DecisionTokenLimited,
