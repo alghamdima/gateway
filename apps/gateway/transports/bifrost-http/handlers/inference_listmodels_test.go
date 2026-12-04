@@ -184,23 +184,27 @@ func TestElevenlabsScribeTranscriptionVirtualKey(t *testing.T) {
 		model string
 		vk    configtables.TableVirtualKey
 		allow bool
+		// notOffered: the key's access narrows no model of the provider and the catalog does not
+		// know the model there, so it is not offered (404), never a policy refusal
+		// (docs/platform/plans/openrouter-alignment.md, A2)
+		notOffered bool
 	}{
-		{"wildcard v2", "elevenlabs/scribe_v2", scribeVirtualKey("wildcard", schemas.WhiteList{"*"}, nil, true), true},
-		{"wildcard v1", "elevenlabs/scribe_v1", scribeVirtualKey("wildcard-v1", schemas.WhiteList{"*"}, nil, false), true},
-		{"exact v2", "elevenlabs/scribe_v2", scribeVirtualKey("exact", schemas.WhiteList{"scribe_v2"}, nil, false), true},
-		{"case insensitive exact permission", "elevenlabs/scribe_v2", scribeVirtualKey("case", schemas.WhiteList{"SCRIBE_V2"}, nil, false), true},
-		{"wildcard alias", "elevenlabs/dictation", scribeVirtualKey("alias-wildcard", schemas.WhiteList{"*"}, nil, false), true},
-		{"exact alias", "elevenlabs/dictation", scribeVirtualKey("alias-exact", schemas.WhiteList{"dictation"}, nil, false), true},
-		{"regex scribe", "elevenlabs/scribe_v2", scribeVirtualKey("regex", schemas.WhiteList{"regex:^scribe_v[12]$"}, nil, false), true},
-		{"regex excludes sibling", "elevenlabs/scribe_v1", scribeVirtualKey("regex-denied", schemas.WhiteList{"regex:^scribe_v2$"}, nil, false), false},
-		{"exact excludes sibling", "elevenlabs/scribe_v1", scribeVirtualKey("sibling", schemas.WhiteList{"scribe_v2"}, nil, false), false},
-		{"tts only despite allow all providers", "elevenlabs/scribe_v2", scribeVirtualKey("tts", schemas.WhiteList{"eleven_turbo_v2_5"}, nil, true), false},
-		{"empty denies all", "elevenlabs/scribe_v2", scribeVirtualKey("empty", schemas.WhiteList{}, nil, true), false},
-		{"blacklist wins", "elevenlabs/scribe_v2", scribeVirtualKey("blocked", schemas.WhiteList{"*"}, schemas.BlackList{"scribe_v2"}, true), false},
-		{"blocked alias", "elevenlabs/dictation", scribeVirtualKey("alias-blocked", schemas.WhiteList{"*"}, schemas.BlackList{"dictation"}, false), false},
-		{"unknown model", "elevenlabs/nonexistent-scribe", scribeVirtualKey("unknown", schemas.WhiteList{"*"}, nil, false), false},
-		{"unrelated provider", "openai/scribe_v2", scribeVirtualKey("provider", schemas.WhiteList{"*"}, nil, false), false},
-		{"unrelated provider under allow all", "openai/scribe_v2", scribeVirtualKey("provider-all", schemas.WhiteList{"*"}, nil, true), false},
+		{"wildcard v2", "elevenlabs/scribe_v2", scribeVirtualKey("wildcard", schemas.WhiteList{"*"}, nil, true), true, false},
+		{"wildcard v1", "elevenlabs/scribe_v1", scribeVirtualKey("wildcard-v1", schemas.WhiteList{"*"}, nil, false), true, false},
+		{"exact v2", "elevenlabs/scribe_v2", scribeVirtualKey("exact", schemas.WhiteList{"scribe_v2"}, nil, false), true, false},
+		{"case insensitive exact permission", "elevenlabs/scribe_v2", scribeVirtualKey("case", schemas.WhiteList{"SCRIBE_V2"}, nil, false), true, false},
+		{"wildcard alias", "elevenlabs/dictation", scribeVirtualKey("alias-wildcard", schemas.WhiteList{"*"}, nil, false), true, false},
+		{"exact alias", "elevenlabs/dictation", scribeVirtualKey("alias-exact", schemas.WhiteList{"dictation"}, nil, false), true, false},
+		{"regex scribe", "elevenlabs/scribe_v2", scribeVirtualKey("regex", schemas.WhiteList{"regex:^scribe_v[12]$"}, nil, false), true, false},
+		{"regex excludes sibling", "elevenlabs/scribe_v1", scribeVirtualKey("regex-denied", schemas.WhiteList{"regex:^scribe_v2$"}, nil, false), false, false},
+		{"exact excludes sibling", "elevenlabs/scribe_v1", scribeVirtualKey("sibling", schemas.WhiteList{"scribe_v2"}, nil, false), false, false},
+		{"tts only despite allow all providers", "elevenlabs/scribe_v2", scribeVirtualKey("tts", schemas.WhiteList{"eleven_turbo_v2_5"}, nil, true), false, false},
+		{"empty denies all", "elevenlabs/scribe_v2", scribeVirtualKey("empty", schemas.WhiteList{}, nil, true), false, false},
+		{"blacklist wins", "elevenlabs/scribe_v2", scribeVirtualKey("blocked", schemas.WhiteList{"*"}, schemas.BlackList{"scribe_v2"}, true), false, false},
+		{"blocked alias", "elevenlabs/dictation", scribeVirtualKey("alias-blocked", schemas.WhiteList{"*"}, schemas.BlackList{"dictation"}, false), false, false},
+		{"unknown model", "elevenlabs/nonexistent-scribe", scribeVirtualKey("unknown", schemas.WhiteList{"*"}, nil, false), false, true},
+		{"unrelated provider", "openai/scribe_v2", scribeVirtualKey("provider", schemas.WhiteList{"*"}, nil, false), false, false},
+		{"unrelated provider under allow all", "openai/scribe_v2", scribeVirtualKey("provider-all", schemas.WhiteList{"*"}, nil, true), false, true},
 	}
 	vks := make([]configtables.TableVirtualKey, 0, len(cases))
 	for _, tc := range cases {
@@ -225,6 +229,16 @@ func TestElevenlabsScribeTranscriptionVirtualKey(t *testing.T) {
 					require.Equal(t, 200, ctx.Response.StatusCode(), string(ctx.Response.Body()))
 					require.Contains(t, string(ctx.Response.Body()), "mock scribe transcription")
 					require.Equal(t, before+1, calls.Load())
+				} else if tc.notOffered {
+					require.Equal(t, 404, ctx.Response.StatusCode(), string(ctx.Response.Body()))
+					var failure struct {
+						Error struct {
+							Metadata map[string]any `json:"metadata"`
+						} `json:"error"`
+					}
+					require.NoError(t, schemas.Unmarshal(ctx.Response.Body(), &failure))
+					require.Equal(t, "model_not_offered", failure.Error.Metadata["reason"])
+					require.Equal(t, before, calls.Load(), "a model that is not offered must not reach ElevenLabs")
 				} else {
 					require.Equal(t, 403, ctx.Response.StatusCode(), string(ctx.Response.Body()))
 					var failure schemas.BifrostError
