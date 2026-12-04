@@ -373,7 +373,7 @@ describe.skipIf(!adminUrl || !binary)(
       expect(Number(metadata.required)).toBeGreaterThan(0.0001);
     }, 60_000);
 
-    it("a key that spent its limit gets 403 key_limit_reached with what it spent and what is left, as OpenRouter's", async () => {
+    it("a key with room left, but less than the request can cost, gets 402 request_exceeds_key_limit with what is left", async () => {
       // room for one request (its hold), not two: the second is refused on what the first spent
       const { key } = await keys.createKey({
         organizationId: "org_e2e",
@@ -386,11 +386,12 @@ describe.skipIf(!adminUrl || !binary)(
       expect(ok.status).toBe(200);
       await ok.text();
       await settled("org_e2e");
-      const { body, metadata } = await refusalOf(await chat(key, 1000), 403);
-      expect(body.error.code).toBe(403);
+      // the limit is not spent: a cap that does not cover the request is 402, as OpenRouter's
+      const { body, metadata } = await refusalOf(await chat(key, 1000), 402);
+      expect(body.error.code).toBe(402);
       expect(metadata).toMatchObject({
         limit_source: "key_limit",
-        reason: "key_limit_reached",
+        reason: "request_exceeds_key_limit",
         limit: 0.003,
         spent: EXPECTED_CHARGE / SAR,
         remaining: (3_000 - EXPECTED_CHARGE) / SAR,
@@ -692,6 +693,31 @@ describe.skipIf(!adminUrl || !binary)(
       expect(result.status).toBe("ok");
     }, 60_000);
 
+    // after the reconciliation above: its charge is written here, not by a request
+    it("a key that spent its limit gets 403 key_limit_reached, as OpenRouter's", async () => {
+      const { key, apiKey } = await keys.createKey({
+        organizationId: "org_e2e",
+        userId: "user_e2e",
+        name: "spent",
+        limit: { limitMicroSar: 3_000, reset: "monthly" },
+      });
+      const { virtual_key_id: vk } = await stored(apiKey.id);
+      await sql`insert into credit_ledger_entry (id, organization_id, amount, kind, idempotency_key, virtual_key_id,
+                                                 cost_micro_usd, usd_to_sar_rate_e6, fx_spread_bps, effective_usd_to_sar_rate_e6)
+        values ('spent_e2e', 'org_e2e', -3000, 'usage', 'spent_e2e', ${vk}, 800, 3750000, 0, 3750000)`;
+      const { body, metadata } = await refusalOf(await chat(key, 100), 403);
+      expect(body.error.code).toBe(403);
+      expect(metadata).toMatchObject({
+        limit_source: "key_limit",
+        reason: "key_limit_reached",
+        limit: 0.003,
+        spent: 0.003,
+        remaining: 0,
+        limit_reset: "monthly",
+        currency: "SAR",
+      });
+    }, 60_000);
+
     it("a key at its limit gets 402 key_limit until its window starts again: daily, weekly and monthly", async () => {
       const usage = await import("../usage");
       await sql`insert into organization (id, name, slug, created_at) values ('org_windows', 'Windows', 'windows', now())`;
@@ -731,10 +757,11 @@ describe.skipIf(!adminUrl || !binary)(
         await settled("org_windows");
 
         // at its limit for this window
-        const { metadata } = await refusalOf(await chat(key, 1000), 403);
+        // room is left in the window, not enough for the request: 402
+        const { metadata } = await refusalOf(await chat(key, 1000), 402);
         expect(metadata).toMatchObject({
           limit_source: "key_limit",
-          reason: "key_limit_reached",
+          reason: "request_exceeds_key_limit",
           limit_reset: reset,
           spent: EXPECTED_CHARGE / SAR,
           resets_at: nextReset[reset].toISOString().replace(".000Z", "Z"),

@@ -160,10 +160,12 @@ func creditsRefusal(s Shortfall, known bool, amount int64, lower string) *schema
 	return refuse(402, ErrorTypeInsufficientCredits, message, refusal)
 }
 
-// keyLimitRefusal is 403 for a key whose limit cannot take the request in its window, and 402 for
-// one request that is larger than the key's whole limit, as OpenRouter's docs give the two (a
-// limit that is spent, and a limit that does not cover the request:
-// docs/platform/plans/openrouter-alignment.md, A1).
+// keyLimitRefusal answers a key's limit as OpenRouter's docs give it
+// (docs/platform/plans/openrouter-alignment.md, A1). Spent, open holds counted: 403
+// key_limit_reached, their "key's own limit once it is spent". Not spent, but this request can
+// cost more than what is left, or more than the whole limit: 402 request_exceeds_key_limit, their
+// credit cap that does not cover the request (required against remaining and limit says which).
+// Numbers that could not be read: 403, as spent.
 func keyLimitRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
 	status := 403
 	refusal := schemas.Refusal{
@@ -188,11 +190,18 @@ func keyLimitRefusal(s Shortfall, known bool, amount int64, lower string) *schem
 			details["resets_at"] = s.KeyResetsAt.UTC().Format(time.RFC3339)
 		}
 		refusal.Details = details
-		if amount > limit {
+		switch {
+		case amount > limit:
 			status = 402
 			refusal.Reason = ReasonRequestExceedsKeyLimit
 			refusal.RemedyHint = "The most this request can cost is more than this key's whole limit, so retrying will not help. Raise the key's limit, or " + lower + "."
 			message = "The most this request can cost is more than this API key's spending limit. Raise the limit, or " + lower + "."
+		case s.KeySpent < limit:
+			// room is left, only not enough for this request: the limit is not spent
+			status = 402
+			refusal.Reason = ReasonRequestExceedsKeyLimit
+			refusal.RemedyHint = "The most this request can cost is more than what is left of this key's limit. Raise the key's limit, wait for it to reset, or " + lower + "."
+			message = "The most this request can cost is more than what is left of this API key's spending limit. Raise the limit, wait for it to reset, or " + lower + "."
 		}
 	}
 	return refuse(status, ErrorTypeKeyLimit, message, refusal)

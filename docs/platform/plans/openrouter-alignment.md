@@ -38,7 +38,7 @@ An audit listed 20 conflicts. Each was a claim. Each was checked against OpenRou
 
 - **Ours:** 402 for `key_limit_reached` and `request_exceeds_key_limit` (`refusals.go:192`).
 - **Theirs:** their docs say two things (see "Their docs contradict themselves", 1). Spent: 403. Not enough for the request: 402.
-- **Change:** `key_limit_reached` answers 403. `request_exceeds_key_limit` stays 402. Group A1.
+- **Change:** a spent limit answers 403 `key_limit_reached`. A limit with room left that does not cover the request, or smaller than the request, answers 402 `request_exceeds_key_limit`. Group A1.
 
 ### 5. The hold (group D, plan only)
 
@@ -167,7 +167,7 @@ Deploy: no migration. The gateway carries A1, A2 and the late-settlement fix; th
 | `insufficient_balance`               | 402    | 402   | no            | `api_reference/limits`, "Credit limits" (the balance)                                       |
 | `request_exceeds_balance`            | 402    | 402   | no            | `api_reference/limits`, "In-flight spending budget" (one request larger than the whole)     |
 | `balance_held_by_requests_in_flight` | 402    | 402   | yes           | the same section (requests in flight fill it); `errors-and-debugging`, "Retry-After header" |
-| `key_limit_reached`                  | 402    | 403   | no            | `api_reference/limits`, "Budget limits" 3; `errors-and-debugging`, "Budget errors"          |
+| `key_limit_reached` (spent)          | 402    | 403   | no            | `api_reference/limits`, "Budget limits" 3; `errors-and-debugging`, "Budget errors"          |
 | `request_exceeds_key_limit`          | 402    | 402   | no            | `api_reference/limits`, "Credit limits" 2 and "Handling 402 errors"                         |
 | `workspace_budget_reached`           | 402    | 403   | no            | `guides/features/workspaces/workspace-budgets`; `api_reference/limits`, "Budget limits" 2   |
 | `request_exceeds_workspace_budget`   | 402    | 403   | no            | the same: their docs have no 402 for a workspace budget                                     |
@@ -179,7 +179,7 @@ Deploy: no migration. The gateway carries A1, A2 and the late-settlement fix; th
 Two readings to know:
 
 - Their 402 names three sources only: the balance, the in-flight budget and the key's limit. A workspace or guardrail budget is 403 in every passage. So a request larger than a whole budget is 403 here, and only a request larger than the key's whole limit keeps 402.
-- `key_limit_reached` also covers a limit that is not spent yet but cannot take this request's hold. It is 403 with the rest of the reason. Their docs do not have this case: they refuse once the limit is spent. It goes away with group D.
+- A key's limit has three cases (corrected 2026-12-04 after the review). Spent, open holds counted: 403 `key_limit_reached`, their "the key's own limit once it is spent". Room left, but less than this request can cost: 402 `request_exceeds_key_limit`, their credit cap that does not cover the request. The request larger than the whole limit: 402 `request_exceeds_key_limit`. So each reason has one status; `required` against `remaining` and `limit` tells the two 402 cases apart, and the message says which. The budgets make no such distinction in their docs ("met or exceeded" is 403), so they stay 403 in every case.
 
 Done when: the Go tests assert each status with its body; the credits e2e and the API suite pass with a fresh binary; `api-errors.md` has the table.
 

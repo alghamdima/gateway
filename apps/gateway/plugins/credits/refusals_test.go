@@ -81,15 +81,16 @@ func TestKeyLimitRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	limit := int64(10_000_000)                                // SAR 10
 	resetsAt := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC) // read from key_limit_window_end by Shortfall
 
-	sc := keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: 9_500_000, KeyReset: "daily", KeyResetsAt: &resetsAt}, true, 1_000_000, "lower max_tokens")
+	// the limit is spent: 403, as OpenRouter's "the key's own limit once it is spent"
+	sc := keyLimitRefusal(Shortfall{KeyLimit: &limit, KeySpent: 10_000_000, KeyReset: "daily", KeyResetsAt: &resetsAt}, true, 1_000_000, "lower max_tokens")
 	if *sc.Error.StatusCode != 403 || *sc.Error.Type != ErrorTypeKeyLimit {
 		t.Fatalf("refused with %d %s, want 403 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeKeyLimit)
 	}
 	errorObject, refusal := metadataOf(t, sc)
 	metadata, _ := errorObject["metadata"].(map[string]any)
 	want := map[string]any{
-		"limit_source": "key_limit", "reason": ReasonKeyLimitReached, "limit": 10.0, "spent": 9.5,
-		"remaining": 0.5, "required": 1.0, "limit_reset": "daily", "resets_at": "2026-11-28T00:00:00Z", "currency": "SAR",
+		"limit_source": "key_limit", "reason": ReasonKeyLimitReached, "limit": 10.0, "spent": 10.0,
+		"remaining": 0.0, "required": 1.0, "limit_reset": "daily", "resets_at": "2026-11-28T00:00:00Z", "currency": "SAR",
 	}
 	for k, v := range want {
 		if metadata[k] != v {
@@ -263,6 +264,7 @@ func TestMoneyRefusals_StatusesAndBodies(t *testing.T) {
 	workspace := Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: 9_500_000, WorkspaceWindow: "weekly", WorkspaceResetsAt: &resetsAt}
 	member := Shortfall{MemberLimit: &limit, MemberSpent: 9_500_000, MemberWindow: "weekly", MemberResetsAt: &resetsAt}
 	guardrail := Shortfall{Guardrail: &policyBudget{scope: "member", budgetRoom: budgetRoom{limit: limit, spent: 9_500_000, window: "weekly", resetsAt: &resetsAt}}}
+	keySpent := Shortfall{KeyLimit: &limit, KeySpent: 10_250_000, KeyReset: "weekly", KeyResetsAt: &resetsAt}
 	const (
 		reached = `"limit":10,"spent":9.5,"remaining":0.5,"required":1,"limit_reset":"weekly","resets_at":"2026-12-06T21:00:00Z","currency":"SAR"`
 		exceeds = `"limit":10,"spent":9.5,"remaining":0.5,"required":11,"limit_reset":"weekly","resets_at":"2026-12-06T21:00:00Z","currency":"SAR"`
@@ -280,8 +282,13 @@ func TestMoneyRefusals_StatusesAndBodies(t *testing.T) {
 			`{"code":402,"type":"insufficient_credits","message":"Insufficient credits: the most this request can cost is more than your balance. Add credits, or lower max_tokens.","metadata":{"limit_source":"credits","reason":"request_exceeds_balance","remedy_hint":"The most this request can cost is more than your whole balance, so retrying will not help. Add credits, or lower max_tokens.","balance":0.5,"held":0,"available":0.5,"required":1,"currency":"SAR"}}`},
 		{ReasonBalanceHeldInFlight, creditsRefusal(Shortfall{HasAccount: true, Balance: 5_000_000, Held: 4_500_000}, true, 1_000_000, "lower max_tokens"), 402, 5,
 			`{"code":402,"type":"insufficient_credits","message":"Insufficient credits right now: your balance is held by requests still running.","metadata":{"limit_source":"credits","reason":"balance_held_by_requests_in_flight","remedy_hint":"Your balance is held by requests still running. Retry after the number of seconds in Retry-After, or add credits.","retry_after_seconds":5,"balance":5,"held":4.5,"available":0.5,"required":1,"currency":"SAR"}}`},
-		{ReasonKeyLimitReached, keyLimitRefusal(key, true, 1_000_000, "lower max_tokens"), 403, 0,
-			`{"code":403,"type":"credits_key_limit","message":"This API key has reached its spending limit. Raise the limit, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"key_limit","reason":"key_limit_reached","remedy_hint":"Raise this key's spending limit in the dashboard, or wait for it to reset.",` + reached + `}}`},
+		// the key's limit, three cases. Spent (what is left is zero or less): 403
+		{ReasonKeyLimitReached, keyLimitRefusal(keySpent, true, 1_000_000, "lower max_tokens"), 403, 0,
+			`{"code":403,"type":"credits_key_limit","message":"This API key has reached its spending limit. Raise the limit, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"key_limit","reason":"key_limit_reached","remedy_hint":"Raise this key's spending limit in the dashboard, or wait for it to reset.","limit":10,"spent":10.25,"remaining":0,"required":1,"limit_reset":"weekly","resets_at":"2026-12-06T21:00:00Z","currency":"SAR"}}`},
+		// room left, but less than this request can cost: 402, a cap that does not cover the request
+		{ReasonRequestExceedsKeyLimit + "/room left", keyLimitRefusal(key, true, 1_000_000, "lower max_tokens"), 402, 0,
+			`{"code":402,"type":"credits_key_limit","message":"The most this request can cost is more than what is left of this API key's spending limit. Raise the limit, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"key_limit","reason":"request_exceeds_key_limit","remedy_hint":"The most this request can cost is more than what is left of this key's limit. Raise the key's limit, wait for it to reset, or lower max_tokens.",` + reached + `}}`},
+		// more than the key's whole limit: 402
 		{ReasonRequestExceedsKeyLimit, keyLimitRefusal(key, true, 11_000_000, "lower max_tokens"), 402, 0,
 			`{"code":402,"type":"credits_key_limit","message":"The most this request can cost is more than this API key's spending limit. Raise the limit, or lower max_tokens.","metadata":{"limit_source":"key_limit","reason":"request_exceeds_key_limit","remedy_hint":"The most this request can cost is more than this key's whole limit, so retrying will not help. Raise the key's limit, or lower max_tokens.",` + exceeds + `}}`},
 		{ReasonWorkspaceBudgetReached, workspaceBudgetRefusal(workspace, true, 1_000_000, "lower max_tokens"), 403, 0,
@@ -299,6 +306,9 @@ func TestMoneyRefusals_StatusesAndBodies(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.reason, func(t *testing.T) {
+			if reason, _, _ := strings.Cut(c.reason, "/"); c.sc.Error.Error.Refusal.Reason != reason {
+				t.Errorf("reason %s, want %s", c.sc.Error.Error.Refusal.Reason, reason)
+			}
 			if got := *c.sc.Error.StatusCode; got != c.status {
 				t.Errorf("status %d, want %d", got, c.status)
 			}
