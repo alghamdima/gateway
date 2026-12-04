@@ -222,7 +222,7 @@ A member's own budget (`member_budget`) has no scope of its own in their list. I
 Left out, because we cannot answer them truthfully from what exists:
 
 - `guardrail_id` on a budget: `budget_policies_of_key`, the one definition of which policies apply, does not return the policy's id. It needs a migration.
-- `include_byok_in_limit`, `include_byok` on a budget, `byok_usage` and its three windows: the product has no customer provider keys yet (C7).
+- `byok_usage` and its three windows: the product has no customer provider keys yet (C7). `include_byok_in_limit` and each budget's `include_byok` are answered, always `false`, since their schema requires them and it is true.
 - `allowed_data_regions`: ours is the data policy, which has no such list per key.
 - `rate_limit`: deprecated in theirs.
 - A management key calling `/api/v1/key` (theirs answers with `is_management_key: true`).

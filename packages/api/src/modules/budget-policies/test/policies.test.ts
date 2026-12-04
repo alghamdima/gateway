@@ -573,6 +573,7 @@ describe.skipIf(!adminUrl)("budget policies", () => {
       remaining_sar: limit - spend,
       reset_interval: interval,
       resets_at: ends?.[interval],
+      include_byok: false,
     });
     expect(data.budgets).toEqual([
       policy("workspace_default_member", 50, 7, "daily"),

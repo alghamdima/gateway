@@ -156,6 +156,7 @@ export const describeKey = async (key: CallingKey) => {
           : toSar(Math.max(0, key.limitMicroSar - usage.spentAgainstLimit)),
       limit_reset: reset,
       limit_resets_at: usage.resetsAt?.toISOString() ?? null,
+      include_byok_in_limit: false,
       usage: toSar(usage.total),
       usage_daily: toSar(usage.daily),
       usage_weekly: toSar(usage.weekly),
@@ -194,6 +195,8 @@ interface Budget {
   remaining_sar: number;
   reset_interval: string | null;
   resets_at: string | null;
+  /** No customer provider keys yet (C7): their spend is never counted. */
+  include_byok: false;
 }
 
 /** A budget's windows, the narrowest first. */
@@ -217,6 +220,7 @@ const budget = (
   remaining_sar: toSar(limitMicroSar - spentMicroSar),
   reset_interval: interval,
   resets_at: resetsAt,
+  include_byok: false,
 });
 
 /**

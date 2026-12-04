@@ -442,6 +442,9 @@ core	github.com/maximhq/bifrost/core	TestWrapConvertedStreamPostHookRunnerMarksC
 core	github.com/maximhq/bifrost/core	TestWrapConvertedStreamPostHookRunnerSendsAssistantRoleOnce	pass
 core	github.com/maximhq/bifrost/core	TestWrapConvertedStreamPostHookRunner_ToolCallIndexes	pass
 core	github.com/maximhq/bifrost/core	TestWrapResponsesToolRestorePostHookRunner_Namespace	pass
+core	github.com/maximhq/bifrost/core	TestTryStreamRequest_UnconfiguredProviderIsNotOffered	pass
+core	github.com/maximhq/bifrost/core	TestValidateRequest_AModelNoProviderServesIsNotOffered	pass
+core	github.com/maximhq/bifrost/core	TestNotOffered_NoFallbackIsTried	pass
 core	github.com/maximhq/bifrost/core/internal/llmtests	-	pass
 core	github.com/maximhq/bifrost/core/internal/llmtests	TestAllOpusReasoning	skip
 core	github.com/maximhq/bifrost/core/internal/llmtests	TestAnthropicCompatibleThirdPartyProvidersRejectServerTools	pass
@@ -7753,6 +7756,8 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_VeoIsAskedF
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestMoneyRefusals_StatusesAndBodies	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AfterTheAccountIsClosedWritesNothing	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_EveryRequestTypeRefusesAModelThatIsNotOffered	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWrite_AChargeLostToAClosedAccountIsLoggedOnce	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	-	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestARequestIsChargedOnlyToTheProviderConfigItUsed	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestAccounting_ChargesExactlyWhatWasChecked	pass

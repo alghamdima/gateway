@@ -61,10 +61,13 @@ describe.skipIf(!adminUrl)("deleteOrganizationEverywhere", () => {
       gateway.listen(0, "127.0.0.1", resolve);
     });
     const address = gateway.address();
-    // this machine's .env.local may name a real gateway: the suite never reaches it
-    process.env.GATEWAY_URL = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
-    process.env.GATEWAY_ADMIN_USERNAME = "fake";
-    process.env.GATEWAY_ADMIN_PASSWORD = "fake";
+    // this machine's .env.local may name a real gateway: the suite never reaches it. Set here,
+    // not passed in by turbo, so no test of this package gets the real values by default
+    Object.assign(process.env, {
+      GATEWAY_URL: `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`,
+      GATEWAY_ADMIN_USERNAME: "fake",
+      GATEWAY_ADMIN_PASSWORD: "fake",
+    });
     ({ deleteOrganizationEverywhere } = await import("../credit"));
   });
 

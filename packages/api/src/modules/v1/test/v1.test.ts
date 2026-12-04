@@ -14,8 +14,8 @@ const adminUrl = process.env.DATABASE_URL;
 
 const SAR = 1_000_000;
 
-// the gateway as configured on this machine, unless a test switches it off:
-// whether .env.local names one must not decide what a test sees
+// never the gateway this machine's .env.local may name: a fake that knows no call (a test
+// that needs the catalog passes its own, gatewayWith), or none at all when a test switches it off
 const gatewayState = vi.hoisted(() => ({ isConfigured: true }));
 vi.mock("@workspace/gateway-client/server", async (importOriginal) => {
   const actual =
@@ -26,7 +26,7 @@ vi.mock("@workspace/gateway-client/server", async (importOriginal) => {
       if (!gatewayState.isConfigured) {
         throw new actual.GatewayNotConfiguredError();
       }
-      return actual.getGateway();
+      return fakeGatewayClient();
     },
   };
 });
@@ -318,6 +318,8 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         remaining_sar: -2,
         reset_interval: "daily",
         resets_at: ends?.daily,
+        // the product has no customer provider keys: none of their spend is counted
+        include_byok: false,
       };
       expect(data).toEqual({
         label: "sk-bf-v1-tes…",
@@ -326,6 +328,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         limit_remaining: 7,
         limit_reset: "monthly",
         limit_resets_at: ends?.monthly,
+        include_byok_in_limit: false,
         usage: 2,
         usage_daily: 2,
         usage_weekly: 2,
@@ -340,6 +343,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
             remaining_sar: 7,
             reset_interval: "monthly",
             resets_at: ends?.monthly,
+            include_byok: false,
           },
           workspaceDaily,
           {
@@ -350,6 +354,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
             remaining_sar: 93,
             reset_interval: null,
             resets_at: null,
+            include_byok: false,
           },
           {
             scope: "member",
@@ -359,6 +364,7 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
             remaining_sar: 13,
             reset_interval: "weekly",
             resets_at: ends?.weekly,
+            include_byok: false,
           },
         ],
         // the one that is spent blocks first
