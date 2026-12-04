@@ -632,6 +632,12 @@ export const setWorkspaceBudget = async ({
   });
 };
 
+// WORKSPACE_BUDGET_WINDOWS runs from the shortest window to the longest
+const place = (of: WorkspaceBudgetWindow) =>
+  WORKSPACE_BUDGET_WINDOWS.indexOf(of);
+const sar = (microSar: number) =>
+  `SAR ${new Intl.NumberFormat("en", { maximumFractionDigits: 6 }).format(microSar / 1_000_000)}`;
+
 /**
  * The ordering rule (as OpenRouter's workspace budgets): among the windows a
  * workspace has a budget for, the limits fall strictly as the window narrows,
@@ -645,15 +651,34 @@ const requireBudgetOrder = (
   window: WorkspaceBudgetWindow,
   limitMicroSar: number,
 ) => {
-  const place = WORKSPACE_BUDGET_WINDOWS.indexOf(window);
-  for (const other of budgets) {
-    const otherPlace = WORKSPACE_BUDGET_WINDOWS.indexOf(other.window);
-    if (otherPlace > place && other.limitMicroSar <= limitMicroSar) {
-      throw error(HttpStatusCode.BAD_REQUEST, "budgetNotBelowLonger");
-    }
-    if (otherPlace < place && other.limitMicroSar >= limitMicroSar) {
-      throw error(HttpStatusCode.BAD_REQUEST, "budgetNotAboveShorter");
-    }
+  const others = budgets
+    .filter((budget) => budget.window !== window)
+    .sort((a, b) => place(a.window) - place(b.window));
+  // the nearest budget in the way is named, with what to do about it
+  const shorter = others
+    .slice()
+    .reverse()
+    .find(
+      (other) =>
+        place(other.window) < place(window) &&
+        other.limitMicroSar >= limitMicroSar,
+    );
+  if (shorter) {
+    throw new HttpException(HttpStatusCode.BAD_REQUEST, {
+      code: "organization:workspaces.error.budgetNotAboveShorter",
+      message: `The ${shorter.window} budget (${sar(shorter.limitMicroSar)}) must be below the ${window} one: lower or remove the ${shorter.window} budget first.`,
+    });
+  }
+  const longer = others.find(
+    (other) =>
+      place(other.window) > place(window) &&
+      other.limitMicroSar <= limitMicroSar,
+  );
+  if (longer) {
+    throw new HttpException(HttpStatusCode.BAD_REQUEST, {
+      code: "organization:workspaces.error.budgetNotBelowLonger",
+      message: `The ${longer.window} budget (${sar(longer.limitMicroSar)}) must be above the ${window} one: raise or remove the ${longer.window} budget first.`,
+    });
   }
 };
 

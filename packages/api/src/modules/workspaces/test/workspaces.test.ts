@@ -354,6 +354,19 @@ describe.skipIf(!adminUrl)("workspaces (SPEC B2)", () => {
     // replacing a budget is checked against the others, not against itself
     await set("monthly", 100_000_000);
     await expect(set("monthly", 10_000_001)).rejects.toMatchObject(tooLow);
+    // the refusal names the budget in the way and what to do, in both directions
+    await expect(set("monthly", 5_000_000)).rejects.toMatchObject({
+      status: 400,
+      code: "organization:workspaces.error.budgetNotAboveShorter",
+      message:
+        "The weekly budget (SAR 10.000001) must be below the monthly one: lower or remove the weekly budget first.",
+    });
+    await expect(set("weekly", 250_500_000)).rejects.toMatchObject({
+      status: 400,
+      code: "organization:workspaces.error.budgetNotBelowLonger",
+      message:
+        "The monthly budget (SAR 100) must be above the weekly one: raise or remove the monthly budget first.",
+    });
     // a refused save changed nothing and wrote no history
     expect(
       await sql`select "window", limit_micro_sar::float8 as limit from workspace_budget
