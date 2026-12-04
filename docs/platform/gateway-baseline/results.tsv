@@ -175,6 +175,7 @@ core	github.com/maximhq/bifrost/core	TestMarkProviderError	pass
 core	github.com/maximhq/bifrost/core	TestModelCatalogAbsentLeavesHooksInert	pass
 core	github.com/maximhq/bifrost/core	TestModelCatalogReachesPluginHooksOnRealRequest	pass
 core	github.com/maximhq/bifrost/core	TestNon400NeverStrips	pass
+core	github.com/maximhq/bifrost/core	TestNotOffered_NoFallbackIsTried	pass
 core	github.com/maximhq/bifrost/core	TestObserveSessionOutcomeReportsServedRouteAndKey	pass
 core	github.com/maximhq/bifrost/core	TestOpenAIChatFallbackAfterPreamble	pass
 core	github.com/maximhq/bifrost/core	TestOpenAIModelsRetryAfterStartupEvents	pass
@@ -421,6 +422,7 @@ core	github.com/maximhq/bifrost/core	TestToolSchemaPatternRewriteAppliesOnlyToMo
 core	github.com/maximhq/bifrost/core	TestToolSchemaPolicy_DatasheetRowWins	pass
 core	github.com/maximhq/bifrost/core	TestToolSchemaPolicy_DropsPatternsOnlyWhenTheRowSaysSo	pass
 core	github.com/maximhq/bifrost/core	TestTryRequest_UnconfiguredProviderIsNotOffered	pass
+core	github.com/maximhq/bifrost/core	TestTryStreamRequest_UnconfiguredProviderIsNotOffered	pass
 core	github.com/maximhq/bifrost/core	TestUpdateProvider	pass
 core	github.com/maximhq/bifrost/core	TestUpdateProvider_NoPanicConcurrentAccess	pass
 core	github.com/maximhq/bifrost/core	TestUpdateProvider_ProviderSliceIntegrity	pass
@@ -432,6 +434,7 @@ core	github.com/maximhq/bifrost/core	TestValidateExternalURLBoundsDNSLookup	pass
 core	github.com/maximhq/bifrost/core	TestValidateExternalURLBoundsInFlightDNSLookup	pass
 core	github.com/maximhq/bifrost/core	TestValidateKeyAnthropicWorkloadIdentity	pass
 core	github.com/maximhq/bifrost/core	TestValidateKeyOAuthKeyConfig	pass
+core	github.com/maximhq/bifrost/core	TestValidateRequest_AModelNoProviderServesIsNotOffered	pass
 core	github.com/maximhq/bifrost/core	TestVideo_ListPagesAcrossKeys	pass
 core	github.com/maximhq/bifrost/core	TestVideo_ListResumesFromNativeCursor	pass
 core	github.com/maximhq/bifrost/core	TestVideo_RetrieveAndDeleteFindTheOwningKey	pass
@@ -442,9 +445,6 @@ core	github.com/maximhq/bifrost/core	TestWrapConvertedStreamPostHookRunnerMarksC
 core	github.com/maximhq/bifrost/core	TestWrapConvertedStreamPostHookRunnerSendsAssistantRoleOnce	pass
 core	github.com/maximhq/bifrost/core	TestWrapConvertedStreamPostHookRunner_ToolCallIndexes	pass
 core	github.com/maximhq/bifrost/core	TestWrapResponsesToolRestorePostHookRunner_Namespace	pass
-core	github.com/maximhq/bifrost/core	TestTryStreamRequest_UnconfiguredProviderIsNotOffered	pass
-core	github.com/maximhq/bifrost/core	TestValidateRequest_AModelNoProviderServesIsNotOffered	pass
-core	github.com/maximhq/bifrost/core	TestNotOffered_NoFallbackIsTried	pass
 core	github.com/maximhq/bifrost/core/internal/llmtests	-	pass
 core	github.com/maximhq/bifrost/core/internal/llmtests	TestAllOpusReasoning	skip
 core	github.com/maximhq/bifrost/core/internal/llmtests	TestAnthropicCompatibleThirdPartyProvidersRejectServerTools	pass
@@ -7550,10 +7550,13 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCleanup_DoesNotHa
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCleanup_WritesWhatIsQueuedAndLaterSettlementsStillLand	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestConcurrentTraffic_BooksAgreeAndHoldsNeverExceedTheBalance	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestConcurrent_FiftyRequestsOnABalanceForTenAdmitExactlyTen	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountFree_ABalanceBelowZeroRefusesAndCountsNothing	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountFree_CountsAMinuteToItsLimitAndNoFurtherEvenAtOnce	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountFree_CountsToTheLimitAndNoFurtherEvenAtOnce	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountFree_RaisesTheLimitOnceTheAccountHasBoughtCredit	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountFree_RefusesARequestOverTheInputCeilingWithoutCountingIt	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountFree_RefusesWhenOffOrThroughTheKeyOfAMemberWhoLeft	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountFree_TheDayIsNamedBeforeTheMinute	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_AChangeToThePlanAppliesToTheNextRequest	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_ANewAccountIsLimitedByItsPlanEvenAtOnce	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestCountRequest_AnOlderWindowCountsAsEmpty	skip
@@ -7565,6 +7568,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchIs
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABatchThatAllFailedSaysWhy	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_ABudgetPolicyRefusesBeforeTheProvider	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AMisconfiguredPluginRefusesInsteadOfServingForFree	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AModelThatIsNotOfferedIsNeverAPolicyRefusal	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AStreamThatOutlivesItsHoldKeepsIt	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AVideoIsHeldThenChargedWhatItCost	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AnOmniVideoIsChargedTheTokensGoogleBills	skip
@@ -7581,7 +7585,9 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_VideoPro
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEstimate_CoversTheDearestCacheWrite	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEstimate_CoversTheToolUsePromptTheProviderAdds	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestExtend_KeepsAnOpenHoldFromTheReaper	skip
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeDailyLimitRefusal_NamesTheLimitInTheHeaders	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeDailyLimitRefusal_SaysTheLimitAndWhenItResets	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestFreeMinuteLimitRefusal_SaysTheLimitAndNamesItInTheHeaders	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_CannotMintCredit	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGatewayRole_TheControlPlaneStillCredits	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestGuardrailBudgetRefusal_Is403WithTheScopeTheNumbersAndTheReset	pass
@@ -7616,12 +7622,13 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLoadOffered_Reads
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLoadOffered_ReadsTheFreeMark	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestLoadRate_ReadsWhatStaffSet	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestMemberBudgetRefusal_GivesTheNumbersAndTheReset	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestMoneyRefusals_StatusesAndBodies	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestMoney_RefusesWhatIsNotACostOrARate	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestNewFXRate_AddsTheSpreadRoundingUp	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestOrganizationFor_CachesHitsOnlyAndAMissIsAskedAgain	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPendingWrites_RefusesNewWritesOnceClosed	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesNothing	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ACostOverTheHoldIsMarkedAndChangesNoCharge	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedAttemptReleasesTheHoldAndChargesNothing	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFailedFallbackAttemptIsNeverCharged	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AFreeFallbackAfterAPaidAttemptCountsItsTokens	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ALedgerFailureDoesNotBreakTheResponse	pass
@@ -7629,12 +7636,11 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ALowD
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ANonStreamingAttemptIsNotExtended	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AResponsesStreamIsChargedAndRecordedFromItsFinalChunk	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ARunningStreamKeepsItsHoldAlive	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnImagesFigureIsHeldAndNeverCharged	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_TheToolUseAllowanceIsHeldAndNeverCharged	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AStreamIsChargedOnceOnItsFinalChunk	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnAnswerReplacesItsReservedTokensWithWhatItUsed	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnAnswerWithUsageIsNotCountedAgain	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnAnswerWithoutUsageIsChargedForTheTokensCounted	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnImagesFigureIsHeldAndNeverCharged	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_AnUnusableCostIsNotGuessed	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ChargesHalfUpToTheMicroSAR	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_ChargesTheRealCostAndReleasesTheHold	pass
@@ -7642,8 +7648,10 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_DoesN
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_RecordsCachedAndReasoningTokens	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_RecordsThePriceOverrideThatPricedTheAttempt	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_RecordsTheProviderKeyThatServedTheAttempt	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPostLLMHook_TheToolUseAllowanceIsHeldAndNeverCharged	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_ACustomerWithNoOrganizationIsRefused	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AFreeModelIsCountedNotHeldAndItsReplyCapped	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AFreeModelIsRefusedWhileTheBalanceIsBelowZero	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AFreeRequestGetsOneAnswerAndItsInputIsMeasured	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AFreeRequestsImageCountsAsBefore	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_ALookupFailureRefusesWith503	pass
@@ -7656,6 +7664,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AnImag
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AnImagesDetailLowersItsHold	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_AnInlineImagesBytesAreNotTextForThePriceTier	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_EveryPriceTierIsReachedByItsBytes	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_EveryRequestTypeRefusesAModelThatIsNotOffered	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_HoldsAtTheEffectiveRateWithTheSpread	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_HoldsTheMaximumCostOfTheAttempt	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_LetsModelListingsThroughWithoutAHold	pass
@@ -7666,6 +7675,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_Nothin
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_Refuses	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesAFreeRequestOffOverTheLimitOrThroughAStoppingKey	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesAFreeRequestOverTheInputCeiling	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesAFreeRequestOverTheMinuteLimit	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesAModelThatIsNotPublished	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesOverTheRateLimitBeforeAnyHold	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_RefusesUntilThePublishedModelsAreLoaded	pass
@@ -7720,6 +7730,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_TheOrgani
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_WithoutABudgetPolicyNothingChanges	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestReserve_WorkspaceBudgetCountsEveryKeyOfTheWorkspace	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AFullQueueIsWrittenByTheCallerNotDropped	pass
+plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AfterTheAccountIsClosedWritesNothing	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AnUnchargedAttemptKeepsWhatTheProviderBilled	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_ChargesOnceAndReleasesTheHold	skip
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_ConcurrentDeliveriesOfOneAttemptChargeOnce	skip
@@ -7754,11 +7765,7 @@ plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_RefusesWhat
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_TokenMeteredVideoHoldsItsThinking	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestVideo_VeoIsAskedForWithAudio	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestMoneyRefusals_StatusesAndBodies	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestSettle_AfterTheAccountIsClosedWritesNothing	skip
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestPreLLMHook_EveryRequestTypeRefusesAModelThatIsNotOffered	pass
 plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestWrite_AChargeLostToAClosedAccountIsLoggedOnce	pass
-plugins/credits	github.com/maximhq/bifrost/plugins/credits	TestEndToEnd_AModelThatIsNotOfferedIsNeverAPolicyRefusal	skip
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	-	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestARequestIsChargedOnlyToTheProviderConfigItUsed	pass
 plugins/governance	github.com/maximhq/bifrost/plugins/governance	TestAccounting_ChargesExactlyWhatWasChecked	pass
@@ -10575,6 +10582,7 @@ transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyBi
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyBifrostResponseHeaders_CacheMetadata	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyBifrostStreamResponseHeaders	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyRefusalHeaders	pass
+transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyRefusalHeaders_ARateLimitIsNamedInItsHeaders	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyV1Compat_MultipleProviders	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyV1Compat_NoGovernance	pass
 transports	github.com/maximhq/bifrost/transports/v2/bifrost-http/lib	TestApplyV1Compat_ProviderKey_EmptyModels	pass
