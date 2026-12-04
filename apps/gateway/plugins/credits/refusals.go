@@ -42,10 +42,6 @@ const (
 	// ReasonKeyDisabled: the key is disabled, as governance names it; the credits plugin refuses
 	// with it while the key of a member who left waits to be disabled in the gateway.
 	ReasonKeyDisabled = "key_disabled"
-	// ReasonMemberBudgetReached: a budget of the member who made the key is used up for its window (SPEC C2).
-	ReasonMemberBudgetReached = "member_budget_reached"
-	// ReasonRequestExceedsMemberBudget: the most the request can cost is more than the member budget's whole limit.
-	ReasonRequestExceedsMemberBudget = "request_exceeds_member_budget"
 	// ReasonGuardrailBudgetReached: a budget policy that applies to the key is used up for its window
 	// (docs/platform/plans/governance-and-broadcast.md, stage 2).
 	ReasonGuardrailBudgetReached = "guardrail_budget_reached"
@@ -104,8 +100,6 @@ func (p *Plugin) refuseHold(organizationID, virtualKeyID string, outcome Reserve
 		return keyLimitRefusal(shortfall, known, amount, lower)
 	case WorkspaceBudgetReached:
 		return workspaceBudgetRefusal(shortfall, known, amount, lower)
-	case MemberBudgetReached:
-		return memberBudgetRefusal(shortfall, known, amount, lower)
 	case GuardrailBudgetReached:
 		return guardrailBudgetRefusal(shortfall, known, amount, lower)
 	case KeyStopping:
@@ -219,20 +213,6 @@ func workspaceBudgetRefusal(s Shortfall, known bool, amount int64, lower string)
 		exceedsHint:    "The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or " + lower + ".",
 		exceedsMessage: "The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or " + lower + ".",
 	}, s.WorkspaceLimit, s.WorkspaceSpent, s.WorkspaceWindow, s.WorkspaceResetsAt, known, amount)
-}
-
-func memberBudgetRefusal(s Shortfall, known bool, amount int64, lower string) *schemas.LLMPluginShortCircuit {
-	return budgetRefusal(budgetWording{
-		status:         403,
-		source:         schemas.LimitSourceMemberBudget,
-		errorType:      ErrorTypeMemberBudget,
-		reached:        ReasonMemberBudgetReached,
-		exceeds:        ReasonRequestExceedsMemberBudget,
-		hint:           "The member who made this key has reached their budget. An admin can raise it in the dashboard, or wait for it to reset.",
-		message:        "The member who made this key has reached their budget. Ask an admin to raise it, wait for it to reset, or " + lower + ".",
-		exceedsHint:    "The most this request can cost is more than the member's whole budget, so retrying will not help. An admin can raise the budget, or " + lower + ".",
-		exceedsMessage: "The most this request can cost is more than the budget of the member who made this key. Ask an admin to raise it, or " + lower + ".",
-	}, s.MemberLimit, s.MemberSpent, s.MemberWindow, s.MemberResetsAt, known, amount)
 }
 
 // guardrailBudgetRefusal refuses for a budget policy, naming the one with the least room left and,

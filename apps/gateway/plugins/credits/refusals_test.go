@@ -156,44 +156,6 @@ func TestWorkspaceBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
 	})
 }
 
-func TestMemberBudgetRefusal_GivesTheNumbersAndTheReset(t *testing.T) {
-	limit := int64(20_000_000) // SAR 20
-	resetsAt := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
-
-	sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit, MemberSpent: 19_500_000, MemberWindow: "daily", MemberResetsAt: &resetsAt}, true, 1_000_000, "lower max_tokens")
-	if *sc.Error.StatusCode != 403 || *sc.Error.Type != ErrorTypeMemberBudget {
-		t.Fatalf("refused with %d %s, want 403 %s", *sc.Error.StatusCode, *sc.Error.Type, ErrorTypeMemberBudget)
-	}
-	errorObject, _ := metadataOf(t, sc)
-	metadata, _ := errorObject["metadata"].(map[string]any)
-	want := map[string]any{
-		"limit_source": "member_budget", "reason": ReasonMemberBudgetReached, "limit": 20.0, "spent": 19.5,
-		"remaining": 0.5, "required": 1.0, "limit_reset": "daily", "resets_at": "2026-11-30T00:00:00Z", "currency": "SAR",
-	}
-	for k, v := range want {
-		if metadata[k] != v {
-			t.Errorf("metadata[%s] = %v, want %v", k, metadata[k], v)
-		}
-	}
-	if !strings.Contains(sc.Error.Error.Message, "member who made this key") {
-		t.Errorf("message %q does not name the member's budget", sc.Error.Error.Message)
-	}
-
-	t.Run("one request bigger than the whole budget says retrying will not help", func(t *testing.T) {
-		sc := memberBudgetRefusal(Shortfall{MemberLimit: &limit}, true, limit+1, "lower max_tokens")
-		if reason := sc.Error.Error.Refusal.Reason; reason != ReasonRequestExceedsMemberBudget {
-			t.Fatalf("reason %s", reason)
-		}
-	})
-
-	t.Run("without the numbers it still refuses with the member's source", func(t *testing.T) {
-		sc := memberBudgetRefusal(Shortfall{}, false, 1, "lower max_tokens")
-		if sc.Error.Error.Refusal.LimitSource != "member_budget" || sc.Error.Error.Refusal.Details != nil {
-			t.Fatalf("refusal %+v", sc.Error.Error.Refusal)
-		}
-	})
-}
-
 func TestGuardrailBudgetRefusal_Is403WithTheScopeTheNumbersAndTheReset(t *testing.T) {
 	resetsAt := time.Date(2026, 12, 6, 21, 0, 0, 0, time.UTC)
 	for _, scope := range []string{"workspace_default_member", "workspace_default_key", "member", "key"} {
@@ -262,7 +224,6 @@ func TestMoneyRefusals_StatusesAndBodies(t *testing.T) {
 	resetsAt := time.Date(2026, 12, 6, 21, 0, 0, 0, time.UTC)
 	key := Shortfall{KeyLimit: &limit, KeySpent: 9_500_000, KeyReset: "weekly", KeyResetsAt: &resetsAt}
 	workspace := Shortfall{WorkspaceLimit: &limit, WorkspaceSpent: 9_500_000, WorkspaceWindow: "weekly", WorkspaceResetsAt: &resetsAt}
-	member := Shortfall{MemberLimit: &limit, MemberSpent: 9_500_000, MemberWindow: "weekly", MemberResetsAt: &resetsAt}
 	guardrail := Shortfall{Guardrail: &policyBudget{scope: "member", budgetRoom: budgetRoom{limit: limit, spent: 9_500_000, window: "weekly", resetsAt: &resetsAt}}}
 	keySpent := Shortfall{KeyLimit: &limit, KeySpent: 10_250_000, KeyReset: "weekly", KeyResetsAt: &resetsAt}
 	const (
@@ -295,10 +256,6 @@ func TestMoneyRefusals_StatusesAndBodies(t *testing.T) {
 			`{"code":403,"type":"credits_workspace_budget","message":"This key's workspace has reached its budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"workspace_budget","reason":"workspace_budget_reached","remedy_hint":"This key's workspace has reached its budget. An admin can raise it in the dashboard, or wait for it to reset.",` + reached + `}}`},
 		{ReasonRequestExceedsWorkspaceBudget, workspaceBudgetRefusal(workspace, true, 11_000_000, "lower max_tokens"), 403, 0,
 			`{"code":403,"type":"credits_workspace_budget","message":"The most this request can cost is more than this key's workspace budget. Ask an admin to raise it, or lower max_tokens.","metadata":{"limit_source":"workspace_budget","reason":"request_exceeds_workspace_budget","remedy_hint":"The most this request can cost is more than the workspace's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",` + exceeds + `}}`},
-		{ReasonMemberBudgetReached, memberBudgetRefusal(member, true, 1_000_000, "lower max_tokens"), 403, 0,
-			`{"code":403,"type":"credits_member_budget","message":"The member who made this key has reached their budget. Ask an admin to raise it, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"member_budget","reason":"member_budget_reached","remedy_hint":"The member who made this key has reached their budget. An admin can raise it in the dashboard, or wait for it to reset.",` + reached + `}}`},
-		{ReasonRequestExceedsMemberBudget, memberBudgetRefusal(member, true, 11_000_000, "lower max_tokens"), 403, 0,
-			`{"code":403,"type":"credits_member_budget","message":"The most this request can cost is more than the budget of the member who made this key. Ask an admin to raise it, or lower max_tokens.","metadata":{"limit_source":"member_budget","reason":"request_exceeds_member_budget","remedy_hint":"The most this request can cost is more than the member's whole budget, so retrying will not help. An admin can raise the budget, or lower max_tokens.",` + exceeds + `}}`},
 		{ReasonGuardrailBudgetReached, guardrailBudgetRefusal(guardrail, true, 1_000_000, "lower max_tokens"), 403, 0,
 			`{"code":403,"type":"credits_guardrail_budget","message":"A budget guardrail on this key is used up. Ask an admin to raise it, wait for it to reset, or lower max_tokens.","metadata":{"limit_source":"guardrail_budget","reason":"guardrail_budget_reached","remedy_hint":"A budget guardrail on this key, its creator or its workspace is used up. An admin can raise it on the workspace's Guardrails page, or wait for it to reset.","scope":"member",` + reached + `}}`},
 		{ReasonRequestExceedsGuardrailBudget, guardrailBudgetRefusal(guardrail, true, 11_000_000, "lower max_tokens"), 403, 0,

@@ -14,8 +14,8 @@ import (
 // Budget policies (docs/platform/plans/governance-and-broadcast.md, stage 2) are guardrails with a
 // limit and a window. A budget is never a pool: the workspace default gives each member and each
 // key a count of their own, a member's policy counts that member's keys in the workspace, a key's
-// policy counts the key. Each is checked on its own, beside the key's limit and the workspace's and
-// member's own budgets, under the key's and the member's locks.
+// policy counts the key. Each is checked on its own, beside the key's limit and the workspace's
+// budgets, under the key's and the member's locks.
 
 // member adds a user and makes them a member of the organization; the database puts every new
 // member in the Default workspace (migration 0050).
@@ -199,10 +199,8 @@ func TestReserve_AKeysBudgetPolicyCountsTheKeyBesideItsMembersAndTheBudgetsWeHad
 	}
 	// her other key has no policy of its own, and what the capped key spent counts on hers: 6 - 2
 	wantHold(t, store, org, "vk_free", 4*usd+1, GuardrailBudgetReached, "over her policy")
-	// the key's own limit, the member's own budget and the workspace's stay as they were, each its own refusal
+	// the key's own limit and the workspace's budget stay as they were, each its own refusal
 	wantHold(t, store, org, "vk_limited", usd+1, KeyLimitReached, "the key's own limit")
-	db.memberBudget(t, org, "u_amal", "daily", 3*usd)
-	wantHold(t, store, org, "vk_free", 2*usd, MemberBudgetReached, "the member's own budget")
 	db.budget(t, workspace, "daily", 2*usd+usd/2)
 	wantHold(t, store, org, "vk_free", usd, WorkspaceBudgetReached, "the workspace's own budget")
 	wantHold(t, store, org, "vk_free", usd/2, Reserved, "within every one of them")
@@ -456,7 +454,7 @@ func TestReserve_ConcurrentHoldsNeverExceedABudgetPolicy(t *testing.T) {
 				db.keyBy(t, org, "u_busy", key, nil, nil)
 			}
 			// one key has a limit of its own, so its holds take its lock before the member's. No
-			// workspace or member budget here: their locks would serialize the holds by themselves,
+			// workspace budget here: its lock would serialize the holds by itself,
 			// and this is about the locks a policy takes
 			db.keyBy(t, org, "u_busy", "vk_r4", ptr(100*usd), ptr("daily"))
 			tc.assign(db, workspace, db.budgetPolicy(t, workspace, "race", "daily", usd))
