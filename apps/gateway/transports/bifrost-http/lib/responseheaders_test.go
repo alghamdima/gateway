@@ -795,3 +795,29 @@ func TestApplyRefusalHeaders(t *testing.T) {
 		})
 	}
 }
+
+// A free-model limit's 429 says which limit was hit in X-RateLimit-* headers, as OpenRouter's:
+// the limit, what is left of it, and when it resets in milliseconds since the Unix epoch.
+func TestApplyRefusalHeaders_ARateLimitIsNamedInItsHeaders(t *testing.T) {
+	resetsAt := time.Date(2026, 12, 4, 10, 31, 0, 0, time.UTC)
+	limited := schemas.NewRefusalError(429, "credits_free_models", "limited", schemas.Refusal{
+		RetryAfter: 20 * time.Second,
+		RateLimit:  &schemas.RefusalRateLimit{Limit: 20, Remaining: 0, ResetsAt: resetsAt},
+	})
+	ctx := &fasthttp.RequestCtx{}
+	ApplyRefusalHeaders(ctx, limited)
+	assert.Equal(t, "20", string(ctx.Response.Header.Peek("X-RateLimit-Limit")))
+	assert.Equal(t, "0", string(ctx.Response.Header.Peek("X-RateLimit-Remaining")))
+	assert.Equal(t, "1796380260000", string(ctx.Response.Header.Peek("X-RateLimit-Reset")))
+	assert.Equal(t, "20", string(ctx.Response.Header.Peek(HeaderRetryAfter)))
+
+	// any other refusal carries none
+	other := &fasthttp.RequestCtx{}
+	ApplyRefusalHeaders(other, schemas.NewRefusalError(402, "insufficient_credits", "no credit", schemas.Refusal{}))
+	for _, name := range []string{"X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"} {
+		assert.Empty(t, string(other.Response.Header.Peek(name)), name)
+	}
+	for _, name := range []string{"X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"} {
+		assert.Contains(t, ExposedResponseHeaders, name)
+	}
+}

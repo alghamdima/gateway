@@ -26,6 +26,19 @@ type Refusal struct {
 	// Details are context fields copied into metadata: amounts, limits, reset times. They must
 	// describe the caller's own account only.
 	Details map[string]any
+	// RateLimit is the request limit that refused the request, written as the X-RateLimit-*
+	// headers; nil for every refusal that is not such a limit, and then none is written.
+	RateLimit *RefusalRateLimit
+}
+
+// RefusalRateLimit is a request limit as the X-RateLimit-Limit, X-RateLimit-Remaining and
+// X-RateLimit-Reset headers describe it on the refusal of a free-model limit, as OpenRouter's
+// (docs/platform/api-errors.md): how many requests the window allows, how many are left, and when
+// the window ends.
+type RefusalRateLimit struct {
+	Limit     int64
+	Remaining int64
+	ResetsAt  time.Time
 }
 
 // The limit sources a refusal can name. Each is documented for customers in

@@ -276,3 +276,144 @@ func TestPreLLMHook_AFreeModelIsRefusedWhileTheBalanceIsBelowZero(t *testing.T) 
 		t.Fatal("a refused free request took a hold")
 	}
 }
+
+// Free requests a minute (docs/platform/plans/openrouter-alignment.md, row 10): every account may
+// make so many a minute, beside the day's, counted on the day's row in the same statement.
+func (db *testDB) freePerMinute(t *testing.T, perMinute int) {
+	t.Helper()
+	if _, err := db.admin.Exec(context.Background(), `UPDATE catalog_settings SET free_requests_per_minute = $1 WHERE id = 1`, perMinute); err != nil {
+		t.Fatalf("free requests a minute: %v", err)
+	}
+}
+
+func TestCountFree_CountsAMinuteToItsLimitAndNoFurtherEvenAtOnce(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 0)
+	db.freeSettings(t, true, 50, 1000, 37_500_000)
+	db.freePerMinute(t, 3)
+
+	var allowed, refused atomic.Int64
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			count, err := store.CountFree(ctx, org, "", 10)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			switch count.Outcome {
+			case FreeAllowed:
+				allowed.Add(1)
+			case FreeMinuteLimitReached:
+				refused.Add(1)
+				wait := time.Until(count.MinuteResetsAt)
+				if count.MinuteLimit != 3 || count.MinuteUsed != 3 || wait <= -5*time.Second || wait > time.Minute {
+					t.Errorf("refusal %+v, resets in %s", count, wait)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if allowed.Load() != 3 || refused.Load() != 37 {
+		t.Fatalf("allowed %d, refused %d: want 3 and 37", allowed.Load(), refused.Load())
+	}
+	// a refused request is not counted in the day either
+	var day, minute int
+	if err := db.admin.QueryRow(ctx, `SELECT requests, minute_requests FROM free_request_day WHERE organization_id = $1`, org).Scan(&day, &minute); err != nil || day != 3 || minute != 3 {
+		t.Fatalf("day %d, minute %d, %v: want 3 and 3", day, minute, err)
+	}
+	// another account has its own minute
+	other := db.organization(t, 0)
+	if count, _ := store.CountFree(ctx, other, "", 10); count.Outcome != FreeAllowed {
+		t.Fatalf("another account: %d", count.Outcome)
+	}
+	// the next minute starts again at one, and the day goes on counting
+	if _, err := db.admin.Exec(ctx, `UPDATE free_request_day SET minute_start = minute_start - interval '1 minute' WHERE organization_id = $1`, org); err != nil {
+		t.Fatal(err)
+	}
+	if count, _ := store.CountFree(ctx, org, "", 10); count.Outcome != FreeAllowed {
+		t.Fatalf("the next minute: %d", count.Outcome)
+	}
+	if err := db.admin.QueryRow(ctx, `SELECT requests, minute_requests FROM free_request_day WHERE organization_id = $1`, org).Scan(&day, &minute); err != nil || day != 4 || minute != 1 {
+		t.Fatalf("day %d, minute %d, %v: want 4 and 1", day, minute, err)
+	}
+	// a change staff make applies to the next request
+	db.freePerMinute(t, 1)
+	if count, _ := store.CountFree(ctx, org, "", 10); count.Outcome != FreeMinuteLimitReached || count.MinuteLimit != 1 {
+		t.Fatalf("after staff lowered it: %+v", count)
+	}
+}
+
+// With the day used up and the minute full, the day is named: it is the one that resets last.
+func TestCountFree_TheDayIsNamedBeforeTheMinute(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	org := db.organization(t, 0)
+	db.freeSettings(t, true, 2, 2, 37_500_000)
+	db.freePerMinute(t, 2)
+	for range 2 {
+		if count, _ := store.CountFree(ctx, org, "", 10); count.Outcome != FreeAllowed {
+			t.Fatalf("under both limits: %d", count.Outcome)
+		}
+	}
+	if count, _ := store.CountFree(ctx, org, "", 10); count.Outcome != FreeDailyLimitReached || count.Limit != 2 {
+		t.Fatalf("both reached: %+v", count)
+	}
+}
+
+func TestFreeMinuteLimitRefusal_SaysTheLimitAndNamesItInTheHeaders(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 30, 40, 0, time.UTC)
+	resetsAt := time.Date(2026, 12, 4, 10, 31, 0, 0, time.UTC)
+	sc := freeMinuteLimitRefusal(20, 20, resetsAt, now)
+	if status, errorType := refusalOf(t, sc); status != 429 || errorType != ErrorTypeFreeModels {
+		t.Fatalf("refusal: %d %s", status, errorType)
+	}
+	if got := sc.Error.Error.Message; got != "This account may make 20 free-model requests a minute and has reached that." {
+		t.Fatalf("message %q", got)
+	}
+	errorObject, refusal := metadataOf(t, sc)
+	metadata, _ := errorObject["metadata"].(map[string]any)
+	want := map[string]any{
+		"limit_source":        "credits",
+		"reason":              "free_model_minute_limit",
+		"remedy_hint":         "Retry after the number of seconds in Retry-After, or use a paid model.",
+		"retry_after_seconds": 20.0,
+		"limit":               20.0,
+		"used":                20.0,
+		"window":              "1m",
+		"resets_at":           "2026-12-04T10:31:00Z",
+	}
+	if !reflect.DeepEqual(metadata, want) {
+		t.Fatalf("metadata %+v, want %+v", metadata, want)
+	}
+	if got := refusal.RateLimit; got == nil || got.Limit != 20 || got.Remaining != 0 || !got.ResetsAt.Equal(resetsAt) {
+		t.Fatalf("X-RateLimit-*: %+v", got)
+	}
+	// a window that ended while the refusal was written still waits a second
+	if got := freeMinuteLimitRefusal(20, 20, now.Add(-time.Second), now).Error.Error.Refusal.RetryAfter; got != time.Second {
+		t.Fatalf("Retry-After %s, want 1s", got)
+	}
+}
+
+// The day's limit is a free-model limit too: its 429 names it in the same headers.
+func TestFreeDailyLimitRefusal_NamesTheLimitInTheHeaders(t *testing.T) {
+	resetsAt := time.Date(2026, 11, 29, 21, 0, 0, 0, time.UTC)
+	sc := freeDailyLimitRefusal(50, resetsAt, time.Date(2026, 11, 29, 19, 30, 0, 0, time.UTC))
+	if got := sc.Error.Error.Refusal.RateLimit; got == nil || got.Limit != 50 || got.Remaining != 0 || !got.ResetsAt.Equal(resetsAt) {
+		t.Fatalf("X-RateLimit-*: %+v", got)
+	}
+}
+
+func TestPreLLMHook_RefusesAFreeRequestOverTheMinuteLimit(t *testing.T) {
+	ledger := &fakeLedger{free: FreeCount{Outcome: FreeMinuteLimitReached, MinuteLimit: 20, MinuteUsed: 20, MinuteResetsAt: time.Now().Add(30 * time.Second)}}
+	plugin := markFree(testPlugin(ledger, &fakePricer{maxOutput: 1000}))
+	_, sc, _ := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, nil))
+	if sc == nil || *sc.Error.StatusCode != 429 || sc.Error.Error.Refusal.Reason != ReasonFreeMinuteLimit {
+		t.Fatalf("refusal %+v", sc)
+	}
+}

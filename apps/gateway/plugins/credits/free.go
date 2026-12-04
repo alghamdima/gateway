@@ -26,6 +26,8 @@ const (
 	ReasonFreeModelsDisabled = "free_models_disabled"
 	// ReasonFreeDailyLimit: the account used today's free requests.
 	ReasonFreeDailyLimit = "free_model_daily_limit"
+	// ReasonFreeMinuteLimit: the account used this minute's free requests.
+	ReasonFreeMinuteLimit = "free_model_minute_limit"
 	// ReasonFreePlanOnly: the account is on the Free plan, which uses free models only.
 	ReasonFreePlanOnly = "plan_free_models_only"
 	// ReasonFreeRequestTooLarge: the request carries more input than a free request may.
@@ -72,6 +74,8 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 		return req, freeBalanceNegativeRefusal(count.Balance, count.Held), nil
 	case FreeDailyLimitReached:
 		return req, freeDailyLimitRefusal(count.Limit, count.ResetsAt, time.Now()), nil
+	case FreeMinuteLimitReached:
+		return req, freeMinuteLimitRefusal(count.MinuteLimit, count.MinuteUsed, count.MinuteResetsAt, time.Now()), nil
 	case FreeTooLarge:
 		return req, refuse(400, ErrorTypeFreeModels, fmt.Sprintf("A free request may carry about %d tokens of input; this one carries more.", count.MaxInputTokens), schemas.Refusal{
 			LimitSource: schemas.LimitSourceCredits,
@@ -84,8 +88,31 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 	return req, nil, nil
 }
 
+// freeMinuteLimitRefusal is 429 with the free requests an account may make a minute and when the
+// minute ends (docs/platform/plans/openrouter-alignment.md, row 10). As OpenRouter's 429 for a
+// free-model limit, it names the limit in the X-RateLimit-* headers; Retry-After is ours, as on
+// every refusal a wait can fix.
+func freeMinuteLimitRefusal(limit, used int, resetsAt, now time.Time) *schemas.LLMPluginShortCircuit {
+	resetsAt = resetsAt.UTC()
+	return refuse(429, ErrorTypeFreeModels, fmt.Sprintf("This account may make %d free-model requests a minute and has reached that.", limit), schemas.Refusal{
+		LimitSource: schemas.LimitSourceCredits,
+		Reason:      ReasonFreeMinuteLimit,
+		RemedyHint:  "Retry after the number of seconds in Retry-After, or use a paid model.",
+		// at least a second: a client that retries at once would be refused again
+		RetryAfter: max(resetsAt.Sub(now), time.Second),
+		RateLimit:  &schemas.RefusalRateLimit{Limit: int64(limit), Remaining: 0, ResetsAt: resetsAt},
+		Details: map[string]any{
+			"limit":     limit,
+			"used":      used,
+			"window":    "1m",
+			"resets_at": resetsAt.Format(time.RFC3339),
+		},
+	})
+}
+
 // freeDailyLimitRefusal is 429 with the day's limit and when it starts again: midnight in the
 // platform's time zone (Saudi time to start, owner 2026-11-29), as the database counts the day.
+// It names the limit in the X-RateLimit-* headers too, as OpenRouter's 429 for a free-model limit.
 func freeDailyLimitRefusal(limit int, resetsAt, now time.Time) *schemas.LLMPluginShortCircuit {
 	resetsAt = resetsAt.UTC()
 	return refuse(429, ErrorTypeFreeModels, fmt.Sprintf("This account has used its %d free-model requests for today.", limit), schemas.Refusal{
@@ -93,6 +120,7 @@ func freeDailyLimitRefusal(limit int, resetsAt, now time.Time) *schemas.LLMPlugi
 		Reason:      ReasonFreeDailyLimit,
 		RemedyHint:  "Wait until the daily limit resets (resets_at), buy credit for a higher daily limit, or use a paid model.",
 		RetryAfter:  resetsAt.Sub(now),
+		RateLimit:   &schemas.RefusalRateLimit{Limit: int64(limit), Remaining: 0, ResetsAt: resetsAt},
 		Details: map[string]any{
 			"limit":       limit,
 			"limit_reset": "daily",

@@ -56,6 +56,7 @@ export const CatalogSettings = () => {
     isFreeModelsEnabled: settings.data?.isFreeModelsEnabled ?? true,
     freeDailyRequests: settings.data?.freeDailyRequests ?? 50,
     freeDailyRequestsBought: settings.data?.freeDailyRequestsBought ?? 1000,
+    freeRequestsPerMinute: settings.data?.freeRequestsPerMinute ?? 20,
     freeBoughtThresholdMicroSar:
       settings.data?.freeBoughtThresholdMicroSar ?? 37_500_000,
     freeMaxOutputTokens: settings.data?.freeMaxOutputTokens ?? 4096,
@@ -94,6 +95,9 @@ export const CatalogSettings = () => {
         : null,
       typeof values.freeDailyRequestsBought === "number"
         ? `${t("admin:catalogSettings.changes.fields.freeDailyRequestsBought")}: ${values.freeDailyRequestsBought}`
+        : null,
+      typeof values.freeRequestsPerMinute === "number"
+        ? `${t("admin:catalogSettings.changes.fields.freeRequestsPerMinute")}: ${values.freeRequestsPerMinute}`
         : null,
       typeof values.freeBoughtThresholdMicroSar === "number"
         ? `${t("admin:catalogSettings.changes.fields.freeBoughtThresholdMicroSar")}: SAR ${values.freeBoughtThresholdMicroSar / 1_000_000}`
@@ -385,6 +389,7 @@ interface FreeModelFields {
   isFreeModelsEnabled: boolean;
   freeDailyRequests: number;
   freeDailyRequestsBought: number;
+  freeRequestsPerMinute: number;
   freeBoughtThresholdMicroSar: number;
   freeMaxOutputTokens: number;
   freeMaxInputTokens: number;
@@ -408,6 +413,7 @@ const FreeModelsCard = ({
     isFreeModelsEnabled: current.isFreeModelsEnabled,
     freeDailyRequests: String(current.freeDailyRequests),
     freeDailyRequestsBought: String(current.freeDailyRequestsBought),
+    freeRequestsPerMinute: String(current.freeRequestsPerMinute),
     freeBoughtThresholdSar: String(
       current.freeBoughtThresholdMicroSar / 1_000_000,
     ),
@@ -416,6 +422,7 @@ const FreeModelsCard = ({
   });
   const daily = Number(draft.freeDailyRequests);
   const dailyBought = Number(draft.freeDailyRequestsBought);
+  const perMinute = Number(draft.freeRequestsPerMinute);
   const thresholdSar = Number(draft.freeBoughtThresholdSar);
   const maxTokens = Number(draft.freeMaxOutputTokens);
   const maxInput = Number(draft.freeMaxInputTokens);
@@ -424,6 +431,8 @@ const FreeModelsCard = ({
     daily >= 0 &&
     Number.isInteger(dailyBought) &&
     dailyBought >= daily &&
+    Number.isInteger(perMinute) &&
+    perMinute >= 1 &&
     Number.isFinite(thresholdSar) &&
     thresholdSar >= 0 &&
     Number.isInteger(maxTokens) &&
@@ -475,6 +484,7 @@ const FreeModelsCard = ({
         <div className="grid gap-4 @lg:grid-cols-2">
           {field("freeDailyRequests", 1)}
           {field("freeDailyRequestsBought", 1)}
+          {field("freeRequestsPerMinute", 1)}
           {field("freeBoughtThresholdSar", 0.01)}
           {field("freeMaxOutputTokens", 1)}
           {field("freeMaxInputTokens", 1)}
@@ -493,6 +503,7 @@ const FreeModelsCard = ({
                 isFreeModelsEnabled: draft.isFreeModelsEnabled,
                 freeDailyRequests: daily,
                 freeDailyRequestsBought: dailyBought,
+                freeRequestsPerMinute: perMinute,
                 // whole halalas
                 freeBoughtThresholdMicroSar:
                   Math.round(thresholdSar * 100) * 10_000,

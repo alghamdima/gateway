@@ -12,6 +12,8 @@ const FREE = {
   isFreeModelsEnabled: true,
   freeDailyRequests: 50,
   freeDailyRequestsBought: 1000,
+  // what migration 0096 starts the minute's limit with (as OpenRouter's)
+  freeRequestsPerMinute: 20,
   freeBoughtThresholdMicroSar: 37_500_000,
   freeMaxOutputTokens: 4096,
   freeMaxInputTokens: 8192,

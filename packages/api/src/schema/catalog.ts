@@ -18,6 +18,7 @@ import {
   MAX_CATALOG_PROVIDER_URL_LENGTH,
   MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR,
   MAX_FREE_DAILY_REQUESTS,
+  MAX_FREE_REQUESTS_PER_MINUTE,
   MAX_FREE_OUTPUT_TOKENS,
   MAX_IMAGE_OUTPUT_TOKENS,
   MAX_SPEECH_SECONDS_PER_1K_CHARS,
@@ -61,6 +62,12 @@ export const updateCatalogSettingsSchema = z
       .int()
       .min(0)
       .max(MAX_FREE_DAILY_REQUESTS),
+    /** The free requests any account may make a minute (as OpenRouter: 20). */
+    freeRequestsPerMinute: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_FREE_REQUESTS_PER_MINUTE),
     freeBoughtThresholdMicroSar: z
       .number()
       .int()

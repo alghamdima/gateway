@@ -27,6 +27,8 @@ export interface CatalogSettings {
   isFreeModelsEnabled: boolean;
   freeDailyRequests: number;
   freeDailyRequestsBought: number;
+  /** The free requests any account may make a minute. */
+  freeRequestsPerMinute: number;
   freeBoughtThresholdMicroSar: number;
   freeMaxOutputTokens: number;
   /** The most input a free request may carry, in estimated tokens. */
@@ -52,6 +54,7 @@ const columns = {
   isFreeModelsEnabled: catalogSettings.isFreeModelsEnabled,
   freeDailyRequests: catalogSettings.freeDailyRequests,
   freeDailyRequestsBought: catalogSettings.freeDailyRequestsBought,
+  freeRequestsPerMinute: catalogSettings.freeRequestsPerMinute,
   freeBoughtThresholdMicroSar: catalogSettings.freeBoughtThresholdMicroSar,
   freeMaxOutputTokens: catalogSettings.freeMaxOutputTokens,
   freeMaxInputTokens: catalogSettings.freeMaxInputTokens,
@@ -71,6 +74,7 @@ const valuesOf = ({
   isFreeModelsEnabled,
   freeDailyRequests,
   freeDailyRequestsBought,
+  freeRequestsPerMinute,
   freeBoughtThresholdMicroSar,
   freeMaxOutputTokens,
   freeMaxInputTokens,
@@ -85,6 +89,7 @@ const valuesOf = ({
   isFreeModelsEnabled,
   freeDailyRequests,
   freeDailyRequestsBought,
+  freeRequestsPerMinute,
   freeBoughtThresholdMicroSar,
   freeMaxOutputTokens,
   freeMaxInputTokens,

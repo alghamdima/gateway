@@ -163,6 +163,8 @@ export const endpointStatState = pgTable(
 export const MAX_MIN_CALLS_FOR_STATS = 1_000_000;
 /** Ceilings against a typo on the free-model settings (SPEC C3). */
 export const MAX_FREE_DAILY_REQUESTS = 1_000_000;
+/** A ceiling against a typo for the free requests an account may make a minute. */
+export const MAX_FREE_REQUESTS_PER_MINUTE = 10_000;
 export const MAX_FREE_OUTPUT_TOKENS = 1_000_000;
 export const MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR = 4_000_000_000_000;
 
@@ -196,6 +198,12 @@ export const catalogSettings = pgTable(
     isFreeModelsEnabled: boolean().notNull().default(true),
     freeDailyRequests: integer().notNull().default(50),
     freeDailyRequestsBought: integer().notNull().default(1000),
+    /**
+     * The free-model requests any account may make a minute, beside the
+     * day's (docs/platform/plans/openrouter-alignment.md, row 10). Started
+     * as OpenRouter's: 20.
+     */
+    freeRequestsPerMinute: integer().notNull().default(20),
     freeBoughtThresholdMicroSar: bigint({ mode: "number" })
       .notNull()
       .default(37_500_000),
@@ -261,6 +269,10 @@ export const catalogSettings = pgTable(
         and ${t.freeBoughtThresholdMicroSar} between 0 and ${sql.raw(String(MAX_FREE_BOUGHT_THRESHOLD_MICRO_SAR))}
         and ${t.freeMaxOutputTokens} between 1 and ${sql.raw(String(MAX_FREE_OUTPUT_TOKENS))}
         and ${t.freeMaxInputTokens} between 1 and ${sql.raw(String(MAX_FREE_OUTPUT_TOKENS))}`,
+    ),
+    check(
+      "catalog_settings_free_requests_per_minute_range",
+      sql`${t.freeRequestsPerMinute} between 1 and ${sql.raw(String(MAX_FREE_REQUESTS_PER_MINUTE))}`,
     ),
   ],
 );

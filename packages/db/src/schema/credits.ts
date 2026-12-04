@@ -534,6 +534,10 @@ export type CreditEntryKind = (typeof creditEntryKindEnum.enumValues)[number];
  * Each account's free-model requests per UTC day (SPEC C3, PLANS-03). The
  * credits plugin adds one in a single statement that refuses past the day's
  * limit, so concurrent requests never exceed it. One row per account and day.
+ * The same row counts the clock's current minute, as `rate_limit_usage` does
+ * (`minuteStart` names the minute `minuteRequests` belongs to; an older start
+ * means zero), so the day's and the minute's limits are decided together and
+ * a refused request is counted in neither.
  */
 export const freeRequestDay = pgTable(
   "free_request_day",
@@ -543,9 +547,12 @@ export const freeRequestDay = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     day: date({ mode: "string" }).notNull(),
     requests: integer().notNull().default(0),
+    minuteStart: timestamp({ withTimezone: true }),
+    minuteRequests: integer().notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.organizationId, t.day] }),
     check("free_request_day_requests", sql`${t.requests} >= 0`),
+    check("free_request_day_minute_requests", sql`${t.minuteRequests} >= 0`),
   ],
 );

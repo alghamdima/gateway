@@ -198,6 +198,7 @@ var ExposedResponseHeaders = strings.Join([]string{
 	HeaderBifrostLatency, HeaderBifrostPricingRequestType, HeaderBifrostConvertedRequestType,
 	HeaderBifrostDroppedCompatParams, HeaderBifrostDroppedUnsupportedTools, HeaderBifrostPassthroughPath,
 	HeaderBifrostErrorType, HeaderBifrostRetryAfterMs, HeaderRetryAfter,
+	HeaderRateLimitLimit, HeaderRateLimitRemaining, HeaderRateLimitReset,
 }, ", ")
 
 // extraFieldsKey is the top-level JSON key every Bifrost response and error carries its metadata under.
@@ -343,18 +344,34 @@ func ApplyBifrostErrorResponseHeaders(ctx *fasthttp.RequestCtx, bifrostCtx *sche
 
 // ApplyRefusalHeaders writes Retry-After on a refusal the product made itself when retrying the same
 // request can succeed (a rate limit, a temporary outage of the ledger), and never otherwise
-// (core/schemas/refusal.go, docs/platform/api-errors.md).
+// (core/schemas/refusal.go, docs/platform/api-errors.md). The refusal of a free-model request
+// limit also names that limit in the X-RateLimit-* headers, as OpenRouter's 429 does; no other
+// answer carries them, a successful one included.
 func ApplyRefusalHeaders(ctx *fasthttp.RequestCtx, bifrostErr *schemas.BifrostError) {
 	if bifrostErr == nil || bifrostErr.Error == nil || bifrostErr.Error.Refusal == nil {
 		return
 	}
-	if seconds := bifrostErr.Error.Refusal.RetryAfterSeconds(); seconds > 0 {
+	refusal := bifrostErr.Error.Refusal
+	if seconds := refusal.RetryAfterSeconds(); seconds > 0 {
 		ctx.Response.Header.Set(HeaderRetryAfter, strconv.FormatInt(seconds, 10))
+	}
+	if limit := refusal.RateLimit; limit != nil {
+		ctx.Response.Header.Set(HeaderRateLimitLimit, strconv.FormatInt(limit.Limit, 10))
+		ctx.Response.Header.Set(HeaderRateLimitRemaining, strconv.FormatInt(limit.Remaining, 10))
+		ctx.Response.Header.Set(HeaderRateLimitReset, strconv.FormatInt(limit.ResetsAt.UnixMilli(), 10))
 	}
 }
 
 // HeaderRetryAfter is the standard header saying how many seconds to wait before retrying.
 const HeaderRetryAfter = "Retry-After"
+
+// The headers naming a request limit that was hit. X-RateLimit-Reset is when its window ends, in
+// milliseconds since the Unix epoch, the unit OpenRouter's limits page gives for this header.
+const (
+	HeaderRateLimitLimit     = "X-RateLimit-Limit"
+	HeaderRateLimitRemaining = "X-RateLimit-Remaining"
+	HeaderRateLimitReset     = "X-RateLimit-Reset"
+)
 
 // ApplyBifrostResponseHeaders writes both the upstream provider response
 // headers (forwarded verbatim) and the bifrost-level `x-bifrost-*` routing

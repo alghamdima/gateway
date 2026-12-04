@@ -673,6 +673,13 @@
       "when": 1796330487355,
       "tag": "0095_account_closure",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796365724905,
+      "tag": "0096_free_requests_per_minute",
+      "breakpoints": true
     }
   ]
 }

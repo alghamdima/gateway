@@ -843,5 +843,130 @@ describe.skipIf(!adminUrl || !binary)(
         await sql`update catalog_settings set free_daily_requests = 50, free_daily_requests_bought = 1000`;
       }
     }, 60_000);
+
+    it("refuses a free request past the minute's limit with 429 and the X-RateLimit headers, streamed or not, and sends none on an answer (OpenRouter alignment, row 10)", async () => {
+      // a new minute for the account, so earlier free requests of this file do not count
+      await sql`update free_request_day set minute_start = null, minute_requests = 0 where organization_id = 'org_act'`;
+      await sql`update catalog_settings set free_requests_per_minute = 1`;
+      try {
+        const send = (stream: boolean) =>
+          fetch(`${gatewayUrl}/v1/chat/completions`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${key}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "openai/gpt-free",
+              max_tokens: 50,
+              stream,
+              messages: [{ role: "user", content: "hi" }],
+            }),
+          });
+        const before = Date.now();
+        const answered = await send(false);
+        expect(answered.status).toBe(200);
+        await answered.text();
+        // a successful answer carries none of them
+        for (const name of [
+          "x-ratelimit-limit",
+          "x-ratelimit-remaining",
+          "x-ratelimit-reset",
+        ]) {
+          expect(answered.headers.get(name)).toBeNull();
+        }
+
+        for (const stream of [false, true]) {
+          const refused = await send(stream);
+          // refused before any provider: a plain 429, never an event stream
+          expect(refused.status).toBe(429);
+          expect(refused.headers.get("content-type")).toMatch(
+            /application\/json/,
+          );
+          const body = (await refused.json()) as {
+            error: { code: number; metadata: Record<string, unknown> };
+          };
+          const { resets_at: resetsAt, retry_after_seconds: retryAfter } =
+            body.error.metadata;
+          expect(body.error.code).toBe(429);
+          expect(body.error.metadata).toEqual({
+            limit_source: "credits",
+            reason: "free_model_minute_limit",
+            remedy_hint:
+              "Retry after the number of seconds in Retry-After, or use a paid model.",
+            limit: 1,
+            used: 1,
+            window: "1m",
+            resets_at: resetsAt,
+            retry_after_seconds: retryAfter,
+          });
+          expect(refused.headers.get("x-ratelimit-limit")).toBe("1");
+          expect(refused.headers.get("x-ratelimit-remaining")).toBe("0");
+          // when the minute ends, in milliseconds since the Unix epoch
+          const reset = Number(refused.headers.get("x-ratelimit-reset"));
+          expect(reset).toBe(new Date(String(resetsAt)).getTime());
+          expect(reset % 60_000).toBe(0);
+          expect(reset).toBeGreaterThan(before);
+          expect(reset).toBeLessThanOrEqual(Date.now() + 60_000);
+          expect(refused.headers.get("retry-after")).toBe(String(retryAfter));
+        }
+        // the refused requests were not counted in the day
+        const [day] = await sql<{ minute_requests: number }[]>`
+          select minute_requests from free_request_day
+           where organization_id = 'org_act' order by day desc limit 1`;
+        expect(day?.minute_requests).toBe(1);
+      } finally {
+        await sql`update catalog_settings set free_requests_per_minute = 20`;
+      }
+    }, 60_000);
+
+    it("refuses a free model with 402 while the balance is below zero, and serves it again at zero (OpenRouter alignment, row 9)", async () => {
+      await sql`update free_request_day set minute_start = null, minute_requests = 0 where organization_id = 'org_act'`;
+      const [account] = await sql<{ balance: string }[]>`
+        select balance from credit_account where organization_id = 'org_act'`;
+      const send = () =>
+        fetch(`${gatewayUrl}/v1/chat/completions`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "openai/gpt-free",
+            max_tokens: 50,
+            messages: [{ role: "user", content: "hi" }],
+          }),
+        });
+      try {
+        await sql`update credit_account set balance = -1 where organization_id = 'org_act'`;
+        const refused = await send();
+        expect(refused.status).toBe(402);
+        expect(refused.headers.get("retry-after")).toBeNull();
+        const body = (await refused.json()) as { error: unknown };
+        expect(body.error).toEqual({
+          code: 402,
+          type: "insufficient_credits",
+          message:
+            "Your balance is below zero, so free models are not available either. Add credits to continue.",
+          metadata: {
+            limit_source: "credits",
+            reason: "insufficient_balance",
+            remedy_hint:
+              "Add credits to clear the balance below zero. Free models work again then.",
+            balance: -0.000001,
+            held: 0,
+            available: 0,
+            required: 0,
+            currency: "SAR",
+          },
+        });
+        await sql`update credit_account set balance = 0 where organization_id = 'org_act'`;
+        const served = await send();
+        expect(served.status).toBe(200);
+        await served.text();
+      } finally {
+        await sql`update credit_account set balance = ${account?.balance ?? "0"} where organization_id = 'org_act'`;
+      }
+    }, 60_000);
   },
 );

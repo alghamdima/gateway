@@ -776,6 +776,8 @@ const (
 	FreeDailyLimitReached
 	// FreeTooLarge means the request carries more input than a free request may; not counted.
 	FreeTooLarge
+	// FreeMinuteLimitReached means the account used this minute's free requests; not counted.
+	FreeMinuteLimitReached
 	// FreeBalanceNegative means the account's balance is below zero: no model is served, free
 	// ones included, until credit is added (as OpenRouter; zero is not below zero). Not counted.
 	FreeBalanceNegative
@@ -793,18 +795,27 @@ type FreeCount struct {
 	// Balance and Held are the account's, in micro-SAR, for the refusal of a balance below zero.
 	Balance int64
 	Held    int64
+	// MinuteLimit is the free requests any account may make a minute; MinuteUsed and
+	// MinuteResetsAt are the minute's count and its end, for the refusal of that limit.
+	MinuteLimit    int
+	MinuteUsed     int
+	MinuteResetsAt time.Time
 }
 
 // countFreeSQL decides a free request in one statement: whether free models are on, whether the
 // key is to stop, whether the account's balance is below zero, the account's limit today (higher
 // once it has bought the threshold), and adds one to its count only while the count is under that
-// limit. The conditional upsert locks the day's row, so requests at once never pass the limit. No
-// row in counted: refused, and so not counted. An organization with no account has a balance of 0.
+// limit and its count this minute is under the minute's limit, which every account has. The
+// minute is the clock's own, counted on the day's row as rate_limit_usage counts its minute
+// (ratelimit.go): minute_start names the minute minute_requests belongs to, an older start means
+// zero. The conditional upsert locks the day's row, so requests at once never pass either limit. No
+// row in counted: refused, and so counted in neither. An organization with no account has a
+// balance of 0.
 const countFreeSQL = `
 WITH s AS (
   SELECT is_free_models_enabled AS enabled, free_daily_requests, free_daily_requests_bought,
          free_bought_threshold_micro_sar, free_max_output_tokens, free_max_input_tokens,
-         $3::int > free_max_input_tokens AS too_large
+         $3::int > free_max_input_tokens AS too_large, free_requests_per_minute AS per_minute
     FROM catalog_settings WHERE id = 1
 ), k AS (
   SELECT coalesce((SELECT stop_requested_at IS NOT NULL FROM api_key WHERE virtual_key_id = $2), false) AS stopping
@@ -815,44 +826,83 @@ WITH s AS (
   SELECT CASE WHEN a.bought >= s.free_bought_threshold_micro_sar
               THEN s.free_daily_requests_bought ELSE s.free_daily_requests END AS n
     FROM s, a
+), t AS (
+  SELECT date_trunc('minute', now()) AS min
 ), counted AS (
-  INSERT INTO free_request_day AS d (organization_id, day, requests)
-  SELECT $1, (now() AT TIME ZONE platform_time_zone())::date, 1
-    FROM s, k, a, lim
+  INSERT INTO free_request_day AS d (organization_id, day, requests, minute_start, minute_requests)
+  SELECT $1, (now() AT TIME ZONE platform_time_zone())::date, 1, t.min, 1
+    FROM s, k, a, lim, t
    WHERE s.enabled AND NOT k.stopping AND a.balance >= 0 AND NOT s.too_large AND lim.n > 0
-  ON CONFLICT (organization_id, day) DO UPDATE SET requests = d.requests + 1
+  ON CONFLICT (organization_id, day) DO UPDATE SET
+    requests = d.requests + 1,
+    minute_start = greatest(d.minute_start, excluded.minute_start),
+    minute_requests = CASE WHEN d.minute_start >= excluded.minute_start THEN d.minute_requests + 1 ELSE 1 END
    WHERE d.requests < (SELECT n FROM lim)
+     AND (d.minute_start IS NULL OR d.minute_start < excluded.minute_start OR d.minute_requests < (SELECT per_minute FROM s))
   RETURNING requests
 )
 SELECT s.enabled, k.stopping, s.too_large, lim.n, s.free_max_output_tokens, s.free_max_input_tokens,
        EXISTS (SELECT 1 FROM counted),
        key_limit_window_end('daily', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
-       a.balance, a.held
+       a.balance, a.held, s.per_minute
   FROM s, k, a, lim`
+
+// freeBreachSQL reads the account's free requests today and this minute, for a refusal to say
+// which limit was reached. It is its own statement, as rateBreachSQL is: the counting statement
+// sees the row as it was before it waited for the lock.
+const freeBreachSQL = `
+SELECT t.min, d.requests, d.minute_start, d.minute_requests
+  FROM (SELECT date_trunc('minute', now()) AS min) t
+  LEFT JOIN free_request_day d
+    ON d.organization_id = $1 AND d.day = (now() AT TIME ZONE platform_time_zone())::date`
 
 // CountFree counts a free request of the organization carrying inputTokens, or says why it may
 // not be made. A free request takes no hold and writes no entry, so this is all it costs the ledger.
 func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID string, inputTokens int) (FreeCount, error) {
-	var enabled, stopping, tooLarge, counted bool
 	var out FreeCount
-	err := s.pool.QueryRow(ctx, countFreeSQL, organizationID, virtualKeyID, inputTokens).
-		Scan(&enabled, &stopping, &tooLarge, &out.Limit, &out.MaxOutputTokens, &out.MaxInputTokens, &counted, &out.ResetsAt, &out.Balance, &out.Held)
-	if err != nil {
-		return out, fmt.Errorf("credits: count free request: %w", err)
-	}
-	switch {
-	case !enabled:
-		out.Outcome = FreeModelsOff
-	case stopping:
-		out.Outcome = FreeKeyStopping
-	case out.Balance < 0:
-		out.Outcome = FreeBalanceNegative
-	case tooLarge:
-		out.Outcome = FreeTooLarge
-	case !counted:
-		out.Outcome = FreeDailyLimitReached
-	default:
-		out.Outcome = FreeAllowed
+	for range countAttempts {
+		var enabled, stopping, tooLarge, counted bool
+		err := s.pool.QueryRow(ctx, countFreeSQL, organizationID, virtualKeyID, inputTokens).
+			Scan(&enabled, &stopping, &tooLarge, &out.Limit, &out.MaxOutputTokens, &out.MaxInputTokens, &counted, &out.ResetsAt,
+				&out.Balance, &out.Held, &out.MinuteLimit)
+		if err != nil {
+			return out, fmt.Errorf("credits: count free request: %w", err)
+		}
+		switch {
+		case !enabled:
+			out.Outcome = FreeModelsOff
+		case stopping:
+			out.Outcome = FreeKeyStopping
+		case out.Balance < 0:
+			out.Outcome = FreeBalanceNegative
+		case tooLarge:
+			out.Outcome = FreeTooLarge
+		case counted:
+			out.Outcome = FreeAllowed
+		default:
+			// refused by the day's limit or the minute's: read which
+			var minute time.Time
+			var requests, minuteRequests *int
+			var minuteStart *time.Time
+			if err := s.pool.QueryRow(ctx, freeBreachSQL, organizationID).Scan(&minute, &requests, &minuteStart, &minuteRequests); err != nil {
+				return out, fmt.Errorf("credits: read free requests: %w", err)
+			}
+			out.MinuteUsed, out.MinuteResetsAt = out.MinuteLimit, minute.Add(time.Minute)
+			switch {
+			case out.Limit <= 0 || (requests != nil && *requests >= out.Limit):
+				// the day resets last, so it is the one a caller must wait for
+				out.Outcome = FreeDailyLimitReached
+			case minuteStart != nil && !minuteStart.Before(minute) && *minuteRequests >= out.MinuteLimit:
+				out.Outcome = FreeMinuteLimitReached
+				out.MinuteUsed, out.MinuteResetsAt = *minuteRequests, minuteStart.Add(time.Minute)
+			default:
+				// the minute that refused it ended before it was read: count it in the new one. If that
+				// keeps happening, answer for the minute, which is right for a wait of at most a minute
+				out.Outcome = FreeMinuteLimitReached
+				continue
+			}
+		}
+		return out, nil
 	}
 	return out, nil
 }
