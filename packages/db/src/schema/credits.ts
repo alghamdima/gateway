@@ -449,7 +449,7 @@ export const creditReservation = pgTable(
     virtualKeyId: text(),
     /** The workspace the key was in when the hold was taken: its budgets count it (SPEC B2). */
     workspaceId: text(),
-    /** The key's creator when the hold was taken: their member budgets count it (SPEC C2). */
+    /** The key's creator when the hold was taken: the budget policies on them count it (SPEC C2). */
     memberUserId: text(),
     /**
      * The official USD to SAR rate × 1,000,000 and the bank's spread in bps

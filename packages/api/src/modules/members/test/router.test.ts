@@ -126,7 +126,6 @@ describe.skipIf(!adminUrl)("the members router", () => {
   let database: TestDatabase;
   let sql: postgres.Sql;
   let seq = 0;
-  const SAR = 1_000_000;
 
   const createOrganization = async () => {
     const id = `org_mbrouter_${++seq}`;
@@ -159,21 +158,8 @@ describe.skipIf(!adminUrl)("the members router", () => {
     await database.drop();
   });
 
-  it("sets, reads and removes a member's budget with JSON answers, and refuses a member", async () => {
+  it("reads a member's profile with JSON answers, their own only for a member", async () => {
     const org = await createOrganization();
-    const budget = { window: "daily", limitMicroSar: 5 * SAR };
-
-    expect(
-      await call("PUT", `/members/${org}/user_member/budgets`, {
-        json: budget,
-      }),
-    ).toEqual({ status: 200, body: { isSet: true } });
-    expect(
-      await call("PUT", `/members/${org}/user_admin/budgets`, {
-        role: "member",
-        json: budget,
-      }),
-    ).toMatchObject({ status: 403 });
 
     const own = await call("GET", `/members/${org}/user_member?days=7`, {
       role: "member",
@@ -181,7 +167,6 @@ describe.skipIf(!adminUrl)("the members router", () => {
     expect(own.status).toBe(200);
     expect(own.body).toMatchObject({
       member: { userId: "user_member", isYou: true },
-      budgets: [{ window: "daily", limitMicroSar: 5 * SAR, spentMicroSar: 0 }],
     });
     expect(
       await call("GET", `/members/${org}/user_admin`, { role: "member" }),
@@ -191,18 +176,6 @@ describe.skipIf(!adminUrl)("the members router", () => {
         role: "owner",
       }),
     ).toMatchObject({ status: 422 });
-
-    expect(
-      await call("DELETE", `/members/${org}/user_member/budgets/hourly`),
-    ).toMatchObject({ status: 404 });
-    expect(
-      await call("DELETE", `/members/${org}/user_member/budgets/daily`, {
-        role: "member",
-      }),
-    ).toMatchObject({ status: 403 });
-    expect(
-      await call("DELETE", `/members/${org}/user_member/budgets/daily`),
-    ).toEqual({ status: 200, body: { isRemoved: true } });
   });
 
   it("refuses someone outside the organization", async () => {

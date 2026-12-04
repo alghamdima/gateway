@@ -25,7 +25,7 @@ import { workspace, workspaceMember } from "./workspaces";
  * each key a count of their own, a member's policy counts what that member's
  * keys spend in the workspace, a key's policy what the key spends. The
  * credits plugin checks each on its own at hold time, beside the key's limit
- * and the workspace's and member's own budgets, through the database's
+ * and the workspace's budgets, through the database's
  * budget_policies_of_key (migration 0093), which GET /api/v1/key reads too.
  */
 

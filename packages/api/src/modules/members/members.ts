@@ -12,8 +12,6 @@ import {
   apiKey,
   creditLedgerEntry,
   member,
-  memberBudget,
-  memberBudgetChange,
   personalAccount,
   user,
   workspace,
@@ -31,19 +29,17 @@ import {
 } from "../accounts/time-zone";
 import { getActivity } from "../activity/queries";
 import { modelAccessCounts } from "../data-policy/policy";
-import { requireFeature } from "../plans/plans";
 
 import type { Viewer } from "../workspaces/workspaces";
-import type { MemberBudgetWindow } from "@workspace/db/schema";
 import type { GatewayClient } from "@workspace/gateway-client/server";
 
 /**
  * Members of an organization (SPEC C2, docs/platform/plans/members.md): the
- * members page (ORG-06), a member's profile (ORG-07) and budgets per member
- * (ORG-15). The member behind a charge is the key's creator, recorded on each
- * charge since migration 0056; an older charge is theirs through its key while
- * the key exists. The owner and admins see everyone's figures and set budgets
- * on anyone; a member sees their own (ORG-02).
+ * members page (ORG-06) and a member's profile (ORG-07). The member behind a
+ * charge is the key's creator, recorded on each charge since migration 0056;
+ * an older charge is theirs through its key while the key exists. The owner
+ * and admins see everyone's figures; a member sees their own (ORG-02). A
+ * member's budget is a budget policy of a workspace (modules/budget-policies).
  */
 
 const error = (status: HttpStatusCode, reason: string) =>
@@ -59,27 +55,6 @@ const requireOrganization = async (organizationId: string) => {
     throw error(HttpStatusCode.NOT_FOUND, "personalAccount");
   }
 };
-
-const requireManager = (viewer: Viewer) => {
-  if (!viewer.isManager) {
-    throw new HttpException(HttpStatusCode.FORBIDDEN, {
-      code: "error.forbidden",
-    });
-  }
-};
-
-const isMember = async (organizationId: string, userId: string) =>
-  (
-    await db
-      .select({ id: member.id })
-      .from(member)
-      .where(
-        and(
-          eq(member.organizationId, organizationId),
-          eq(member.userId, userId),
-        ),
-      )
-  ).length > 0;
 
 const usageSince = (organizationId: string, from: Date | null) =>
   and(
@@ -232,44 +207,9 @@ export const memberFigures = async ({
   };
 };
 
-/** A member's budgets, each with what they spent in its current window and their open holds. */
-const budgetsOf = async (organizationId: string, userId: string) =>
-  db
-    .select({
-      window: memberBudget.window,
-      limitMicroSar: memberBudget.limitMicroSar,
-      updatedAt: memberBudget.updatedAt,
-      // the credits plugin's own count (memberSpendSQL): charges in the window, plus open holds
-      spentMicroSar: sql<string>`(
-        coalesce((select -sum(amount) from credit_ledger_entry
-                   where organization_id = ${organizationId} and member_user_id = ${userId} and kind = 'usage'
-                     and created_at >= key_limit_window_start(${memberBudget.window}, now() at time zone 'UTC')), 0)
-      + coalesce((select sum(amount) from credit_reservation
-                   where organization_id = ${organizationId} and member_user_id = ${userId} and settled_at is null), 0)
-      )`,
-      resetsAt: sql<
-        string | null
-      >`key_limit_window_end(${memberBudget.window}, now() at time zone 'UTC') at time zone 'UTC'`,
-    })
-    .from(memberBudget)
-    .where(
-      and(
-        eq(memberBudget.organizationId, organizationId),
-        eq(memberBudget.userId, userId),
-      ),
-    )
-    .then((rows) =>
-      rows.map((row) => ({
-        ...row,
-        spentMicroSar: Number(row.spentMicroSar),
-        // when the window starts again; null for a lifetime budget
-        resetsAt: row.resetsAt ? new Date(row.resetsAt) : null,
-      })),
-    );
-
 /**
- * One member's profile: their usage over the last `days` days, their keys,
- * workspaces and budgets, and the organization's layer of model access. The
+ * One member's profile: their usage over the last `days` days, their keys
+ * and workspaces, and the organization's layer of model access. The
  * owner and admins see anyone's; a member sees their own.
  */
 export const getMemberProfile = async ({
@@ -311,180 +251,61 @@ export const getMemberProfile = async ({
   if (!profile) {
     throw error(HttpStatusCode.NOT_FOUND, "notAMember");
   }
-  const [activity, keys, workspaces, budgets, modelAccess, history] =
-    await Promise.all([
-      getActivity({
-        organizationId,
-        days,
-        scope: { createdBy: userId },
-        now,
-        gateway,
-      }),
-      db
-        .select({
-          id: apiKey.id,
-          name: apiKey.name,
-          prefix: apiKey.prefix,
-          workspaceId: apiKey.workspaceId,
-          workspaceName: workspace.name,
-          limitMicroSar: apiKey.limitMicroSar,
-          limitReset: apiKey.limitReset,
-          disabledAt: apiKey.disabledAt,
-          expiresAt: apiKey.expiresAt,
-          createdAt: apiKey.createdAt,
-        })
-        .from(apiKey)
-        .innerJoin(workspace, eq(workspace.id, apiKey.workspaceId))
-        .where(
-          and(
-            eq(apiKey.organizationId, organizationId),
-            eq(apiKey.createdBy, userId),
-          ),
-        )
-        .orderBy(desc(apiKey.createdAt)),
-      db
-        .select({
-          id: workspace.id,
-          name: workspace.name,
-          slug: workspace.slug,
-        })
-        .from(workspaceMember)
-        .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
-        .where(
-          and(
-            eq(workspace.organizationId, organizationId),
-            eq(workspaceMember.userId, userId),
-          ),
-        )
-        .orderBy(workspace.name),
-      budgetsOf(organizationId, userId),
-      modelAccessCounts(organizationId, gateway).catch(() => null),
-      db
-        .select({
-          kind: memberBudgetChange.kind,
-          before: memberBudgetChange.before,
-          after: memberBudgetChange.after,
-          changedBy: memberBudgetChange.changedBy,
-          changedAt: memberBudgetChange.changedAt,
-        })
-        .from(memberBudgetChange)
-        .where(
-          and(
-            eq(memberBudgetChange.organizationId, organizationId),
-            eq(memberBudgetChange.userId, userId),
-          ),
-        )
-        .orderBy(desc(memberBudgetChange.changedAt))
-        .limit(50),
-    ]);
+  const [activity, keys, workspaces, modelAccess] = await Promise.all([
+    getActivity({
+      organizationId,
+      days,
+      scope: { createdBy: userId },
+      now,
+      gateway,
+    }),
+    db
+      .select({
+        id: apiKey.id,
+        name: apiKey.name,
+        prefix: apiKey.prefix,
+        workspaceId: apiKey.workspaceId,
+        workspaceName: workspace.name,
+        limitMicroSar: apiKey.limitMicroSar,
+        limitReset: apiKey.limitReset,
+        disabledAt: apiKey.disabledAt,
+        expiresAt: apiKey.expiresAt,
+        createdAt: apiKey.createdAt,
+      })
+      .from(apiKey)
+      .innerJoin(workspace, eq(workspace.id, apiKey.workspaceId))
+      .where(
+        and(
+          eq(apiKey.organizationId, organizationId),
+          eq(apiKey.createdBy, userId),
+        ),
+      )
+      .orderBy(desc(apiKey.createdAt)),
+    db
+      .select({
+        id: workspace.id,
+        name: workspace.name,
+        slug: workspace.slug,
+      })
+      .from(workspaceMember)
+      .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
+      .where(
+        and(
+          eq(workspace.organizationId, organizationId),
+          eq(workspaceMember.userId, userId),
+        ),
+      )
+      .orderBy(workspace.name),
+    modelAccessCounts(organizationId, gateway).catch(() => null),
+  ]);
   return {
     member: { ...profile, isYou: profile.userId === viewer.userId },
     activity,
     keys,
     workspaces,
-    budgets,
-    budgetHistory: history,
     /** Null when the gateway could not be read. Workspace and member layers come with guardrails. */
     modelAccess: modelAccess && { organization: modelAccess },
   };
-};
-
-/** Sets one window's budget on a member (owner and admins, on anyone), audited with before and after. */
-export const setMemberBudget = async ({
-  organizationId,
-  userId,
-  window,
-  limitMicroSar,
-  viewer,
-}: {
-  organizationId: string;
-  userId: string;
-  window: MemberBudgetWindow;
-  limitMicroSar: number;
-  viewer: Viewer;
-}) => {
-  requireManager(viewer);
-  await requireOrganization(organizationId);
-  if (!(await isMember(organizationId, userId))) {
-    throw error(HttpStatusCode.NOT_FOUND, "notAMember");
-  }
-  // budgets are in the plan (SPEC B3); removing one always works, and those set keep holding
-  await requireFeature(organizationId, "memberBudgets");
-  await db.transaction(async (tx) => {
-    const [before] = await tx
-      .select({ limitMicroSar: memberBudget.limitMicroSar })
-      .from(memberBudget)
-      .where(
-        and(
-          eq(memberBudget.organizationId, organizationId),
-          eq(memberBudget.userId, userId),
-          eq(memberBudget.window, window),
-        ),
-      )
-      .for("update");
-    await tx
-      .insert(memberBudget)
-      .values({
-        organizationId,
-        userId,
-        window,
-        limitMicroSar,
-        updatedBy: viewer.userId,
-      })
-      .onConflictDoUpdate({
-        target: [
-          memberBudget.organizationId,
-          memberBudget.userId,
-          memberBudget.window,
-        ],
-        set: { limitMicroSar, updatedAt: new Date(), updatedBy: viewer.userId },
-      });
-    await tx.insert(memberBudgetChange).values({
-      organizationId,
-      userId,
-      kind: "budget_set",
-      before: before ? { window, limitMicroSar: before.limitMicroSar } : null,
-      after: { window, limitMicroSar },
-      changedBy: viewer.userId,
-    });
-  });
-};
-
-/** Removes one window's budget from a member; always allowed to the owner and admins. */
-export const removeMemberBudget = async ({
-  organizationId,
-  userId,
-  window,
-  viewer,
-}: {
-  organizationId: string;
-  userId: string;
-  window: MemberBudgetWindow;
-  viewer: Viewer;
-}) => {
-  requireManager(viewer);
-  await requireOrganization(organizationId);
-  await db.transaction(async (tx) => {
-    const removed = await tx
-      .delete(memberBudget)
-      .where(
-        and(
-          eq(memberBudget.organizationId, organizationId),
-          eq(memberBudget.userId, userId),
-          eq(memberBudget.window, window),
-        ),
-      )
-      .returning({ limitMicroSar: memberBudget.limitMicroSar });
-    if (removed[0]) {
-      await tx.insert(memberBudgetChange).values({
-        organizationId,
-        userId,
-        kind: "budget_removed",
-        before: { window, limitMicroSar: removed[0].limitMicroSar },
-        changedBy: viewer.userId,
-      });
-    }
-  });
 };
 
 export type MemberProfile = Awaited<ReturnType<typeof getMemberProfile>>;

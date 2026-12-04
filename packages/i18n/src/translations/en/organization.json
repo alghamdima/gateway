@@ -114,7 +114,7 @@
     },
     "profile": {
       "title": "Member",
-      "description": "A member's usage, keys, workspaces, budgets and model access.",
+      "description": "A member's usage, keys, workspaces and model access.",
       "back": "All members",
       "joined": "joined {{date}}",
       "unavailable": "This member's profile cannot be shown. You may see your own profile; the owner and admins see everyone's.",
@@ -124,12 +124,6 @@
         "tokens": "Tokens",
         "topModels": "Top models",
         "noModels": "No spend in this period."
-      },
-      "budgets": {
-        "title": "Budgets",
-        "description": "Caps on what this member's keys may spend in the organization, across every workspace. Every budget must hold: a request that would take them past one is refused. Set by the owner and admins.",
-        "spent": "Spent this window",
-        "counting": "Spend counts charges made since budgets per member were added, and requests still in progress."
       },
       "keys": {
         "title": "Keys",
@@ -371,7 +365,6 @@
         "refused": "Requests that would go over the limit are refused until it resets or is raised.",
         "kind": {
           "workspace": "the workspace {{subject}}",
-          "member": "the member {{subject}}",
           "key": "the key {{subject}}"
         },
         "window": {
@@ -382,7 +375,6 @@
         },
         "cta": {
           "workspace": "Open the workspace",
-          "member": "Open the member",
           "key": "Open the key"
         }
       }
@@ -403,10 +395,6 @@
       "workspace_budget": {
         "title": "Workspace budgets",
         "description": "When a workspace has spent a share of one of its budgets."
-      },
-      "member_budget": {
-        "title": "Member budgets",
-        "description": "When a member has spent a share of one of their budgets. The member receives it too."
       },
       "key_spend": {
         "title": "Key spending limits",
@@ -1157,7 +1145,6 @@
     "feature": {
       "dataPolicy": "Data policy",
       "workspaces": "More workspaces",
-      "memberBudgets": "Member budgets",
       "keyLimits": "A spending limit per key",
       "managementKeys": "Management keys",
       "advancedNotifications": "Advanced notifications",
@@ -1183,7 +1170,6 @@
       "notInPlan": {
         "dataPolicy": "Your plan does not include a data policy. You can still save an open policy. Change your plan on the Credits page (Enterprise through us).",
         "workspaces": "Your plan does not include workspaces beyond Default. Change your plan on the Credits page (Enterprise through us).",
-        "memberBudgets": "Your plan does not include member budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
         "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Change your plan on the Credits page (Enterprise through us).",
         "managementKeys": "Your plan does not include management keys. Change your plan on the Credits page.",
         "advancedNotifications": "Your plan does not include advanced notifications. Change your plan on the Credits page.",

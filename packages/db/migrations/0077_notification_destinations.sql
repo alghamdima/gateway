@@ -17,7 +17,7 @@ CREATE TABLE "notification_destination" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "notification_destination_kind" CHECK ("notification_destination"."kind" in ('slack', 'webhook')),
 	CONSTRAINT "notification_destination_name" CHECK (char_length("notification_destination"."name") between 1 and 100),
-	CONSTRAINT "notification_destination_alerts" CHECK ("notification_destination"."alerts" <@ array['workspace_budget', 'member_budget', 'model_deprecation', 'price_drop', 'new_model']::text[]),
+	CONSTRAINT "notification_destination_alerts" CHECK ("notification_destination"."alerts" <@ array['workspace_budget', 'model_deprecation', 'price_drop', 'new_model']::text[]),
 	CONSTRAINT "notification_destination_secret" CHECK (("notification_destination"."kind" = 'webhook') = ("notification_destination"."secret_encrypted" is not null))
 );
 --> statement-breakpoint

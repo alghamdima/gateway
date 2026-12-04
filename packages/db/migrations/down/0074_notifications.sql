@@ -2,7 +2,7 @@
 -- drizzle.__drizzle_migrations. plan_change keeps its rows (append-only).
 DELETE FROM "plan_feature" WHERE "feature" = 'advancedNotifications';
 ALTER TABLE "plan_feature" DROP CONSTRAINT "plan_feature_feature";
-ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'memberBudgets', 'keyLimits', 'managementKeys'));
+ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'keyLimits', 'managementKeys'));
 DROP TABLE "notification_delivery";
 DROP TABLE "low_balance_watch";
 DROP TABLE "notification_recipient";

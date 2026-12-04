@@ -104,9 +104,9 @@ export type EmailVariables = AuthEmailVariables & {
   [EmailTemplate.SPEND_LIMIT]: {
     url: string;
     organization: string;
-    /** What has the limit: a workspace's budget, a member's budget, or a key's own limit. */
-    kind: "workspace" | "member" | "key";
-    /** The workspace's, member's or key's name. */
+    /** What has the limit: a workspace's budget or a key's own limit. */
+    kind: "workspace" | "key";
+    /** The workspace's or key's name. */
     subject: string;
     /** The share of the limit reached, in percent. */
     share: number;

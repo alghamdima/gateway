@@ -13,7 +13,7 @@ type Props = EmailVariables[typeof EmailTemplate.SPEND_LIMIT] &
   CommonEmailProps;
 
 /**
- * A workspace's budget, a member's budget or a key's own limit has reached a
+ * A workspace's budget or a key's own limit has reached a
  * share of itself (ORG-09): what, how much of how much, and in which window.
  */
 export const SpendLimit = async ({

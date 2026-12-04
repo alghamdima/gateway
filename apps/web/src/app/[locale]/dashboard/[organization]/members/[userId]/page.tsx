@@ -13,7 +13,7 @@ export const generateMetadata = getMetadata({
   description: "organization:members.profile.description",
 });
 
-/** One member's profile (SPEC ORG-07): usage, keys, workspaces, budgets and model access. */
+/** One member's profile (SPEC ORG-07): usage, keys, workspaces and model access. */
 export default async function Page({
   params,
 }: {

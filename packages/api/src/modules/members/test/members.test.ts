@@ -6,7 +6,7 @@ import type { TestDatabase } from "@workspace/db/testing";
 import type postgres from "postgres";
 
 // Members (SPEC C2, docs/platform/plans/members.md): the members page, a
-// member's profile and member budgets. Real Postgres; skips without it.
+// member's profile. Real Postgres; skips without it.
 const adminUrl = process.env.DATABASE_URL;
 const SAR = 1_000_000;
 
@@ -216,7 +216,6 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
       { id: "vk_p_1", workspaceName: "Default" },
     ]);
     expect(profile.workspaces).toMatchObject([{ slug: "default" }]);
-    expect(profile.budgets).toEqual([]);
 
     // their own profile
     await expect(
@@ -249,131 +248,11 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
-  it("lets the owner and admins set and remove budgets on anyone, with history and the spend in each window", async () => {
-    const org = await createOrganization();
-    await key(org.id, org.member.userId, "vk_b_1");
-    await charge(org.id, "vk_b_1", 2 * SAR, org.member.userId);
-
-    await expect(
-      members.setMemberBudget({
-        organizationId: org.id,
-        userId: org.admin.userId,
-        window: "daily",
-        limitMicroSar: 5 * SAR,
-        viewer: org.member,
-      }),
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-      members.setMemberBudget({
-        organizationId: org.id,
-        userId: "someone_else",
-        window: "daily",
-        limitMicroSar: 5 * SAR,
-        viewer: org.owner,
-      }),
-    ).rejects.toMatchObject({ status: 404 });
-
-    // an admin on the owner, and on themselves
-    for (const target of [org.owner.userId, org.admin.userId]) {
-      await members.setMemberBudget({
-        organizationId: org.id,
-        userId: target,
-        window: "monthly",
-        limitMicroSar: 50 * SAR,
-        viewer: org.admin,
-      });
-    }
-    await members.setMemberBudget({
-      organizationId: org.id,
-      userId: org.member.userId,
-      window: "monthly",
-      limitMicroSar: 10 * SAR,
-      viewer: org.owner,
-    });
-    await members.setMemberBudget({
-      organizationId: org.id,
-      userId: org.member.userId,
-      window: "monthly",
-      limitMicroSar: 20 * SAR,
-      viewer: org.admin,
-    });
-
-    const profile = await members.getMemberProfile({
-      organizationId: org.id,
-      userId: org.member.userId,
-      viewer: org.member,
-      days: 30,
-      gateway: fakeGateway().client,
-    });
-    expect(profile.budgets).toMatchObject([
-      { window: "monthly", limitMicroSar: 20 * SAR, spentMicroSar: 2 * SAR },
-    ]);
-    expect(profile.budgets[0]?.resetsAt).toBeInstanceOf(Date);
-    expect(
-      profile.budgetHistory.map((change) => [
-        change.kind,
-        change.before,
-        change.after,
-      ]),
-    ).toEqual([
-      [
-        "budget_set",
-        { window: "monthly", limitMicroSar: 10 * SAR },
-        { window: "monthly", limitMicroSar: 20 * SAR },
-      ],
-      ["budget_set", null, { window: "monthly", limitMicroSar: 10 * SAR }],
-    ]);
-
-    await members.removeMemberBudget({
-      organizationId: org.id,
-      userId: org.member.userId,
-      window: "monthly",
-      viewer: org.admin,
-    });
-    const [row] = await sql<{ count: number }[]>`
-      select count(*)::int as count from member_budget where organization_id = ${org.id} and user_id = ${org.member.userId}`;
-    expect(row?.count).toBe(0);
-  });
-
-  it("refuses a new budget on a plan without member budgets, and still removes one set before", async () => {
-    const org = await createOrganization();
-    await members.setMemberBudget({
-      organizationId: org.id,
-      userId: org.member.userId,
-      window: "daily",
-      limitMicroSar: SAR,
-      viewer: org.owner,
-    });
-    await sql`update account_plan set plan_id = 'free' where organization_id = ${org.id}`;
-    await expect(
-      members.setMemberBudget({
-        organizationId: org.id,
-        userId: org.member.userId,
-        window: "weekly",
-        limitMicroSar: SAR,
-        viewer: org.owner,
-      }),
-    ).rejects.toMatchObject({ status: 403 });
-    await members.removeMemberBudget({
-      organizationId: org.id,
-      userId: org.member.userId,
-      window: "daily",
-      viewer: org.owner,
-    });
-  });
-
-  it("disables the keys of a member who leaves, once, keeps their budgets and history, and keeps their charges theirs", async () => {
+  it("disables the keys of a member who leaves, once, and keeps their charges theirs", async () => {
     const org = await createOrganization();
     await key(org.id, org.member.userId, "vk_l_1");
     await key(org.id, org.admin.userId, "vk_l_admin");
     await charge(org.id, "vk_l_1", 2 * SAR, org.member.userId);
-    await members.setMemberBudget({
-      organizationId: org.id,
-      userId: org.member.userId,
-      window: "weekly",
-      limitMicroSar: 9 * SAR,
-      viewer: org.owner,
-    });
 
     // leaving, removed or by their own hand, deletes the member row
     await sql`delete from member where organization_id = ${org.id} and user_id = ${org.member.userId}`;
@@ -381,10 +260,6 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
     const marked =
       await sql`select id from api_key where organization_id = ${org.id} and stop_requested_at is not null`;
     expect(marked.map((row) => row.id)).toEqual(["vk_l_1"]);
-    // the budget stays, so a key enabled again is still capped
-    expect(
-      await sql`select 1 from member_budget where organization_id = ${org.id} and user_id = ${org.member.userId}`,
-    ).toHaveLength(1);
 
     // the job disables it in the gateway first, then here, and clears the mark
     const gateway = fakeGateway();
@@ -429,15 +304,12 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
       await sql`select 1 from api_key where id = 'vk_l_admin' and stop_requested_at is not null and disabled_at is null`,
     ).toHaveLength(1);
 
-    await expect(
-      sql`update member_budget_change set kind = 'budget_removed' where organization_id = ${org.id}`,
-    ).rejects.toThrow(/append-only/);
     const [kept] = await sql<{ spend: number }[]>`
       select -sum(amount)::int as spend from credit_ledger_entry where member_user_id = ${org.member.userId}`;
     expect(kept?.spend).toBe(2 * SAR);
   });
 
-  it("has no members page or member budgets in a personal account", async () => {
+  it("has no members page in a personal account", async () => {
     const id = `personal_${++seq}`;
     await sql`insert into "user" (id, name, email, email_verified, created_at, updated_at)
       values (${id}, 'p', ${`${id}@example.com`}, true, now(), now())`;
@@ -447,15 +319,6 @@ describe.skipIf(!adminUrl)("members (SPEC C2)", () => {
     const viewer = { userId: id, isManager: true };
     await expect(
       members.memberFigures({ organizationId: id, viewer, days: 30 }),
-    ).rejects.toMatchObject({ status: 404 });
-    await expect(
-      members.setMemberBudget({
-        organizationId: id,
-        userId: id,
-        window: "daily",
-        limitMicroSar: SAR,
-        viewer,
-      }),
     ).rejects.toMatchObject({ status: 404 });
   });
 });

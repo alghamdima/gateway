@@ -58,7 +58,7 @@ CREATE INDEX "access_policy_assignment_policy_idx" ON "access_policy_assignment"
 CREATE INDEX "access_policy_assignment_key_idx" ON "access_policy_assignment" USING btree ("key_id");--> statement-breakpoint
 CREATE INDEX "access_policy_change_workspace_idx" ON "access_policy_change" USING btree ("workspace_id","changed_at");--> statement-breakpoint
 CREATE INDEX "access_policy_change_organization_idx" ON "access_policy_change" USING btree ("organization_id","changed_at");--> statement-breakpoint
-ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'memberBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications', 'guardrails'));--> statement-breakpoint
+ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications', 'guardrails'));--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "public"."reject_access_policy_change_change"()
 RETURNS TRIGGER AS $$
 BEGIN

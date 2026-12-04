@@ -29,8 +29,7 @@ export const toSar = (microSar: number) => microSar / MICRO_SAR;
  * budgets are every budget the key is held to, in the order the credits
  * plugin checks them at each hold (Reserve, plugins/credits/store.go), under
  * OpenRouter's scopes: the key's own limit (key_limit), the budgets of its
- * workspace (workspace), the budgets of the member who made it (member, with
- * the budget's id), then the budget policies, which the database's
+ * workspace (workspace), then the budget policies, which the database's
  * budget_policies_of_key (migration 0093) answers for the plugin and for
  * here: the key's creator under the workspace default
  * (workspace_default_member) or their own policy (member), or the key under
@@ -43,34 +42,22 @@ export const describeKey = async (key: CallingKey) => {
   const reset = isReset(key.limitReset) ? key.limitReset : null;
   const [usage, own, policies, [free]] = await Promise.all([
     getKeyUsage(key.virtualKeyId, reset),
-    // the plugin's workspaceSpendSQL and memberSpendSQL, per budget
+    // the plugin's workspaceSpendSQL, per budget
     db.execute<{
-      scope: "workspace" | "member";
       id: string;
       limit: string;
       window: string;
       spent: string;
       resets_at: string | null;
     }>(sql`
-      select 'workspace' as scope, b.id::text as id, b.limit_micro_sar as "limit", b."window",
+      select b.id::text as id, b.limit_micro_sar as "limit", b."window",
              coalesce((select -sum(e.amount) from credit_ledger_entry e
                         where e.workspace_id = b.workspace_id and e.kind = 'usage'
                           and e.created_at >= key_limit_window_start(b."window"::text, now() at time zone 'UTC')), 0)
            + coalesce((select sum(r.amount) from credit_reservation r
                         where r.workspace_id = b.workspace_id and r.settled_at is null), 0) as spent,
              ${windowEnd} as resets_at
-        from workspace_budget b where b.workspace_id = ${key.workspaceId}
-      union all
-      select 'member', b.id::text, b.limit_micro_sar, b."window",
-             coalesce((select -sum(e.amount) from credit_ledger_entry e
-                        where e.organization_id = b.organization_id and e.member_user_id = b.user_id and e.kind = 'usage'
-                          and e.created_at >= key_limit_window_start(b."window"::text, now() at time zone 'UTC')), 0)
-           + coalesce((select sum(r.amount) from credit_reservation r
-                        where r.organization_id = b.organization_id and r.member_user_id = b.user_id
-                          and r.settled_at is null), 0),
-             ${windowEnd}
-        from member_budget b
-       where b.organization_id = ${key.organizationId} and b.user_id = ${key.createdBy}`),
+        from workspace_budget b where b.workspace_id = ${key.workspaceId}`),
     db.execute<{
       scope: string;
       limit: string;
@@ -111,21 +98,18 @@ export const describeKey = async (key: CallingKey) => {
             usage.resetsAt?.toISOString() ?? null,
           ),
         ]),
-    ...(["workspace", "member"] as const).flatMap((scope) =>
-      own
-        .filter((row) => row.scope === scope)
-        .sort((a, b) => WINDOWS.indexOf(a.window) - WINDOWS.indexOf(b.window))
-        .map((row) =>
-          budget(
-            scope,
-            row.id,
-            Number(row.limit),
-            Number(row.spent),
-            row.window === "lifetime" ? null : row.window,
-            row.resets_at,
-          ),
+    ...[...own]
+      .sort((a, b) => WINDOWS.indexOf(a.window) - WINDOWS.indexOf(b.window))
+      .map((row) =>
+        budget(
+          "workspace",
+          row.id,
+          Number(row.limit),
+          Number(row.spent),
+          row.window === "lifetime" ? null : row.window,
+          row.resets_at,
         ),
-    ),
+      ),
     ...policies.map((row) =>
       budget(
         // the key's own policy under OpenRouter's name for it, as the refusal names it
@@ -186,7 +170,7 @@ export const describeKey = async (key: CallingKey) => {
 /** One budget a key is held to, in OpenRouter's shape with SAR for USD. */
 interface Budget {
   scope: string;
-  /** The budget's id, for a workspace's or a member's budget. */
+  /** The budget's id, for a workspace's budget. */
   budget_id: string | null;
   limit_sar: number;
   /** Charged in the window, plus requests in flight. */

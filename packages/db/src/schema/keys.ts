@@ -89,7 +89,7 @@ export const apiKey = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     /**
      * The member it belongs to: who a request made with it is attributed to
-     * (SPEC B2), whose member budgets it counts against, and whose leaving
+     * (SPEC B2), whose budget policies it counts against, and whose leaving
      * stops it. Null for a key a management key made without naming a member
      * (`creator_user_id`, as OpenRouter): the organization's own key.
      */

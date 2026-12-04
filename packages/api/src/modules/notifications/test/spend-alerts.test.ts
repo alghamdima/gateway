@@ -165,10 +165,9 @@ describe.skipIf(!adminUrl)("the spend alerts", () => {
     expect(mail(org.id)).toEqual([]);
   });
 
-  it("tells the member too about their own budget and their key's limit, and leaves old windows out", async () => {
+  it("tells the member too about their key's limit, and leaves old windows out", async () => {
     const org = await createOrganization();
     const limited = await key(org, 50 * SAR, "monthly");
-    await sql`insert into member_budget (organization_id, user_id, "window", limit_micro_sar) values (${org.id}, ${`${org.id}_member`}, 'daily', ${40 * SAR})`;
     // last year's spend is in no current window
     await charge(org, limited, 500 * SAR, 400);
     await run();
@@ -178,11 +177,8 @@ describe.skipIf(!adminUrl)("the spend alerts", () => {
     await run();
     expect(mail(org.id)).toEqual([
       "admin:key:80",
-      "admin:member:100",
       "member:key:80",
-      "member:member:100",
       "owner:key:80",
-      "owner:member:100",
     ]);
   });
 

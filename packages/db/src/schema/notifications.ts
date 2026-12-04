@@ -29,15 +29,13 @@ const microSar = () => bigint({ mode: "number" });
 
 /**
  * The alerts. Low balance, model deprecation and price drop are on every plan;
- * the rest need the plan feature `advancedNotifications`. Member budgets are
- * ours (owner, 2026-11-30).
+ * the rest need the plan feature `advancedNotifications`.
  */
 export const NOTIFICATION_ALERTS = [
   "low_balance",
   "model_deprecation",
   "price_drop",
   "workspace_budget",
-  "member_budget",
   "key_spend",
   "new_model",
 ] as const;
@@ -67,12 +65,11 @@ export type NotificationDestinationKind =
 
 /**
  * The alerts a destination may receive, as OpenRouter's: the workspace budget
- * (and our member budget) and the model alerts. Low balance and a key's
+ * and the model alerts. Low balance and a key's
  * spend are email only.
  */
 export const DESTINATION_ALERTS = [
   "workspace_budget",
-  "member_budget",
   "model_deprecation",
   "price_drop",
   "new_model",

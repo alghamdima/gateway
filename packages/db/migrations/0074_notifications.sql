@@ -45,7 +45,7 @@ CREATE TABLE "notification_recipient" (
 	"user_id" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "notification_recipient_organization_id_alert_user_id_pk" PRIMARY KEY("organization_id","alert","user_id"),
-	CONSTRAINT "notification_recipient_alert" CHECK ("notification_recipient"."alert" in ('low_balance', 'model_deprecation', 'price_drop', 'workspace_budget', 'member_budget', 'key_spend', 'new_model'))
+	CONSTRAINT "notification_recipient_alert" CHECK ("notification_recipient"."alert" in ('low_balance', 'model_deprecation', 'price_drop', 'workspace_budget', 'key_spend', 'new_model'))
 );
 --> statement-breakpoint
 CREATE TABLE "notification_setting" (
@@ -58,7 +58,7 @@ CREATE TABLE "notification_setting" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_by" text,
 	CONSTRAINT "notification_setting_organization_id_alert_pk" PRIMARY KEY("organization_id","alert"),
-	CONSTRAINT "notification_setting_alert" CHECK ("notification_setting"."alert" in ('low_balance', 'model_deprecation', 'price_drop', 'workspace_budget', 'member_budget', 'key_spend', 'new_model')),
+	CONSTRAINT "notification_setting_alert" CHECK ("notification_setting"."alert" in ('low_balance', 'model_deprecation', 'price_drop', 'workspace_budget', 'key_spend', 'new_model')),
 	CONSTRAINT "notification_setting_threshold" CHECK ("notification_setting"."threshold_micro_sar" is null or "notification_setting"."threshold_micro_sar" between 1 and 1000000000000),
 	CONSTRAINT "notification_setting_shares" CHECK ("notification_setting"."shares_percent" is null or (cardinality("notification_setting"."shares_percent") between 1 and 5
         and 1 <= all("notification_setting"."shares_percent") and 100 >= all("notification_setting"."shares_percent")))
@@ -71,7 +71,7 @@ ALTER TABLE "notification_recipient" ADD CONSTRAINT "notification_recipient_orga
 ALTER TABLE "notification_recipient" ADD CONSTRAINT "notification_recipient_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "notification_setting" ADD CONSTRAINT "notification_setting_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "notification_delivery_organization_idx" ON "notification_delivery" USING btree ("organization_id","created_at");--> statement-breakpoint
-ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'memberBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications'));--> statement-breakpoint
+ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications'));--> statement-breakpoint
 -- the staff's defaults: one row, starting from what was the constant (SAR 20)
 INSERT INTO "notification_defaults" ("id") VALUES (1) ON CONFLICT DO NOTHING;--> statement-breakpoint
 -- each account's low-balance choice and a dip already alerted, from low_balance_alert where a database still has

@@ -40,7 +40,6 @@ vi.mock("@workspace/gateway-client/server", async (importOriginal) => ({
 const ALL_ON = {
   dataPolicy: true,
   workspaces: true,
-  memberBudgets: true,
   keyLimits: true,
   managementKeys: true,
   advancedNotifications: true,
@@ -49,7 +48,6 @@ const ALL_ON = {
 const ALL_OFF = {
   dataPolicy: false,
   workspaces: false,
-  memberBudgets: false,
   keyLimits: false,
   managementKeys: false,
   advancedNotifications: false,

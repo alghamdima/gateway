@@ -694,6 +694,13 @@
       "when": 1796366368553,
       "tag": "0098_free_plan_five_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796386161099,
+      "tag": "0099_remove_member_budget",
+      "breakpoints": true
     }
   ]
 }

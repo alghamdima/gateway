@@ -9,4 +9,4 @@ SELECT 'plan_updated', "plan_id",
   FROM "plan_feature" WHERE "feature" = 'workspaceBudgets';--> statement-breakpoint
 DELETE FROM "plan_feature" WHERE "feature" = 'workspaceBudgets';--> statement-breakpoint
 ALTER TABLE "plan_feature" DROP CONSTRAINT "plan_feature_feature";--> statement-breakpoint
-ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'memberBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications', 'guardrails'));
+ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'keyLimits', 'managementKeys', 'advancedNotifications', 'guardrails'));

@@ -293,9 +293,6 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
         insert into workspace_budget (workspace_id, "window", limit_micro_sar)
         values (${workspaceId}, 'daily', ${5 * SAR}), (${workspaceId}, 'lifetime', ${100 * SAR})
         returning id::text as id`;
-      const [{ id: memberBudgetId } = { id: "" }] = await sql<{ id: string }[]>`
-        insert into member_budget (organization_id, user_id, "window", limit_micro_sar)
-        values (${org}, 'user_1', 'weekly', ${20 * SAR}) returning id::text as id`;
       await sql`insert into free_request_day (organization_id, day, requests)
         values (${org}, (now() at time zone platform_time_zone())::date, 3)`;
       const [ends] = await sql<
@@ -354,16 +351,6 @@ describe.skipIf(!adminUrl)("OpenRouter-compatible /api/v1", () => {
             remaining_sar: 93,
             reset_interval: null,
             resets_at: null,
-            include_byok: false,
-          },
-          {
-            scope: "member",
-            budget_id: memberBudgetId,
-            limit_sar: 20,
-            spend_sar: 7,
-            remaining_sar: 13,
-            reset_interval: "weekly",
-            resets_at: ends?.weekly,
             include_byok: false,
           },
         ],

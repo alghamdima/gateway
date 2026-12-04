@@ -538,7 +538,7 @@ describe.skipIf(!adminUrl || !binary)(
       ).rejects.toMatchObject({ status: 403 });
     });
 
-    it("a key it makes for a member is held by that member's budget, through the gateway (C2)", async () => {
+    it("a key it makes for a member is held by a budget policy on that member, through the gateway (C2)", async () => {
       const mk = await makeManagementKey();
       const { key } = await created(
         await api(mk, "", {
@@ -546,15 +546,23 @@ describe.skipIf(!adminUrl || !binary)(
           body: { name: "budgeted", creator_user_id: "u_member" },
         }),
       );
-      await sql`insert into member_budget (organization_id, user_id, "window", limit_micro_sar)
-                values (${ORG}, 'u_member', 'daily', 1)`;
+      // a budget policy on the member in the key's workspace, as an admin assigns one
+      await sql`insert into budget_policy (id, workspace_id, name, limit_micro_sar, reset_interval, created_by, updated_by)
+                select 'bp_member', workspace_id, 'member cap', 1, 'daily', 'u_owner', 'u_owner'
+                  from api_key where virtual_key_id = (select virtual_key_id from api_key where organization_id = ${ORG} and name = 'budgeted')`;
+      await sql`insert into budget_policy_assignment (workspace_id, policy_id, member_user_id, assigned_by)
+                select workspace_id, id, 'u_member', 'u_owner' from budget_policy where id = 'bp_member'`;
       const response = await chat(key);
       const text = await response.text();
       expect({ status: response.status, body: text }).toMatchObject({
         status: 403,
       });
-      expect(text).toContain("member_budget");
-      await sql`delete from member_budget where organization_id = ${ORG} and user_id = 'u_member'`;
+      expect(JSON.parse(text)).toMatchObject({
+        error: {
+          metadata: { limit_source: "guardrail_budget", scope: "member" },
+        },
+      });
+      await sql`delete from budget_policy where id = 'bp_member'`;
       expect((await chat(key)).status).toBe(200);
       await settled();
     });

@@ -1,5 +1,5 @@
 -- SPEC C2: each hold and charge records the member it is attributed to, the key's creator when the hold
--- is taken, so member budgets can count it and a member's history survives the key. The ledger is
+-- is taken, so budgets on a member can count it and a member's history survives the key. The ledger is
 -- append-only: entries written before this stay without a member and are attributed through their key.
 ALTER TABLE "credit_ledger_entry" ADD COLUMN "member_user_id" text;--> statement-breakpoint
 ALTER TABLE "credit_reservation" ADD COLUMN "member_user_id" text;--> statement-breakpoint

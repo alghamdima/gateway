@@ -67,11 +67,7 @@ export const MODEL_ALERTS = [
 export type ModelAlert = (typeof MODEL_ALERTS)[number];
 
 /** The alerts about a limit reaching a share of itself; each has shares the account may set. */
-export const SPEND_ALERTS = [
-  "workspace_budget",
-  "member_budget",
-  "key_spend",
-] as const;
+export const SPEND_ALERTS = ["workspace_budget", "key_spend"] as const;
 export type SpendAlert = (typeof SPEND_ALERTS)[number];
 
 /** Every alert set with a card on the Notifications page. */

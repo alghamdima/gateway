@@ -39,12 +39,11 @@ export type PlanId = (typeof PLAN_IDS)[number];
  *
  * - dataPolicy: restricting where requests may go (ADR 0015)
  * - workspaces: workspaces beyond Default (ORG-14)
- * - memberBudgets: budgets on a member, across all their keys (ORG-15)
  * - keyLimits: a key's own spending limit (KEYS-06); without it a key gets
  *   the platform's default limit
  * - managementKeys: keys that manage the account's API keys through
  *   /api/v1/keys and cannot call models (KEYS-07, ORG-10)
- * - advancedNotifications: the workspace budget, member budget, key spend and
+ * - advancedNotifications: the workspace budget, key spend and
  *   new model alerts, and Slack and webhook delivery (ORG-09)
  * - guardrails: making, changing and assigning a workspace's access policies
  *   (docs/platform/plans/governance-and-broadcast.md); policies already
@@ -53,7 +52,6 @@ export type PlanId = (typeof PLAN_IDS)[number];
 export const PLAN_FEATURES = [
   "dataPolicy",
   "workspaces",
-  "memberBudgets",
   "keyLimits",
   "managementKeys",
   "advancedNotifications",

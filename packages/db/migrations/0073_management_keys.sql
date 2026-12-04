@@ -24,7 +24,7 @@ ALTER TABLE "management_key" ADD CONSTRAINT "management_key_organization_id_orga
 ALTER TABLE "management_key" ADD CONSTRAINT "management_key_workspace_id_workspace_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspace"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "management_key_organization_idx" ON "management_key" USING btree ("organization_id");--> statement-breakpoint
 ALTER TABLE "api_key" ADD CONSTRAINT "api_key_origin" CHECK ("api_key"."created_by" is not null or "api_key"."created_by_management_key_id" is not null);--> statement-breakpoint
-ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'memberBudgets', 'keyLimits', 'managementKeys'));--> statement-breakpoint
+ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'keyLimits', 'managementKeys'));--> statement-breakpoint
 -- a plan feature: each plan starts with it exactly where a key's own limit is (Standard and up as seeded);
 -- staff change it at /admin/plans
 INSERT INTO "plan_feature" ("plan_id", "feature", "is_enabled")

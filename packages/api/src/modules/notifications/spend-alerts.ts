@@ -14,7 +14,7 @@ import type { Transport } from "./outbound";
 
 /**
  * The spend alerts (docs/platform/plans/notifications.md, stage 3; ORG-09):
- * a workspace's budget, a member's budget (ours) or a key's own limit has
+ * a workspace's budget or a key's own limit has
  * reached a share of itself, 80% and 100% unless the account chose others, as
  * OpenRouter's. Spend is counted as the credits plugin counts it when it
  * takes a hold (its window, its charges, its open holds), read only: the hold
@@ -25,7 +25,7 @@ import type { Transport } from "./outbound";
 const sar = (microSar: number) =>
   formatMicroSar(microSar, "en", { maximumFractionDigits: 6 });
 
-type SpendAlert = "workspace_budget" | "member_budget" | "key_spend";
+type SpendAlert = "workspace_budget" | "key_spend";
 type Window = "daily" | "weekly" | "monthly" | "lifetime";
 
 // a row of the raw queries below: a type, because the driver wants an index signature
@@ -33,10 +33,10 @@ type LimitRow = {
   organization_id: string;
   organization: string;
   slug: string;
-  /** The workspace, member or key the limit is on. */
+  /** The workspace or key the limit is on. */
   subject_id: string;
   subject: string;
-  /** The member told on top of the roles: the budget's member, the key's member. */
+  /** The member told on top of the roles: the key's member. */
   member_user_id: string | null;
   window: string;
   window_start: string;
@@ -59,22 +59,6 @@ const workspaceRows = () =>
       JOIN workspace w ON w.id = b.workspace_id
       JOIN organization o ON o.id = w.organization_id`);
 
-/** Every budget of a current member with what they spent in the window (the plugin's memberSpendSQL). */
-const memberRows = () =>
-  db.execute<LimitRow>(sql`
-    SELECT b.organization_id, o.name AS organization, o.slug, b.user_id AS subject_id, u.name AS subject,
-           b.user_id AS member_user_id, b."window", ${WINDOW_START}::text AS window_start, b.limit_micro_sar,
-           coalesce((SELECT -sum(e.amount) FROM credit_ledger_entry e
-                      WHERE e.organization_id = b.organization_id AND e.member_user_id = b.user_id
-                        AND e.kind = 'usage' AND e.created_at >= ${WINDOW_START}), 0)
-         + coalesce((SELECT sum(r.amount) FROM credit_reservation r
-                      WHERE r.organization_id = b.organization_id AND r.member_user_id = b.user_id
-                        AND r.settled_at IS NULL), 0) AS spent
-      FROM member_budget b
-      JOIN organization o ON o.id = b.organization_id
-      JOIN member m ON m.organization_id = b.organization_id AND m.user_id = b.user_id
-      JOIN "user" u ON u.id = b.user_id`);
-
 /** Every working key with a limit of its own and what it spent in its window (the plugin's keySpendSQL). */
 const keyRows = () =>
   db.execute<LimitRow>(sql`
@@ -94,14 +78,11 @@ const keyRows = () =>
 
 const PAGE: Record<SpendAlert, (slug: string, id: string) => string> = {
   workspace_budget: (slug, id) => `/dashboard/${slug}/workspaces/${id}`,
-  member_budget: (slug, id) =>
-    `/dashboard/${slug}/members/${encodeURIComponent(id)}`,
   key_spend: (slug, id) => `/dashboard/${slug}/keys/${id}`,
 };
 
 const KIND = {
   workspace_budget: "workspace",
-  member_budget: "member",
   key_spend: "key",
 } as const;
 
@@ -222,22 +203,11 @@ export const checkSpendAlerts = async ({
   transport?: Transport;
 }) => {
   const { sharesPercent } = await getNotificationDefaults();
-  const [workspaces, members, keys] = await Promise.all([
-    workspaceRows(),
-    memberRows(),
-    keyRows(),
-  ]);
+  const [workspaces, keys] = await Promise.all([workspaceRows(), keyRows()]);
   return {
     workspaces: await checkRows(
       "workspace_budget",
       workspaces,
-      sharesPercent,
-      origin,
-      transport,
-    ),
-    members: await checkRows(
-      "member_budget",
-      members,
       sharesPercent,
       origin,
       transport,

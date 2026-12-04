@@ -360,7 +360,7 @@ export const managementKeysApi = new Hono<{
     }
     // whose key it is, as OpenRouter's: omitted, the member who made the management key (its
     // example creates a key without the field and answers with a creator); a member named, theirs;
-    // null, the organization's own key, which no member's budget or leaving touches
+    // null, the organization's own key, which no member's budget policy or leaving touches
     let creator: Viewer | null = actorOf(key);
     if (input.creator_user_id === null) {
       creator = null;

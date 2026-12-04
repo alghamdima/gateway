@@ -266,7 +266,6 @@ describe.skipIf(!adminUrl || !binary)("rate limits on the real gateway", () => {
       features: {
         dataPolicy: true,
         workspaces: true,
-        memberBudgets: true,
         keyLimits: true,
         managementKeys: true,
         advancedNotifications: true,

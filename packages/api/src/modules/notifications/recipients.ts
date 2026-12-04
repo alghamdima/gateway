@@ -27,7 +27,6 @@ export const ALERT_ON_BY_DEFAULT: Record<NotificationAlert, boolean> = {
   model_deprecation: true,
   price_drop: true,
   workspace_budget: true,
-  member_budget: true,
   key_spend: true,
   new_model: false,
 };

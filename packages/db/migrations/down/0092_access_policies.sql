@@ -20,5 +20,5 @@ DROP FUNCTION "public"."reject_access_policy_change_change"();
 DROP TABLE "access_policy";
 DELETE FROM "plan_feature" WHERE "feature" = 'guardrails';
 ALTER TABLE "plan_feature" DROP CONSTRAINT "plan_feature_feature";
-ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'memberBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications'));
+ALTER TABLE "plan_feature" ADD CONSTRAINT "plan_feature_feature" CHECK ("plan_feature"."feature" in ('dataPolicy', 'workspaces', 'workspaceBudgets', 'keyLimits', 'managementKeys', 'advancedNotifications'));
 ALTER TABLE "organization_data_policy" DROP COLUMN "sync_generation";

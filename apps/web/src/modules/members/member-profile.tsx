@@ -1,20 +1,14 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
-import {
-  MEMBER_BUDGET_WINDOWS,
-  MEMBER_PROFILE_DAYS,
-} from "@workspace/api/schema";
+import { MEMBER_PROFILE_DAYS } from "@workspace/api/schema";
 import { toMemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { MICRO_SAR_PER_HALALA } from "@workspace/shared/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Badge } from "@workspace/ui-web/badge";
-import { Button } from "@workspace/ui-web/button";
 import {
   Card,
   CardContent,
@@ -28,7 +22,6 @@ import {
   ChartTooltipContent,
 } from "@workspace/ui-web/chart";
 import { Icons } from "@workspace/ui-web/icons";
-import { Input } from "@workspace/ui-web/input";
 import {
   Select,
   SelectContent,
@@ -45,20 +38,14 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui-web/table";
-import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { formatMicroSar, MICRO_SAR } from "~/modules/keys/money";
 import { members } from "~/modules/members/lib/api";
-import { LockedFeature } from "~/modules/plans/locked-feature";
-import { usePlan } from "~/modules/plans/use-plan";
-import { useCanManageWorkspaces } from "~/modules/workspaces/workspaces-page";
 
 import type { ChartConfig } from "@workspace/ui-web/chart";
 import type { MemberProfile as Profile } from "~/modules/members/lib/api";
-
-type BudgetWindow = (typeof MEMBER_BUDGET_WINDOWS)[number];
 
 interface MemberProfileProps {
   readonly organizationId: string;
@@ -67,9 +54,8 @@ interface MemberProfileProps {
 }
 
 /**
- * A member's profile (SPEC ORG-07): their usage, their keys and workspaces,
- * their budgets (set by the owner and admins, ORG-15) and the organization's
- * layer of model access. The owner and admins see anyone's; a member sees
+ * A member's profile (SPEC ORG-07): their usage, their keys and workspaces
+ * and the organization's layer of model access. The owner and admins see anyone's; a member sees
  * their own (the API enforces both).
  */
 export const MemberProfile = ({
@@ -146,12 +132,6 @@ export const MemberProfile = ({
         days={days}
         onDays={(value) => void setDays(value)}
         activityHref={`${paths.activity}?member=${encodeURIComponent(userId)}`}
-      />
-
-      <BudgetsCard
-        organizationId={organizationId}
-        userId={userId}
-        data={data}
       />
 
       <div className="grid gap-6 2xl:grid-cols-2">
@@ -453,189 +433,6 @@ const UsageCard = ({
             </ul>
           )}
         </div>
-      </CardContent>
-    </Card>
-  );
-};
-
-/** The member's budgets, each with what they spent in its window; the owner and admins set them. */
-const BudgetsCard = ({
-  organizationId,
-  userId,
-  data,
-}: {
-  readonly organizationId: string;
-  readonly userId: string;
-  readonly data: Profile;
-}) => {
-  const { t, i18n } = useTranslation(["common", "organization"]);
-  const queryClient = useQueryClient();
-  const canManage = useCanManageWorkspaces();
-  // a plan without member budgets keeps the ones set before; they can be removed, not set
-  const { plan, allows } = usePlan(organizationId);
-  const canSet = canManage && allows("memberBudgets");
-  const [drafts, setDrafts] = useState<Partial<Record<BudgetWindow, string>>>(
-    {},
-  );
-  const refresh = () =>
-    queryClient.invalidateQueries({
-      queryKey: [members.KEY, organizationId, userId],
-    });
-  const set = useMutation({
-    ...members.mutations.setBudget,
-    onSuccess: refresh,
-  });
-  const remove = useMutation({
-    ...members.mutations.removeBudget,
-    onSuccess: refresh,
-  });
-  const money = (microSar: number) => formatMicroSar(microSar, i18n.language);
-
-  const handleSave = async (window: BudgetWindow) => {
-    const sar = Number(drafts[window]);
-    if (!Number.isFinite(sar) || sar <= 0) {
-      toast.add({
-        title: t("organization:workspaces.budgets.invalid"),
-        type: "error",
-      });
-      return;
-    }
-    await set.mutateAsync({
-      organizationId,
-      userId,
-      window,
-      // whole halalas, as the API requires
-      limitMicroSar: Math.round(sar * 100) * MICRO_SAR_PER_HALALA,
-    });
-    setDrafts((current) => ({ ...current, [window]: undefined }));
-    toast.add({
-      title: t("organization:workspaces.budgets.saved"),
-      type: "success",
-    });
-  };
-
-  const handleRemove = async (window: BudgetWindow) => {
-    await remove.mutateAsync({ organizationId, userId, window });
-    toast.add({
-      title: t("organization:workspaces.budgets.removed"),
-      type: "success",
-    });
-  };
-
-  return (
-    <Card className="w-full min-w-0">
-      <CardHeader>
-        <CardTitle>{t("organization:members.profile.budgets.title")}</CardTitle>
-        <CardDescription>
-          {t("organization:members.profile.budgets.description")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {canManage && plan && !allows("memberBudgets") && (
-          <LockedFeature plan={plan} feature="memberBudgets" />
-        )}
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                {t("organization:workspaces.budgets.windowLabel")}
-              </TableHead>
-              <TableHead>
-                {t("organization:workspaces.budgets.limit")}
-              </TableHead>
-              <TableHead className="text-right">
-                {t("organization:members.profile.budgets.spent")}
-              </TableHead>
-              {canManage && <TableHead className="w-0" />}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {MEMBER_BUDGET_WINDOWS.map((window) => {
-              const budget = data.budgets.find(
-                (item) => item.window === window,
-              );
-              return (
-                <TableRow key={window}>
-                  <TableCell>
-                    {t(`organization:workspaces.budgets.window.${window}`)}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {canSet ? (
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        min={0.01}
-                        step={0.01}
-                        className="max-w-40 min-w-28"
-                        aria-label={t(
-                          `organization:workspaces.budgets.window.${window}`,
-                        )}
-                        placeholder={t("organization:workspaces.budgets.none")}
-                        value={
-                          drafts[window] ??
-                          (budget
-                            ? String(budget.limitMicroSar / MICRO_SAR)
-                            : "")
-                        }
-                        onChange={(event) =>
-                          setDrafts((current) => ({
-                            ...current,
-                            [window]: event.target.value,
-                          }))
-                        }
-                      />
-                    ) : budget ? (
-                      money(budget.limitMicroSar)
-                    ) : (
-                      <span className="text-muted-foreground">
-                        {t("organization:workspaces.budgets.none")}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {budget ? money(budget.spentMicroSar) : "—"}
-                  </TableCell>
-                  {canManage && (
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        {canSet && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={
-                              set.isPending ||
-                              drafts[window] === undefined ||
-                              drafts[window] === ""
-                            }
-                            onClick={() => void handleSave(window)}
-                          >
-                            {t("save")}
-                          </Button>
-                        )}
-                        {budget && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            aria-label={t(
-                              "organization:workspaces.budgets.remove",
-                            )}
-                            disabled={remove.isPending}
-                            onClick={() => void handleRemove(window)}
-                          >
-                            <Icons.Trash className="size-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  )}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-        <p className="text-muted-foreground text-xs">
-          {t("organization:members.profile.budgets.counting")}
-        </p>
       </CardContent>
     </Card>
   );

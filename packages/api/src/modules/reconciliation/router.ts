@@ -191,7 +191,7 @@ const endpointStats = async (c: Context) => {
  * - /low-balance: hourly (step 10.2)
  * - /model-alerts: hourly; a model in recent use scheduled to be retired, and
  *   new models, each told once (CAT-15, ORG-09)
- * - /spend-alerts: every five minutes; a workspace budget, a member budget or
+ * - /spend-alerts: every five minutes; a workspace budget or
  *   a key's limit reaching a share of itself (ORG-09)
  * - /provider-alerts: every five minutes; tells staff when a limit of ours with
  *   a provider is nearly used up or a provider refuses our account (ADR 0023)
