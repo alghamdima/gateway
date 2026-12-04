@@ -2,10 +2,13 @@ package credits
 
 import (
 	"context"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 // Free requests (SPEC C3, PLANS-03): counted per account and UTC day in one statement, against
@@ -176,5 +179,100 @@ func TestCountFree_RefusesARequestOverTheInputCeilingWithoutCountingIt(t *testin
 	_ = db.admin.QueryRow(ctx, `SELECT requests FROM free_request_day WHERE organization_id = $1`, org).Scan(&counted)
 	if counted != 1 {
 		t.Fatalf("counted %d: the refused one must not count", counted)
+	}
+}
+
+// A balance below zero refuses free models too, until credit is added, as OpenRouter's limits page
+// says (docs/platform/plans/openrouter-alignment.md, row 9). Zero is not below zero.
+func TestCountFree_ABalanceBelowZeroRefusesAndCountsNothing(t *testing.T) {
+	db := newTestDB(t)
+	store := NewStore(db.ledger)
+	ctx := context.Background()
+	db.freeSettings(t, true, 50, 1000, 37_500_000)
+	org := db.organization(t, 0)
+	setBalance := func(balance int64) {
+		t.Helper()
+		if _, err := db.admin.Exec(ctx, `INSERT INTO credit_account (organization_id, balance) VALUES ($1, $2)
+ ON CONFLICT (organization_id) DO UPDATE SET balance = excluded.balance`, org, balance); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counted := func() int {
+		t.Helper()
+		var n int
+		if err := db.admin.QueryRow(ctx, `SELECT coalesce(sum(requests), 0) FROM free_request_day WHERE organization_id = $1`, org).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// at zero a free model works, with an account or with none (the organization's first top-up makes it)
+	if count, err := store.CountFree(ctx, org, "", 10); err != nil || count.Outcome != FreeAllowed {
+		t.Fatalf("no account: %+v %v", count, err)
+	}
+	setBalance(0)
+	if count, err := store.CountFree(ctx, org, "", 10); err != nil || count.Outcome != FreeAllowed {
+		t.Fatalf("at zero: %+v %v", count, err)
+	}
+	// one micro-SAR below zero it does not, and the refused request is not counted
+	setBalance(-1)
+	count, err := store.CountFree(ctx, org, "", 10)
+	if err != nil || count.Outcome != FreeBalanceNegative || count.Balance != -1 {
+		t.Fatalf("below zero: %+v %v", count, err)
+	}
+	if n := counted(); n != 2 {
+		t.Fatalf("counted %d: the refused request must not count", n)
+	}
+	// back at zero it works again
+	setBalance(0)
+	if count, _ := store.CountFree(ctx, org, "", 10); count.Outcome != FreeAllowed {
+		t.Fatalf("back at zero: %+v", count)
+	}
+	// a paid request is as before on both sides of zero: refused for credit, never held
+	db.apiKey(t, org, "vk_paid_zero", nil, nil)
+	for _, balance := range []int64{0, -1} {
+		setBalance(balance)
+		if _, outcome, err := store.Reserve(ctx, org, "vk_paid_zero", 1, testFX, time.Minute); err != nil || outcome != InsufficientCredits {
+			t.Fatalf("a paid request at %d: %d %v", balance, outcome, err)
+		}
+	}
+}
+
+func TestPreLLMHook_AFreeModelIsRefusedWhileTheBalanceIsBelowZero(t *testing.T) {
+	ledger := &fakeLedger{free: FreeCount{Outcome: FreeBalanceNegative, Balance: -2_500_000, Held: 0}}
+	plugin := markFree(testPlugin(ledger, &fakePricer{maxOutput: 1000}))
+	_, sc, err := plugin.PreLLMHook(testContext(testOrg), chatRequest(schemas.ChatCompletionRequest, nil))
+	if err != nil || sc == nil {
+		t.Fatalf("sc=%+v err=%v", sc, err)
+	}
+	if status, errorType := refusalOf(t, sc); status != 402 || errorType != ErrorTypeInsufficientCredits {
+		t.Fatalf("refusal: %d %s", status, errorType)
+	}
+	if got := sc.Error.Error.Message; got != "Your balance is below zero, so free models are not available either. Add credits to continue." {
+		t.Fatalf("message %q", got)
+	}
+	errorObject, refusal := metadataOf(t, sc)
+	if errorObject["code"] != float64(402) {
+		t.Fatalf("code %v", errorObject["code"])
+	}
+	metadata, _ := errorObject["metadata"].(map[string]any)
+	want := map[string]any{
+		"limit_source": "credits",
+		"reason":       "insufficient_balance",
+		"remedy_hint":  "Add credits to clear the balance below zero. Free models work again then.",
+		"balance":      -2.5,
+		"held":         0.0,
+		"available":    0.0,
+		"required":     0.0,
+		"currency":     "SAR",
+	}
+	if !reflect.DeepEqual(metadata, want) {
+		t.Fatalf("metadata %+v, want %+v", metadata, want)
+	}
+	if refusal.RetryAfter != 0 {
+		t.Fatalf("Retry-After %s: waiting does not help", refusal.RetryAfter)
+	}
+	if ledger.reserveCall.Load() != 0 {
+		t.Fatal("a refused free request took a hold")
 	}
 }

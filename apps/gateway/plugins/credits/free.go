@@ -68,6 +68,8 @@ func (p *Plugin) allowFree(ctx context.Context, req *schemas.BifrostRequest, org
 		}), nil
 	case FreeKeyStopping:
 		return req, keyStoppingRefusal(), nil
+	case FreeBalanceNegative:
+		return req, freeBalanceNegativeRefusal(count.Balance, count.Held), nil
 	case FreeDailyLimitReached:
 		return req, freeDailyLimitRefusal(count.Limit, count.ResetsAt, time.Now()), nil
 	case FreeTooLarge:
@@ -95,6 +97,25 @@ func freeDailyLimitRefusal(limit int, resetsAt, now time.Time) *schemas.LLMPlugi
 			"limit":       limit,
 			"limit_reset": "daily",
 			"resets_at":   resetsAt.Format(time.RFC3339),
+		},
+	})
+}
+
+// freeBalanceNegativeRefusal is 402 for a free model while the account's balance is below zero,
+// as OpenRouter's limits page gives it (docs/platform/plans/openrouter-alignment.md, row 9): the
+// same source and reason as a paid request without credit, with the same amounts. A free request
+// needs none, so required is 0; nothing is available below zero. Waiting does not help.
+func freeBalanceNegativeRefusal(balance, held int64) *schemas.LLMPluginShortCircuit {
+	return refuse(402, ErrorTypeInsufficientCredits, "Your balance is below zero, so free models are not available either. Add credits to continue.", schemas.Refusal{
+		LimitSource: schemas.LimitSourceCredits,
+		Reason:      ReasonInsufficientBalance,
+		RemedyHint:  "Add credits to clear the balance below zero. Free models work again then.",
+		Details: map[string]any{
+			"balance":   sar(balance),
+			"held":      sar(held),
+			"available": 0.0,
+			"required":  0.0,
+			"currency":  currency,
 		},
 	})
 }

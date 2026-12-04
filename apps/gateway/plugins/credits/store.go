@@ -776,6 +776,9 @@ const (
 	FreeDailyLimitReached
 	// FreeTooLarge means the request carries more input than a free request may; not counted.
 	FreeTooLarge
+	// FreeBalanceNegative means the account's balance is below zero: no model is served, free
+	// ones included, until credit is added (as OpenRouter; zero is not below zero). Not counted.
+	FreeBalanceNegative
 )
 
 // FreeCount is the outcome of a free request, with the day's limit and the most its reply may hold.
@@ -787,12 +790,16 @@ type FreeCount struct {
 	MaxInputTokens int
 	// ResetsAt is when the day's count starts again: midnight in the platform's time zone.
 	ResetsAt time.Time
+	// Balance and Held are the account's, in micro-SAR, for the refusal of a balance below zero.
+	Balance int64
+	Held    int64
 }
 
 // countFreeSQL decides a free request in one statement: whether free models are on, whether the
-// key is to stop, the account's limit today (higher once it has bought the threshold), and adds
-// one to its count only while the count is under that limit. The conditional upsert locks the
-// day's row, so requests at once never pass the limit. No row in counted: refused.
+// key is to stop, whether the account's balance is below zero, the account's limit today (higher
+// once it has bought the threshold), and adds one to its count only while the count is under that
+// limit. The conditional upsert locks the day's row, so requests at once never pass the limit. No
+// row in counted: refused, and so not counted. An organization with no account has a balance of 0.
 const countFreeSQL = `
 WITH s AS (
   SELECT is_free_models_enabled AS enabled, free_daily_requests, free_daily_requests_bought,
@@ -801,24 +808,27 @@ WITH s AS (
     FROM catalog_settings WHERE id = 1
 ), k AS (
   SELECT coalesce((SELECT stop_requested_at IS NOT NULL FROM api_key WHERE virtual_key_id = $2), false) AS stopping
+), a AS (
+  SELECT coalesce(max(balance), 0) AS balance, coalesce(max(held), 0) AS held, coalesce(max(bought_micro_sar), 0) AS bought
+    FROM credit_account WHERE organization_id = $1
 ), lim AS (
-  SELECT CASE WHEN coalesce((SELECT bought_micro_sar FROM credit_account WHERE organization_id = $1), 0)
-                   >= s.free_bought_threshold_micro_sar
+  SELECT CASE WHEN a.bought >= s.free_bought_threshold_micro_sar
               THEN s.free_daily_requests_bought ELSE s.free_daily_requests END AS n
-    FROM s
+    FROM s, a
 ), counted AS (
   INSERT INTO free_request_day AS d (organization_id, day, requests)
   SELECT $1, (now() AT TIME ZONE platform_time_zone())::date, 1
-    FROM s, k, lim
-   WHERE s.enabled AND NOT k.stopping AND NOT s.too_large AND lim.n > 0
+    FROM s, k, a, lim
+   WHERE s.enabled AND NOT k.stopping AND a.balance >= 0 AND NOT s.too_large AND lim.n > 0
   ON CONFLICT (organization_id, day) DO UPDATE SET requests = d.requests + 1
    WHERE d.requests < (SELECT n FROM lim)
   RETURNING requests
 )
 SELECT s.enabled, k.stopping, s.too_large, lim.n, s.free_max_output_tokens, s.free_max_input_tokens,
        EXISTS (SELECT 1 FROM counted),
-       key_limit_window_end('daily', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-  FROM s, k, lim`
+       key_limit_window_end('daily', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
+       a.balance, a.held
+  FROM s, k, a, lim`
 
 // CountFree counts a free request of the organization carrying inputTokens, or says why it may
 // not be made. A free request takes no hold and writes no entry, so this is all it costs the ledger.
@@ -826,7 +836,7 @@ func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID stri
 	var enabled, stopping, tooLarge, counted bool
 	var out FreeCount
 	err := s.pool.QueryRow(ctx, countFreeSQL, organizationID, virtualKeyID, inputTokens).
-		Scan(&enabled, &stopping, &tooLarge, &out.Limit, &out.MaxOutputTokens, &out.MaxInputTokens, &counted, &out.ResetsAt)
+		Scan(&enabled, &stopping, &tooLarge, &out.Limit, &out.MaxOutputTokens, &out.MaxInputTokens, &counted, &out.ResetsAt, &out.Balance, &out.Held)
 	if err != nil {
 		return out, fmt.Errorf("credits: count free request: %w", err)
 	}
@@ -835,6 +845,8 @@ func (s *Store) CountFree(ctx context.Context, organizationID, virtualKeyID stri
 		out.Outcome = FreeModelsOff
 	case stopping:
 		out.Outcome = FreeKeyStopping
+	case out.Balance < 0:
+		out.Outcome = FreeBalanceNegative
 	case tooLarge:
 		out.Outcome = FreeTooLarge
 	case !counted:
