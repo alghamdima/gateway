@@ -1,22 +1,21 @@
 import { Hono } from "hono";
 
+import { getPersonalOrganizationId } from "@workspace/auth/server";
+
 import { validate } from "../../../middleware";
 import {
   getUserAccountsInputSchema,
   getUsersInputSchema,
   getUserMembershipsInputSchema,
   getUserInvitationsInputSchema,
-  getUserSubscriptionsInputSchema,
-  getUserOrdersInputSchema,
 } from "../../../schema";
+import { getBalance } from "../../credits/ledger";
 import { deleteAccount } from "./mutations";
 import {
   getUsers,
   getUserAccounts,
   getUserMemberships,
   getUserInvitations,
-  getUserSubscriptions,
-  getUserOrders,
 } from "./queries";
 
 export const usersRouter = new Hono()
@@ -33,25 +32,6 @@ export const usersRouter = new Hono()
           ...c.req.valid("query"),
         }),
       ),
-  )
-  .get(
-    "/:id/subscriptions",
-    validate("query", getUserSubscriptionsInputSchema),
-    async (c) =>
-      c.json(
-        await getUserSubscriptions({
-          userId: c.req.param("id"),
-          ...c.req.valid("query"),
-        }),
-      ),
-  )
-  .get("/:id/orders", validate("query", getUserOrdersInputSchema), async (c) =>
-    c.json(
-      await getUserOrders({
-        userId: c.req.param("id"),
-        ...c.req.valid("query"),
-      }),
-    ),
   )
   .get(
     "/:id/memberships",
@@ -75,6 +55,11 @@ export const usersRouter = new Hono()
         }),
       ),
   )
+  // what deleting the user forfeits (ADR 0020): the confirmation names the amount
+  .get("/:id/personal-credit", async (c) => {
+    const organizationId = await getPersonalOrganizationId(c.req.param("id"));
+    return c.json(await getBalance(organizationId ?? ""));
+  })
   .delete("/:id/accounts/:accountId", async (c) =>
     c.json(
       await deleteAccount({

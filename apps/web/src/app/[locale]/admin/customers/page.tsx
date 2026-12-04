@@ -22,8 +22,6 @@ const searchParamsCache = createSearchParamsCache({
   q: parseAsString,
   createdAt: parseAsArrayOf(parseAsInteger),
   provider: parseAsArrayOf(parseAsString),
-  subscriptions: parseAsArrayOf(parseAsInteger),
-  orders: parseAsArrayOf(parseAsInteger),
 });
 
 export default async function CustomersPage(props: {

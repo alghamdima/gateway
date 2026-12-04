@@ -1,5 +1,3 @@
-import { ThemeFont, ThemeRadius } from "@workspace/ui";
-
 import env from "../../env.config";
 import { version } from "../../package.json";
 
@@ -8,10 +6,5 @@ export const appConfig = {
   url: env.NEXT_PUBLIC_URL,
   locale: env.NEXT_PUBLIC_DEFAULT_LOCALE,
   version,
-  theme: {
-    mode: env.NEXT_PUBLIC_THEME_MODE,
-    color: env.NEXT_PUBLIC_THEME_COLOR,
-    radius: ThemeRadius.MEDIUM,
-    font: ThemeFont.SANS,
-  },
+  // the look (colour, font, corners, default mode) is set by staff in the admin: ~/lib/appearance
 } as const;

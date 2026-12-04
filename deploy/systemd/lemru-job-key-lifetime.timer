@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job key-lifetime (*:12)
+
+[Timer]
+OnCalendar=*:12
+Persistent=true
+Unit=lemru-job@key-lifetime.service
+
+[Install]
+WantedBy=timers.target

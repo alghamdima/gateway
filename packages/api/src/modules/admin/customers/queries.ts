@@ -11,13 +11,7 @@ import {
   or,
   sql,
 } from "@workspace/db";
-import {
-  customer,
-  order,
-  organization,
-  subscription,
-  user,
-} from "@workspace/db/schema";
+import { customer, organization, user } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import type { GetCustomersInput } from "../../../schema";
@@ -48,29 +42,9 @@ export const getCustomers = async (input: GetCustomersInput) => {
       : undefined,
   );
 
-  const having = and(
-    input.subscriptions
-      ? between(
-          sql<number>`CAST(COUNT(${subscription.id}) AS INTEGER)`,
-          input.subscriptions[0],
-          input.subscriptions[1],
-        )
-      : undefined,
-    input.orders
-      ? between(
-          sql<number>`CAST(COUNT(${order.id}) AS INTEGER)`,
-          input.orders[0],
-          input.orders[1],
-        )
-      : undefined,
-  );
-
   const orderBy = input.sort
     ? input.sort.flatMap((s) => {
         const field = s.id.split(/[_.]/).pop() ?? s.id;
-        if (["subscriptions", "orders"].includes(field)) {
-          return [s.desc ? sql`${field} DESC` : sql`${field} ASC`];
-        }
         if (field === "name") {
           return [
             s.desc
@@ -99,47 +73,15 @@ export const getCustomers = async (input: GetCustomersInput) => {
           name: organization.name,
           logo: organization.logo,
         },
-        subscriptions:
-          sql<number>`CAST(COUNT(${subscription.id}) AS INTEGER)`.as(
-            "subscriptions",
-          ),
-        orders: sql<number>`CAST(COUNT(${order.id}) AS INTEGER)`.as("orders"),
         total: sql<number>`COUNT(*) OVER()`.mapWith(Number).as("total"),
       })
       .from(customer)
       .leftJoin(user, eq(customer.referenceId, user.id))
       .leftJoin(organization, eq(customer.referenceId, organization.id))
-      .leftJoin(subscription, eq(customer.id, subscription.customerId))
-      .leftJoin(order, eq(customer.id, order.customerId))
       .where(where)
-      .groupBy(customer.id, user.id, organization.id)
-      .having(having)
       .limit(input.perPage)
       .offset(offset)
       .orderBy(...orderBy);
-
-    const subscriptionsMax = await tx
-      .select({
-        subscriptions:
-          sql<number>`CAST(COUNT(${subscription.id}) AS INTEGER)`.as(
-            "subscriptions",
-          ),
-      })
-      .from(subscription)
-      .groupBy(subscription.customerId)
-      .orderBy(sql`subscriptions DESC`)
-      .limit(1)
-      .then((res) => res[0]?.subscriptions ?? 0);
-
-    const ordersMax = await tx
-      .select({
-        orders: sql<number>`CAST(COUNT(${order.id}) AS INTEGER)`.as("orders"),
-      })
-      .from(order)
-      .groupBy(order.customerId)
-      .orderBy(sql`orders DESC`)
-      .limit(1)
-      .then((res) => res[0]?.orders ?? 0);
 
     const providerOptions = await tx
       .selectDistinct({
@@ -155,10 +97,6 @@ export const getCustomers = async (input: GetCustomersInput) => {
     return {
       data,
       total,
-      max: {
-        subscriptions: subscriptionsMax,
-        orders: ordersMax,
-      },
       options: {
         provider: providerOptions,
       },

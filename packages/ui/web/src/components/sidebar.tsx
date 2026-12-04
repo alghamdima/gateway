@@ -170,7 +170,12 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offExamples" | "icon" | "none";
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+  const { state, openMobile, setOpenMobile } = useSidebar();
+  // read here, not from the provider: a sidebar that streams in after the
+  // provider has hydrated must hydrate as the server rendered it (desktop,
+  // hidden below md by CSS) and switch to the sheet after, or React rebuilds
+  // the whole page (error 418) on every phone
+  const isMobile = useBreakpoint("md", "max");
 
   if (collapsible === "none") {
     return (
@@ -314,7 +319,8 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
     <main
       data-slot="sidebar-inset"
       className={cn(
-        "bg-background relative flex w-[calc(100%-var(--sidebar-width))] flex-1 flex-col md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        // min-w-0: a wide table scrolls inside its card instead of widening the page
+        "bg-background relative flex w-[calc(100%-var(--sidebar-width))] min-w-0 flex-1 flex-col md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
         className,
       )}
       {...props}

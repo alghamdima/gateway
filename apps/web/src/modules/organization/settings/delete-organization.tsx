@@ -2,16 +2,16 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
 
+import { handle } from "@workspace/api/utils";
 import { MemberRole } from "@workspace/auth";
-import { isSubscriptionActive } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertTitle, AlertDescription } from "@workspace/ui-web/alert";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Modal,
+  ModalBody,
   ModalClose,
   ModalContent,
   ModalDescription,
@@ -24,17 +24,16 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
+import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
-import { billing } from "~/modules/billing/lib/api";
 import {
   SettingsCard,
   SettingsCardHeader,
   SettingsCardTitle,
   SettingsCardDescription,
   SettingsCardFooter,
-  SettingsCardContent,
 } from "~/modules/common/layout/dashboard/settings-card";
-import { TurboLink } from "~/modules/common/turbo-link";
+import { formatMicroSar } from "~/modules/keys/money";
 import { organization } from "~/modules/organization/lib/api";
 
 import { useActiveOrganization } from "../hooks/use-active-organization";
@@ -58,25 +57,6 @@ export const DeleteOrganization = ({
     role: activeMember?.role ?? MemberRole.MEMBER,
   });
 
-  const summary = useQuery({
-    ...billing.queries.summary.get(organizationId),
-    enabled: !!activeOrganization && hasDeletePermission,
-  });
-
-  const activeSubscriptions = useMemo(
-    () =>
-      summary.data?.flatMap((customer) =>
-        customer.subscriptions.filter(isSubscriptionActive),
-      ),
-    [summary.data],
-  );
-
-  const canDelete = useMemo(() => {
-    return (
-      hasDeletePermission && !summary.isLoading && !activeSubscriptions?.length
-    );
-  }, [hasDeletePermission, summary.isLoading, activeSubscriptions]);
-
   if (!activeOrganization) {
     return null;
   }
@@ -90,48 +70,12 @@ export const DeleteOrganization = ({
         </SettingsCardDescription>
       </SettingsCardHeader>
 
-      {hasDeletePermission &&
-        activeSubscriptions &&
-        activeSubscriptions.length > 0 && (
-          <SettingsCardContent className="flex flex-col gap-2">
-            <TurboLink
-              href={
-                pathsConfig.dashboard.organization(activeOrganization.slug)
-                  .settings.billing
-              }
-              className="group"
-            >
-              <Alert
-                variant="destructive"
-                className="group-hover:bg-destructive/10 transition-colors"
-              >
-                <Icons.AlertTriangle />
-                <AlertTitle>
-                  {t("delete.blocker.subscriptions.title", {
-                    count: activeSubscriptions.length,
-                  })}
-                </AlertTitle>
-                <AlertDescription>
-                  {t("delete.blocker.subscriptions.description", {
-                    count: activeSubscriptions.length,
-                  })}
-                </AlertDescription>
-              </Alert>
-            </TurboLink>
-          </SettingsCardContent>
-        )}
-
       <SettingsCardFooter>
         {hasDeletePermission ? (
           <ConfirmModal
             organizationId={activeOrganization.id}
             render={
-              <Button
-                size="sm"
-                className="ml-auto"
-                variant="destructive"
-                disabled={!canDelete}
-              >
+              <Button size="sm" className="ml-auto" variant="destructive">
                 {t("delete.cta")}
               </Button>
             }
@@ -151,8 +95,18 @@ const ConfirmModal = ({
   render: React.ReactElement;
   organizationId: string;
 }) => {
-  const { t } = useTranslation(["common", "organization"]);
+  const { t, i18n } = useTranslation(["common", "organization"]);
   const router = useRouter();
+  // the credit left goes with the organization (ADR 0020): say how much
+  const credit = useQuery({
+    queryKey: ["credits", organizationId, "balance"],
+    queryFn: () =>
+      handle(api.credits[":organizationId"].$get)({
+        param: { organizationId },
+      }),
+  });
+  // no deletion before the warning could be shown: the button waits for this to have loaded
+  const creditLeft = credit.data?.balance ?? 0;
 
   const deleteOrganization = useMutation({
     ...organization.mutations.delete,
@@ -176,6 +130,31 @@ const ConfirmModal = ({
             {t("delete.disclaimer")}
           </ModalDescription>
         </ModalHeader>
+        {creditLeft > 0 && (
+          <ModalBody>
+            <Alert variant="destructive">
+              <Icons.AlertTriangle />
+              <AlertTitle>
+                {t("organization:delete.credit.title", {
+                  amount: formatMicroSar(creditLeft, i18n.language),
+                })}
+              </AlertTitle>
+              <AlertDescription>
+                {t("organization:delete.credit.description")}
+              </AlertDescription>
+            </Alert>
+          </ModalBody>
+        )}
+        {credit.isError && (
+          <ModalBody>
+            <Alert variant="destructive">
+              <Icons.AlertTriangle />
+              <AlertDescription>
+                {t("common:error.creditNotRead")}
+              </AlertDescription>
+            </Alert>
+          </ModalBody>
+        )}
         <ModalFooter>
           <ModalClose
             render={<Button variant="outline">{t("cancel")}</Button>}
@@ -183,7 +162,7 @@ const ConfirmModal = ({
           <Button
             onClick={handleDelete}
             variant="destructive"
-            disabled={deleteOrganization.isPending}
+            disabled={deleteOrganization.isPending || !credit.isSuccess}
           >
             {deleteOrganization.isPending ? <Spinner /> : t("common:delete")}
           </Button>

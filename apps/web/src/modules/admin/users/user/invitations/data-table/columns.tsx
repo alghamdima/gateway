@@ -9,6 +9,7 @@ import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-c
 
 import { pathsConfig } from "~/config/paths";
 import { InvitationActions } from "~/modules/admin/organizations/organization/invitations/data-table/columns";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import type { ColumnDef } from "@tanstack/react-table";
@@ -20,6 +21,8 @@ export const useColumns = (): ColumnDef<
   GetUserInvitationsResponse["data"][number]
 >[] => {
   const { t, i18n } = useTranslation("common");
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
 
   return [
     {
@@ -111,6 +114,7 @@ export const useColumns = (): ColumnDef<
             })}
           >
             {new Date(row.original.expiresAt).toLocaleString(i18n.language, {
+              timeZone,
               hour: "2-digit",
               minute: "2-digit",
               year: "numeric",

@@ -42,6 +42,7 @@ import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 import type { BanUserPayload } from "@workspace/auth";
 import type { ComponentProps } from "react";
@@ -126,6 +127,8 @@ const BanModal = ({
   render: React.ReactElement;
 }) => {
   const { t, i18n } = useTranslation(["common", "admin"]);
+  // in the platform's zone, as the user's page shows the expiry once it is set
+  const timeZone = usePlatformTimeZone();
   const { data: user } = useQuery(admin.queries.users.get({ id }));
   const queryClient = useQueryClient();
 
@@ -258,7 +261,9 @@ const BanModal = ({
                             )}
                           >
                             {field.value
-                              ? field.value.toLocaleString(i18n.language)
+                              ? field.value.toLocaleString(i18n.language, {
+                                  timeZone,
+                                })
                               : t("never")}
                             <Icons.Calendar className="ml-auto h-4 w-4 opacity-50" />
                           </Button>

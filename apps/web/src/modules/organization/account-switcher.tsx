@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { memo, useState } from "react";
 
-import { getActivePlan } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import {
@@ -27,13 +26,12 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@workspace/ui-web/sidebar";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
-import { billing } from "~/modules/billing/lib/api";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { CreateOrganizationModal } from "~/modules/organization/create-organization";
+import { organization as organizationApi } from "~/modules/organization/lib/api";
 
 import { useActiveOrganization } from "./hooks/use-active-organization";
 
@@ -44,19 +42,28 @@ interface AccountSwitcherProps {
 }
 
 export const AccountSwitcher = memo<AccountSwitcherProps>(({ user }) => {
-  const { t } = useTranslation(["common", "auth", "billing", "organization"]);
+  const { t } = useTranslation(["common", "auth", "organization"]);
   const { isMobile } = useSidebar();
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
   const [createOrganizationOpen, setCreateOrganizationOpen] = useState(false);
 
-  const { data: organizations } = authClient.useListOrganizations();
-  const { activeOrganization } = useActiveOrganization();
+  const { data: memberships } = authClient.useListOrganizations();
+  const { activeOrganization: activeAccount } = useActiveOrganization();
 
-  const referenceId = activeOrganization?.id ?? user.id;
-  const summary = useQuery(billing.queries.summary.get(referenceId));
-  const activePlan = getActivePlan(summary.data);
+  // The personal account is stored as an organization (ADR 0020) but is never
+  // shown as one: it is "Personal", first in the list, and the rest are the
+  // user's organizations.
+  const { data: personal } = useQuery(organizationApi.queries.personal());
+  const organizations = memberships?.filter(
+    (membership) => membership.id !== personal?.id,
+  );
+  const activeOrganization =
+    activeAccount && activeAccount.id !== personal?.id ? activeAccount : null;
+  const personalHref = personal
+    ? pathsConfig.dashboard.organization(personal.slug).index
+    : pathsConfig.dashboard.user.index;
 
   return (
     <SidebarMenu>
@@ -100,13 +107,6 @@ export const AccountSwitcher = memo<AccountSwitcherProps>(({ user }) => {
                       ? activeOrganization.name
                       : t("account.personal")}
                   </span>
-                  {summary.isPending ? (
-                    <Skeleton className="mt-1 h-3 w-20" />
-                  ) : (
-                    <span className="text-muted-foreground truncate text-xs capitalize">
-                      {t(`plan.${activePlan}.name`)}
-                    </span>
-                  )}
                 </div>
 
                 <Icons.ChevronsUpDown className="ml-auto" />
@@ -132,10 +132,10 @@ export const AccountSwitcher = memo<AccountSwitcherProps>(({ user }) => {
                     className="p-2"
                     onSelect={() => {
                       setOpen(false);
-                      router.replace(pathsConfig.dashboard.user.index);
+                      router.replace(personalHref);
                     }}
                   >
-                    <TurboLink href={pathsConfig.dashboard.user.index}>
+                    <TurboLink href={personalHref}>
                       <Avatar className="size-6">
                         <AvatarImage
                           src={user.image ?? undefined}

@@ -23,11 +23,14 @@ import {
   DetailsListItem,
 } from "~/modules/admin/layout/details-list";
 import { admin } from "~/modules/admin/lib/api";
+import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 import type { UpdateOrganizationPayload } from "@workspace/auth";
 
 const Name = ({ id }: { id: string }) => {
   const { t } = useTranslation(["common", "admin"]);
+  const canUpdate = useStaffPermission({ organizations: ["update"] });
   const queryClient = useQueryClient();
   const { data: organization } = useQuery(
     admin.queries.organizations.get({ id }),
@@ -85,7 +88,7 @@ const Name = ({ id }: { id: string }) => {
               {...field}
               id="admin-organization-name"
               aria-invalid={fieldState.invalid}
-              disabled={form.formState.isSubmitting}
+              disabled={form.formState.isSubmitting || !canUpdate}
               onChange={(e) => {
                 field.onChange(e.target.value);
                 void debouncedOnSubmit();
@@ -101,6 +104,7 @@ const Name = ({ id }: { id: string }) => {
 
 const Slug = ({ id }: { id: string }) => {
   const { t } = useTranslation(["common", "admin"]);
+  const canUpdate = useStaffPermission({ organizations: ["update"] });
   const queryClient = useQueryClient();
   const { data: organization } = useQuery(
     admin.queries.organizations.get({ id }),
@@ -160,7 +164,7 @@ const Slug = ({ id }: { id: string }) => {
                 id="admin-organization-slug"
                 aria-invalid={fieldState.invalid}
                 className="peer ps-6"
-                disabled={form.formState.isSubmitting}
+                disabled={form.formState.isSubmitting || !canUpdate}
                 onChange={(e) => {
                   field.onChange(e.target.value);
                   void debouncedOnSubmit();
@@ -184,6 +188,8 @@ interface OrganizationDetailsProps {
 
 export const OrganizationDetails = ({ id }: OrganizationDetailsProps) => {
   const { t, i18n } = useTranslation(["common", "admin"]);
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
   const { data: organization } = useQuery(
     admin.queries.organizations.get({ id }),
   );
@@ -204,7 +210,11 @@ export const OrganizationDetails = ({ id }: OrganizationDetailsProps) => {
       component: (
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("createdAt")}</span>
-          <span>{organization?.createdAt.toLocaleString(i18n.language)}</span>
+          <span>
+            {organization?.createdAt.toLocaleString(i18n.language, {
+              timeZone,
+            })}
+          </span>
         </div>
       ),
       visible: true,

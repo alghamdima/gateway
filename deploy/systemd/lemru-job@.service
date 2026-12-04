@@ -1,0 +1,7 @@
+[Unit]
+Description=Lemru internal job %i
+After=lemru-web.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/lemru-job %i

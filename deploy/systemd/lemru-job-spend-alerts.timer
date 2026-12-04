@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job spend-alerts (*:4/5)
+
+[Timer]
+OnCalendar=*:4/5
+Persistent=true
+Unit=lemru-job@spend-alerts.service
+
+[Install]
+WantedBy=timers.target

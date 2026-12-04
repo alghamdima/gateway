@@ -18,8 +18,10 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
 import { SetPasswordModal } from "~/modules/admin/users/user/accounts/set-password";
 import { SocialIcons } from "~/modules/auth/form/social-providers";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { GetUserAccountsResponse } from "@workspace/api/schema";
@@ -53,6 +55,8 @@ export const AccountActions = ({
   const queryClient = useQueryClient();
 
   const SetPassword = useSetPasswordAction(account.userId);
+  const canSetPassword = useStaffPermission({ user: ["set-password"] });
+  const canDeleteAccount = useStaffPermission({ user: ["update"] });
 
   const deleteAccount = useMutation({
     ...admin.mutations.users.accounts.delete,
@@ -70,34 +74,36 @@ export const AccountActions = ({
   });
 
   const groups = [
-    account.providerId === "credential"
+    account.providerId === "credential" && canSetPassword
       ? [<SetPassword.Trigger key="set-password" />]
       : null,
-    [
-      [
-        (() => {
-          const isPending =
-            deleteAccount.isPending &&
-            deleteAccount.variables.accountId === account.id;
+    canDeleteAccount
+      ? [
+          [
+            (() => {
+              const isPending =
+                deleteAccount.isPending &&
+                deleteAccount.variables.accountId === account.id;
 
-          return (
-            <DropdownMenuItem
-              variant="destructive"
-              key="delete"
-              onClick={() =>
-                deleteAccount.mutate({
-                  accountId: account.id,
-                  id: account.userId,
-                })
-              }
-            >
-              {t("delete")}
-              {isPending && <Spinner className="ml-auto text-current" />}
-            </DropdownMenuItem>
-          );
-        })(),
-      ],
-    ],
+              return (
+                <DropdownMenuItem
+                  variant="destructive"
+                  key="delete"
+                  onClick={() =>
+                    deleteAccount.mutate({
+                      accountId: account.id,
+                      id: account.userId,
+                    })
+                  }
+                >
+                  {t("delete")}
+                  {isPending && <Spinner className="ml-auto text-current" />}
+                </DropdownMenuItem>
+              );
+            })(),
+          ],
+        ]
+      : null,
   ].filter((group) => group?.filter(Boolean).length);
 
   return (
@@ -130,6 +136,8 @@ export const useColumns = (): ColumnDef<
   GetUserAccountsResponse["data"][number]
 >[] => {
   const { t, i18n } = useTranslation("common");
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
 
   return [
     {
@@ -189,7 +197,9 @@ export const useColumns = (): ColumnDef<
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {new Date(row.original.createdAt).toLocaleString(i18n.language)}
+            {new Date(row.original.createdAt).toLocaleString(i18n.language, {
+              timeZone,
+            })}
           </div>
         );
       },
@@ -210,7 +220,9 @@ export const useColumns = (): ColumnDef<
       cell: ({ row }) => {
         return (
           <div className="ml-auto text-right">
-            {new Date(row.original.createdAt).toLocaleString(i18n.language)}
+            {new Date(row.original.updatedAt).toLocaleString(i18n.language, {
+              timeZone,
+            })}
           </div>
         );
       },

@@ -1,21 +1,13 @@
-import { isSubscriptionActive } from "@workspace/billing";
-import { getCustomersWithPurchasesByReferenceId } from "@workspace/billing/server";
-
+import { deleteOrganizationForCustomer } from "../../lib/credit";
+import { refuseIfPersonal } from "../../lib/personal";
 import { OrganizationHooks } from "./types";
 
 export const { beforeDeleteOrganization } = {
+  // the organization is deleted here, in our order (the database, then the gateway, in one
+  // transaction): Better Auth's own delete, which follows, finds nothing left to delete
   beforeDeleteOrganization: async ({ organization }) => {
-    const customers = await getCustomersWithPurchasesByReferenceId(
-      organization.id,
-    );
-    const activeSubscriptions = customers.flatMap((customer) =>
-      customer.subscriptions.filter(isSubscriptionActive),
-    );
+    await refuseIfPersonal(organization.id);
 
-    if (activeSubscriptions.length > 0) {
-      throw new Error(
-        "You cannot delete this organization because it has active subscriptions.",
-      );
-    }
+    await deleteOrganizationForCustomer(organization.id);
   },
 } satisfies OrganizationHooks;

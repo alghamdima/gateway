@@ -1,11 +1,14 @@
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
+import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Modal,
+  ModalBody,
   ModalTrigger,
   ModalContent,
   ModalHeader,
@@ -17,7 +20,9 @@ import {
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
+import { api } from "~/lib/api/client";
 import { admin } from "~/modules/admin/lib/api";
+import { formatMicroSar } from "~/modules/keys/money";
 
 interface DeleteProps {
   readonly id: string;
@@ -59,12 +64,22 @@ const ConfirmModal = ({
   render: React.ReactElement;
   organizationId: string;
 }) => {
-  const { t } = useTranslation(["common", "admin"]);
+  const { t, i18n } = useTranslation(["common", "admin"]);
   const router = useRouter();
 
   const { data: organization } = useQuery(
     admin.queries.organizations.get({ id: organizationId }),
   );
+  // the credit left goes with the organization (ADR 0020): say how much
+  const credit = useQuery({
+    queryKey: ["admin", "organizations", organizationId, "credits"],
+    queryFn: () =>
+      handle(api.admin.organizations[":id"].credits.$get)({
+        param: { id: organizationId },
+      }),
+  });
+  // no deletion before the warning could be shown: the button waits for this to have loaded
+  const creditLeft = credit.data?.balance ?? 0;
 
   const deleteOrganization = useMutation({
     ...admin.mutations.organizations.delete,
@@ -99,6 +114,31 @@ const ConfirmModal = ({
             {t("organizations.organization.delete.disclaimer")}
           </ModalDescription>
         </ModalHeader>
+        {creditLeft > 0 && (
+          <ModalBody>
+            <Alert variant="destructive">
+              <Icons.AlertTriangle />
+              <AlertTitle>
+                {t("organizations.organization.delete.credit.title", {
+                  amount: formatMicroSar(creditLeft, i18n.language),
+                })}
+              </AlertTitle>
+              <AlertDescription>
+                {t("organizations.organization.delete.credit.description")}
+              </AlertDescription>
+            </Alert>
+          </ModalBody>
+        )}
+        {credit.isError && (
+          <ModalBody>
+            <Alert variant="destructive">
+              <Icons.AlertTriangle />
+              <AlertDescription>
+                {t("common:error.creditNotRead")}
+              </AlertDescription>
+            </Alert>
+          </ModalBody>
+        )}
         <ModalFooter>
           <ModalClose
             render={
@@ -110,7 +150,7 @@ const ConfirmModal = ({
           <Button
             onClick={handleDelete}
             variant="destructive"
-            disabled={isPending}
+            disabled={isPending || !credit.isSuccess}
           >
             {isPending ? <Spinner /> : t("delete")}
           </Button>

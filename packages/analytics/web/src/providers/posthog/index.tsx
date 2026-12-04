@@ -47,27 +47,18 @@ export const strategy = {
     );
   },
   track: (event, properties) => {
-    if (typeof window === "undefined") {
-      return;
+    if (initPostHog()) {
+      posthog.capture(event, properties);
     }
-
-    initPostHog();
-    posthog.capture(event, properties);
   },
   identify: (userId, traits) => {
-    if (typeof window === "undefined") {
-      return;
+    if (initPostHog()) {
+      posthog.identify(userId, traits);
     }
-
-    initPostHog();
-    posthog.identify(userId, traits);
   },
   reset: () => {
-    if (typeof window === "undefined") {
-      return;
+    if (initPostHog()) {
+      resetPostHog();
     }
-
-    initPostHog();
-    resetPostHog();
   },
 } satisfies AnalyticsProviderClientStrategy;

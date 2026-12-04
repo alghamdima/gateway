@@ -19,6 +19,8 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { Invitation } from "@workspace/auth";
@@ -84,6 +86,9 @@ export const InvitationActions = ({
 
 export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
   const { t, i18n } = useTranslation("common");
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
+  const canUpdate = useStaffPermission({ organizations: ["update"] });
 
   return [
     {
@@ -167,6 +172,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
             })}
           >
             {new Date(row.original.expiresAt).toLocaleString(i18n.language, {
+              timeZone,
               hour: "2-digit",
               minute: "2-digit",
               year: "numeric",
@@ -186,7 +192,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       id: "actions",
       cell: ({ row }) => (
         <div className="ml-auto w-fit">
-          <InvitationActions invitation={row.original} />
+          {canUpdate && <InvitationActions invitation={row.original} />}
         </div>
       ),
       enableHiding: false,

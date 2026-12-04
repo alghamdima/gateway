@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job model-price-suggestions (*-*-* 01:30:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 UTC
+Persistent=true
+Unit=lemru-job@model-price-suggestions.service
+
+[Install]
+WantedBy=timers.target

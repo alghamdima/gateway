@@ -27,6 +27,8 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
+import { TurboLink } from "~/modules/common/turbo-link";
+import { formatMicroSar } from "~/modules/keys/money";
 import { organization } from "~/modules/organization/lib/api";
 
 import { useActiveOrganization } from "../../hooks/use-active-organization";
@@ -35,6 +37,11 @@ import { UpdateMemberRoleModal } from "../update-member-role";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { Member } from "@workspace/auth";
 import type { DataTableFeatures } from "@workspace/ui-web/data-table/data-table-features";
+
+/** A member with their figures (SPEC ORG-06): null where the viewer may not see them. */
+export type MemberRow = Member & {
+  figures?: { keys: number; workspaces: number; spend: number } | null;
+};
 
 const useUpdateMemberRoleAction = (member: Member) => {
   const { t } = useTranslation("auth");
@@ -207,9 +214,26 @@ const Actions = ({ member }: { member: Member }) => {
   );
 };
 
-export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
+/** A figure cell: a dash where the viewer may not see it. */
+const figure = (
+  value: number | undefined,
+  format: (value: number) => string = String,
+) => (
+  <div className="text-right tabular-nums">
+    {value === undefined ? (
+      <span className="text-muted-foreground">—</span>
+    ) : (
+      format(value)
+    )}
+  </div>
+);
+
+export const useColumns = (): ColumnDef<DataTableFeatures, MemberRow>[] => {
   const { t, i18n } = useTranslation("common");
+  const { t: tOrganization } = useTranslation("organization");
   const { data: session } = authClient.useSession();
+  const { activeOrganization } = useActiveOrganization();
+  const slug = activeOrganization?.slug ?? "";
 
   return [
     {
@@ -241,9 +265,20 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
               </AvatarFallback>
             </Avatar>
             <div className="flex items-center gap-2">
-              <span className="truncate font-medium">
-                {row.original.user.name}
-              </span>
+              {row.original.figures && slug ? (
+                <TurboLink
+                  href={pathsConfig.dashboard
+                    .organization(slug)
+                    .member(row.original.userId)}
+                  className="truncate font-medium underline-offset-4 hover:underline"
+                >
+                  {row.original.user.name}
+                </TurboLink>
+              ) : (
+                <span className="truncate font-medium">
+                  {row.original.user.name}
+                </span>
+              )}
               {row.original.userId === session?.user.id && (
                 <Badge variant="outline">{t("you")}</Badge>
               )}
@@ -281,6 +316,42 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
         })),
       },
       enableColumnFilter: true,
+    },
+    {
+      id: "keys",
+      header: () => (
+        <div className="text-right">
+          {tOrganization("members.figures.keys")}
+        </div>
+      ),
+      cell: ({ row }) => figure(row.original.figures?.keys),
+      meta: { label: tOrganization("members.figures.keys") },
+      enableSorting: false,
+    },
+    {
+      id: "workspaces",
+      header: () => (
+        <div className="text-right">
+          {tOrganization("members.figures.workspaces")}
+        </div>
+      ),
+      cell: ({ row }) => figure(row.original.figures?.workspaces),
+      meta: { label: tOrganization("members.figures.workspaces") },
+      enableSorting: false,
+    },
+    {
+      id: "spend",
+      header: () => (
+        <div className="text-right">
+          {tOrganization("members.figures.spend")}
+        </div>
+      ),
+      cell: ({ row }) =>
+        figure(row.original.figures?.spend, (value) =>
+          formatMicroSar(value, i18n.language),
+        ),
+      meta: { label: tOrganization("members.figures.spend") },
+      enableSorting: false,
     },
     {
       id: "createdAt",

@@ -37,7 +37,61 @@ export function DataTable<TData extends RowData>({
       {...props}
     >
       {children}
-      <div className="w-full rounded-md border">
+      {/* a phone gets a card per row: the first column as its title, the others as label and
+          value, so nothing is cut off at the side (lemru-design); wider screens keep the table */}
+      <ul className="flex flex-col gap-2 sm:hidden">
+        {table.getRowModel().rows.length ? (
+          table.getRowModel().rows.map((row) => {
+            const [first, ...others] = row.getVisibleCells();
+            const headerOf = new Map(
+              table
+                .getHeaderGroups()
+                .flatMap((group) => group.headers)
+                .map((header) => [header.column.id, header]),
+            );
+            return (
+              <li
+                key={row.id}
+                data-state={row.getIsSelected() && "selected"}
+                className="bg-card flex flex-col gap-2 rounded-md border p-3 text-sm"
+              >
+                {first && (
+                  <div className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                    <FlexRender cell={first} />
+                  </div>
+                )}
+                {others.length > 0 && (
+                  <dl className="flex flex-col gap-1.5">
+                    {others.map((cell) => {
+                      const header = headerOf.get(cell.column.id);
+                      return (
+                        <div
+                          key={cell.id}
+                          className="flex items-start justify-between gap-3"
+                        >
+                          <dt className="text-muted-foreground shrink-0 text-xs [&_button]:h-auto [&_button]:px-0 [&_button]:text-xs [&_button]:font-normal">
+                            {header && !header.isPlaceholder ? (
+                              <FlexRender header={header} />
+                            ) : null}
+                          </dt>
+                          <dd className="min-w-0 text-end [overflow-wrap:anywhere]">
+                            <FlexRender cell={cell} />
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                )}
+              </li>
+            );
+          })
+        ) : (
+          <li className="text-muted-foreground rounded-md border p-6 text-center text-sm">
+            {t("noResults")}.
+          </li>
+        )}
+      </ul>
+      <div className="hidden w-full rounded-md border sm:block">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (

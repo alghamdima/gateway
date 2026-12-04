@@ -5,6 +5,7 @@ import { MemberRole } from "@workspace/auth";
 import {
   canLeaveOrganization,
   getOrganizationsBlockingAccountDeletion,
+  getPersonalAccount,
 } from "@workspace/auth/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
@@ -27,6 +28,8 @@ import {
   validate,
 } from "../../middleware";
 import { getInvitationsInputSchema, getMembersInputSchema } from "../../schema";
+import { memberFigures } from "../members/members";
+import { viewerIn } from "../workspaces/workspaces";
 import { generateSlug } from "./queries/generate-slug";
 import { getInvitations } from "./queries/invitations";
 import { getMembers } from "./queries/members";
@@ -48,6 +51,10 @@ export const organizationRouter = new Hono()
     c.json(
       await getOrganizationsBlockingAccountDeletion({ userId: c.var.user.id }),
     ),
+  )
+  // the user's personal account (ADR 0020): which of their accounts it is
+  .get("/personal", async (c) =>
+    c.json(await getPersonalAccount(c.var.user.id)),
   )
   .get("/:id", async (c) => {
     const id = c.req.param("id");
@@ -119,13 +126,34 @@ export const organizationRouter = new Hono()
     validate("query", getMembersInputSchema),
     (c, next) =>
       enforceMembership({ organizationId: c.req.param("id") })(c, next),
-    async (c) =>
-      c.json(
-        await getMembers({
-          organizationId: c.req.param("id"),
-          ...c.req.valid("query"),
-        }),
-      ),
+    async (c) => {
+      const organizationId = c.req.param("id");
+      const { period, ...query } = c.req.valid("query");
+      const [page, viewer] = await Promise.all([
+        getMembers({ organizationId, ...query, period }),
+        viewerIn(organizationId, c.var.user.id),
+      ]);
+      // a personal account has no members page (ADR 0020): its list carries no figures
+      const figures = viewer
+        ? await memberFigures({
+            organizationId,
+            viewer,
+            days: period === "all" ? null : Number(period),
+          }).catch((error: unknown) => {
+            if (error instanceof HttpException && error.status === 404)
+              return null;
+            throw error;
+          })
+        : null;
+      return c.json({
+        ...page,
+        data: page.data.map((row) => ({
+          ...row,
+          figures: figures?.of(row.userId) ?? null,
+        })),
+        unattributedSpend: figures?.unattributedSpend ?? null,
+      });
+    },
   )
 
   .get(

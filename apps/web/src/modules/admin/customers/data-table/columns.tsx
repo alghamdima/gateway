@@ -20,10 +20,9 @@ type CustomerRow = GetCustomersResponse["data"][number] & {
 };
 
 export const useColumns = (options?: {
-  max?: { subscriptions: number; orders: number };
   options?: { provider: string[] };
 }): ColumnDef<DataTableFeatures, CustomerRow>[] => {
-  const { t, i18n } = useTranslation(["common", "billing"]);
+  const { t, i18n } = useTranslation("common");
   const { data: session } = authClient.useSession();
 
   return [
@@ -116,32 +115,6 @@ export const useColumns = (options?: {
           label: provider,
           value: provider,
         })),
-      },
-      enableColumnFilter: true,
-    },
-    {
-      id: "subscriptions",
-      accessorKey: "subscriptions",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("subscriptions")} />
-      ),
-      meta: {
-        label: t("subscriptions"),
-        range: [0, options?.max?.subscriptions ?? 10],
-        variant: "range",
-      },
-      enableColumnFilter: true,
-    },
-    {
-      id: "orders",
-      accessorKey: "orders",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("orders")} />
-      ),
-      meta: {
-        label: t("orders"),
-        range: [0, options?.max?.orders ?? 10],
-        variant: "range",
       },
       enableColumnFilter: true,
     },

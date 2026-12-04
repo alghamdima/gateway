@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job endpoint-stats (*:2/5)
+
+[Timer]
+OnCalendar=*:2/5
+Persistent=true
+Unit=lemru-job@endpoint-stats.service
+
+[Install]
+WantedBy=timers.target

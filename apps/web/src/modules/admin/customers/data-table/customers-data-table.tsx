@@ -20,8 +20,8 @@ export const CustomersDataTable = ({
   promise,
   perPage,
 }: CustomersDataTableProps) => {
-  const { data, total, max, options } = use(promise);
-  const columns = useColumns({ max, options });
+  const { data, total, options } = use(promise);
+  const columns = useColumns({ options });
 
   const { table } = useDataTable({
     persistance: "searchParams",

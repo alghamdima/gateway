@@ -1,154 +1,284 @@
 {
   "home": {
     "seo": {
-      "title": "TurboStarter Demo - launch your SaaS faster with a full-stack starter kit"
+      "title": "Lemru: one API for AI models, with control over your data"
     }
   },
   "product": {
-    "title": "This could be your very own $1M startup",
-    "description": "A fully customizable TurboStarter application. Swap in your content and launch your product faster than ever.",
-    "mobile": {
-      "ios": {
-        "title": "iOS App",
-        "description": "Native experience on iPhone and iPad"
-      },
-      "android": {
-        "title": "Android App",
-        "description": "Optimized for Android phones"
-      }
-    },
-    "extension": {
-      "chrome": {
-        "title": "Chrome Extension",
-        "description": "Integration with Chrome browser"
-      },
-      "firefox": {
-        "title": "Firefox Add-on",
-        "description": "Enhanced browsing for Firefox users"
-      },
-      "edge": {
-        "title": "Edge Add-on",
-        "description": "Powerful tools for Microsoft Edge"
-      }
-    }
+    "title": "One API for every AI model, with your data under your rules",
+    "description": "Lemru puts many AI models behind one OpenAI-compatible API. Pay with prepaid credits, and decide where your data may go: which regions, how long it may be kept, and whether it may be used for training."
   },
-  "announcement": "Your feature announcement goes here",
-  "shippedWith": "Shipped with production-ready tools",
   "cta": {
-    "question": "Ready to start?",
     "button": "Start for free",
-    "buy": {
-      "question": "Ready to start?",
-      "description": "Purchase to unlock full access to the codebase and start shipping your product today. On all platforms.",
-      "button": "Get access",
-      "join": {
-        "description": "Join other founders customizing TurboStarter, share launch tactics, and stay close to new drops.",
-        "button": "Join the community"
-      }
-    }
-  },
-  "editToReload": "Edit <code>{{file}}</code> and save to reload.",
-  "workInProgress": {
-    "title": "We're working on it!",
-    "description": "{{feature}} is currently not available. We're working on it and it will be available soon."
+    "models": "Browse models"
   },
   "features": {
-    "label": "Features",
-    "title": "Turn visitors into customers",
-    "description": "Everything you need to build, deploy, and scale your applications with confidence.",
+    "label": "What you get",
+    "title": "One key, many models, your rules",
+    "description": "Everything you need to call AI models from your product and know where each request went.",
     "feature": {
-      "core": {
-        "title": "Core foundation",
-        "description": "Authentication, database, and API already wired up so you can focus on customer value."
+      "oneApi": {
+        "title": "One API, many models",
+        "description": "Call models from different providers through one OpenAI-compatible endpoint, with one key."
       },
-      "ai": {
-        "title": "AI-powered capabilities",
-        "description": "Intelligent features with smart recommendations and automated workflows powered by AI."
+      "credits": {
+        "title": "Prepaid credits",
+        "description": "Top up, then pay only for what you use. No subscription, and the price of every model is public."
       },
-      "mobile": {
-        "title": "Native mobile experience",
-        "description": "Fully-featured mobile app with seamless synchronization across all your devices."
+      "dataPolicy": {
+        "title": "Your data policy",
+        "description": "Choose the regions your requests may be processed in, the longest a provider may keep them, and whether training on them is allowed. A request that no provider can serve under your policy is refused, not sent elsewhere."
       },
-      "extension": {
-        "title": "Browser extension",
-        "description": "Keep users engaged in their browser with customizable shortcuts to your product."
-      }
-    }
-  },
-  "testimonials": {
-    "label": "Testimonials",
-    "title": "Teams ship faster with us",
-    "description": "Hear from founders and developers who customized the starter to launch sooner and convert better.",
-    "rating": "{{rating}} from {{count}}+ reviews",
-    "reviews": {
-      "jack": {
-        "name": "Jack",
-        "position": "Software Engineer",
-        "body": "The starter freed our team from boilerplate work. We swapped in our copy over a weekend and focused on features customers actually wanted."
+      "evidence": {
+        "title": "A record for every request",
+        "description": "Each request records where it was processed and the provider terms that applied at that moment, so you can show it later."
       },
-      "jill": {
-        "name": "Jill",
-        "position": "Startup Founder",
-        "body": "We launched our MVP in two weeks. Everything from marketing pages to auth was ready—we just rewrote the copy for our audience."
+      "keys": {
+        "title": "Keys with limits",
+        "description": "Create a key per app or teammate, put a spending limit on it, and disable it at any time."
       },
-      "john": {
-        "name": "John",
-        "position": "Senior Developer",
-        "body": "The DX is unmatched. The stack works out of the box and stays flexible enough to shape around our product narrative."
-      },
-      "sarah": {
-        "name": "Sarah",
-        "position": "Product Manager",
-        "body": "We scaled from prototype to thousands of users without drama. Analytics, billing, and marketing flows were ready to customize."
-      },
-      "mike": {
-        "name": "Mike",
-        "position": "Engineering Lead",
-        "body": "The community is stellar. Fast answers, launch feedback, and constant improvements keep our team moving."
+      "usage": {
+        "title": "Usage you can read",
+        "description": "See every request with its model, tokens and cost."
       }
     }
   },
   "faq": {
     "label": "FAQ",
-    "title": "Have a question? We got answers",
-    "description": "Find answers to frequently asked questions about features, pricing, implementation, and getting started with our platform.",
+    "title": "Questions and answers",
+    "description": "The short version of how Lemru works.",
     "cta": "Contact us",
     "question": {
-      "whatDoesOurPlatformDo": {
-        "question": "What does our platform do?",
-        "answer": "TurboStarter gives you a full-stack SaaS foundation—marketing site, web app, mobile apps, and extensions—so you can focus on your unique customer experience."
+      "whatIsIt": {
+        "question": "What is Lemru?",
+        "answer": "One API in front of many AI models. You create a key, add credits, and call any model in the catalog with the same request format."
       },
-      "howWillThisBenefitMyBusiness": {
-        "question": "How will this benefit my business?",
-        "answer": "You launch faster, ship features sooner, and convert more leads because the core product, analytics, and billing flows are already in place."
+      "billing": {
+        "question": "How does billing work?",
+        "answer": "You buy credits in advance and each request is charged at the listed price of the model it used. There is no subscription."
       },
-      "isMyDataSafe": {
-        "question": "Is my data safe?",
-        "answer": "Yes. We follow enterprise-grade security practices and provide guardrails so you can adapt policies to your industry requirements."
+      "compatibility": {
+        "question": "Does it work with the OpenAI SDK?",
+        "answer": "Yes. Point the SDK's base URL at Lemru and use your Lemru key."
       },
-      "whatKindOfIntegrationsAreAvailable": {
-        "question": "What kind of integrations are available?",
-        "answer": "TurboStarter ships with popular SaaS integrations out of the box, and the modular architecture makes adding your stack straightforward."
+      "dataLocation": {
+        "question": "Where does my data go?",
+        "answer": "Only where your data policy allows. You choose the regions, the retention limit and whether training is allowed, and a request that no provider can serve under those rules is refused."
       },
-      "howEasyIsItToOnboardMyTeam": {
-        "question": "How easy is it to onboard my team?",
-        "answer": "Your team can dive in quickly with clear docs, TypeScript-first patterns, and examples that show exactly where to customize."
-      },
-      "whatTypesOfBusinessesCanUseThis": {
-        "question": "What types of businesses can use this?",
-        "answer": "From solo founders to enterprise innovation teams, TurboStarter adapts to any SaaS use case that needs a head start."
-      },
-      "canICustomizeThisToFitMyBusinessNeeds": {
-        "question": "Can I customize this to fit my business needs?",
-        "answer": "Absolutely. Every module is designed for quick customization—update copy, swap components, and extend logic without fighting the framework."
+      "evidence": {
+        "question": "Can I show where a request was processed?",
+        "answer": "Yes. Each request in your activity shows where it was processed and the provider terms that applied at that time."
       }
     }
   },
+  "models": {
+    "label": "Models",
+    "title": "Models",
+    "description": "Every model you can call through the API, with its price per million tokens. The price shown is the price charged.",
+    "unavailable": "The model catalog is not available right now. Try again shortly.",
+    "count_one": "{{count}} model",
+    "count_other": "{{count}} models",
+    "priceNote": "Prices are in Saudi riyals per million tokens, with the US dollar price beside them. They are the providers' prices with no markup: our fee is charged only when you add credits. Riyal prices use today's exchange rate; each request is charged at the rate of the moment it is made.",
+    "columns": {
+      "model": "Model"
+    },
+    "detail": {
+      "back": "All models"
+    },
+    "page": {
+      "copyId": "Copy the model id",
+      "copyCode": "Copy the code",
+      "jumpTo": "Go to section",
+      "average": "Avg",
+      "range_one": "{{count}} day",
+      "range_other": "{{count}} days",
+      "rangeLabel": "Period",
+      "notEnoughData": "Not enough data to show yet.",
+      "modalities": "Modalities",
+      "price": "Input / output price",
+      "perMillion": "per 1M tokens",
+      "context": "Context",
+      "released": "Released",
+      "rates": "Price",
+      "durations": "Durations (seconds)",
+      "sizes": "Sizes",
+      "providers": {
+        "title": "Providers",
+        "description": "Each provider that serves this model, with its price per 1M tokens and how it performed over the last 3 days.",
+        "provider": "Provider",
+        "input": "Input /1M",
+        "output": "Output /1M",
+        "cacheRead": "Cache read /1M",
+        "latency": "Latency",
+        "throughput": "Throughput",
+        "uptime": "Uptime",
+        "note_one": "Latency is the median time to the first token; throughput the median tokens per second. A figure needs at least {{count}} request.",
+        "note_other": "Latency is the median time to the first token; throughput the median tokens per second. A figure needs at least {{count}} requests."
+      },
+      "pricing": {
+        "title": "Pricing",
+        "description": "The listed price each day, or what customers actually paid per 1M tokens. Cached prompts make the price paid lower than the listed one.",
+        "listed": "Listed",
+        "effective": "Actually paid",
+        "input": "Input",
+        "output": "Output",
+        "mode": "Price shown",
+        "side": "Tokens",
+        "history": "Price history (SAR per 1M tokens)",
+        "inOutShare": "Input / output /1M · token share",
+        "share": "Token share"
+      },
+      "performance": {
+        "title": "Performance",
+        "description": "How fast this model answered, and how often its tool calls or asked-for JSON came out malformed, each provider on its own, day by day.",
+        "throughput": "Throughput",
+        "latency": "Latency (time to first token)",
+        "endToEnd": "End-to-end latency",
+        "cacheHitRate": "Cache hit rate",
+        "toolCallErrors": "Tool call error rate",
+        "structuredOutputErrors": "Structured output error rate"
+      },
+      "uptime": {
+        "title": "Uptime",
+        "description": "The share of requests each provider answered, day by day.",
+        "chart": "Requests answered"
+      },
+      "activity": {
+        "title": "Activity",
+        "description": "Tokens processed for this model each day.",
+        "chart": "Tokens per day",
+        "prompt": "Prompt",
+        "reasoning": "Reasoning",
+        "completion": "Completion"
+      },
+      "api": {
+        "title": "API",
+        "description": "The API speaks OpenAI's format: most SDKs work by changing the base URL. Between models only the model id changes.",
+        "step1": "1. Get your API key",
+        "step1Description": "Create a key in your dashboard and keep it as an environment variable.",
+        "getKey": "Get an API key",
+        "step2": "2. Make your first request",
+        "step2Description": "Use {{id}} as the model:",
+        "appHeaders": "HTTP-Referer and X-Title are optional. They name your app: once we have reviewed it, it can be listed by its address under a name we check, on the pages of the models it uses. Send only a public address, and leave them out to stay unlisted."
+      },
+      "apps": {
+        "title": "Apps",
+        "description": "The apps that used this model most over the last 30 days. An app is listed once we have checked it.",
+        "tokens": "{{tokens}} tokens"
+      },
+      "retiring": {
+        "title": "This model is scheduled to be retired on {{date}}",
+        "moveTo": "We suggest moving to",
+        "noReplacement": "After that day requests to it may be refused."
+      }
+    },
+    "list": {
+      "search": "Search models...",
+      "sortLabel": "Sort",
+      "sort": {
+        "newest": "Newest",
+        "price-asc": "Price: low to high",
+        "price-desc": "Price: high to low",
+        "context-asc": "Context: small to large",
+        "context-desc": "Context: large to small",
+        "latency": "Fastest first token",
+        "throughput": "Highest throughput"
+      },
+      "filters": {
+        "title": "Filters",
+        "any": "Any",
+        "input": "Input modalities",
+        "provider": "Providers",
+        "author": "Authors",
+        "minContext": "Context length",
+        "maxPrice": "Prompt pricing",
+        "maxOutputPrice": "Output pricing",
+        "region": "Data region",
+        "zeroRetention": "Keeps no prompts (zero retention)",
+        "noTraining": "Never trains on your data",
+        "clear": "Clear filters",
+        "atLeast": "At least {{value}}",
+        "atMost": "Up to {{value}} per 1M",
+        "free": "Free models only",
+        "close": "Close filters",
+        "zeroRetentionTitle": "Zero retention",
+        "noTrainingTitle": "No training",
+        "freeTitle": "Free"
+      },
+      "modality": {
+        "text": "Text",
+        "image": "Image",
+        "audio": "Audio",
+        "video": "Video",
+        "file": "File"
+      },
+      "region": {
+        "sa": "Saudi Arabia",
+        "eu": "Europe",
+        "us": "United States",
+        "other": "Other"
+      },
+      "tabs": "Model types",
+      "all": "All",
+      "output": {
+        "text": "Text",
+        "image": "Image",
+        "video": "Video",
+        "speech": "Speech",
+        "decisions": "Decisions",
+        "embeddings": "Embeddings",
+        "rerank": "Rerank",
+        "transcription": "Transcription",
+        "audio": "Audio"
+      },
+      "empty": "No model matches. Try fewer filters.",
+      "badQuery": "This search could not be read. Clear the filters and try again.",
+      "columns": "Columns",
+      "viewList": "List view",
+      "viewTable": "Table view",
+      "column": {
+        "input": "Input /1M",
+        "output": "Output /1M",
+        "cacheRead": "Cache read /1M",
+        "context": "Context",
+        "latency": "Latency",
+        "throughput": "Throughput",
+        "released": "Released",
+        "tokens": "Tokens (7 days)"
+      },
+      "pin": "Pin this model",
+      "unpin": "Unpin this model",
+      "by": "by",
+      "context": "{{value}} context",
+      "weeklyTokens": "{{value}} tokens",
+      "price": {
+        "input_character": "{{price}}/M characters",
+        "input_second": "{{price}}/minute of audio",
+        "output_second": "{{price}}/minute of audio out",
+        "input_audio_token": "{{price}}/M audio tokens in",
+        "output_audio_token": "{{price}}/M audio tokens out",
+        "prompt": "{{price}}/M input tokens",
+        "completion": "{{price}}/M output tokens",
+        "video_second": "{{price}}/second",
+        "withVariant": "{{price}} ({{variant}})"
+      },
+      "compare": "Compare",
+      "discover": "Discover Models",
+      "variantsLabel": "Variants",
+      "allVariants": "All variants",
+      "pinned": "Pinned",
+      "more": "More",
+      "list": "List",
+      "table": "Table",
+      "filter": "Filter"
+    },
+    "free": "Free"
+  },
   "contact": {
     "label": "Contact",
-    "title": "Get in touch with us today for support",
+    "title": "Talk to us",
     "cta": "Talk to sales",
-    "description": "Reach us for assistance or feedback",
+    "description": "Sales and Enterprise plans, offering your models as a provider, or help with your account",
     "form": {
       "name": {
         "placeholder": "John Doe"
@@ -162,7 +292,21 @@
       "submit": "Send message",
       "success": {
         "title": "Message sent!",
-        "description": "Thank you for your message. We'll get back to you soon."
+        "description": "Thank you. We have your message and will reply by email."
+      },
+      "topic": {
+        "label": "What is this about?",
+        "options": {
+          "sales": "Sales and Enterprise plans",
+          "provider": "I am a model provider",
+          "support": "Help with my account",
+          "other": "Something else"
+        }
+      },
+      "company": {
+        "label": "Company",
+        "placeholder": "Acme Inc.",
+        "optional": "optional"
       }
     },
     "email": {
@@ -185,72 +329,6 @@
       "launch": "launch"
     }
   },
-  "api": {
-    "title": "API Reference",
-    "description": "Build integrations with our API"
-  },
-  "mcp": {
-    "title": "MCP Server",
-    "description": "Connect to your favorite LLM"
-  },
-  "roadmap": {
-    "title": "Roadmap",
-    "description": "See what's coming next"
-  },
-  "docs": {
-    "title": "Docs",
-    "description": "Learn how to use TurboStarter"
-  },
-  "sourceCode": {
-    "title": "Source code",
-    "description": "Customize and ship your product"
-  },
-  "ai": {
-    "description": "Unlock productivity and innovation with TurboStarter's AI assistant. Get instant answers, automate tasks, and boost your workflow using advanced artificial intelligence—secure, reliable, and designed for modern teams.",
-    "prompt": {
-      "history": "Tell the history of the internet",
-      "capitals": "Quiz me on the world capitals",
-      "quantum": "Explain quantum computing",
-      "realWorld": "Describe a real-world AI case"
-    },
-    "placeholder": "Ask a question...",
-    "cta": "Submit",
-    "thinking": "Thinking..."
-  },
-  "setup": {
-    "steps": {
-      "step": {
-        "start": {
-          "title": "This is a simple step",
-          "description": "You need to press Continue button to proceed to the next step"
-        },
-        "required": {
-          "title": "This is a required step",
-          "description": "You have to complete all the required fields to proceed to the next step",
-          "fields": {
-            "data": "I understand that my data is private and encrypted",
-            "privacy": "I've read and agree to the <a>Privacy Policy</a>"
-          }
-        },
-        "paywall": {
-          "title": "This is a paywall step",
-          "description": "You can encourage users to purchase the product here or allow them to skip for free",
-          "cta": "Present paywall",
-          "state": {
-            "title": "Paywall state",
-            "description": "Live status updates from the paywall flow, including loading, completion, and errors.",
-            "status": {
-              "opening": "Opening paywall…",
-              "dismissed": "Paywall dismissed",
-              "skipped": "Paywall skipped",
-              "error": "Paywall error",
-              "idle": "Paywall idle"
-            }
-          }
-        }
-      }
-    }
-  },
   "update": {
     "available": {
       "title": "New update available!",
@@ -261,42 +339,214 @@
       "description": "The update is being installed. Please wait a moment."
     }
   },
-  "buyCta": {
-    "title": "This app can be yours.",
-    "description": "Customize, deploy and start earning $$$. In minutes.",
-    "link": "Get TurboStarter"
-  },
-  "waitlist": {
-    "label": "Waitlist",
-    "description": "Collect emails before official launch",
-    "title": "Get notified when we're launching",
-    "subtitle": "Drive interest, collect emails, and build momentum ahead of your launch",
-    "proof": "You're not alone, <highlight>1,500+</highlight> people joined!",
-    "submit": "Notify me",
-    "success": {
-      "title": "You're on the list!",
-      "description": "We'll notify you when we launch.",
-      "cta": "See ya!"
-    }
-  },
-  "newsletter": {
-    "label": "Newsletter",
-    "title": "Never miss an update",
-    "subtitle": "Product updates, launch tips, and practical advice - straight to your inbox",
-    "submit": "Subscribe",
-    "success": {
-      "title": "You're subscribed!",
-      "description": "Thanks for joining. We'll keep you posted.",
-      "cta": "You're in!"
-    }
-  },
   "status": {
     "operational": "All systems operational",
     "degraded": "Systems degraded"
   },
-  "featureFlags": {
-    "demo": {
-      "banner": "Feature flag \"{{flag}}\" is enabled"
+  "pricing": {
+    "title": "Pricing",
+    "description": "Plans for indie hackers, AI native startups, growing teams, and enterprises",
+    "plan": {
+      "payAsYouGo": "Pay-as-you-go"
+    },
+    "cta": {
+      "free": "Get started for free",
+      "standard": "Get started",
+      "business": "Upgrade to Business",
+      "enterprise": "Contact sales",
+      "sales": "Talk to sales"
+    },
+    "table": {
+      "feature": "Feature",
+      "note": "Every plan pays the model's price with no markup. The platform fee is charged when you add credits, never on a request."
+    },
+    "row": {
+      "fee": "Platform fees",
+      "models": "Models",
+      "providers": "Providers",
+      "access": "Chat and API Access",
+      "activity": "Activity logs & export",
+      "routing": "Auto-routing, preferred vendor selections",
+      "budgets": "Budgets & Spend Controls",
+      "alerts": "Low balance, model retirement and price drop alerts",
+      "notifications": "Advanced notifications: workspace, member and key spending alerts, new model alerts, Slack and webhook delivery",
+      "caching": "Prompt Caching",
+      "managementKeys": "Management API key",
+      "guardrails": "Guardrails: budgets, and allowed models and providers, per workspace, member and key",
+      "adminControls": "Admin Controls",
+      "dataPolicy": "Data Policy-Based Routing",
+      "saudiProcessing": "Processing inside Saudi Arabia",
+      "workspaces": "Workspace limit",
+      "dpa": "DPA",
+      "sso": "SSO/SAML",
+      "payment": "Payment options",
+      "byok": "BYOK Limits",
+      "rateLimits": "Rate limits",
+      "support": "Support"
+    },
+    "cell": {
+      "na": "N/A",
+      "percent": "{{percent}}%",
+      "feeDiscounts": "Fee discounts available",
+      "models_one": "{{count}} model",
+      "models_other": "{{count}} models",
+      "freeModels_one": "{{count}} free model",
+      "freeModels_other": "{{count}} free models",
+      "providers_one": "{{count}} provider",
+      "providers_other": "{{count}} providers",
+      "freeProviders_one": "{{count}} free provider",
+      "freeProviders_other": "{{count}} free providers",
+      "custom": "Custom",
+      "workspaces": "{{count}}",
+      "dpaTerms": "Via Terms of Service",
+      "dpaSigned": "Via Terms of Service, signed copy on request",
+      "dpaCustom": "Customizations available",
+      "card": "Credit card & more",
+      "invoicing": "Invoicing options",
+      "byokAllowance": "A monthly allowance of list price inference with no fees, a small fee after",
+      "requestsPerDay_one": "{{count}} request/day",
+      "requestsPerDay_other": "{{count}} requests/day",
+      "requestsPerMinute": "{{perMinute}} requests/minute",
+      "requestsPerDayAndMinute_one": "{{count}} request/day, {{perMinute}}/minute",
+      "requestsPerDayAndMinute_other": "{{count}} requests/day, {{perMinute}}/minute",
+      "requestsPerSecond": "{{perSecond}} requests/second",
+      "noRateLimit": "No limit of ours",
+      "communitySupport": "Community support",
+      "emailSupport": "Email support",
+      "dedicatedSupport": "Dedicated support team"
+    },
+    "faq": {
+      "title": "Questions",
+      "charged": {
+        "question": "How is a request charged?",
+        "answer": "By the tokens it used, at the model's price per million tokens. Prices are shown in SAR with the USD price beside them, and they are the provider's prices with no markup."
+      },
+      "fee": {
+        "question": "How does Lemru earn?",
+        "answer": "From a fee on each top-up: {{percent}}% of the amount, at least {{minimum}}. You see it before you pay. Requests themselves carry no fee."
+      },
+      "failed": {
+        "question": "Am I charged for a request that fails?",
+        "answer": "No. A request that fails costs nothing, even when the model's provider had already started answering, and a request refused before it reaches a model costs nothing either. If you stop a reply yourself, you pay for what you received up to then."
+      },
+      "balance": {
+        "question": "What happens when my credit runs out?",
+        "answer": "New requests are refused until you add credits. There is no bill afterwards and nothing is charged on credit you do not have."
+      },
+      "expiry": {
+        "question": "Does credit expire?",
+        "answer_one": "Credit you buy expires {{count}} day after you buy it. Requests spend the credit that expires first.",
+        "answer_other": "Credit you buy expires {{count}} days after you buy it. Requests spend the credit that expires first.",
+        "never": "No. Credit you buy does not expire."
+      },
+      "refund": {
+        "question": "Can I get a refund?",
+        "answer_one": "Yes, for credit you have not used, within {{count}} hour of buying it, from your credits page.",
+        "answer_other": "Yes, for credit you have not used, within {{count}} hours of buying it, from your credits page.",
+        "off": "Refunds are not available from the dashboard. Contact us about a purchase."
+      },
+      "storage": {
+        "question": "Do you keep my prompts?",
+        "answer": "No. Prompts and completions are not stored. We keep what a request cost, its tokens and its timing."
+      },
+      "workspaces": {
+        "question": "Can I separate teams or projects?",
+        "answer": "Yes, on plans with workspaces: each workspace has its own members, keys and budgets, and each key can have its own spending limit."
+      },
+      "change": {
+        "question": "How do I change my plan?",
+        "answer": "Contact us and we will move your account. Changing plan from the dashboard is coming soon."
+      }
+    },
+    "eyebrow": "Lemru pricing",
+    "link": {
+      "models": "Explore all models",
+      "providers": "Explore all providers"
+    }
+  },
+  "providers": {
+    "label": "Providers",
+    "title": "Providers",
+    "description": "The providers that serve our models, with how each treats your data. Every model is served through the same API and key.",
+    "search": "Search providers…",
+    "count": "{{shown}} of {{count}} providers",
+    "empty": "No provider is listed yet.",
+    "models_one": "{{count}} model",
+    "models_other": "{{count}} models",
+    "daily": "Today",
+    "monthly": "30 days",
+    "terms": "Terms of service",
+    "privacy": "Privacy policy",
+    "back": "← All providers",
+    "view": {
+      "list": "List view",
+      "table": "Table view"
+    },
+    "training": {
+      "no": "No training",
+      "yes": "Trains on prompts",
+      "unknown": "Training not known"
+    },
+    "trainsShort": {
+      "no": "No",
+      "yes": "Yes",
+      "unknown": "Not known"
+    },
+    "retention": {
+      "zero": "Zero retention",
+      "limited_one": "{{count}} day retention",
+      "limited_other": "{{count}} days retention",
+      "unknown": "Retention not known"
+    },
+    "columns": {
+      "provider": "Provider",
+      "trains": "Trains",
+      "retention": "Retention",
+      "headquarters": "Headquarters",
+      "terms": "Terms of service",
+      "privacy": "Privacy policy",
+      "models": "Models"
+    },
+    "filters": {
+      "training": {
+        "label": "Training",
+        "all": "Any training",
+        "no": "Does not train",
+        "yes": "Trains on prompts",
+        "unknown": "Not known"
+      },
+      "retention": {
+        "label": "Retention",
+        "all": "Any retention",
+        "zero": "Zero retention",
+        "limited": "Limited retention",
+        "unknown": "Not known"
+      },
+      "hq": {
+        "label": "Headquarters",
+        "all": "Any headquarters"
+      },
+      "terms": "Has terms of service",
+      "privacy": "Has privacy policy"
+    },
+    "page": {
+      "intro": "Every model below is served by {{name}} through the same API and key.",
+      "tokens": "Tokens processed",
+      "tokensLabel": "Tokens",
+      "models": "Models served by {{name}}",
+      "by": "by {{author}}",
+      "context": "{{tokens}} context",
+      "input": "{{price}}/M input tokens",
+      "output": "{{price}}/M output tokens",
+      "free": "Free"
+    },
+    "modalities": {
+      "text": "Text",
+      "image": "Images",
+      "audio": "Audio",
+      "video": "Video",
+      "file": "Files",
+      "embeddings": "Embeddings"
     }
   }
 }

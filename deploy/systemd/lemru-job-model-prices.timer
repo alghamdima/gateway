@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job model-prices (minutely)
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+Unit=lemru-job@model-prices.service
+
+[Install]
+WantedBy=timers.target

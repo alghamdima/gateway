@@ -1,0 +1,5 @@
+ALTER TABLE "catalog_model_endpoint" ADD COLUMN "speech_output_tokens_per_1k_chars" integer;--> statement-breakpoint
+ALTER TABLE "catalog_model_endpoint" ADD COLUMN "speech_seconds_per_1k_chars" integer;--> statement-breakpoint
+ALTER TABLE "catalog_model_endpoint" ADD CONSTRAINT "catalog_model_endpoint_speech_per_1k_chars" CHECK (("catalog_model_endpoint"."speech_output_tokens_per_1k_chars" is null or "catalog_model_endpoint"."speech_output_tokens_per_1k_chars" between 1 and 1000000)
+        and ("catalog_model_endpoint"."speech_seconds_per_1k_chars" is null or "catalog_model_endpoint"."speech_seconds_per_1k_chars" between 1 and 3600));--> statement-breakpoint
+GRANT SELECT ("speech_output_tokens_per_1k_chars", "speech_seconds_per_1k_chars") ON "public"."catalog_model_endpoint" TO "gateway_ledger";

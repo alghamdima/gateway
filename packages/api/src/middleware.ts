@@ -3,7 +3,7 @@ import { createMiddleware } from "hono/factory";
 
 import { getAllRolesAtOrAbove, hasAdminPermission } from "@workspace/auth";
 import { MemberRole } from "@workspace/auth";
-import { auth } from "@workspace/auth/server";
+import { auth, isAPIError } from "@workspace/auth/server";
 import { getValidationLocale } from "@workspace/i18n";
 import { getLocaleFromRequest } from "@workspace/i18n/server";
 import { HttpStatusCode, NodeEnv } from "@workspace/shared/constants";
@@ -54,6 +54,13 @@ export const enforceAdmin = createMiddleware<{
     });
   }
 
+  // staff need two-factor authentication on (ADR 0011)
+  if (!user.twoFactorEnabled) {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: "error.twoFactorRequired",
+    });
+  }
+
   await next();
 });
 
@@ -99,13 +106,25 @@ export const enforceOrganizationPermission = ({
       user: User;
     };
   }>(async (c, next) => {
-    const hasPermission = await auth.api.hasPermission({
-      body: {
-        organizationId,
-        permissions,
-      },
-      headers: c.req.raw.headers,
-    });
+    const hasPermission = await auth.api
+      .hasPermission({
+        body: {
+          organizationId,
+          permissions,
+        },
+        headers: c.req.raw.headers,
+      })
+      // Better Auth refuses someone who is not a member with its own 401; for a
+      // signed-in user that is a 403 like any refused permission
+      .catch((error: unknown) => {
+        if (
+          isAPIError(error) &&
+          (error.statusCode === 401 || error.statusCode === 403)
+        ) {
+          return { success: false };
+        }
+        throw error;
+      });
 
     if (!hasPermission.success) {
       throw new HttpException(HttpStatusCode.FORBIDDEN, {
@@ -214,9 +233,12 @@ export const validate = <
       const mapped = getValidationLocale(locale)().localeError(
         error as $ZodRawIssue,
       );
+      // a custom issue carries the message its rule wrote; the locale only has "Invalid input"
       const message =
-        (typeof mapped === "string" ? mapped : mapped?.message) ??
-        error.message;
+        error.code === "custom"
+          ? error.message
+          : ((typeof mapped === "string" ? mapped : mapped?.message) ??
+            error.message);
 
       throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
         code: error.code,

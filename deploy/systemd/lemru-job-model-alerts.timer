@@ -1,0 +1,10 @@
+[Unit]
+Description=Lemru job model-alerts (hourly)
+
+[Timer]
+OnCalendar=*:20
+Persistent=true
+Unit=lemru-job@model-alerts.service
+
+[Install]
+WantedBy=timers.target

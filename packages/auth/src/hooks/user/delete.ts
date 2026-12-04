@@ -1,57 +1,39 @@
-import { isSubscriptionActive } from "@workspace/billing";
-import { getCustomersWithPurchasesByReferenceId } from "@workspace/billing/server";
-import { eq } from "@workspace/db";
-import { member } from "@workspace/db/schema";
-import { db } from "@workspace/db/server";
+import { APIError } from "better-auth/api";
 
-import {
-  getOrganizationsBlockingAccountDeletion,
-  syncSubscriptionSeats,
-} from "../../lib/server";
+import { deleteOrganizationForCustomer } from "../../lib/credit";
+import { getPersonalOrganizationId } from "../../lib/personal";
+import { getOrganizationsBlockingAccountDeletion } from "../../lib/server";
 import { DatabaseHooks } from "../types";
 
-const organizationIdsByDeletedUser = new WeakMap<object, string[]>();
+/**
+ * Refuses an account deletion that must not happen, and deletes the personal
+ * account, which goes with its user (ADR 0020), from the database and the
+ * gateway (ADR 0004). Run this before anything of the user is deleted: Better
+ * Auth removes the user's sessions and sign-in accounts before the user row's
+ * own delete hook runs, so a refusal there would leave a user who can no
+ * longer sign in, and a personal account that could not be deleted after its
+ * user (a request in flight) would be left with no one. Safe to repeat.
+ */
+export const prepareAccountDeletion = async (userId: string) => {
+  const blockingOrganizations = await getOrganizationsBlockingAccountDeletion({
+    userId,
+  });
+  if (blockingOrganizations.length > 0) {
+    throw new APIError("FORBIDDEN", {
+      message:
+        "You cannot delete your account because you are the sole owner of one or more organizations.",
+    });
+  }
+
+  const personalOrganizationId = await getPersonalOrganizationId(userId);
+  if (personalOrganizationId) {
+    await deleteOrganizationForCustomer(personalOrganizationId);
+  }
+};
 
 export const deleteUser = {
+  // the last net: every known way to delete a user has already run this
   before: async (user) => {
-    const blockingOrganizations = await getOrganizationsBlockingAccountDeletion(
-      { userId: user.id },
-    );
-
-    if (blockingOrganizations.length > 0) {
-      throw new Error(
-        "You cannot delete your account because you are the sole owner of one or more organizations.",
-      );
-    }
-
-    const customers = await getCustomersWithPurchasesByReferenceId(user.id);
-    const activeSubscriptions = customers.flatMap((customer) =>
-      customer.subscriptions.filter(isSubscriptionActive),
-    );
-
-    if (activeSubscriptions.length > 0) {
-      throw new Error(
-        "You cannot delete your account because you have active subscriptions.",
-      );
-    }
-
-    const memberships = await db
-      .select({ organizationId: member.organizationId })
-      .from(member)
-      .where(eq(member.userId, user.id));
-
-    organizationIdsByDeletedUser.set(user, [
-      ...new Set(memberships.map((membership) => membership.organizationId)),
-    ]);
-  },
-  after: async (user) => {
-    const organizationIds = organizationIdsByDeletedUser.get(user);
-    organizationIdsByDeletedUser.delete(user);
-
-    await Promise.all(
-      organizationIds?.map((organizationId) =>
-        syncSubscriptionSeats(organizationId),
-      ) ?? [],
-    );
+    await prepareAccountDeletion(user.id);
   },
 } satisfies NonNullable<DatabaseHooks["user"]>["delete"];

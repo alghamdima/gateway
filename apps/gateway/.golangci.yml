@@ -1,0 +1,22 @@
+# Lint for the engine (docs/platform/plans/engine-refactor.md, Step 0.1; owner's D6).
+# Only code changed after the commit below is gated: older code is not forced to change.
+version: "2"
+
+run:
+  timeout: 15m
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - bodyclose
+    - noctx
+
+issues:
+  new-from-rev: e275584b0cdd6b99d4b0b91f6c31d79b8b912e83
+  max-issues-per-linter: 0
+  max-same-issues: 0

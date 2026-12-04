@@ -1,31 +1,37 @@
+import {
+  getOrganization,
+  getPersonalAccountForSession,
+} from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
-import { AreaChart } from "~/modules/organization/home/charts/area";
-import { BarChart } from "~/modules/organization/home/charts/bar";
-import { LineChart } from "~/modules/organization/home/charts/line";
-import { PieChart } from "~/modules/organization/home/charts/pie";
-import { RadarChart } from "~/modules/organization/home/charts/radar";
-import { RadialChart } from "~/modules/organization/home/charts/radial";
-import { ShapeChart } from "~/modules/organization/home/charts/shape";
+import { canSeeCredits } from "~/modules/credits/can-see-credits";
+import { GettingStarted } from "~/modules/organization/home/getting-started";
+import { UserOrganizationInvitationsBanner } from "~/modules/organization/invitations/user/user-organization-invitations";
 
 export const generateMetadata = getMetadata({
   title: "common:home",
   description: "dashboard:organization.home.description",
 });
 
-export default function OrganizationPage() {
+export default async function OrganizationPage({
+  params,
+}: {
+  params: Promise<{ organization: string }>;
+}) {
+  const { organization } = await params;
+  const [personal, activeOrganization] = await Promise.all([
+    getPersonalAccountForSession(),
+    getOrganization({ slug: organization }),
+  ]);
+  const hasCredits =
+    activeOrganization !== null &&
+    activeOrganization !== undefined &&
+    (await canSeeCredits(activeOrganization.id));
+
   return (
-    <div className="flex w-full flex-col gap-4">
-      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:*:grow lg:*:basis-80">
-        <BarChart />
-        <PieChart />
-        <ShapeChart />
-      </div>
-      <AreaChart />
-      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:*:grow lg:*:basis-80">
-        <RadialChart />
-        <RadarChart />
-      </div>
-      <LineChart />
-    </div>
+    <>
+      {/* invitations are the user's own: they show in the personal account */}
+      {personal?.slug === organization && <UserOrganizationInvitationsBanner />}
+      <GettingStarted organization={organization} canSeeCredits={hasCredits} />
+    </>
   );
 }

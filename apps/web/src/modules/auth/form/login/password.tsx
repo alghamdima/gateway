@@ -98,9 +98,16 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
               <Field data-invalid={fieldState.invalid}>
                 <FieldLabel
                   htmlFor="password-login-password"
-                  className="flex w-full items-center justify-between"
+                  className="flex w-full items-center justify-between gap-3"
                 >
                   {t("password")}
+                  {/* in the label's row, never laid over it */}
+                  <TurboLink
+                    href={pathsConfig.auth.forgotPassword}
+                    className="text-muted-foreground hover:text-primary text-sm font-normal underline underline-offset-4"
+                  >
+                    {t("account.password.forgot.label")}
+                  </TurboLink>
                 </FieldLabel>
                 <PasswordInput
                   {...field}
@@ -116,13 +123,6 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
               </Field>
             )}
           />
-
-          <TurboLink
-            href={pathsConfig.auth.forgotPassword}
-            className="text-muted-foreground hover:text-primary absolute top-0 right-0 text-sm underline underline-offset-4"
-          >
-            {t("account.password.forgot.label")}
-          </TurboLink>
         </div>
 
         <Controller

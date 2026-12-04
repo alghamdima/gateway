@@ -29,3 +29,15 @@ html:root[data-theme] {
   --legal-links-text-decoration: underline;
   --legal-links-text-decoration-hover: none;
 }
+
+/*
+ * A grid with no columns of its own has one that may shrink (2026-11-29). Its
+ * default column is as wide as its widest child, so a long title or a table in
+ * a card widened the whole page on a phone. Any grid-cols-* utility (a later
+ * layer) still sets the columns.
+ */
+@layer base {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

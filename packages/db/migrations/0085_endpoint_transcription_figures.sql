@@ -1,0 +1,5 @@
+ALTER TABLE "catalog_model_endpoint" ADD COLUMN "transcription_audio_tokens_per_minute" integer;--> statement-breakpoint
+ALTER TABLE "catalog_model_endpoint" ADD COLUMN "transcription_output_tokens_per_minute" integer;--> statement-breakpoint
+ALTER TABLE "catalog_model_endpoint" ADD CONSTRAINT "catalog_model_endpoint_transcription_tokens_per_minute" CHECK (("catalog_model_endpoint"."transcription_audio_tokens_per_minute" is null or "catalog_model_endpoint"."transcription_audio_tokens_per_minute" between 1 and 1000000)
+        and ("catalog_model_endpoint"."transcription_output_tokens_per_minute" is null or "catalog_model_endpoint"."transcription_output_tokens_per_minute" between 1 and 1000000));--> statement-breakpoint
+GRANT SELECT ("transcription_audio_tokens_per_minute", "transcription_output_tokens_per_minute") ON "public"."catalog_model_endpoint" TO "gateway_ledger";

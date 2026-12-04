@@ -6,7 +6,11 @@ import type { MonitoringProviderServerStrategy } from "../types";
 
 let posthogInstance: PostHog | null = null;
 
+/** The server's client; none without a key, when PostHog is off. */
 export function getPostHogServer() {
+  if (!env.NEXT_PUBLIC_POSTHOG_KEY) {
+    return null;
+  }
   posthogInstance ??= new PostHog(env.NEXT_PUBLIC_POSTHOG_KEY, {
     host: env.NEXT_PUBLIC_POSTHOG_HOST,
     flushAt: 1,
@@ -21,7 +25,7 @@ export const strategy = {
     const posthog = getPostHogServer();
 
     const distinctId = typeof extra?.id === "string" ? extra.id : undefined;
-    posthog.captureException(exception, distinctId, extra);
+    posthog?.captureException(exception, distinctId, extra);
   },
   initialize: () => {
     getPostHogServer();
@@ -33,6 +37,9 @@ export const strategy = {
     }
 
     const posthog = getPostHogServer();
+    if (!posthog) {
+      return;
+    }
     let distinctId: string | undefined;
     if (request.headers.cookie) {
       const cookieString = Array.isArray(request.headers.cookie)

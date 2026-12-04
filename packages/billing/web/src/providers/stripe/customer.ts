@@ -3,23 +3,54 @@ import {
   updateCustomer,
   getCustomersByReferenceId,
 } from "@workspace/billing/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
-import { HttpException } from "@workspace/shared/utils";
 
-import { GetBillingPortalPayload } from "../../schema";
-import { BillingProvider, BillingUser } from "../types";
+import { BillingProvider, PaymentMode } from "../types";
 import { stripe } from "./sdk";
 
+import type { SelectCustomer } from "@workspace/db/schema";
 import type { Stripe } from "stripe";
 
-const getStripeCustomerById = async (id: string) => {
-  return stripe().customers.retrieve(id);
+/** The customer row and its Stripe customer, created when either is missing. */
+export interface RetrievedCustomer {
+  customer: SelectCustomer | undefined;
+  stripeCustomer: Stripe.Customer | Stripe.DeletedCustomer;
+}
+
+/**
+ * Test and live mode have separate customers, so each mode keeps its own row
+ * in `customer`. Live keeps the provider name rows already use.
+ */
+const customerProvider = (mode: PaymentMode) =>
+  mode === PaymentMode.TEST
+    ? `${BillingProvider.STRIPE}_test`
+    : BillingProvider.STRIPE;
+
+const isMissingResource = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === "resource_missing";
+
+const getStripeCustomerById = async (id: string, mode: PaymentMode) => {
+  try {
+    return await stripe(mode).customers.retrieve(id);
+  } catch (error) {
+    // an id from another Stripe account or mode: a new customer replaces it
+    if (isMissingResource(error)) {
+      return null;
+    }
+    throw error;
+  }
 };
 
-const createStripeCustomer = async (referenceId: string, email: string) => {
+const createStripeCustomer = async (
+  referenceId: string,
+  email: string,
+  mode: PaymentMode,
+) => {
   const customerData = { metadata: { referenceId }, email };
-  const newCustomer = await stripe().customers.create(customerData);
+  const newCustomer = await stripe(mode).customers.create(customerData);
 
   return newCustomer;
 };
@@ -27,20 +58,24 @@ const createStripeCustomer = async (referenceId: string, email: string) => {
 export const createOrRetrieveCustomer = async ({
   referenceId,
   email,
+  mode,
 }: {
   referenceId: string;
   email: string;
-}) => {
+  /** The mode staff chose for top-ups. */
+  mode: PaymentMode;
+}): Promise<RetrievedCustomer> => {
+  const provider = customerProvider(mode);
   const [existingCustomer] = await getCustomersByReferenceId(referenceId, {
-    provider: BillingProvider.STRIPE,
+    provider,
   });
 
   const stripeCustomer = existingCustomer?.externalId
-    ? await getStripeCustomerById(existingCustomer.externalId)
+    ? await getStripeCustomerById(existingCustomer.externalId, mode)
     : null;
 
   const stripeCustomerToProcess =
-    stripeCustomer ?? (await createStripeCustomer(referenceId, email));
+    stripeCustomer ?? (await createStripeCustomer(referenceId, email, mode));
 
   if (existingCustomer) {
     if (existingCustomer.externalId !== stripeCustomerToProcess.id) {
@@ -61,47 +96,11 @@ export const createOrRetrieveCustomer = async ({
   const [newCustomer] = await upsertCustomer({
     referenceId,
     externalId: stripeCustomerToProcess.id,
-    provider: BillingProvider.STRIPE,
+    provider,
   });
 
   return {
     customer: newCustomer,
     stripeCustomer: stripeCustomerToProcess,
   };
-};
-
-export const createBillingPortalSession = async (
-  params: Stripe.BillingPortal.SessionCreateParams,
-) => {
-  try {
-    return await stripe().billingPortal.sessions.create(params);
-  } catch (e) {
-    logger.error(e);
-    throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR, {
-      code: "billing:error.portal",
-    });
-  }
-};
-
-export const getBillingPortal = async ({
-  redirectUrl,
-  referenceId,
-  user,
-}: GetBillingPortalPayload & { user: BillingUser }) => {
-  try {
-    const { stripeCustomer } = await createOrRetrieveCustomer({
-      referenceId,
-      email: user.email,
-    });
-
-    const { url } = await createBillingPortalSession({
-      customer: stripeCustomer.id,
-      return_url: redirectUrl,
-    });
-
-    return { url };
-  } catch (e) {
-    logger.error(e);
-    throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR);
-  }
 };

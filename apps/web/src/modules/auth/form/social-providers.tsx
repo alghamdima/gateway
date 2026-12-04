@@ -13,6 +13,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 
+import envConfig from "../../../../env.config";
 import { auth } from "../lib/api";
 
 import type { Icon } from "@workspace/ui-web/icons";
@@ -46,7 +47,11 @@ const SocialProvider = ({
   const Icon = SocialIcons[provider];
 
   useEffect(() => {
-    if (provider === SocialProviderType.GOOGLE) {
+    // One Tap only with its own client id: without one Google's script only logs an error
+    if (
+      provider === SocialProviderType.GOOGLE &&
+      envConfig.NEXT_PUBLIC_GOOGLE_ONE_TAP_CLIENT_ID
+    ) {
       void authClient.oneTap({
         context,
         callbackURL: redirectTo,

@@ -1,72 +1,33 @@
 "use client";
 
 import { ThemeProvider as NextThemeProvider } from "next-themes";
-import { memo, useEffect } from "react";
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { memo } from "react";
 
-import { ThemeFont, ThemeRadius, THEME_RADIUS_VALUES } from "@workspace/ui";
-
-import { appConfig } from "~/config/app";
-
-import type { ThemeConfig } from "@workspace/ui";
-
-export const useThemeConfig = create<{
-  config: Omit<ThemeConfig, "mode">;
-  setConfig: (config: Omit<ThemeConfig, "mode">) => void;
-}>()(
-  persist(
-    (set) => ({
-      config: appConfig.theme,
-      setConfig: (config) => set({ config }),
-    }),
-    {
-      name: "theme-config",
-    },
-  ),
-);
+import type { Appearance } from "~/lib/appearance";
 
 interface ThemeProviderProps {
   readonly children: React.ReactNode;
+  /** The mode a visitor starts in until they choose one (staff set it). */
+  readonly defaultMode: Appearance["defaultMode"];
 }
 
-export const ThemeProvider = memo<ThemeProviderProps>(({ children }) => {
-  const config = useThemeConfig((s) => s.config);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = config.color;
-  }, [config.color]);
-
-  useEffect(() => {
-    document.documentElement.style.setProperty(
-      "--radius",
-      THEME_RADIUS_VALUES[config.radius ?? ThemeRadius.MEDIUM],
-    );
-  }, [config.radius]);
-
-  useEffect(() => {
-    if (config.font === ThemeFont.SANS) {
-      document.documentElement.style.removeProperty("--font-sans");
-      return;
-    }
-
-    document.documentElement.style.setProperty(
-      "--font-sans",
-      `var(--font-${config.font})`,
-    );
-  }, [config.font]);
-
-  return (
+/**
+ * Light, dark or the device's mode, each person's own choice. The colour, font
+ * and corners are the brand's, set by staff and drawn on the server
+ * (`~/lib/appearance`), never changed in the browser.
+ */
+export const ThemeProvider = memo<ThemeProviderProps>(
+  ({ children, defaultMode }) => (
     <NextThemeProvider
       attribute="class"
-      defaultTheme={appConfig.theme.mode}
+      defaultTheme={defaultMode}
       enableSystem
       disableTransitionOnChange
       scriptProps={{ type: "application/json" }}
     >
       {children}
     </NextThemeProvider>
-  );
-});
+  ),
+);
 
 ThemeProvider.displayName = "ThemeProvider";

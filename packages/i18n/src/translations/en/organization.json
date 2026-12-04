@@ -12,7 +12,6 @@
   "settings": {
     "title": "Settings",
     "header": {
-      "title": "Organization settings",
       "description": "Manage your organization settings and preferences."
     }
   },
@@ -53,7 +52,7 @@
     },
     "invitation": {
       "title": "Join {{organizationName}}",
-      "description": "<bold>{{inviterEmail}}</bold> has invited you to join <bold>{{organizationName}}</bold> on TurboStarter.",
+      "description": "<bold>{{inviterEmail}}</bold> has invited you to join <bold>{{organizationName}}</bold> on Lemru.",
       "skip": "Skip to dashboard"
     },
     "user": {
@@ -71,7 +70,6 @@
   "members": {
     "title": "Members",
     "header": {
-      "title": "Organization members",
       "description": "Manage your organization members, invitations and roles."
     },
     "invite": {
@@ -83,8 +81,8 @@
       "success_other": "Members invited successfully!",
       "email": {
         "subject": "You have been invited to join an organization",
-        "preview": "Join {{inviter}} on TurboStarter",
-        "body": "<bold>{{inviter}}</bold> has invited you to join <bold>{{organization}}</bold> on TurboStarter.",
+        "preview": "Join {{inviter}} on Lemru",
+        "body": "<bold>{{inviter}}</bold> has invited you to join <bold>{{organization}}</bold> on Lemru.",
         "or": "Or, copy and paste this link into your browser:",
         "cta": "Join {{organization}}",
         "disclaimer": "If you were not expecting this invitation, there's nothing to worry about, you can safely ignore this email."
@@ -100,6 +98,59 @@
     },
     "remove": {
       "success": "Member removed successfully!"
+    },
+    "figures": {
+      "keys": "Keys",
+      "workspaces": "Workspaces",
+      "spend": "Spend",
+      "periodLabel": "Spend over",
+      "period": {
+        "7": "Last 7 days",
+        "30": "Last 30 days",
+        "90": "Last 90 days",
+        "all": "All time"
+      },
+      "unattributed": "{{amount}} was spent under no member: by people who have left the organization, through keys made with a management key for the organization, and through keys deleted before each charge recorded its member. It is in your activity but not under any member."
+    },
+    "profile": {
+      "title": "Member",
+      "description": "A member's usage, keys, workspaces and model access.",
+      "back": "All members",
+      "joined": "joined {{date}}",
+      "unavailable": "This member's profile cannot be shown. You may see your own profile; the owner and admins see everyone's.",
+      "usage": {
+        "title": "Usage",
+        "openActivity": "Open in activity",
+        "tokens": "Tokens",
+        "topModels": "Top models",
+        "noModels": "No spend in this period."
+      },
+      "keys": {
+        "title": "Keys",
+        "description": "The keys this member made. Their requests are counted under this member.",
+        "none": "This member has made no key.",
+        "workspace": "Workspace",
+        "limit": "Key limit",
+        "disabled": "disabled"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "access": {
+        "title": "Model access",
+        "description": "How many models this member can use at each layer. Each layer can only narrow the one above it.",
+        "layer": "Layer",
+        "available": "Available",
+        "partial": "Partial",
+        "unavailableModels": "Unavailable",
+        "organization": "Organization data policy",
+        "unavailable": "Model access cannot be read right now.",
+        "layersLater": "This counts the organization's data policy only. A guardrail on a workspace, a member or a key narrows it further, and is not counted here."
+      }
+    },
+    "error": {
+      "personalAccount": "A personal account has no members.",
+      "notAMember": "This person is not a member of the organization."
     }
   },
   "name": {
@@ -131,23 +182,18 @@
   },
   "delete": {
     "title": "Delete organization",
-    "description": "Permanently remove this organization and all of its contents from the TurboStarter platform. This action is not reversible, so please continue with caution.",
+    "description": "Permanently remove this organization and all of its contents from the Lemru platform. This action is not reversible, so please continue with caution.",
     "cta": "Delete organization",
     "disclaimer": "You are about to delete this organization. \n\nAfter deleting it, all organization data (including members and teams) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
     "success": "Organization deleted successfully!",
+    "credit": {
+      "title": "You will lose {{amount}} of credit",
+      "description": "Deleting this organization removes the credit left in it. It is not paid out. Spend it, or ask for a refund of a recent top-up first."
+    },
     "blocker": {
       "missingPermission": "You need additional permissions to delete this organization.",
-      "subscriptions": {
-        "title_one": "Active subscription",
-        "title_other": "Active subscriptions",
-        "description_one": "This organization has 1 active subscription. Please cancel all subscriptions before deleting.",
-        "description_other": "This organization has {{count}} active subscriptions. Please cancel all subscriptions before deleting."
-      }
+      "requestInFlight": "A request is still running, so this cannot be deleted yet. Try again shortly."
     }
-  },
-  "billing": {
-    "title": "Organization billing",
-    "description": "Manage your organization's billing settings and subscriptions."
   },
   "error": {
     "slugAlreadyTaken": "The slug is already taken.",
@@ -178,7 +224,6 @@
       "invalidId": "The team ID is invalid.",
       "maximumNumberOfTeams": "You have reached the maximum number of teams.",
       "unableToRemoveLastTeam": "You cannot remove the last team.",
-      "cannotCreate": "You cannot create a team in this organization.",
       "cannotDelete": "You cannot delete a team in this organization.",
       "cannotUpdate": "You cannot update a team in this organization.",
       "cannotAccessMembers": "You cannot access the members of this team.",
@@ -186,8 +231,7 @@
       "userNotMember": "You are not a member of this team.",
       "noActive": "No active team found.",
       "cannotCreateNewMember": "You cannot create a new member.",
-      "cannotRemoveMember": "You cannot remove this member.",
-      "cannotAccess": "You cannot access this organization."
+      "cannotRemoveMember": "You cannot remove this member."
     },
     "invitation": {
       "cannotInviteUsers": "You cannot invite users to this organization.",
@@ -216,6 +260,940 @@
       "invalidResource": "The resource is invalid.",
       "cannotDeletePreDefinedRole": "You cannot delete a pre-defined role.",
       "roleNameAlreadyTaken": "The role name is already taken."
+    }
+  },
+  "managementKeys": {
+    "title": "Management keys",
+    "description": "Management keys make, list, change and delete this organization's API keys through the API (/api/v1/keys). They cannot call a model. Only owners and admins make them, and one stops working if the person who made it is no longer an owner or admin.",
+    "create": {
+      "cta": "New management key",
+      "title": "Create a management key",
+      "description": "Its access, scope and expiration are set now and cannot be changed later.",
+      "submit": "Create"
+    },
+    "form": {
+      "nameRequired": "Enter a name of up to 100 characters.",
+      "access": "Access",
+      "accessHint": {
+        "read_write": "Lists, makes, changes and deletes API keys.",
+        "read_only": "Only lists and reads API keys."
+      },
+      "scope": "Scope",
+      "expiryFixed": "Expiration cannot be modified. Create a new management key for a new expiration time."
+    },
+    "access": {
+      "read_write": "Read and write",
+      "read_only": "Read only"
+    },
+    "scope": {
+      "organization": "Whole organization"
+    },
+    "list": {
+      "empty": "No management keys yet.",
+      "error": "The management keys could not be loaded. Try again.",
+      "details": "{{scope}} · Last used: {{lastUsed}} · Expires: {{expires}}"
+    },
+    "disable": {
+      "success": "Management key disabled."
+    },
+    "enable": {
+      "success": "Management key enabled."
+    },
+    "delete": {
+      "success": "Management key deleted. The API keys it made stay."
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "description": "Choose which alerts this account sends and who receives them. Only owners and admins see and change these settings.",
+    "saved": "Notification settings saved.",
+    "error": {
+      "load": "The notification settings could not be loaded. Try again.",
+      "notAMember": "Choose a member of this account."
+    },
+    "lowBalance": {
+      "title": "Low balance",
+      "description": "One email when the credits you can spend drop below an amount. It is not sent again until the balance has come back clearly above it.",
+      "amount": "Alert below",
+      "amountHint": "Leave it empty to use the platform's default, {{amount}}.",
+      "invalid": "Enter an amount above 0, in riyals and halalas.",
+      "recipient": "Send to",
+      "recipientHint": "One member of this account receives it.",
+      "owner": "The owner ({{name}})"
+    },
+    "banner": {
+      "title": "Your credits are running low",
+      "description": "You have {{available}} left, below your alert amount of {{threshold}}. When credits run out, requests are refused.",
+      "cta": "Add credits"
+    },
+    "email": {
+      "footer": "You receive this because of your account's notification settings. An owner or admin can change them on the Notifications page.",
+      "deprecation": {
+        "subject": "{{modelName}} is scheduled to be retired",
+        "subjectShort": "A model you use is scheduled to be retired",
+        "preview": "{{modelName}} is scheduled to be retired on {{retiresOn}}",
+        "body": "{{organization}} used {{modelName}} ({{modelId}}) recently. It is scheduled to be retired on {{retiresOn}}. After that day requests to it may be refused.",
+        "replacement": "We suggest moving to:",
+        "noReplacement": "See the model list for what to move to.",
+        "cta": "Open the model"
+      },
+      "priceDrops": {
+        "subject": "Price drops on models you use",
+        "preview_one": "{{count}} price drop on a model you use",
+        "preview_other": "{{count}} price drops on models you use",
+        "body": "These models {{organization}} used recently now cost less, busiest first. Prices are per million tokens.",
+        "input": "Input: {{before}} → {{after}}",
+        "output": "Output: {{before}} → {{after}}",
+        "others": "Also lower: {{models}}",
+        "cta": "See the models"
+      },
+      "newModels": {
+        "subject_one": "A new model is available",
+        "subject_other": "{{count}} new models are available",
+        "subjectShort": "New models are available",
+        "preview_one": "{{count}} new model you can use",
+        "preview_other": "{{count}} new models you can use",
+        "body": "{{organization}} can now use:",
+        "cta": "See the models"
+      },
+      "spend": {
+        "subjectShort": "A spending limit is close or reached",
+        "preview": "{{what}} has reached {{share}}% of its limit",
+        "near": "{{what}} has reached {{share}}% of its limit",
+        "reached": "{{what}} has reached its limit",
+        "body": "In {{organization}}, {{what}} has spent {{spent}} of {{limit}} {{period}}, counting requests in flight.",
+        "refused": "Requests that would go over the limit are refused until it resets or is raised.",
+        "kind": {
+          "workspace": "the workspace {{subject}}",
+          "key": "the key {{subject}}"
+        },
+        "window": {
+          "daily": "today",
+          "weekly": "this week",
+          "monthly": "this month",
+          "lifetime": "in total"
+        },
+        "cta": {
+          "workspace": "Open the workspace",
+          "key": "Open the key"
+        }
+      }
+    },
+    "alerts": {
+      "model_deprecation": {
+        "title": "Model retirement",
+        "description": "When a model this account used recently is scheduled to be retired: the model, the date and what to move to."
+      },
+      "price_drop": {
+        "title": "Price drops",
+        "description": "A daily summary of lower prices on models this account used recently, busiest first."
+      },
+      "new_model": {
+        "title": "New models",
+        "description": "When new models this account can use are added."
+      },
+      "workspace_budget": {
+        "title": "Workspace budgets",
+        "description": "When a workspace has spent a share of one of its budgets."
+      },
+      "key_spend": {
+        "title": "Key spending limits",
+        "description": "When a key has spent a share of its own limit. The member the key belongs to receives it too."
+      }
+    },
+    "recipients": {
+      "admins": "The owner and admins",
+      "named": "Also send to",
+      "none": "No one receives this alert: turn on the owner and admins, or name a member."
+    },
+    "advanced": "Advanced",
+    "shares": {
+      "label": "Alert at (% of the limit)",
+      "hint": "Up to five whole percents, separated by commas. Leave it empty to use the platform's default, {{shares}}.",
+      "invalid": "Enter up to five whole percents from 1 to 100, separated by commas."
+    },
+    "destinations": {
+      "title": "Slack and webhooks",
+      "description": "Send the budget and model alerts to a Slack channel or to an https endpoint of your own, as well as by email. Low balance and key spending alerts are email only.",
+      "empty": "No destinations yet.",
+      "add": "Add a destination",
+      "enable": "Enable again",
+      "confirmDelete": "Delete the destination {{name}}?",
+      "switchedOff": "Switched off after repeated failures. {{reason}} Fix it on your side, then enable it again.",
+      "kind": {
+        "slack": "Slack",
+        "webhook": "Webhook"
+      },
+      "form": {
+        "kind": "Type",
+        "url": {
+          "slack": "Slack webhook URL",
+          "webhook": "Endpoint URL"
+        },
+        "urlHint": {
+          "slack": "The incoming webhook URL of the channel, from Slack. It is not shown again once saved.",
+          "webhook": "An https address on the public internet. Each alert is a signed JSON POST. It is not shown again once saved."
+        },
+        "alerts": "Alerts to send here",
+        "submit": "Add"
+      },
+      "secret": {
+        "title": "Your webhook's signing secret",
+        "description": "Copy it now: it is not shown again. Each request carries X-Lemru-Signature: t=<time>,v1=<HMAC-SHA256 of \"<time>.<body>\" with this secret>."
+      },
+      "test": {
+        "cta": "Send a test",
+        "sent": "Test alert sent.",
+        "failed": "The test alert did not land."
+      },
+      "error": {
+        "not_https": "The address must start with https://.",
+        "has_credentials": "The address must not carry a user name or password.",
+        "not_public": "The address must be on the public internet.",
+        "unresolvable": "This is not an address we can send to.",
+        "not_slack": "A Slack destination is a hooks.slack.com address.",
+        "too_many": "This account has the most destinations it may have. Delete one first.",
+        "not_found": "This destination no longer exists."
+      }
+    }
+  },
+  "keys": {
+    "title": "API keys",
+    "description": "Keys call the models through the API and spend this organization's credits. Each member manages the keys they made; owners and admins see and manage every key.",
+    "search": {
+      "placeholder": "Search by name or paste a key…",
+      "label": "Search keys",
+      "empty": "No key matches this search.",
+      "clear": "Clear search"
+    },
+    "create": {
+      "cta": "New key",
+      "title": "Create an API key",
+      "description": "A key's expiration is set now and cannot be changed later."
+    },
+    "error": {
+      "expiryBeyondMaxLifetime": "This expiration is longer than the platform allows. Choose a shorter one."
+    },
+    "edit": {
+      "success": "Key updated."
+    },
+    "disable": {
+      "cta": "Disable",
+      "title": "Disable key",
+      "description": "Are you sure you want to disable {{name}}? You can re-enable it later.",
+      "success": "Key disabled."
+    },
+    "enable": {
+      "cta": "Enable",
+      "success": "Key enabled."
+    },
+    "delete": {
+      "cta": "Delete",
+      "title": "Delete key",
+      "description": "Are you sure you want to delete {{name}}? This action cannot be undone.",
+      "success": "Key deleted."
+    },
+    "secret": {
+      "title": "Your new key",
+      "description": "Please copy it now and write it down somewhere safe. You will not be able to see it again.",
+      "copy": "Copy key",
+      "done": "I have copied it"
+    },
+    "status": {
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "expired": "Expired"
+    },
+    "form": {
+      "name": {
+        "label": "Name",
+        "description": "Choose a clear, descriptive name to identify this key.",
+        "placeholder": "Production"
+      },
+      "expiry": {
+        "label": "Expiration",
+        "preview": "Key will expire on: {{date}}",
+        "previewNever": "This key will not expire.",
+        "readOnly": "Expiration cannot be modified. Create a new API key for a new expiration time.",
+        "never": "No expiration",
+        "neverValue": "Never",
+        "1h": "1 hour",
+        "1d": "1 day",
+        "7d": "7 days",
+        "30d": "30 days",
+        "90d": "90 days",
+        "180d": "180 days",
+        "1y": "1 year",
+        "maximum": "The platform allows keys to live at most {{lifetime}}."
+      },
+      "limit": {
+        "label": "Credit limit",
+        "choice": "Credit limit",
+        "custom": "Custom amount",
+        "none": "No limit",
+        "amount": "Amount in SAR",
+        "invalid": "Enter an amount above 0, up to 4,000,000.",
+        "helper": "Requests are rejected once this key has used {{amount}} in total, until you raise its credit limit.",
+        "helperReset": "Requests are rejected once this key has used {{amount}} in a {{window}}, until it resets or you raise its credit limit.",
+        "helperNone": "No limit: this key can spend the organization's whole balance.",
+        "description": "Once the credits consumed by this key reach this amount, the key stops working. Leave blank for no limit.",
+        "byPlan": "Your plan uses the platform's default limit for every key."
+      },
+      "reset": {
+        "label": "Reset limit every…",
+        "description": "When the credit limit resets: daily at midnight {{zone}}, weekly on Monday, or monthly on the 1st.",
+        "never": "N/A",
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "window": {
+          "daily": "day ({{zone}})",
+          "weekly": "week (from Monday, {{zone}})",
+          "monthly": "month (from the 1st, {{zone}})"
+        },
+        "badge": {
+          "never": "Total",
+          "daily": "Daily",
+          "weekly": "Weekly",
+          "monthly": "Monthly"
+        }
+      },
+      "workspace": {
+        "label": "Workspace",
+        "description": "The key's spending counts against this workspace's budgets."
+      }
+    },
+    "list": {
+      "empty": "No API keys yet. Create your first key to start calling models.",
+      "key": "Key",
+      "lastUsed": "Last used",
+      "expires": "Expires {{date}}",
+      "neverExpires": "Never expires",
+      "total": "Total",
+      "limit": "Key limit",
+      "status": "Status",
+      "noLimit": "No limit",
+      "never": "Never",
+      "actions": "Actions for {{name}}",
+      "open": "Open",
+      "count_one": "{{count}} key",
+      "count_other": "{{count}} keys",
+      "workspace": "Workspace",
+      "prefixAndWorkspace": "{{prefix}}… · {{workspace}}"
+    },
+    "page": {
+      "back": "API keys",
+      "notFound": "This key does not exist, or it was deleted.",
+      "activity": "Activity",
+      "created": "Created {{date}}",
+      "details": "Details",
+      "spend": "Spend in the last 30 days",
+      "noSpend": "No spend in this window.",
+      "usage": "Usage",
+      "usageDescription": "Charged requests, in SAR. Weeks start on Monday and every period is in {{zone}}.",
+      "total": "Total",
+      "today": "Today",
+      "week": "This week",
+      "month": "This month",
+      "metadata": "Metadata",
+      "createdAt": "Created",
+      "lastUsed": "Last used",
+      "lastUsedNever": "Never",
+      "budget": "Budget",
+      "budgetLabel": "Key limit",
+      "budgetUsed": "{{used}} / {{limit}}",
+      "budgetRemaining": "{{remaining}} remaining",
+      "budgetResets": "Resets {{date}}",
+      "budgetNone": "No limit on this key.",
+      "danger": "Danger zone",
+      "disableTitle": "Disable key",
+      "disableDescription": "Prevent this key from being used. You can re-enable it later.",
+      "enableTitle": "Enable key",
+      "enableDescription": "Let this key be used again.",
+      "deleteTitle": "Delete key",
+      "deleteDescription": "Permanently delete this key. This action cannot be undone.",
+      "expiredNote": "This key has expired. Create a new key to keep calling models.",
+      "workspace": "Workspace",
+      "moved": "Key moved to the workspace."
+    }
+  },
+  "credits": {
+    "lowBalance": {
+      "email": {
+        "subject": "{{organization}} is running low on credits",
+        "subjectShort": "Your credits are running low",
+        "preview": "{{organization}} has {{available}} left",
+        "body": "{{organization}} has {{available}} of credits left, below {{threshold}}. When credits run out, requests are refused with 402 until you add more.",
+        "cta": "Add credits"
+      }
+    },
+    "topUp": {
+      "title": "Add credits",
+      "description": "A one-time card payment. Credits are spent on model requests by every key in this organization.",
+      "amount": "Amount of credits",
+      "credits": "Credits",
+      "fee": "Payment processing fee",
+      "total": "Total charged",
+      "pay": "Pay {{total}}",
+      "feeNote": "The fee is added to the payment and is never taken from your credits. Credits are added when the payment is confirmed, usually within seconds.",
+      "invalid": "Enter an amount between {{min}} and {{max}}, in riyals and halalas.",
+      "returned": {
+        "success": {
+          "title": "Payment received",
+          "description": "Your credits are added as soon as the payment is confirmed. This page updates by itself."
+        },
+        "cancelled": {
+          "title": "Payment cancelled",
+          "description": "Nothing was charged."
+        }
+      },
+      "unavailable": {
+        "title": "Top-ups are temporarily unavailable",
+        "description": "Adding credits is paused for now. Your balance and API keys keep working as usual. Please check back later."
+      },
+      "promo": {
+        "label": "Promo code",
+        "placeholder": "Enter a code",
+        "apply": "Apply",
+        "remove": "Remove",
+        "applied": "Code {{code}} applied.",
+        "discount": "Discount ({{code}})",
+        "bonus": "Bonus credit ({{code}})",
+        "received": "Credits you receive"
+      },
+      "freePlan": {
+        "title": "Buying credit moves you to the Standard plan",
+        "description": "The Free plan holds no credit. With this top-up your account moves to Standard, which uses paid models at their listed price, and pays Standard's fee shown below."
+      }
+    },
+    "title": "Credits",
+    "description": "What this organization has to spend on models. Requests in flight hold the most they can cost until they finish.",
+    "available": "Available",
+    "balance": "Balance",
+    "held": "Held by requests in flight",
+    "history": {
+      "title": "History",
+      "empty": "No entries yet.",
+      "when": "When",
+      "kind": "Type",
+      "amount": "Amount",
+      "more": "Show older"
+    },
+    "kinds": {
+      "top_up": "Top-up",
+      "usage": "Usage",
+      "refund": "Refund",
+      "adjustment": "Adjustment",
+      "promo": "Promotion",
+      "expiry": "Expired",
+      "promo_clawback": "Promotion taken back",
+      "transfer_out": "Moved to an organization",
+      "transfer_in": "Moved in by a member",
+      "closure": "Account closed"
+    },
+    "redeem": {
+      "title": "Redeem a code",
+      "description": "Have a code for free credit? Enter it here: the credit is added at once.",
+      "label": "Code",
+      "placeholder": "Enter a code",
+      "submit": "Redeem",
+      "success": "{{credit}} of credit added with code {{code}}."
+    },
+    "lots": {
+      "title": "Your credit by purchase",
+      "description": "Each top-up, promotion or credit from us, what is left of it and when it expires. Requests spend the credit that expires first.",
+      "added": "Added",
+      "source": "From",
+      "remaining": "Left",
+      "expires": "Expires",
+      "never": "Never",
+      "sources": {
+        "top_up": "Top-up",
+        "promo": "Promotion",
+        "adjustment": "Credit from Lemru",
+        "transfer": "Moved in by a member"
+      },
+      "expiring": {
+        "title": "{{amount}} of credit expires within {{days}} days",
+        "description": "The first of it expires on {{date}}. Credit that is left when it expires is removed from your balance."
+      },
+      "refund": {
+        "label": "Refund",
+        "until": "Refundable until {{date}}",
+        "policy": "A top-up's unused credit can be refunded within the refund window shown on its button. The payment processing fee and promotional credit are not refunded. If the top-up came with a promotional bonus, the unused part of the bonus is removed with the refund, in proportion to the credit refunded; bonus already spent is yours to keep.",
+        "confirm": {
+          "title": "Refund this top-up?",
+          "description": "You get back {{amount}}: the unused part of the {{granted}} of credit this top-up bought. Credit already spent and the payment processing fee are not refunded. The money goes back to the card you paid with, usually within 5 to 10 days.",
+          "bonus": "This top-up came with a promotional bonus: {{bonus}} of it, the unused part in proportion to the credit refunded, is removed from your balance too. It is not paid out. Bonus already spent is not taken back.",
+          "action": "Refund {{amount}}"
+        },
+        "done": {
+          "succeeded": "{{amount}} refunded. It is on its way back to your card.",
+          "pending": "Refund of {{amount}} requested. The credit stays held until the payment provider confirms it."
+        },
+        "states": {
+          "pending": "Refund in progress",
+          "succeeded": "Refunded",
+          "failed": "Refund failed: contact support",
+          "refunded": "Refunded by support"
+        }
+      }
+    },
+    "transfer": {
+      "title": "Move credits to an organization",
+      "description": "Give an organization you belong to some of the credit you bought in your personal account.",
+      "available": "{{amount}} can be moved now.",
+      "to": {
+        "label": "Organization",
+        "placeholder": "Choose an organization",
+        "required": "Choose an organization."
+      },
+      "amount": {
+        "label": "Amount (SAR)",
+        "invalid": "Enter an amount up to {{max}}, with at most two decimals."
+      },
+      "code": {
+        "label": "Authenticator code",
+        "invalid": "Enter the 6-digit code from your authenticator app."
+      },
+      "submit": "Move credits",
+      "done": "{{amount}} moved to {{organization}}.",
+      "rules": "Credit moves one way: it cannot be moved back or refunded afterwards. Only credit you bought can be moved, not promotional or free credit, and it keeps its expiry date. Credit held by requests in progress or by a pending refund stays here.",
+      "noOrganizations": "You are not a member of an organization yet. Create one, or accept an invitation, to move credit to it.",
+      "twoFactor": {
+        "required": "Turn on two-factor authentication to move credits: each move asks for a fresh code.",
+        "cta": "Open security settings"
+      },
+      "waiting": {
+        "memberTenure": "You joined this organization recently. It can receive your credit from {{when}}.",
+        "cooldown": "This organization has just received a transfer. It can receive the next from {{when}}."
+      }
+    },
+    "notYours": {
+      "title": "Credits are managed by the owner and admins",
+      "description": "Your requests are paid from this organization's credit. Ask an owner or admin to add more, or to see the balance."
+    }
+  },
+  "dataPolicy": {
+    "title": "Data policy",
+    "description": "Decide where this organization's requests may be processed and what a provider may do with them. The policy applies to every API key, and a request that no endpoint can serve under it is refused, never sent elsewhere.",
+    "saved": "Data policy saved and applied to every key.",
+    "saveFailed": "The policy could not be applied to every key. Save again to retry.",
+    "notApplied": "This policy is not on every key yet. Save it again to finish applying it.",
+    "unavailable": "The data policy could not be loaded. Try again shortly.",
+    "readOnly": "Owners and admins can change the data policy.",
+    "nothingMatches": "No endpoint matches these requirements: every request would be refused.",
+    "zeroRetention": {
+      "label": "Require zero data retention",
+      "description": "Only endpoints that keep no prompts or completions. Endpoints with unknown retention are excluded."
+    },
+    "noTraining": {
+      "label": "Never train on our data",
+      "description": "Only endpoints that never train on what you send. Endpoints with unknown terms are excluded."
+    },
+    "regions": {
+      "label": "Limit where requests are processed",
+      "description": "Only endpoints in the regions you choose.",
+      "names": {
+        "sa": "Saudi Arabia",
+        "eu": "European Union",
+        "us": "United States",
+        "other": "Elsewhere"
+      }
+    },
+    "providers": {
+      "label": "Limit providers",
+      "description": "Only the providers you choose."
+    },
+    "endpoints": {
+      "title": "Endpoints",
+      "description": "{{matching}} of {{total}} endpoints match the requirements above.",
+      "empty": "No endpoints are available yet.",
+      "provider": "Provider",
+      "region": "Processing region",
+      "retention": "Retention",
+      "training": "Training",
+      "status": "Status",
+      "unknown": "Unknown",
+      "notKept": "Not kept",
+      "mayKeep": "May be kept",
+      "neverTrains": "Never",
+      "mayTrain": "May train",
+      "allowed": "Allowed",
+      "blocked": "Blocked"
+    }
+  },
+  "activity": {
+    "recent": {
+      "title": "Recent requests",
+      "description": "Each charged request, newest first, its attempts together. Free requests and failed attempts cost nothing and are not listed. Open one to see its record; the id is the x-bifrost-request-id response header, also readable with GET /api/v1/generation?id=.",
+      "when": "When",
+      "details": "Details",
+      "failed": "Failed"
+    },
+    "record": {
+      "upstreamCost": "Provider cost (USD)",
+      "dataTitle": "Where it was processed",
+      "termsVerified": "Terms verified on",
+      "policy": "Policy in force",
+      "policyVersion": "Version {{version}}: {{requirements}}",
+      "policyOpen": "no restrictions",
+      "policyNone": "None set",
+      "dataMissing": "Not recorded for this request.",
+      "termsChanged": "The endpoint's terms were edited after this request. These are the terms recorded when it was made.",
+      "title": "Request",
+      "yes": "Yes",
+      "no": "No",
+      "unknown": "Not available",
+      "promptTokens": "Prompt tokens",
+      "completionTokens": "Completion tokens",
+      "reasoningTokens": "of which reasoning",
+      "cachedTokens": "Prompt tokens from cache",
+      "latency": "Time to first token",
+      "totalLatency": "Total latency",
+      "generationTime": "Generation time",
+      "speed": "Speed",
+      "speedValue": "{{value}} tokens/s",
+      "finishReason": "Finish reason",
+      "streamed": "Streamed",
+      "attempts": "Attempts",
+      "success": "Answered",
+      "error": "Failed",
+      "note": "Timings, finish reason, streaming and the attempts come from request logs, kept for their retention period. Time to first token is the whole latency for a request that was not streamed. The charge and token counts are kept for good. Prompts and completions are never stored."
+    },
+    "title": "Activity",
+    "description": "This organization's requests, spend and tokens, by day, model and key. A request is counted once however many providers were tried, free and failed ones included; requests refused before reaching a model are counted apart. Prompts and completions are not stored.",
+    "window": "Period",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "spend": "Spend",
+    "requests": "Requests",
+    "tokens": "Tokens",
+    "refused": "Refused requests",
+    "cacheHitRate": "Cache hit rate",
+    "timeToFirstToken": "Time to first token (p50 / p90)",
+    "notAvailable": "—",
+    "requestLogUnavailable": "Request counts, refusals and timings come from the request log, which could not be read just now. Spend and tokens are complete.",
+    "requestLogNote": "Requests, refusals and timings come from the request log and cover its retention period; spend and tokens come from the ledger and are kept for good.",
+    "tokenBreakdown": "Tokens",
+    "tokenBreakdownDescription": "Charged requests. Reasoning is part of the completion; cached tokens are part of the prompt.",
+    "promptTokens": "Prompt",
+    "cachedTokens": "from cache",
+    "uncachedTokens": "not cached",
+    "cacheWriteTokens": "written to cache",
+    "completionTokens": "Completion",
+    "reasoningTokens": "reasoning",
+    "refusals": "Refused requests by reason",
+    "refusalsDescription": "Refused before any model was called, so never charged. The reason is the error's metadata.reason (see the API's error contract).",
+    "noRefusals": "No requests were refused in this period.",
+    "reason": "Reason",
+    "status": "Status",
+    "performance": "Performance",
+    "performanceDescription": "Successful requests, measured on the attempt that answered. Time to first token is the whole latency for a request that was not streamed.",
+    "latencyAverage": "Average",
+    "latencyP50": "Median (p50)",
+    "latencyP90": "p90",
+    "totalLatency": "Total latency",
+    "generationTime": "Generation time (average)",
+    "throughput": "Speed (average)",
+    "throughputValue": "{{value}} tokens/s",
+    "milliseconds": "{{value}} ms",
+    "failedRequests": "{{count}} failed on every provider",
+    "byDay": "Spend by day ({{zone}})",
+    "byModel": "By model",
+    "byKey": "By key",
+    "model": "Model",
+    "key": "Key",
+    "deletedKey": "Deleted key",
+    "empty": "No requests in this period.",
+    "filter": {
+      "workspace": "Workspace",
+      "member": "Member",
+      "allWorkspaces": "All workspaces",
+      "allMembers": "All members"
+    },
+    "p90": "p90 {{value}}",
+    "requestsAndTokens": "{{requests}} requests · {{tokens}} tokens",
+    "export": {
+      "title": "Export",
+      "description": "Download what this account spent and used as a CSV, split by step and grouped by model, key or member, under the filters above.",
+      "periodLabel": "Period",
+      "groupLabel": "Group by",
+      "period": {
+        "hour": "Last hour, by minute",
+        "day": "Last day, by hour",
+        "month": "Last month, by day",
+        "year": "Last year, by month"
+      },
+      "group": {
+        "model": "By model",
+        "key": "By API key",
+        "member": "By member"
+      },
+      "cta": "Export CSV",
+      "failed": "The export could not be made. Try again."
+    }
+  },
+  "workspaces": {
+    "title": "Workspaces",
+    "description": "Group keys by team or project, choose who may use each group, and cap what it may spend. Every member is in the Default workspace.",
+    "default": "Default",
+    "notFound": "This workspace does not exist, or you are not a member of it.",
+    "keyCount_one": "{{count}} key",
+    "keyCount_other": "{{count}} keys",
+    "list": {
+      "name": "Name",
+      "members": "Members",
+      "keys": "Keys",
+      "budgets": "Budgets",
+      "noBudget": "No budget",
+      "empty": "You are not a member of any workspace yet."
+    },
+    "create": {
+      "cta": "New workspace",
+      "title": "Create a workspace",
+      "description": "You can add members and budgets after it is made.",
+      "success": "Workspace created."
+    },
+    "form": {
+      "name": {
+        "label": "Name",
+        "placeholder": "Research"
+      },
+      "slug": {
+        "label": "Short name",
+        "description": "Lowercase letters, numbers and hyphens, unique in this organization.",
+        "invalid": "Use lowercase English letters, numbers and single hyphens, for example research-team."
+      },
+      "description": {
+        "label": "Description"
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "saved": "Workspace saved."
+    },
+    "budgets": {
+      "title": "Budgets",
+      "description": "The most this workspace's keys may spend together, in SAR. A request that would go over any budget is refused. Daily, weekly and monthly budgets start again at midnight {{zone}}. A shorter period's budget must be lower than a longer period's.",
+      "windowLabel": "Period",
+      "limit": "Budget (SAR)",
+      "none": "No budget",
+      "window": {
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "lifetime": "All time"
+      },
+      "invalid": "Enter an amount above zero.",
+      "saved": "Budget saved.",
+      "removed": "Budget removed.",
+      "remove": "Remove budget"
+    },
+    "members": {
+      "title": "Members",
+      "description": "Members of this workspace can make keys in it.",
+      "defaultDescription": "Every member of the organization is in the Default workspace.",
+      "pick": "Choose a member",
+      "add": "Add",
+      "added": "Member added.",
+      "remove": "Remove from workspace",
+      "name": "Member",
+      "addedAt": "Added"
+    },
+    "history": {
+      "title": "History",
+      "empty": "No changes yet.",
+      "system": "Lemru",
+      "kind": {
+        "created": "Workspace created",
+        "updated": "Settings changed",
+        "deleted": "Workspace deleted",
+        "member_added": "Member added",
+        "member_removed": "Member removed",
+        "budget_set": "Budget set",
+        "budget_removed": "Budget removed",
+        "key_moved": "Key moved in"
+      }
+    },
+    "delete": {
+      "title": "Delete workspace",
+      "cta": "Delete workspace",
+      "description": "Deleting a workspace cannot be undone. Its history is kept.",
+      "hasKeys_one": "Move its {{count}} key to another workspace before deleting it.",
+      "hasKeys_other": "Move its {{count}} keys to another workspace before deleting it.",
+      "confirm": "Are you sure you want to delete {{name}}? This cannot be undone.",
+      "success": "Workspace deleted."
+    },
+    "error": {
+      "notFound": "This workspace does not exist, or you are not a member of it.",
+      "slugTaken": "Another workspace in this organization already uses this short name.",
+      "defaultCannotBeDeleted": "The Default workspace cannot be deleted.",
+      "hasKeys": "Move this workspace's keys to another workspace before deleting it.",
+      "notAMember": "This person is not a member of the organization.",
+      "keyNotFound": "This key does not exist, or you cannot move it.",
+      "budgetNotBelowLonger": "This limit must be lower than the workspace's budget for every longer period: daily below weekly, weekly below monthly, monthly below lifetime.",
+      "budgetNotAboveShorter": "This limit must be higher than the workspace's budget for every shorter period: lifetime above monthly, monthly above weekly, weekly above daily.",
+      "limitReached": "Your plan's workspace limit is reached, Default included. Delete a workspace, or change your plan for more."
+    }
+  },
+  "guardrails": {
+    "title": "Guardrails",
+    "description": "Cap what this workspace's members and keys may spend, and limit which models and providers they may use. A policy does nothing until you put it on the workspace, a member or a key.",
+    "open": "Manage guardrails",
+    "readOnly": "Owners and admins manage guardrails.",
+    "unavailable": "The guardrails could not be loaded. Try again shortly.",
+    "notApplied": "A change is not on every key yet. It is retried on its own within a few minutes.",
+    "empty": "No access policy yet. Every model and provider your data policy allows can be used.",
+    "create": "New access policy",
+    "edit": "Edit access policy",
+    "saved": "Access policy saved.",
+    "allModels": "All models",
+    "models_one": "{{count}} model",
+    "models_other": "{{count}} models",
+    "allProviders": "All providers",
+    "providers_one": "{{count}} provider",
+    "providers_other": "{{count}} providers",
+    "access": {
+      "title": "Model and provider access",
+      "description": "When several policies apply to a key (the workspace default, its creator's and its own), only what all of them allow can be used, within your data policy."
+    },
+    "budget": {
+      "title": "Budget",
+      "description": "A limit in SAR on what each member and each key may spend in a period. It is never shared: the workspace default gives every member and every key a count of their own, and a key's spend also counts for the member who created it. Every budget that applies is checked on its own, beside the workspace's and members' own budgets and each key's limit. Periods start again at midnight {{zone}}.",
+      "empty": "No budget policy yet.",
+      "create": "New budget policy",
+      "edit": "Edit budget policy",
+      "saved": "Budget policy saved.",
+      "summary": "{{limit}} for each member and key, {{interval}}",
+      "interval": {
+        "daily": "daily",
+        "weekly": "weekly",
+        "monthly": "monthly"
+      },
+      "assignments": {
+        "hint": "The workspace default gives each member and each key in the workspace this budget. A member's policy caps what the keys they created here spend together. Each holds one budget policy: applying another replaces it."
+      },
+      "form": {
+        "description": "Raising a limit later does not start the count again.",
+        "limit": "Limit (SAR)",
+        "limitHint": "What each member or key this is applied to may spend in one period. 0 refuses every charged request. Requests to free models are not counted.",
+        "interval": "Starts again"
+      },
+      "error": {
+        "notFound": "This budget policy no longer exists.",
+        "nameTaken": "This workspace already has a budget policy with this name.",
+        "subjectNotFound": "Choose a member or a key of this workspace."
+      },
+      "delete": {
+        "title": "Delete budget policy",
+        "confirm": "Delete \"{{name}}\"? Everyone it applies to stops being capped by it at once.",
+        "cta": "Delete policy",
+        "success": "Budget policy deleted."
+      }
+    },
+    "subject": {
+      "workspace": "Workspace default",
+      "member": "Member: {{name}}",
+      "key": "Key: {{name}}"
+    },
+    "assignments": {
+      "title": "Applies to",
+      "none": "Not applied to anyone yet.",
+      "pick": "Choose the workspace, a member or a key",
+      "placeholder": "Apply to…",
+      "add": "Apply",
+      "remove": "Stop applying to {{name}}",
+      "hint": "The workspace default covers every key in the workspace. A member's policy covers the keys they created here. Each holds one access policy: applying another replaces it."
+    },
+    "form": {
+      "description": "Choose what is allowed. A list with nothing chosen allows everything.",
+      "name": "Name",
+      "unavailable": "The models and providers could not be loaded. Try again shortly.",
+      "picked": " ({{count}} chosen)",
+      "filter": "Filter",
+      "noMatch": "Nothing matches.",
+      "models": {
+        "label": "Allowed models",
+        "hint": "Only these models can be used. Choose none to allow every model."
+      },
+      "providers": {
+        "label": "Allowed providers",
+        "hint": "Only these providers serve requests. Choose none to allow every provider."
+      },
+      "preview": {
+        "title": "With your data policy, this leaves {{models}} models from {{providers}} providers.",
+        "nothing": "Nothing is left: every request under this policy would be refused."
+      }
+    },
+    "error": {
+      "notFound": "This access policy no longer exists.",
+      "nameTaken": "This workspace already has an access policy with this name.",
+      "unknownModel": "One of the models is not in the catalog.",
+      "unknownProvider": "One of the providers is not in the catalog.",
+      "subjectNotFound": "Choose a member or a key of this workspace."
+    },
+    "delete": {
+      "title": "Delete access policy",
+      "confirm": "Delete \"{{name}}\"? Everyone it applies to stops being limited by it at once.",
+      "cta": "Delete policy",
+      "success": "Access policy deleted."
+    },
+    "lockedHint": "Policies already applied stay in force. You can take them off or delete them."
+  },
+  "plans": {
+    "feature": {
+      "dataPolicy": "Data policy",
+      "workspaces": "More workspaces",
+      "keyLimits": "A spending limit per key",
+      "managementKeys": "Management keys",
+      "advancedNotifications": "Advanced notifications",
+      "guardrails": "Guardrails"
+    },
+    "locked": {
+      "title": "{{feature}} is not included in your {{plan}} plan.",
+      "includedIn": "It is included in: {{plans}}.",
+      "nowhere": "No plan includes it right now.",
+      "contact": "Contact us",
+      "change": "Change your plan"
+    },
+    "card": {
+      "titlePersonal": "Personal account plan: {{plan}}",
+      "titleOrganization": "{{account}} plan: {{plan}}",
+      "scopePersonal": "This is the plan of your personal account only. Each organization you are in has its own plan.",
+      "scopeOrganization": "This is the plan of {{account}} only. Your personal account and your other organizations each have their own.",
+      "others": "Your other accounts",
+      "personal": "Personal account",
+      "compare": "Compare plans"
+    },
+    "error": {
+      "notInPlan": {
+        "dataPolicy": "Your plan does not include a data policy. You can still save an open policy. Change your plan on the Credits page (Enterprise through us).",
+        "workspaces": "Your plan does not include workspaces beyond Default. Change your plan on the Credits page (Enterprise through us).",
+        "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Change your plan on the Credits page (Enterprise through us).",
+        "managementKeys": "Your plan does not include management keys. Change your plan on the Credits page.",
+        "advancedNotifications": "Your plan does not include advanced notifications. Change your plan on the Credits page.",
+        "guardrails": "Your plan does not include guardrails. Policies you already applied stay in force, and you can still take them off or delete them. Change your plan on the Credits page (Enterprise through us)."
+      },
+      "throughUs": "Enterprise is arranged with us. Contact us to move to or from it.",
+      "tooSoon": "Your plan was changed recently. You can change it again later.",
+      "freeWithCredit": "The Free plan holds no credit: this account still has credit."
+    },
+    "change": {
+      "title": "Change plan",
+      "choose": "Choose a plan",
+      "confirm": "Change to {{plan}}",
+      "done": "This account's plan is changed.",
+      "throughUs": "Your Enterprise plan is arranged with us.",
+      "nextAt": "This account's plan can be changed again on {{date}}.",
+      "fee": "Top-up fee: {{fee}}",
+      "defaultFee": "the platform's standard fee",
+      "freeTerms": "Free models only, within a daily limit; no credit. Not possible while the account holds credit.",
+      "workspaces_one": "Up to {{count}} workspace, Default included",
+      "workspaces_other": "Up to {{count}} workspaces, Default included",
+      "noWorkspaceLimit": "No workspace limit",
+      "wait_one": "After this change, you can change again in {{count}} day.",
+      "wait_other": "After this change, you can change again in {{count}} days."
     }
   }
 }

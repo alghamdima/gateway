@@ -1,0 +1,1 @@
+CREATE INDEX "credit_ledger_entry_usage_counted_by_gateway_createdAt_idx" ON "credit_ledger_entry" USING btree ("created_at") WHERE "credit_ledger_entry"."kind" = 'usage' and "credit_ledger_entry"."metadata" @> '{"usage_counted_by_gateway": true}';

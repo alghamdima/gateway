@@ -24,9 +24,12 @@ import {
   DetailsListItem,
 } from "~/modules/admin/layout/details-list";
 import { admin } from "~/modules/admin/lib/api";
+import { useStaffPermission } from "~/modules/admin/lib/use-staff-permission";
+import { usePlatformTimeZone } from "~/modules/common/time-zone";
 
 const Role = ({ id }: { id: string }) => {
   const { t } = useTranslation(["common", "admin"]);
+  const canSetRole = useStaffPermission({ user: ["set-role"] });
 
   const queryClient = useQueryClient();
   const { data: user } = useQuery(admin.queries.users.get({ id }));
@@ -78,7 +81,7 @@ const Role = ({ id }: { id: string }) => {
                     }),
                   )();
                 }}
-                disabled={form.formState.isSubmitting}
+                disabled={form.formState.isSubmitting || !canSetRole}
               >
                 <SelectTrigger
                   id="admin-user-role"
@@ -106,6 +109,7 @@ const Role = ({ id }: { id: string }) => {
 
 const Name = ({ id }: { id: string }) => {
   const { t } = useTranslation(["common", "admin"]);
+  const canUpdate = useStaffPermission({ user: ["update"] });
   const queryClient = useQueryClient();
   const { data: user } = useQuery(admin.queries.users.get({ id }));
 
@@ -156,7 +160,7 @@ const Name = ({ id }: { id: string }) => {
               {...field}
               id="admin-user-name"
               aria-invalid={fieldState.invalid}
-              disabled={form.formState.isSubmitting}
+              disabled={form.formState.isSubmitting || !canUpdate}
               onChange={(e) => {
                 field.onChange(e.target.value);
                 void debouncedOnSubmit();
@@ -176,6 +180,8 @@ interface UserDetailsProps {
 
 export const UserDetails = ({ id }: UserDetailsProps) => {
   const { t, i18n } = useTranslation(["common", "auth"]);
+  // in the platform's zone, so the server and the browser render the same text
+  const timeZone = usePlatformTimeZone();
   const { data: user } = useQuery(admin.queries.users.get({ id }));
 
   const details = [
@@ -204,7 +210,9 @@ export const UserDetails = ({ id }: UserDetailsProps) => {
       component: (
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("createdAt")}</span>
-          <span>{user?.createdAt.toLocaleString(i18n.language)}</span>
+          <span>
+            {user?.createdAt.toLocaleString(i18n.language, { timeZone })}
+          </span>
         </div>
       ),
       visible: true,
@@ -214,7 +222,9 @@ export const UserDetails = ({ id }: UserDetailsProps) => {
       component: (
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("updatedAt")}</span>
-          <span>{user?.updatedAt.toLocaleString(i18n.language)}</span>
+          <span>
+            {user?.updatedAt.toLocaleString(i18n.language, { timeZone })}
+          </span>
         </div>
       ),
       visible: true,
@@ -225,7 +235,9 @@ export const UserDetails = ({ id }: UserDetailsProps) => {
         <div className="flex flex-col items-start gap-3">
           <span className="text-sm font-medium">{t("banExpiresIn")}</span>
           {user?.banExpires ? (
-            <span>{user.banExpires.toLocaleString(i18n.language)}</span>
+            <span>
+              {user.banExpires.toLocaleString(i18n.language, { timeZone })}
+            </span>
           ) : (
             <span>{t("never")}</span>
           )}

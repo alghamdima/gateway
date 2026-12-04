@@ -11,9 +11,8 @@ import { UserDetails } from "~/modules/admin/users/user/details";
 import { UserHeader } from "~/modules/admin/users/user/header";
 import { InvitationsDataTable } from "~/modules/admin/users/user/invitations/data-table/invitations-data-table";
 import { MembershipsDataTable } from "~/modules/admin/users/user/memberships/data-table/memberships-data-table";
-import { OrdersDataTable } from "~/modules/admin/users/user/orders/data-table/orders-data-table";
+import { UserOrganizationLimit } from "~/modules/admin/users/user/organization-limit";
 import { SessionsList } from "~/modules/admin/users/user/sessions/sessions-list";
-import { SubscriptionsDataTable } from "~/modules/admin/users/user/subscriptions/data-table/subscriptions-data-table";
 
 export const generateMetadata = async ({
   params,
@@ -37,7 +36,7 @@ export default async function UserPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { t } = await getTranslation({ ns: "common" });
+  const { t } = await getTranslation({ ns: ["common", "admin"] });
   const { id } = await params;
   const user = await getUser({ id });
 
@@ -54,16 +53,12 @@ export default async function UserPage({
       component: <AccountsDataTable id={id} />,
     },
     {
-      label: t("subscriptions"),
-      component: <SubscriptionsDataTable userId={id} />,
-    },
-    {
-      label: t("orders"),
-      component: <OrdersDataTable userId={id} />,
-    },
-    {
       label: t("memberships"),
       component: <MembershipsDataTable userId={id} />,
+    },
+    {
+      label: t("admin:accountSettings.user.title"),
+      component: <UserOrganizationLimit userId={id} />,
     },
     {
       label: t("invitations"),

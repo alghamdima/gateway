@@ -1,0 +1,1 @@
+CREATE INDEX "credit_ledger_entry_usage_charged_over_hold_createdAt_idx" ON "credit_ledger_entry" USING btree ("created_at") WHERE "credit_ledger_entry"."kind" = 'usage' and "credit_ledger_entry"."metadata" @> '{"charged_over_hold": true}';

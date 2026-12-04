@@ -18,16 +18,11 @@
   "security": "Security",
   "from": "From",
   "to": "To",
-  "builtWith": "Built with",
   "about": "About",
-  "dismiss": "Dismiss",
-  "install": "Install",
-  "contactUs": "Contact us",
   "remove": "Remove",
   "update": "Update",
   "reset": "Reset",
   "resources": "Resources",
-  "or": "Or",
   "more": "More",
   "close": "Close",
   "toggle": "Toggle",
@@ -40,21 +35,16 @@
   "regenerate": "Regenerate",
   "done": "Done",
   "copy": "Copy",
-  "copied": "Copied",
   "denied": "Denied",
   "undetermined": "Undetermined",
-  "granted": "Granted",
-  "getStarted": "Get started",
   "goToDashboard": "Go to dashboard",
   "home": "Home",
-  "ai": "AI",
   "settings": "Settings",
   "billing": "Billing",
   "support": "Support",
   "feedback": "Feedback",
   "dashboard": "Dashboard",
   "enabled": "Enabled",
-  "notEnabled": "Not enabled",
   "disabled": "Disabled",
   "platform": "Platform",
   "account": "Account",
@@ -68,7 +58,6 @@
   "offline": {
     "banner": "You're offline. Pending requests will retry when you reconnect."
   },
-  "checkForUpdates": "Check for updates",
   "unverified": "Unverified",
   "addNew": "Add new",
   "addMore": "Add more",
@@ -85,9 +74,7 @@
   "member": "Member",
   "admin": "Admin",
   "owner": "Owner",
-  "filter": "Filter",
   "you": "You",
-  "allRoles": "All roles",
   "date": "Date",
   "role": "Role",
   "joinedAt": "Joined at",
@@ -96,7 +83,6 @@
   "expiresAt": "Expires at",
   "expires": "Expires",
   "expired": "Expired",
-  "review": "Review",
   "resend": "Resend",
   "status": "Status",
   "pending": "Pending",
@@ -108,8 +94,6 @@
   "reject": "Reject",
   "first": "First",
   "last": "Last",
-  "result": "Result",
-  "lastEvent": "Last event",
   "noResults": "No results",
   "rowsSelected": "{{selected}} of {{total}} row(s) selected",
   "pageOf": "Page {{page}} of {{total}}",
@@ -131,15 +115,10 @@
   "next": "Next",
   "id": "ID",
   "externalId": "External ID",
-  "variantId": "Variant ID",
-  "store": "Store",
   "connect": "Connect",
   "logo": "Logo",
   "disconnect": "Disconnect",
   "usage": "Usage",
-  "plan": "Plan",
-  "sourceCode": "Source code",
-  "plans": "Plans",
   "delete": "Delete",
   "invite": "Invite",
   "search": "Search",
@@ -150,49 +129,26 @@
   "actions": "Actions",
   "organizations": "Organizations",
   "avatar": "Avatar",
-  "learnMore": "Learn more",
   "upgrade": "Upgrade",
   "updatedAt": "Updated at",
   "visitors": "Visitors",
   "web": "Web",
-  "desktop": "Desktop",
-  "mobile": "Mobile",
   "other": "Other",
   "views": "Views",
   "users": "Users",
   "customers": "Customers",
-  "lastDays": "Last {{count}} days",
-  "lastMonths_one": "Last month",
-  "lastMonths_other": "Last {{count}} months",
-  "selectMonth": "Select month",
-  "seeRoadmap": "See roadmap",
   "general": "General",
-  "notifications": "Notifications",
-  "organizationBilling": "Organization billing",
-  "onBehalfOf": "On behalf of",
-  "seat_one": "seat",
-  "seat_other": "seats",
   "credit_one": "credit",
   "credit_other": "credits",
   "rate": "Rate",
-  "share": "Share",
   "type": "Type",
-  "interval": "Interval",
-  "privacy": "Privacy",
   "reason": "Reason",
   "never": "Never",
   "day": "day",
   "week": "week",
   "month": "month",
   "year": "year",
-  "lifetime": "lifetime",
-  "manage": "Manage",
-  "subscriptions": "Subscriptions",
-  "revenue": "Revenue",
-  "orders": "Orders",
   "model": "Model",
-  "daysRemaining_one": "{{count}} day remaining",
-  "daysRemaining_other": "{{count}} days remaining",
   "language": {
     "label": "Language",
     "description": "Pick a language for your app.",
@@ -201,11 +157,6 @@
   },
   "theme": {
     "title": "Theme",
-    "customization": {
-      "title": "Customize",
-      "label": "Customize theme",
-      "description": "Pick a style and color for your app."
-    },
     "color": {
       "label": "Color",
       "orange": "Orange",
@@ -223,34 +174,18 @@
       "system": "System",
       "light": "Light",
       "dark": "Dark"
-    },
-    "radius": {
-      "label": "Radius",
-      "none": "None",
-      "small": "Small",
-      "medium": "Medium",
-      "large": "Large",
-      "full": "Full"
-    },
-    "font": {
-      "label": "Font",
-      "sans": "Sans",
-      "serif": "Serif",
-      "mono": "Mono"
     }
   },
   "name": "Name",
   "message": "Message",
   "email": "Email",
-  "skip": "Skip",
-  "finish": "Finish",
   "two-factor": "Two-factor Authentication",
   "error": {
-    "label": "Error",
-    "title": "Oops!",
     "general": "Something went wrong, please try again.",
+    "creditNotRead": "The credit left could not be read, so this cannot be deleted now. Reload the page and try again.",
+    "twoFactorRequired": "Staff need two-factor authentication. Turn it on in your security settings.",
+    "impersonationReadOnly": "You are viewing as this customer. Changes are not allowed while impersonating.",
     "apologies": "Apologies, an error occurred while processing your request. Please contact us if the issue persists.",
-    "invalid": "Invalid payload!",
     "notFound": "Not found!",
     "resourceDoesNotExist": "The resource you are looking for does not exist.",
     "unauthorized": "You need to be logged in to access this feature!",
@@ -261,5 +196,121 @@
       "type": "Only {{types}} files are accepted."
     }
   },
-  "goBackHome": "Go back home"
+  "goBackHome": "Go back home",
+  "pricing": "Pricing",
+  "finance": "Finance",
+  "audit": "Audit log",
+  "requests": "Requests",
+  "apiKeys": "API keys",
+  "managementKeys": "Management keys",
+  "notifications": "Notifications",
+  "workspaces": "Workspaces",
+  "credits": "Credits",
+  "rateLimit": "Rate limit",
+  "topupFee": "Top-up fee",
+  "workspaceLimit": "Workspaces",
+  "activity": "Activity",
+  "reconciliation": "Reconciliation",
+  "providers": "Providers",
+  "dataPolicy": "Data policy",
+  "payments": "Payments",
+  "promoCodes": "Promo codes",
+  "modelPrices": "Model prices",
+  "keySettings": "Key defaults",
+  "notificationDefaults": "Notification defaults",
+  "accountSettings": "Account limits",
+  "catalog": "Models",
+  "catalogSettings": "Catalog figures",
+  "catalogApps": "Apps",
+  "siteSettings": "Public site",
+  "contactRequests": "Contact messages",
+  "onboarding": {
+    "next": "Next",
+    "finish": "Go to dashboard",
+    "progress": "Step {{current}} of {{total}}",
+    "error": {
+      "completed": "You have already finished the welcome steps.",
+      "starterKeyExists": "Your starter key was already created. Its value is shown only once: create a new key on the API keys page.",
+      "notOwner": "You can only start in your own account or an organization you own."
+    },
+    "welcome": {
+      "title": "Welcome to Lemru",
+      "description": "One API for many AI models, with your data where you allow it.",
+      "tiles": {
+        "access": {
+          "title": "One API key",
+          "description": "Reach every model in the catalog with one key, in the OpenAI request format."
+        },
+        "policy": {
+          "title": "Your data policy",
+          "description": "Choose the regions, the retention and whether providers may train on your requests."
+        },
+        "prepaid": {
+          "title": "Prepaid in riyals",
+          "description": "No subscription. Add credit and pay only for the tokens you use."
+        }
+      },
+      "question": "How will you be using Lemru?",
+      "changeLater": "You can change this later: you keep a personal account and can create or join organizations at any time.",
+      "individual": {
+        "title": "Individual",
+        "description": "Build side projects, explore models and prototype ideas."
+      },
+      "organization": {
+        "title": "Organization",
+        "description": "Work with your team and manage keys, credit and usage in one place."
+      },
+      "locked": "Your starter key has been created in this account. You can create or join organizations from the dashboard at any time."
+    },
+    "organization": {
+      "title": "Set up your organization",
+      "description": "It gets its own credit, API keys and data policy, separate from your personal account.",
+      "name": {
+        "label": "Organization name",
+        "placeholder": "Acme Inc.",
+        "invalid": "Enter the organization's name.",
+        "created": "The organization is created. You can rename it later in its settings."
+      },
+      "invite": {
+        "label": "Invite team members",
+        "description": "Optional. Each person gets an email with a link to join.",
+        "email": "Email of team member {{number}}",
+        "placeholder": "name@company.com",
+        "add": "Add another",
+        "invalid": "One of the email addresses is not valid.",
+        "failed": "These invitations could not be sent: {{emails}}. Send them again from Members."
+      }
+    },
+    "ready": {
+      "title": "Your account is ready",
+      "titleOrganization": "Your organization is ready",
+      "description": "Your API keys, usage and credit are in one place. Here is a first key so you can start making requests.",
+      "key": {
+        "label": "Your API key",
+        "copy": "Copy the API key",
+        "once": "This is the only time the full key is shown. You can create a new one at any time.",
+        "limit": "It can spend up to {{amount}}, in case it leaks.",
+        "expires": "It expires on {{date}}.",
+        "unavailable": "A starter key could not be created right now. You can create one on the API keys page."
+      },
+      "request": {
+        "label": "Make your first request",
+        "copy": "Copy the code",
+        "note": "Requests are paid from your prepaid credit: add credit on the Credits page before the first one."
+      }
+    },
+    "back": "Back"
+  },
+  "plans": "Plans",
+  "plan": "Plan",
+  "appearance": "Appearance",
+  "timeZones": {
+    "Asia_Riyadh": "Saudi time",
+    "UTC": "UTC",
+    "Asia_Dubai": "UAE time",
+    "Asia_Kuwait": "Kuwait time",
+    "Asia_Bahrain": "Bahrain time",
+    "Asia_Qatar": "Qatar time",
+    "Africa_Cairo": "Egypt time"
+  }
 }
