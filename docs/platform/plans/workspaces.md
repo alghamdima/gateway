@@ -62,3 +62,7 @@ Each stage ends green and on staging.
 | 5. Pages           | Done 2026-11-29: workspaces list and page (budgets, members, settings, history, delete), workspace on the new-key form, the keys list and the key page, activity filters            |
 
 History before the deploy carries no workspace: older ledger entries and log rows have none, so a workspace's activity starts at the deploy.
+
+## Amendment, 2026-12-04 (OpenRouter alignment, row 15)
+
+Budgets are on every plan, and a workspace's limits must fall strictly as the window narrows (lifetime above monthly above weekly above daily, among those set): a save that breaks the order is refused with 400. Budgets saved before the rule stay and keep being enforced; the next save of one must fit (`plans/openrouter-alignment.md`, B4).

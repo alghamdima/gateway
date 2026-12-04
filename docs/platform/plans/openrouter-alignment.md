@@ -1,6 +1,6 @@
 # Plan: the product behaves as OpenRouter does
 
-Status: **group A built 2026-12-03** on branch `feat/openrouter-alignment-a` (reviewed by no second agent yet, not on staging). Groups B, C and D are planned here and not built.
+Status: **group A built 2026-12-03** on branch `feat/openrouter-alignment-a`. **Group B built 2026-12-04** on branch `feat/openrouter-alignment-b`, except row 6, which waits on the owner (see B3); reviewed by a second agent (nothing serious; its four notes are answered under "Group B"), not on staging. Groups C and D are planned here and not built.
 
 ## The rule
 
@@ -50,7 +50,7 @@ An audit listed 20 conflicts. Each was a claim. Each was checked against OpenRou
 
 - **Ours:** all the member's keys in the organization (`plugins/credits/store.go:165-172`, `memberSpendSQL` filters by organization and member). The owner chose this on 2026-11-29 "as OpenRouter" (`plans/members.md`).
 - **Theirs:** per workspace. `guides/features/guardrails` ("Spend windows and workspace scope"): a member budget is measured per workspace; a member with keys in several workspaces gets the allowance once in each.
-- **Change:** group B. The audit was right and our earlier reading was wrong.
+- **Change:** group B, stopped for the owner (B3): the budget policies already are this, and `member_budget` is a second thing theirs does not have.
 
 ### 7. `GET /api/v1/credits`
 
@@ -62,19 +62,19 @@ An audit listed 20 conflicts. Each was a claim. Each was checked against OpenRou
 
 - **Ours:** Free 1, Standard 5, Business 1,000, Enterprise no limit (`packages/db/migrations/0060_plan_fee_and_workspaces.sql:16`). Staff change it at `/admin/plans`.
 - **Theirs:** pricing page, "Workspace limit": Free 5, Standard 5, Business 1,000, Enterprise custom.
-- **Change:** group B: a migration sets Free to 5 where staff have not changed it. Standard and Business already match.
+- **Change:** group B5, built: migration `0098` sets Free to 5 where staff have not changed it. Standard and Business already match.
 
 ### 9. Free models with a balance below zero
 
 - **Ours:** served. A free request takes no hold and reads no balance (`plugins/credits/free.go`, `allowFree`; `countFreeSQL`, `store.go:782`).
 - **Theirs:** `api_reference/limits` ("Credit limits", 1): an account with a negative balance may get 402, free models included, until it is above zero again.
-- **Change:** group B.
+- **Change:** group B1, built.
 
 ### 10. Free models: requests a minute
 
 - **Ours:** a daily count only (`free.go`, `freeDailyLimitRefusal`); no `X-RateLimit-*` header anywhere.
 - **Theirs:** `api_reference/limits` ("Rate limits", 1): 20 requests a minute on free models for every account, beside the daily 50 or 1,000. Their 429 for a free-model limit carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. A successful answer carries none.
-- **Change:** group B.
+- **Change:** group B2, built.
 
 ### 11. What a member sees in activity
 
@@ -104,7 +104,7 @@ An audit listed 20 conflicts. Each was a claim. Each was checked against OpenRou
 
 - **Ours:** one per window already (`workspace_budget_window_unique`, `packages/db/src/schema/workspaces.ts:160`), so "several per workspace" was not a difference. Two differences are real: budgets are a plan feature (`workspaces/workspaces.ts:600`, `requireFeature(..., "workspaceBudgets")`), and any amounts are taken.
 - **Theirs:** `guides/features/workspaces/workspace-budgets`: on every plan; the limits must fall strictly as the window narrows (lifetime above monthly above weekly above daily, among those set).
-- **Change:** group B: every plan, and the ordering rule on save.
+- **Change:** group B4, built: every plan, and the ordering rule on save.
 
 ### 16. A workspace admin
 
@@ -155,6 +155,7 @@ For the owner. Each is read as the API reference reads.
 2. **The plan that may assign workspace roles.** `guides/features/workspaces` says "Pro or Enterprise". The pricing page has no Pro plan. Group C asks the owner which plans.
 3. **What a member sees.** `guides/features/workspaces` says a member sees every request's metadata in their workspaces. `batch-quickstart` speaks of "a member who is limited to their own activity in that workspace", a setting no other page describes. Group C builds the first and asks the owner about the second.
 4. **A key that is not a management key, on a route that needs one.** `guides/overview/auth/management-api-keys` ("Errors") says 401. `api/api-reference/credits/get-remaining-credits` says 403. Taken for `/api/v1/credits`: 403. Our `/api/v1/keys` still answers 401 to an API key, as the guide; for the owner.
+5. **Workspace budgets on the Free plan.** `guides/features/workspaces/workspace-budgets` says workspace budgets are available on every plan. The pricing page's table has "Budgets & Spend Controls" at No for Free. Taken: the feature's own page, the more specific statement (the pricing row is a bundle that also holds guardrail budgets and key limits). Built in B4.
 
 ## Group A: errors and the API (built 2026-12-03)
 
@@ -217,7 +218,7 @@ Added, in their names, SAR for USD:
 
 A budget policy on the key itself is now scope `api_key`, their name, in this answer and in the `guardrail_budget` refusal (it was `key`).
 
-A member's own budget (`member_budget`) has no scope of its own in their list. It is shown with scope `member` and its `budget_id`; a budget policy on the member is scope `member` with no `budget_id`. Group B (row 6) makes the member's budget per workspace.
+A member's own budget (`member_budget`) has no scope of its own in their list. It is shown with scope `member` and its `budget_id`; a budget policy on the member is scope `member` with no `budget_id`. Row 6 waits on the owner (B3).
 
 Left out, because we cannot answer them truthfully from what exists:
 
@@ -240,17 +241,66 @@ Done when: a test asserts the whole body for a key with a limit, two workspace b
 
 Done when: a Go test settles after closure and finds no entry and no error; a test runs the real function against the fake gateway.
 
-## Group B: money and limits (next)
+## Group B: money and limits (built 2026-12-04, row 6 waits on the owner)
 
-Rows 6, 8, 9, 10, 15. In this order:
+Rows 9, 10, 15 and 8 are built, one commit each. Row 6 stopped for the owner. Their pages were read again on 2026-12-04.
 
-1. Row 9: a free request is refused with 402 while the balance is below zero.
-2. Row 10: 20 free requests a minute for every account, and the three `X-RateLimit-*` headers on a free-model 429.
-3. Row 15: workspace budgets on every plan, and the ordering rule.
-4. Row 8: Free plan, 5 workspaces.
-5. Row 6: a member budget per workspace. It needs the owner's word on what happens to budgets set today (one per member for the whole organization).
+Deploy: migrations `0096`, `0097` and `0098` **before** the gateway, and the web app straight after them. The credits plugin reads `catalog_settings.free_requests_per_minute` and `free_request_day.minute_start` and `minute_requests` in the statement that counts a free request, and refuses every free request (503) while it cannot. Between `0097` and the new web app, the old one refuses every budget save and fails a save at `/admin/plans` (it still writes the removed feature), so the two go together.
 
-Done when: each has a failing test first and exact bodies; the credits tests with the race detector and the binary pass; `api-errors.md`, SPEC and STATE say the same as the code.
+### B1. A free model with the balance below zero (row 9)
+
+Theirs (`api_reference/limits`, "Credit limits", 1; the pricing page's FAQ says the same): an account whose balance is negative gets 402, free models included, until it adds credit.
+
+Ours: 402, type `insufficient_credits`, `limit_source: "credits"`, `reason: "insufficient_balance"` (their one source and their `payment_required` meaning for a balance without credit), `remedy_hint` "Add credits to clear the balance below zero. Free models work again then.", and the amounts of every credits refusal (`balance`, below zero; `held`; `available` 0; `required` 0, since a free request needs none). No `Retry-After`. Zero is not below zero: a free model works at zero, and for an organization with no account yet. The balance is read in the statement that counts the free request (`countFreeSQL`, `plugins/credits/store.go`), so a refused request is not counted. A paid request is as before.
+
+Not locked: the balance is read without the account's row lock, as a free request takes no hold, so a free request arriving in the instant a charge takes the balance below zero may still be served.
+
+### B2. Free requests a minute, and the headers (row 10)
+
+Theirs (`api_reference/limits`, "Rate limits", 1 and "Handling 429 errors"): 20 requests a minute on free models whatever the account has bought, beside the day's 50 or 1,000. A 429 of theirs for a free-model limit, the minute's or the day's, carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` "describing the limit that was hit"; a successful answer carries none. The page gives the unit of `X-RateLimit-Reset` once, for the key-management limit: milliseconds since the Unix epoch. Taken for the free-model limits too, the header being the same.
+
+Ours: `catalog_settings.free_requests_per_minute` (migration `0096`, starts at 20, 1 to 10,000), set by staff on `/admin/catalog-settings` beside the day's limits, each change in `catalog_settings_change` and the audit log. The minute is the clock's own, counted on the day's row (`free_request_day.minute_start`, `minute_requests`) the way `rate_limit_usage` counts its minute, in the statement that counts the day: a request refused by either limit is counted in neither, and requests at once never pass either. Midnight in the platform's time zone is also a minute's start, so the new day's row gives nothing extra. The refusal is 429, type `credits_free_models`, `limit_source: "credits"`, `reason: "free_model_minute_limit"`, with `limit`, `used`, `window: "1m"`, `resets_at` and `Retry-After` (ours, as on every refusal a wait fixes; theirs sends it only when providers gave a hint). Both free-model 429s, the minute's and the day's, carry the three headers: the limit, 0 left, and the window's end in milliseconds since the epoch. With both limits reached the day is named: it resets last.
+
+A streamed request refused this way gets the same plain 429 with the same headers: the refusal is made before any provider is called, so no stream has started. Once a stream has started its status and headers are sent, and nothing of this is checked after that.
+
+How the headers reach the caller: a plugin's refusal carries a `Refusal` (`core/schemas/refusal.go`), and the transport writes its headers in one place, `lib.ApplyRefusalHeaders`, which both the OpenAI and the Anthropic routes call; `Retry-After` already went that way. `Refusal.RateLimit` is the addition. The edge removes only `X-Bifrost-*`.
+
+Known: the window is fixed, so up to twice the limit passes across a minute's boundary, as every limit of ADR 0022.
+
+### B3. A member's budget per workspace (row 6): stopped for the owner
+
+Found on reading the code: the product has two things, and theirs has one.
+
+- **The budget policies** (guardrails, 2026-12-03, `budget_policy`, `budget_policies_of_key`, migration `0093`) already are their member budget: a budget assigned to a member, or to every member through the workspace's default, belongs to one workspace and counts what the member's keys spent in that workspace (`e.workspace_id = b.workspace_id` in the function), daily, weekly or monthly, refused 403 with `scope: "member"`. Their page: a member budget is a guardrail budget, measured per workspace.
+- **`member_budget`** (C2, 2026-11-29, migration `0057`) is older and different: one cap per member and window for the whole organization, lifetime included, set on the member's profile under the organization, counted across every workspace (`memberSpendSQL`), a plan feature of its own (`memberBudgets`, on from Standard) where guardrails are Business and Enterprise. Their product has nothing like it: their page says no single budget caps one person across the organization.
+
+So making `member_budget` per workspace would build a second per-workspace member budget beside the one that exists. The two options:
+
+1. **Remove `member_budget`** (the repository's removal rule). Touches: the table and `member_budget_change` (a migration that drops them, and their triggers; `0057`, `0058`, `0059`, `0073`, `0074`, `0077` and `0092` name them or the feature); the plan feature `memberBudgets` (schema, seeds, `/admin/plans`, the pricing row, texts); in the plugin `keyLimitSQL`'s two member arrays, `memberBudgetsSQL`, `memberSpendSQL`, the member lock where no policy needs it, `MemberBudgetReached`, `memberBudgetRefusal`, `LimitSourceMemberBudget`, `memberbudget_test.go`; `modules/members` (the budget routes and their tests), the member profile's budget card, `/api/v1/key`'s member rows, the `member_budget` alert in `modules/notifications` (`spend-alerts.ts`, `recipients.ts`, its setting and email), `api-errors.md`, SPEC ORG-15, `plans/members.md`. Consequence: Standard loses per-member caps (guardrails are Business and up), unless the owner moves budget policies to Standard.
+2. **Keep it and make it per workspace.** `member_budget` gets `workspace_id` (unique per workspace, member and window); each existing row becomes one row in every workspace the member belongs to, with the same limit, so no allowance shrinks and none grows in any one workspace (the member's total across workspaces can grow, as theirs); `memberSpendSQL` and the reads filter by the key's workspace; the profile's card and the API take a workspace; the refusal gains `scope`; `/api/v1/key` and the alert read per workspace. Consequence: two per-workspace member budgets stay side by side, one of them not in their product.
+
+Staging has no `member_budget` row and no budget policy (read 2026-12-04), so neither option carries data there.
+
+### B4. Workspace budgets on every plan, and the ordering rule (row 15)
+
+Theirs contradict themselves (see "Their docs contradict themselves", 5). Taken: `guides/features/workspaces/workspace-budgets`, on every plan.
+
+Ours: the plan feature `workspaceBudgets` is removed (migration `0097`: each plan's value is kept in `plan_change`, the rows go, the feature list no longer takes the name; a new database gets the rows from `0051` and loses them here). Its check in `setWorkspaceBudget`, its lock on the workspace page and its texts are gone; the pricing page's "Budgets & Spend Controls" row now reads the spend controls a plan adds (member budgets, key limits), so Free still shows none there, as their table. Older migrations still name the feature: `0058` copies it to seed `memberBudgets`, so they are left as applied.
+
+The ordering rule (their "Ordering Rule": strictly decreasing as the interval narrows, among those set; 400 on save): `requireBudgetOrder` checks the budget being saved against the workspace's others, under a lock on the workspace's row, and refuses with 400 `budgetNotBelowLonger` or `budgetNotAboveShorter`. Budgets saved before the rule that break it stay and keep being enforced by the plugin; the next save of one of them must fit, and removing one always works.
+
+### B5. Workspaces per plan (row 8)
+
+Theirs (pricing page, "Workspace limit", and its FAQ): Free 5, Pay as you go 5, Business 1,000, Enterprise custom.
+
+Ours: migration `0098` moves Free from 1 to 5 and switches its workspaces beyond Default on (the plan feature `workspaces`, off on Free since `0051`: without it the number means nothing), only where Free still holds the starting 1; a number staff changed is kept with their switch. Before and after are in `plan_change`. Standard (5) and Business (1,000) already start at theirs; Enterprise has no limit until staff set one, and the pricing page prints "Custom". The page prints every number from the database. It cannot tell a 1 staff typed from the 1 the seed left. On staging (read 2026-12-04) Free is 1 and moves; Business is 10, staff's, and stays.
+
+### The second agent's notes
+
+1. The day's 429 carries the headers too: meant, their page names both free-model limits. `api-errors.md` says so.
+2. The window between `0097` and the web app: in "Deploy" above.
+3. The deploy list in the root `AGENTS.md` and `STATE.md`: added.
+4. The budget save locked the workspace's row for update, which made a key creation wait: it is `FOR NO KEY UPDATE` now.
 
 ## Group C: access and visibility
 

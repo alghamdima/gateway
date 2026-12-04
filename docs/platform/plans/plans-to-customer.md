@@ -34,7 +34,7 @@ SPEC rows: PLANS-02 (fee by plan), PLANS-03 (the free plan), PLANS-04 (workspace
 
 ## Assumptions (correct me or I proceed)
 
-1. Starting workspace limits, staff-editable: OpenRouter's (Free 1, Standard 5, Business 1,000, Enterprise no limit).
+1. Starting workspace limits, staff-editable: OpenRouter's (Free 1, Standard 5, Business 1,000, Enterprise no limit). **Amended 2026-12-04:** OpenRouter's Free is 5, not 1; migration `0098` moves Free to 5, with workspaces beyond Default switched on, where staff had left the 1 (`plans/openrouter-alignment.md`, B5).
 2. The credit bought that raises the free daily limit starts at SAR 37.50 (OpenRouter's USD 10), a staff setting.
 3. A free-model request refused by the daily limit is a refusal, as other limits: no generation, counted apart on the activity page.
 
@@ -47,7 +47,7 @@ SPEC rows: PLANS-02 (fee by plan), PLANS-03 (the free plan), PLANS-04 (workspace
 
 ## What came up while building
 
-- The workspace limit counts Default (Free 1 means Default only), and the wait between plan changes counts only the customer's own changes: a staff move and the move to Standard with a Free account's first credit do not.
+- The workspace limit counts Default (Free 1 meant Default only; Free starts at 5 since 2026-12-04), and the wait between plan changes counts only the customer's own changes: a staff move and the move to Standard with a Free account's first credit do not.
 - A zero-cost request used to be served with no limit; now a model at price 0 without the free mark is refused (`model_priced_zero`), so a mistyped price never gives a model away.
 - What has been bought for the 1,000 free limit is kept on `credit_account.bought_micro_sar` by a ledger trigger (paid top-ups net of refunds), so the plugin reads one row per free request.
 - Each free attempt counts, a fallback to a free model included, and a failed one is not given back.

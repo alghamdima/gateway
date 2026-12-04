@@ -112,6 +112,18 @@ Before a change to any of these:
 - A refusal is 429 with `Retry-After` and the contract in `docs/platform/api-errors.md`; a count that
   cannot be read refuses the request (503), it never lets it through.
 
+## Free requests (SPEC C3; `docs/platform/plans/openrouter-alignment.md`, B1 and B2)
+
+- A free request takes no hold and writes no entry. One statement decides it (`countFreeSQL`,
+  `store.go`): the switch, the key, the balance, the input ceiling, the day's limit and the minute's,
+  and it counts the request only when all of them pass, so a refused request is counted nowhere.
+- A balance below zero refuses free models too, 402 `insufficient_balance` (as OpenRouter). Zero,
+  or no account yet, is not below zero.
+- The minute's limit is for every account (`catalog_settings.free_requests_per_minute`, staff-set),
+  counted on the day's row as `rate_limit_usage` counts a minute. Its 429 and the day's name the
+  limit in `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (milliseconds
+  since the epoch); no other answer carries them.
+
 ## Credit lots, expiry and refunds (ADR 0019)
 
 - Every grant (top-up, promo credit, positive staff adjustment) is a `credit_lot`, written in the same

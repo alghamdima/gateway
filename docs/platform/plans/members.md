@@ -21,12 +21,12 @@ SPEC rows: ORG-15 (budgets per member; per workspace was built in B2), ORG-06 (m
 
 ## Decisions for the owner
 
-| Question                              | Owner's answer (2026-11-29)                                                                         |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| A member budget covers                | **All the member's keys in the organization**, every workspace (as OpenRouter)                      |
-| Who sets it, on whom                  | **The owner and admins, on any member**, themselves and the owner included; a member sees their own |
-| Model access per layer on the profile | **The organization's layer now**; workspace and member layers come with guardrails                  |
-| Spend on the members page             | **Last 30 days by default, with 7, 30, 90 days or all time**; credits only, BYOK with C7            |
+| Question                              | Owner's answer (2026-11-29)                                                                                                                                                                                                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A member budget covers                | **All the member's keys in the organization**, every workspace (as OpenRouter). **Not as OpenRouter** (found 2026-12-04): theirs is per workspace, which the budget policies of 2026-12-03 already are; what becomes of this budget waits on the owner (`plans/openrouter-alignment.md`, B3) |
+| Who sets it, on whom                  | **The owner and admins, on any member**, themselves and the owner included; a member sees their own                                                                                                                                                                                          |
+| Model access per layer on the profile | **The organization's layer now**; workspace and member layers come with guardrails                                                                                                                                                                                                           |
+| Spend on the members page             | **Last 30 days by default, with 7, 30, 90 days or all time**; credits only, BYOK with C7                                                                                                                                                                                                     |
 
 ## Assumptions (correct me or I proceed)
 

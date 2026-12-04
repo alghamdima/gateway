@@ -604,7 +604,7 @@ export const setWorkspaceBudget = async ({
       .select({ id: workspace.id })
       .from(workspace)
       .where(eq(workspace.id, workspaceId))
-      .for("update");
+      .for("no key update");
     const budgets = await tx
       .select({
         window: workspaceBudget.window,

@@ -38,3 +38,7 @@ The credits plugin counts each request against its organization's rate limits in
 - A limit per key or per workspace.
 - `X-RateLimit-*` headers on successful answers, and the customer's own limits in the dashboard.
 - Counting the tokens of a request before it is sent (an estimate at admission).
+
+## Amendment, 2026-12-04 (OpenRouter alignment, row 10)
+
+Free models have a limit of their own beside the plan's: so many requests a minute for every account (`catalog_settings.free_requests_per_minute`, 20 to start, as OpenRouter's), counted with the day's free requests on `free_request_day`, by the mechanism above. Its 429 and the day's carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (milliseconds since the Unix epoch). "`X-RateLimit-*` headers on successful answers" is no longer a thing not done: OpenRouter sends none on a successful answer, and neither do we. The plan's and the organization's own limits (`request_limit_reached`, `token_limit_reached`) still send `Retry-After` only.
