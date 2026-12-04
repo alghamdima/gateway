@@ -95,3 +95,7 @@ A review of the whole module found ten faults; all are fixed, each with a test:
 ## Not in this stage
 
 Customer alerts for guardrails or security events, an in-app notification centre.
+
+## Amendment, 2026-12-04
+
+The member budget alert ("ours, not OpenRouter's") is removed with the member budget itself (migration `0099`; `plans/openrouter-alignment.md`, B3). The spend alerts are the workspace budget's and the key limit's.

@@ -18,9 +18,9 @@ Before a change to any of these:
 - Anything that adds a request type, or changes which request types `classify` in
   `plugins/credits/plugin.go` allows.
 - `packages/api/src/modules/{credits,payments,pricing,model-prices,promo-codes,reconciliation,batches,videos,plans,catalog,keys,workspaces,members,budget-policies}`.
-- `packages/db/src/schema/{credits,pricing,model-prices,payments,promo-codes,plans,limits,keys,batches,catalog,workspaces,members,budget-policies}.ts`
+- `packages/db/src/schema/{credits,pricing,model-prices,payments,promo-codes,plans,limits,keys,batches,catalog,workspaces,budget-policies}.ts`
   and any migration that touches their tables (the plugin reads `catalog_model_endpoint`,
-  `catalog_settings`, `workspace_budget`, `member_budget`, `budget_policy`,
+  `catalog_settings`, `workspace_budget`, `budget_policy`,
   `budget_policy_assignment`, `workspace_member`, among others) or the function
   `budget_policies_of_key` (migration 0093).
 
@@ -92,10 +92,11 @@ Before a change to any of these:
   failed (owner 2026-11-29, as OpenRouter): it releases its hold and writes no entry, and the
   provider's cost is kept on the hold (`uncharged_cost_micro_usd`) for reconciliation. A reply the
   caller stopped is not a failure: what was received (`BilledUsage`) is charged.
-- **Key limits, workspace and member budgets** count usage entries plus open holds, under per-key,
-  per-workspace and per-member advisory locks (ADR 0013).
+- **Key limits and workspace budgets** count usage entries plus open holds, under per-key and
+  per-workspace advisory locks (ADR 0013). A member has no budget outside the budget policies
+  (the organization-wide one was removed on 2026-12-04, migration 0099).
 - **Budget policies** (guardrails, `docs/platform/plans/governance-and-broadcast.md`): never a
-  pool, and never compiled into a key's limit or a member's budget. Which apply to a key and what
+  pool, and never compiled into a key's limit. Which apply to a key and what
   each has spent is one definition, the database's `budget_policies_of_key`; the hold reads it
   under the key's and the member's advisory locks (taken in the order key, workspace, member) and
   checks each budget on its own before it holds, in the same transaction. A key under no policy

@@ -152,3 +152,7 @@ BYOK reverses several rules built for our own keys. Each reversal is a test.
 ## Order (owner, 2026-11-30)
 
 The owner took the recommendation: **C6, then C8, then C5, then C7, then C9 and C4.** Request types (C8) and routing (C5) change the charging and the key selection that BYOK (C7) builds on, so BYOK is built once against every type and against real routing. C5 waits on a second provider account: if it is not there when C8 ends, C9 goes before it, and C7 still waits for C5. E2 (a provider that reports no usage) is done before C8.
+
+## Amendment, 2026-12-04
+
+The member budget this plan lists among what a change must be tested against is removed (migration `0099`; `plans/openrouter-alignment.md`, B3). Test against the budget policies on a member instead (`budgetpolicy_test.go`); `memberbudget_test.go` is `member_test.go`.

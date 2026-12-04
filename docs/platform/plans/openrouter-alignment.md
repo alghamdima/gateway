@@ -1,6 +1,6 @@
 # Plan: the product behaves as OpenRouter does
 
-Status: **group A built 2026-12-03** on branch `feat/openrouter-alignment-a`. **Group B built 2026-12-04** on branch `feat/openrouter-alignment-b`, except row 6, which waits on the owner (see B3); reviewed by a second agent (nothing serious; its four notes are answered under "Group B"), not on staging. Groups C and D are planned here and not built.
+Status: **group A built 2026-12-03** on branch `feat/openrouter-alignment-a`. **Group B built 2026-12-04** on branch `feat/openrouter-alignment-b`; row 6 was decided by the owner the same day and built on `chore/remove-member-budget` (see B3); reviewed by a second agent (nothing serious; its four notes are answered under "Group B"), not on staging. Groups C and D are planned here and not built.
 
 ## The rule
 
@@ -32,7 +32,7 @@ An audit listed 20 conflicts. Each was a claim. Each was checked against OpenRou
 
 - **Ours:** 402, both reasons (`refusals.go:211`).
 - **Theirs:** 403. A member's budget is a guardrail budget with scope `member` (`api_reference/limits`, "Budget limits"; `api_reference/errors-and-debugging`, "Budget errors").
-- **Change:** 403 for `member_budget_reached` and `request_exceeds_member_budget`. Group A1.
+- **Change:** 403 for `member_budget_reached` and `request_exceeds_member_budget`. Group A1. Both reasons went with `member_budget` on 2026-12-04 (B3).
 
 ### 4. Key limit refused
 
@@ -50,7 +50,7 @@ An audit listed 20 conflicts. Each was a claim. Each was checked against OpenRou
 
 - **Ours:** all the member's keys in the organization (`plugins/credits/store.go:165-172`, `memberSpendSQL` filters by organization and member). The owner chose this on 2026-11-29 "as OpenRouter" (`plans/members.md`).
 - **Theirs:** per workspace. `guides/features/guardrails` ("Spend windows and workspace scope"): a member budget is measured per workspace; a member with keys in several workspaces gets the allowance once in each.
-- **Change:** group B, stopped for the owner (B3): the budget policies already are this, and `member_budget` is a second thing theirs does not have.
+- **Change:** group B3. The budget policies already are this, and `member_budget` was a second thing theirs does not have: the owner had it removed on 2026-12-04.
 
 ### 7. `GET /api/v1/credits`
 
@@ -218,7 +218,7 @@ Added, in their names, SAR for USD:
 
 A budget policy on the key itself is now scope `api_key`, their name, in this answer and in the `guardrail_budget` refusal (it was `key`).
 
-A member's own budget (`member_budget`) has no scope of its own in their list. It is shown with scope `member` and its `budget_id`; a budget policy on the member is scope `member` with no `budget_id`. Row 6 waits on the owner (B3).
+A member's own budget (`member_budget`) had no scope of its own in their list and was shown with scope `member` and its `budget_id`. It was removed on 2026-12-04 (B3): scope `member` is a budget policy on the member, with no `budget_id`.
 
 Left out, because we cannot answer them truthfully from what exists:
 
@@ -232,7 +232,7 @@ Kept from before, not in theirs: `name`, `limit_resets_at`, `currency`, `disable
 
 Not changed: a budget refusal's metadata keeps our names (`limit`, `spent`, `remaining`, `required`, `limit_reset`, `currency`); theirs are `limit_usd`, `spend_usd`. For the owner.
 
-Done when: a test asserts the whole body for a key with a limit, two workspace budgets and a member budget (`v1.test`), and the budget policies with the effective one (`budget-policies` test).
+Done when: a test asserts the whole body for a key with a limit and two workspace budgets (`v1.test`), and the budget policies with the effective one (`budget-policies` test).
 
 ### A5. Two money leftovers of the last review
 
@@ -241,9 +241,9 @@ Done when: a test asserts the whole body for a key with a limit, two workspace b
 
 Done when: a Go test settles after closure and finds no entry and no error; a test runs the real function against the fake gateway.
 
-## Group B: money and limits (built 2026-12-04, row 6 waits on the owner)
+## Group B: money and limits (built 2026-12-04)
 
-Rows 9, 10, 15 and 8 are built, one commit each. Row 6 stopped for the owner. Their pages were read again on 2026-12-04.
+Rows 9, 10, 15 and 8 are built, one commit each. Row 6 stopped for the owner, who decided it the same day: it is built as a removal (B3). Their pages were read again on 2026-12-04.
 
 Deploy: migrations `0096`, `0097` and `0098` **before** the gateway, and the web app straight after them. The credits plugin reads `catalog_settings.free_requests_per_minute` and `free_request_day.minute_start` and `minute_requests` in the statement that counts a free request, and refuses every free request (503) while it cannot. Between `0097` and the new web app, the old one refuses every budget save and fails a save at `/admin/plans` (it still writes the removed feature), so the two go together.
 
@@ -267,7 +267,7 @@ How the headers reach the caller: a plugin's refusal carries a `Refusal` (`core/
 
 Known: the window is fixed, so up to twice the limit passes across a minute's boundary, as every limit of ADR 0022.
 
-### B3. A member's budget per workspace (row 6): stopped for the owner
+### B3. A member's budget per workspace (row 6): `member_budget` removed
 
 Found on reading the code: the product has two things, and theirs has one.
 
@@ -280,6 +280,14 @@ So making `member_budget` per workspace would build a second per-workspace membe
 2. **Keep it and make it per workspace.** `member_budget` gets `workspace_id` (unique per workspace, member and window); each existing row becomes one row in every workspace the member belongs to, with the same limit, so no allowance shrinks and none grows in any one workspace (the member's total across workspaces can grow, as theirs); `memberSpendSQL` and the reads filter by the key's workspace; the profile's card and the API take a workspace; the refusal gains `scope`; `/api/v1/key` and the alert read per workspace. Consequence: two per-workspace member budgets stay side by side, one of them not in their product.
 
 Staging has no `member_budget` row and no budget policy (read 2026-12-04), so neither option carries data there.
+
+**Decided (owner, 2026-12-04): option 1.** The budget policies are the member budget, as OpenRouter's, and nothing of ours stays on top. Built on `chore/remove-member-budget` by the repository's removal rule:
+
+- **Removed.** The tables `member_budget` and `member_budget_change` with their triggers and the plugin's grant; the plan feature `memberBudgets` (its rows, its toggle at `/admin/plans`, its lock and texts; the pricing page's "Budgets & Spend Controls" row now reads key limits); in the credits plugin the two member arrays of the key read, `memberBudgetsSQL`, `memberSpendSQL`, `memberShortfall`, the outcome `MemberBudgetReached`, the refusal with `member_budget_reached` and `request_exceeds_member_budget`, the limit source `member_budget`, the type `credits_member_budget`; `PUT /api/members/:organizationId/:userId/budgets` and `DELETE .../budgets/:window`, their schemas and the profile's `budgets` and `budgetHistory`; the profile's budget card; the member rows (scope `member` with a `budget_id`) of `GET /api/v1/key`; the alert `member_budget` (its card, its settings, recipients and deliveries, its place among a destination's alerts, the `member` kind of the spend email).
+- **Kept, and why.** `member_user_id` on holds and charges and the per-member activity: the budget policies and the members page count by it. The member's advisory lock (`memberLockSQL`): a hold under a budget policy takes it. `budget_policies_of_key` and its scopes `member` and `workspace_default_member`: they are the member budget now. The leaver-keys trigger and job, member roles, the members page and profile. The spend email and its job, for workspace budgets and key limits. The key's member told about the key's own limit.
+- **Migrations.** `0057` and `0058` make nothing on a new database (as `0025` after its table was removed); `0059` no longer drops a trigger that is never made; the feature and alert lists of `0073`, `0074`, `0077`, `0092` and `0097` no longer name them. `0099` takes them out of an existing database: each plan's value of the feature goes to `plan_change`, then the feature rows, the alert's settings, recipients and deliveries, the two tables and their functions go, and the four check constraints are narrowed. Its down script makes the tables again, empty. On staging (read 2026-12-04): 0 budgets, 8 rows of budget history, which go with their table, 4 feature rows, no alert rows.
+- **Deploy: the gateway first, then `0099` with the web app.** The old gateway reads `member_budget` at every hold and refuses every paid request once the table is gone; the migration cannot check which gateway runs (root `AGENTS.md`).
+- **To prove on staging after the deploy.** `PUT /api/members/<org>/<user>/budgets` and `DELETE /api/members/<org>/<user>/budgets/daily` answer 404; `select to_regclass('public.member_budget'), to_regclass('public.member_budget_change')` gives two nulls; `select count(*) from plan_feature where feature = 'memberBudgets'` and `select count(*) from notification_setting where alert = 'member_budget'` give 0; `select has_table_privilege('gateway_ledger', 'workspace_budget', 'select')` is still true; a paid request through a member's key answers 200 and its ledger entry has `member_user_id`; `/api/internal/spend-alerts` answers `{workspaces, keys}`; a member's profile page opens without a budget card.
 
 ### B4. Workspace budgets on every plan, and the ordering rule (row 15)
 

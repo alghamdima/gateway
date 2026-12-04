@@ -262,3 +262,7 @@ The owner's answer to the four questions asked: "do as OpenRouter does". So:
   audited with before and after; staff-changeable values live in admin.
 - Never: matched text, a secret or stored content in a log line, an error or an email; content
   stored before it is encrypted; a customer's request waiting on a delivery to their tools.
+
+## Amendment, 2026-12-04
+
+The member's own budget this plan names beside the key's limit and the workspace's budget (`member_budget`) is removed (owner; migration `0099`; `plans/openrouter-alignment.md`, B3). A budget policy on a member, or the workspace default as it counts each member, is the member budget. The member's advisory lock stays for them.

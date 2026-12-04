@@ -1,6 +1,6 @@
 # Plan: member budgets, the members page and a member's profile (SPEC C2)
 
-Status: **done 2026-11-29**.
+Status: **done 2026-11-29**. **Amended 2026-12-04:** the member budgets of stage 2 are removed (owner; migration `0099`; `plans/openrouter-alignment.md`, B3). OpenRouter has no budget per member across an organization: its member budget is a guardrail budget of one workspace, which the budget policies are (`plans/governance-and-broadcast.md`). Everything below about `member_budget`, `memberBudgets` and the `member_budget` refusal is history; the member on each charge, the members page and the profile stay.
 
 SPEC rows: ORG-15 (budgets per member; per workspace was built in B2), ORG-06 (members page), ORG-07 (member profile).
 

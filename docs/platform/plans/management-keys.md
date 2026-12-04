@@ -61,3 +61,7 @@ The review found nothing in the payment links' switch to the site's public addre
 ## Not in this stage
 
 The other management endpoints OpenRouter has (workspaces, budgets, members, activity, credits); a rate limit on the management API (OpenRouter: 10,000 requests a day).
+
+## Amendment, 2026-12-04
+
+Where this plan says a key made for a member counts against that member's budget, read: against the budget policies on that member. The organization-wide member budget is removed (migration `0099`; `plans/openrouter-alignment.md`, B3), and the plugin's `memberbudget_test.go` is `member_test.go`.
