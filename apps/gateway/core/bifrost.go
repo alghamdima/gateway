@@ -4824,7 +4824,9 @@ func (bifrost *Bifrost) shouldTryFallbacks(ctx *schemas.BifrostContext, req *sch
 		return false
 	}
 
-	if fallbacks[0].Inferred && !isNoKeySupportsModel(primaryErr) && ClassifyFailure(primaryErr) == schemas.FailureClassCallerFault {
+	// a model the gateway does not offer is the caller's to correct, whatever its status: it was a
+	// 400 (a caller fault) until it became a 404 (Lemru, 2026-12-03)
+	if fallbacks[0].Inferred && (isModelNotOffered(primaryErr) || !isNoKeySupportsModel(primaryErr) && ClassifyFailure(primaryErr) == schemas.FailureClassCallerFault) {
 		bifrost.logger.Debug("primary refused the request itself, not trying %d inferred fallbacks", len(fallbacks))
 		if ctx != nil {
 			ctx.AppendRoutingEngineLog(schemas.RoutingEngineCore, schemas.LogLevelInfo, fmt.Sprintf("Primary refused the request itself (%s); skipping %d model-catalog fallback(s) the caller did not name", routingErrorSummary(primaryErr), len(fallbacks)))
@@ -5401,15 +5403,9 @@ func (bifrost *Bifrost) tryRequest(ctx *schemas.BifrostContext, req *schemas.Bif
 	pq, err := bifrost.getProviderQueue(provider)
 	if err != nil {
 		// A provider the gateway has no configuration for serves nothing (Lemru, 2026-12-01): the
-		// caller is told the model is not offered, in the error contract, not the engine's words
-		// about its configuration; the cause stays in the log. 404, as the credits plugin answers
-		// a model that is not published (Lemru, 2026-12-03, as OpenRouter's).
+		// caller is told the model is not offered; the cause stays in the log.
 		bifrost.logger.Debug("no provider queue for %s: %v", provider, err)
-		bifrostErr := schemas.NewRefusalError(404, "model_not_offered", "This model is not offered.", schemas.Refusal{
-			LimitSource: schemas.LimitSourceCredits,
-			Reason:      "model_not_offered",
-			RemedyHint:  "Choose a model listed on /api/v1/models.",
-		})
+		bifrostErr := modelNotOfferedError()
 		bifrostErr.PopulateExtraFields(req.RequestType, provider, model, model)
 		return nil, bifrostErr
 	}
@@ -5671,7 +5667,9 @@ func (bifrost *Bifrost) tryStreamRequest(ctx *schemas.BifrostContext, req *schem
 	provider, model, _ := req.GetRequestFields()
 	pq, err := bifrost.getProviderQueue(provider)
 	if err != nil {
-		bifrostErr := newBifrostError(err)
+		// as tryRequest: an unconfigured provider serves nothing (Lemru, 2026-12-04)
+		bifrost.logger.Debug("no provider queue for %s: %v", provider, err)
+		bifrostErr := modelNotOfferedError()
 		bifrostErr.PopulateExtraFields(req.RequestType, provider, model, model)
 		return nil, bifrostErr
 	}

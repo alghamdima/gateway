@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -138,4 +139,69 @@ INSERT INTO catalog_model_endpoint (model_id, provider, provider_model) VALUES (
 			t.Errorf("%s is offered: only published models are", model)
 		}
 	}
+}
+
+// Every request type that names a model goes through the one check: a model that is not offered is
+// a 404 with the same reason, streamed or not, before anything is held
+// (docs/platform/plans/openrouter-alignment.md, A2).
+func TestPreLLMHook_EveryRequestTypeRefusesAModelThatIsNotOffered(t *testing.T) {
+	const provider, model = schemas.OpenAI, "not-on-offer"
+	chat := &schemas.BifrostChatRequest{Provider: provider, Model: model}
+	responses := &schemas.BifrostResponsesRequest{Provider: provider, Model: model}
+	text := &schemas.BifrostTextCompletionRequest{Provider: provider, Model: model}
+	named := model
+	cases := map[schemas.RequestType]*schemas.BifrostRequest{
+		schemas.ChatCompletionRequest:       {ChatRequest: chat},
+		schemas.ChatCompletionStreamRequest: {ChatRequest: chat},
+		schemas.ResponsesRequest:            {ResponsesRequest: responses},
+		schemas.ResponsesStreamRequest:      {ResponsesRequest: responses},
+		schemas.TextCompletionRequest:       {TextCompletionRequest: text},
+		schemas.TextCompletionStreamRequest: {TextCompletionRequest: text},
+		schemas.EmbeddingRequest:            {EmbeddingRequest: &schemas.BifrostEmbeddingRequest{Provider: provider, Model: model}},
+		schemas.ImageGenerationRequest:      {ImageGenerationRequest: &schemas.BifrostImageGenerationRequest{Provider: provider, Model: model}},
+		schemas.ImageEditRequest:            {ImageEditRequest: &schemas.BifrostImageEditRequest{Provider: provider, Model: model}},
+		schemas.SpeechRequest:               {SpeechRequest: &schemas.BifrostSpeechRequest{Provider: provider, Model: model}},
+		schemas.TranscriptionRequest:        {TranscriptionRequest: &schemas.BifrostTranscriptionRequest{Provider: provider, Model: model}},
+		schemas.RerankRequest:               {RerankRequest: &schemas.BifrostRerankRequest{Provider: provider, Model: model}},
+		schemas.VideoGenerationRequest:      {VideoGenerationRequest: &schemas.BifrostVideoGenerationRequest{Provider: provider, Model: model}},
+		schemas.BatchCreateRequest:          {BatchCreateRequest: &schemas.BifrostBatchCreateRequest{Provider: provider, Model: &named}},
+	}
+	for requestType, req := range cases {
+		t.Run(string(requestType), func(t *testing.T) {
+			ledger := &fakeLedger{balance: 10 * usd}
+			plugin := testPlugin(ledger, testPricer())
+			other := newOfferedModels([][2]string{{string(schemas.OpenAI), "gpt-4o"}})
+			plugin.offered.Store(&other)
+			req.RequestType = requestType
+			if classify(requestType) != classBillable {
+				t.Fatalf("%s is not a type the plugin charges", requestType)
+			}
+			if gotProvider, gotModel, _ := req.GetRequestFields(); gotProvider != provider || gotModel != model {
+				t.Fatalf("the request names %s/%s", gotProvider, gotModel)
+			}
+			_, sc, err := plugin.PreLLMHook(testContext(testOrg), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status, errorType := refusalOf(t, sc); status != 404 || errorType != ErrorTypeNotOffered {
+				t.Fatalf("refused with %d %s, want 404 %s", status, errorType, ErrorTypeNotOffered)
+			}
+			if reason := sc.Error.Error.Refusal.Reason; reason != ReasonModelNotOffered {
+				t.Fatalf("reason %s", reason)
+			}
+			if ledger.reserveCall.Load() != 0 {
+				t.Error("something was held")
+			}
+		})
+	}
+
+	t.Run("on the Anthropic route it is Anthropic's not_found_error, with the same metadata", func(t *testing.T) {
+		body, err := json.Marshal(anthropic.ToAnthropicChatCompletionError(refuseNotOffered().Error))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := `{"type":"error","error":{"type":"not_found_error","message":"This model is not offered.","metadata":{"limit_source":"credits","reason":"model_not_offered","remedy_hint":"Choose a model listed on /api/v1/models."}}}`; string(body) != want {
+			t.Fatalf("body\n got %s\nwant %s", body, want)
+		}
+	})
 }

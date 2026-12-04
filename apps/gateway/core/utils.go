@@ -103,12 +103,38 @@ func waitRetryBackoff(ctx context.Context, backoff time.Duration) (cancelled boo
 	return ctx.Err() != nil
 }
 
+// modelNotOfferedError is the one answer for a model the gateway does not serve (Lemru): the 404
+// refusal of the error contract (docs/platform/api-errors.md), as the credits plugin answers a
+// model that is not published and as OpenRouter's for a model that does not exist, with nothing
+// of the engine's words about its configuration. A chain the gateway inferred does not run after
+// it (shouldTryFallbacks); one the caller or a routing rule named does, as before: a stale chain
+// that still names a deleted provider goes on to the next.
+func modelNotOfferedError() *schemas.BifrostError {
+	return schemas.NewRefusalError(404, modelNotOffered, "This model is not offered.", schemas.Refusal{
+		LimitSource: schemas.LimitSourceCredits,
+		Reason:      modelNotOffered,
+		RemedyHint:  "Choose a model listed on /api/v1/models.",
+	})
+}
+
+// modelNotOffered is the type and reason of modelNotOfferedError.
+const modelNotOffered = "model_not_offered"
+
+// isModelNotOffered reports whether err is modelNotOfferedError.
+func isModelNotOffered(err *schemas.BifrostError) bool {
+	return err.Type != nil && *err.Type == modelNotOffered
+}
+
 // validateRequestAfterPreRequestHooks validates the provider and model fields of the given request.
 func validateRequestAfterPreRequestHooks(req *schemas.BifrostRequest) *schemas.BifrostError {
 	if req == nil {
 		return newBifrostErrorFromMsg("bifrost request cannot be nil")
 	}
 	provider, model, _ := req.GetRequestFields()
+	if provider == "" && model != "" {
+		// a model no provider was found for is a model the gateway does not serve (Lemru, 2026-12-04)
+		return modelNotOfferedError()
+	}
 	if provider == "" {
 		return newBifrostErrorFromMsg(ProviderAutoResolveErrorMessage)
 	}

@@ -10014,6 +10014,75 @@ func TestTryRequest_UnconfiguredProviderIsNotOffered(t *testing.T) {
 	}
 }
 
+// isNotOffered is the one answer for a model the gateway does not serve: the 404 refusal of the
+// error contract, with nothing of the engine's own words.
+func isNotOffered(t *testing.T, bifrostErr *schemas.BifrostError) {
+	t.Helper()
+	if bifrostErr == nil || bifrostErr.StatusCode == nil || *bifrostErr.StatusCode != 404 {
+		t.Fatalf("error: %+v, want the 404 refusal", bifrostErr)
+	}
+	if bifrostErr.Error == nil || bifrostErr.Error.Message != "This model is not offered." {
+		t.Fatalf("message: %+v", bifrostErr.Error)
+	}
+	if r := bifrostErr.Error.Refusal; r == nil || r.Reason != "model_not_offered" || r.LimitSource != schemas.LimitSourceCredits {
+		t.Fatalf("refusal: %+v", r)
+	}
+}
+
+// A streamed request for a provider the gateway has no configuration for gets the same refusal as
+// one that is not streamed, not the engine's words about its configuration.
+func TestTryStreamRequest_UnconfiguredProviderIsNotOffered(t *testing.T) {
+	bifrost, err := Init(context.Background(), schemas.BifrostConfig{Account: NewMockAccount(), Logger: NewDefaultLogger(schemas.LogLevelError)})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	_, bifrostErr := bifrost.tryStreamRequest(ctx, &schemas.BifrostRequest{
+		RequestType: schemas.ChatCompletionStreamRequest,
+		ChatRequest: &schemas.BifrostChatRequest{Provider: schemas.Cohere, Model: "command-x"},
+	}, 0)
+	isNotOffered(t, bifrostErr)
+}
+
+// A model named without a provider that no provider is found for is not offered either: 404, as
+// OpenRouter's for a model that does not exist, not the engine's "could not auto resolve".
+func TestValidateRequest_AModelNoProviderServesIsNotOffered(t *testing.T) {
+	isNotOffered(t, validateRequestAfterPreRequestHooks(&schemas.BifrostRequest{
+		RequestType: schemas.ChatCompletionRequest,
+		ChatRequest: &schemas.BifrostChatRequest{Model: "no-such-model"},
+	}))
+	// no model at all is still the caller's malformed request
+	missing := validateRequestAfterPreRequestHooks(&schemas.BifrostRequest{
+		RequestType: schemas.ChatCompletionRequest, ChatRequest: &schemas.BifrostChatRequest{},
+	})
+	if missing == nil || missing.EffectiveHTTPStatus() != 400 || missing.Error.Refusal != nil {
+		t.Fatalf("a request with no model: %+v", missing)
+	}
+}
+
+// After a model that is not offered, no fallback the gateway inferred is tried, as when the answer
+// was a 400; a chain the caller or a routing rule named still runs (a stale chain naming a deleted
+// provider goes on to the next: TestScenarioBoundProviderDeleted).
+func TestNotOffered_NoFallbackIsTried(t *testing.T) {
+	bifrost, err := Init(context.Background(), schemas.BifrostConfig{Account: NewMockAccount(), Logger: NewDefaultLogger(schemas.LogLevelError)})
+	if err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	for _, inferred := range []bool{false, true} {
+		req := &schemas.BifrostRequest{
+			RequestType: schemas.ChatCompletionRequest,
+			ChatRequest: &schemas.BifrostChatRequest{Provider: schemas.Cohere, Model: "command-x",
+				Fallbacks: []schemas.Fallback{{Provider: schemas.OpenAI, Model: "gpt-4o", Inferred: inferred}}},
+		}
+		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+		_, bifrostErr := bifrost.tryRequest(ctx, req)
+		isNotOffered(t, bifrostErr)
+		if got := bifrost.shouldTryFallbacks(ctx, req, bifrostErr); got == inferred {
+			t.Fatalf("inferred=%v: fallbacks tried=%v", inferred, got)
+		}
+	}
+}
+
 // A stream whose first event is an error the provider billed has been charged by the plugins,
 // which closed the attempt: retrying inside it would serve a stream no plugin charges. Without
 // billed usage the same error is retried.
