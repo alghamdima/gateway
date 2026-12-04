@@ -40,7 +40,6 @@ vi.mock("@workspace/gateway-client/server", async (importOriginal) => ({
 const ALL_ON = {
   dataPolicy: true,
   workspaces: true,
-  workspaceBudgets: true,
   memberBudgets: true,
   keyLimits: true,
   managementKeys: true,
@@ -50,7 +49,6 @@ const ALL_ON = {
 const ALL_OFF = {
   dataPolicy: false,
   workspaces: false,
-  workspaceBudgets: false,
   memberBudgets: false,
   keyLimits: false,
   managementKeys: false,
@@ -347,37 +345,26 @@ describe.skipIf(!adminUrl)("plans (SPEC B3)", () => {
     );
   });
 
-  it("workspaceBudgets: Free cannot set a budget; one set before keeps holding and can be removed", async () => {
-    const org = await onPlan("standard");
+  it("workspace budgets are on every plan, as OpenRouter's: Free sets one", async () => {
+    const org = await onPlan("free");
     const workspaceId = await workspaces.defaultWorkspaceId(org.id);
-    const budget = {
+    await workspaces.setWorkspaceBudget({
       organizationId: org.id,
       workspaceId,
       viewer: org.owner,
-    };
-    await workspaces.setWorkspaceBudget({
-      ...budget,
-      window: "daily",
+      window: "weekly",
       limitMicroSar: 50_000,
     });
-    await plans.setAccountPlan({
-      organizationId: org.id,
-      planId: "free",
-      note: "",
-      staffId: "staff_1",
-    });
-    await expect(
-      workspaces.setWorkspaceBudget({
-        ...budget,
-        window: "weekly",
-        limitMicroSar: 50_000,
-      }),
-    ).rejects.toMatchObject(refusedFor("workspaceBudgets"));
-    // the one set on Standard still holds: the credits plugin reads it whatever the plan
     expect(
-      await sql`select "window" from workspace_budget where workspace_id = ${workspaceId}`,
-    ).toEqual([{ window: "daily" }]);
-    await workspaces.removeWorkspaceBudget({ ...budget, window: "daily" });
+      await sql`select "window", limit_micro_sar from workspace_budget where workspace_id = ${workspaceId}`,
+    ).toEqual([{ window: "weekly", limit_micro_sar: "50000" }]);
+    // and it is no plan feature any more: no plan has the row, and the database takes none
+    expect(
+      await sql`select 1 from plan_feature where feature = 'workspaceBudgets'`,
+    ).toEqual([]);
+    await expect(
+      sql`insert into plan_feature (plan_id, feature, is_enabled) values ('free', 'workspaceBudgets', true)`,
+    ).rejects.toThrow(/plan_feature_feature/);
   });
 
   it("keyLimits: Free keys get the platform's default limit; setting one is refused, removing one is not", async () => {

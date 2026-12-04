@@ -51,8 +51,6 @@ import { authClient } from "~/lib/auth/client";
 import { useTimeZoneName } from "~/modules/common/time-zone";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { formatMicroSar, MICRO_SAR } from "~/modules/keys/money";
-import { LockedFeature } from "~/modules/plans/locked-feature";
-import { usePlan } from "~/modules/plans/use-plan";
 import { workspaces } from "~/modules/workspaces/lib/api";
 import { WorkspaceForm } from "~/modules/workspaces/workspace-form";
 import { useCanManageWorkspaces } from "~/modules/workspaces/workspaces-page";
@@ -197,9 +195,6 @@ const BudgetsCard = ({
   const [drafts, setDrafts] = useState<Partial<Record<BudgetWindow, string>>>(
     {},
   );
-  // a plan without budgets keeps the ones set before; they can be removed, not set
-  const { plan, allows } = usePlan(organizationId);
-  const canSet = canManage && allows("workspaceBudgets");
 
   const handleSave = async (window: BudgetWindow) => {
     const sar = Number(drafts[window]);
@@ -245,9 +240,6 @@ const BudgetsCard = ({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {canManage && plan && !allows("workspaceBudgets") && (
-          <LockedFeature plan={plan} feature="workspaceBudgets" />
-        )}
         <Table>
           <TableHeader>
             <TableRow>
@@ -271,7 +263,7 @@ const BudgetsCard = ({
                     {t(`organization:workspaces.budgets.window.${window}`)}
                   </TableCell>
                   <TableCell className="tabular-nums">
-                    {canSet ? (
+                    {canManage ? (
                       <Input
                         type="number"
                         inputMode="decimal"
@@ -306,7 +298,7 @@ const BudgetsCard = ({
                   {canManage && (
                     <TableCell>
                       <div className="flex justify-end gap-1">
-                        {canSet && (
+                        {canManage && (
                           <Button
                             size="sm"
                             variant="outline"

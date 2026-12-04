@@ -10,6 +10,7 @@ import {
   sql,
 } from "@workspace/db";
 import {
+  WORKSPACE_BUDGET_WINDOWS,
   apiKey,
   member,
   user,
@@ -596,19 +597,23 @@ export const setWorkspaceBudget = async ({
 }) => {
   requireManager(viewer);
   await reachableWorkspace(organizationId, workspaceId, viewer);
-  // budgets are in the plan (SPEC B3); removing one always works, and those set keep holding
-  await requireFeature(organizationId, "workspaceBudgets");
   await db.transaction(async (tx) => {
-    const [before] = await tx
-      .select({ limitMicroSar: workspaceBudget.limitMicroSar })
-      .from(workspaceBudget)
-      .where(
-        and(
-          eq(workspaceBudget.workspaceId, workspaceId),
-          eq(workspaceBudget.window, window),
-        ),
-      )
+    // one save at a time per workspace, so two saves cannot each pass the order against the
+    // budgets the other is about to change
+    await tx
+      .select({ id: workspace.id })
+      .from(workspace)
+      .where(eq(workspace.id, workspaceId))
       .for("update");
+    const budgets = await tx
+      .select({
+        window: workspaceBudget.window,
+        limitMicroSar: workspaceBudget.limitMicroSar,
+      })
+      .from(workspaceBudget)
+      .where(eq(workspaceBudget.workspaceId, workspaceId));
+    requireBudgetOrder(budgets, window, limitMicroSar);
+    const before = budgets.find((budget) => budget.window === window);
     await tx
       .insert(workspaceBudget)
       .values({ workspaceId, window, limitMicroSar, updatedBy: viewer.userId })
@@ -625,6 +630,31 @@ export const setWorkspaceBudget = async ({
       changedBy: viewer.userId,
     });
   });
+};
+
+/**
+ * The ordering rule (as OpenRouter's workspace budgets): among the windows a
+ * workspace has a budget for, the limits fall strictly as the window narrows,
+ * lifetime above monthly above weekly above daily. Only the budget being
+ * saved is checked, against the others as they are: budgets saved before the
+ * rule (2026-12-04) stay and keep being enforced, and the next save of one of
+ * them must fit.
+ */
+const requireBudgetOrder = (
+  budgets: { window: WorkspaceBudgetWindow; limitMicroSar: number }[],
+  window: WorkspaceBudgetWindow,
+  limitMicroSar: number,
+) => {
+  const place = WORKSPACE_BUDGET_WINDOWS.indexOf(window);
+  for (const other of budgets) {
+    const otherPlace = WORKSPACE_BUDGET_WINDOWS.indexOf(other.window);
+    if (otherPlace > place && other.limitMicroSar <= limitMicroSar) {
+      throw error(HttpStatusCode.BAD_REQUEST, "budgetNotBelowLonger");
+    }
+    if (otherPlace < place && other.limitMicroSar >= limitMicroSar) {
+      throw error(HttpStatusCode.BAD_REQUEST, "budgetNotAboveShorter");
+    }
+  }
 };
 
 export const removeWorkspaceBudget = async ({

@@ -317,6 +317,93 @@ describe.skipIf(!adminUrl)("workspaces (SPEC B2)", () => {
     });
   });
 
+  it("takes a budget only where the limits fall as the window narrows, as OpenRouter's ordering rule", async () => {
+    const org = await createOrganization();
+    const workspaceId = await workspaces.defaultWorkspaceId(org.id);
+    const set = (
+      window: "daily" | "weekly" | "monthly" | "lifetime",
+      limitMicroSar: number,
+    ) =>
+      workspaces.setWorkspaceBudget({
+        organizationId: org.id,
+        workspaceId,
+        window,
+        limitMicroSar,
+        viewer: org.admin,
+      });
+    const tooHigh = {
+      status: 400,
+      code: "organization:workspaces.error.budgetNotBelowLonger",
+    };
+    const tooLow = {
+      status: 400,
+      code: "organization:workspaces.error.budgetNotAboveShorter",
+    };
+    await set("monthly", 100_000_000);
+    // a shorter window must be strictly below a longer one: equal is refused
+    await expect(set("weekly", 100_000_000)).rejects.toMatchObject(tooHigh);
+    await expect(set("daily", 100_000_001)).rejects.toMatchObject(tooHigh);
+    await set("weekly", 99_999_999);
+    await set("daily", 10_000_000);
+    // a longer window must be strictly above a shorter one
+    await expect(set("lifetime", 100_000_000)).rejects.toMatchObject(tooLow);
+    await set("lifetime", 100_000_001);
+    // only the windows that are set count: weekly may move anywhere between daily and monthly
+    await expect(set("weekly", 10_000_000)).rejects.toMatchObject(tooLow);
+    await set("weekly", 10_000_001);
+    // replacing a budget is checked against the others, not against itself
+    await set("monthly", 100_000_000);
+    await expect(set("monthly", 10_000_001)).rejects.toMatchObject(tooLow);
+    // a refused save changed nothing and wrote no history
+    expect(
+      await sql`select "window", limit_micro_sar::float8 as limit from workspace_budget
+                 where workspace_id = ${workspaceId} order by limit_micro_sar`,
+    ).toEqual([
+      { window: "daily", limit: 10_000_000 },
+      { window: "weekly", limit: 10_000_001 },
+      { window: "monthly", limit: 100_000_000 },
+      { window: "lifetime", limit: 100_000_001 },
+    ]);
+    const [history] = await sql<{ n: number }[]>`
+      select count(*)::int as n from workspace_change
+       where workspace_id = ${workspaceId} and kind = 'budget_set'`;
+    expect(history?.n).toBe(6);
+  });
+
+  it("keeps budgets set before the ordering rule: they hold, and the next save must satisfy it", async () => {
+    const org = await createOrganization();
+    const workspaceId = await workspaces.defaultWorkspaceId(org.id);
+    // as saved before the rule: the day's limit above the month's
+    await sql`insert into workspace_budget (workspace_id, "window", limit_micro_sar)
+              values (${workspaceId}, 'daily', 500), (${workspaceId}, 'monthly', 100)`;
+    const set = (
+      window: "daily" | "weekly" | "monthly",
+      limitMicroSar: number,
+    ) =>
+      workspaces.setWorkspaceBudget({
+        organizationId: org.id,
+        workspaceId,
+        window,
+        limitMicroSar,
+        viewer: org.admin,
+      });
+    // both are still there for the credits plugin to enforce
+    expect(
+      (await workspaces.getWorkspace(org.id, workspaceId, org.owner)).budgets,
+    ).toEqual(
+      expect.arrayContaining([
+        { window: "daily", limitMicroSar: 500 },
+        { window: "monthly", limitMicroSar: 100 },
+      ]),
+    );
+    // a save that leaves the pair out of order is refused; one that puts it right is taken
+    await expect(set("monthly", 400)).rejects.toMatchObject({ status: 400 });
+    await expect(set("weekly", 300)).rejects.toMatchObject({ status: 400 });
+    await set("monthly", 501);
+    // and now the week between them must fit too
+    await expect(set("weekly", 500)).rejects.toMatchObject({ status: 400 });
+  });
+
   it("sets, replaces and removes a budget per window, each in the history", async () => {
     const org = await createOrganization();
     const workspaceId = await workspaces.defaultWorkspaceId(org.id);

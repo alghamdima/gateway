@@ -154,11 +154,8 @@ export const comparisonRows = (data: PlanComparison): Row[] => {
     {
       key: "budgets",
       cells: every((plan) =>
-        plan.features.workspaceBudgets ||
-        plan.features.memberBudgets ||
-        plan.features.keyLimits
-          ? yes
-          : no,
+        // a workspace's budgets are on every plan; the row is the spend controls a plan adds
+        plan.features.memberBudgets || plan.features.keyLimits ? yes : no,
       ),
     },
     // the basic alerts are on every plan (ORG-09, as OpenRouter's)

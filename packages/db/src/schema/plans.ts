@@ -34,10 +34,11 @@ export type PlanId = (typeof PLAN_IDS)[number];
 /**
  * What a plan can switch on or off, one name per feature that exists. A
  * feature built later adds its name here, with its check and its test.
+ * Budgets on a workspace are on every plan (as OpenRouter's, 2026-12-04;
+ * the feature `workspaceBudgets` was removed by migration 0097).
  *
  * - dataPolicy: restricting where requests may go (ADR 0015)
  * - workspaces: workspaces beyond Default (ORG-14)
- * - workspaceBudgets: budgets on a workspace (ORG-14)
  * - memberBudgets: budgets on a member, across all their keys (ORG-15)
  * - keyLimits: a key's own spending limit (KEYS-06); without it a key gets
  *   the platform's default limit
@@ -52,7 +53,6 @@ export type PlanId = (typeof PLAN_IDS)[number];
 export const PLAN_FEATURES = [
   "dataPolicy",
   "workspaces",
-  "workspaceBudgets",
   "memberBudgets",
   "keyLimits",
   "managementKeys",

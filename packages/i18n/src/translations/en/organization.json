@@ -987,7 +987,7 @@
     },
     "budgets": {
       "title": "Budgets",
-      "description": "The most this workspace's keys may spend together, in SAR. A request that would go over any budget is refused. Daily, weekly and monthly budgets start again at midnight {{zone}}.",
+      "description": "The most this workspace's keys may spend together, in SAR. A request that would go over any budget is refused. Daily, weekly and monthly budgets start again at midnight {{zone}}. A shorter period's budget must be lower than a longer period's.",
       "windowLabel": "Period",
       "limit": "Budget (SAR)",
       "none": "No budget",
@@ -1044,6 +1044,8 @@
       "hasKeys": "Move this workspace's keys to another workspace before deleting it.",
       "notAMember": "This person is not a member of the organization.",
       "keyNotFound": "This key does not exist, or you cannot move it.",
+      "budgetNotBelowLonger": "This limit must be lower than the workspace's budget for every longer period: daily below weekly, weekly below monthly, monthly below lifetime.",
+      "budgetNotAboveShorter": "This limit must be higher than the workspace's budget for every shorter period: lifetime above monthly, monthly above weekly, weekly above daily.",
       "limitReached": "Your plan's workspace limit is reached, Default included. Delete a workspace, or change your plan for more."
     }
   },
@@ -1155,7 +1157,6 @@
     "feature": {
       "dataPolicy": "Data policy",
       "workspaces": "More workspaces",
-      "workspaceBudgets": "Workspace budgets",
       "memberBudgets": "Member budgets",
       "keyLimits": "A spending limit per key",
       "managementKeys": "Management keys",
@@ -1182,7 +1183,6 @@
       "notInPlan": {
         "dataPolicy": "Your plan does not include a data policy. You can still save an open policy. Change your plan on the Credits page (Enterprise through us).",
         "workspaces": "Your plan does not include workspaces beyond Default. Change your plan on the Credits page (Enterprise through us).",
-        "workspaceBudgets": "Your plan does not include workspace budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
         "memberBudgets": "Your plan does not include member budgets. You can still remove a budget. Change your plan on the Credits page (Enterprise through us).",
         "keyLimits": "Your plan does not include a key's own spending limit: its keys use the platform's default limit. Change your plan on the Credits page (Enterprise through us).",
         "managementKeys": "Your plan does not include management keys. Change your plan on the Credits page.",
